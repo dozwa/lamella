@@ -1203,13 +1203,17 @@ impl Review {
                     1 => tr!("Über 1 Eintrag wurde in der Klärung entschieden. "),
                     n => tr!("Über {} {} wurde in der Klärung entschieden. ", n, records),
                 });
+                let lead = stage.consensus.values().filter(|c| c.method == "lead").count();
                 if stage.config.conflict_rule == "discussion_third" {
                     let third = stage.consensus.values().filter(|c| c.method == "third_person").count();
                     out.push_str(&tr!(
                         "Davon im Gespräch: {}, durch eine dritte Person: {}. ",
-                        stage.consensus.len() - third,
+                        stage.consensus.len() - third - lead,
                         third
                     ));
+                }
+                if lead > 0 {
+                    out.push_str(&tr!("Über {} davon entschied die Leitung direkt, jeweils mit Begründung. ", lead));
                 }
             }
             if !stage.closed {

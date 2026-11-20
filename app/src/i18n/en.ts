@@ -1294,4 +1294,10 @@ export const en = {
   "nein, aus einer Datei": "no, from a file",
   "{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.": "{n} {records} are not yet decided, for example because a second vote is missing. They go into the next round of this station.",
   "{rows} eigene Stimmen in der früheren Runde.": "{rows} own votes in the earlier round.",
+  "Begründung, steht im Log": "Reason, recorded in the log",
+  "Entscheid der Leitung…": "Decision by the lead…",
+  "Festlegen": "Set",
+  "Gilt als Klärung: Die Entscheidung steht fest, gleich wie die Stimmen lauten. Der Methodentext zählt sie eigens.": "Counts as a resolution: the decision stands, whatever the votes say. The methods text counts it separately.",
+  "Hauptgrund wählen": "Choose main reason",
+  "ohne Grund": "without reason",
 } satisfies Record<string, Entry>;

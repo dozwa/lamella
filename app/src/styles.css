@@ -1147,3 +1147,8 @@ button.small { height: 26px; padding: 0 10px; }
 .rule-cell { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
 .rule-cell select, .rule-cell input[type=number] { max-width: 220px; }
 .rule-editable { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+
+/* Entscheid der Leitung auf der Screening-Seite */
+.link-button { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+.lead-decision { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.lead-decision input { min-width: 220px; }

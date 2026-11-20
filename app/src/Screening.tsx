@@ -526,6 +526,16 @@ function Screening() {
                       })}
                     </p>
                   ))}
+                  {canManage(detail.role) && !stage.closed && !stage.blind_active && (
+                    <LeadDecision
+                      reviewId={reviewId}
+                      stageId={stageId}
+                      recordId={record.id}
+                      reasons={reasonList.map((r) => r.code)}
+                      required={stage.reason_required}
+                      onDone={() => advance(record.id)}
+                    />
+                  )}
                   {foreignSubset !== null && (
                     <p className="my-vote verify-hint">
                       <Icon name="people" size={12} />{" "}
@@ -583,6 +593,65 @@ function Screening() {
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Entscheid der Leitung zu einem Eintrag, auch ohne Konflikt; braucht eine Begründung. */
+function LeadDecision({ reviewId, stageId, recordId, reasons, required, onDone }: {
+  reviewId: string;
+  stageId: string;
+  recordId: string;
+  reasons: string[];
+  required: boolean;
+  onDone: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [decision, setDecision] = useState<"include" | "exclude">("include");
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setOpen(false);
+    setNote("");
+    setError("");
+  }, [recordId]);
+  if (!open) {
+    return (
+      <p className="my-vote">
+        <button className="link-button" onClick={() => setOpen(true)}>{t("Entscheid der Leitung…")}</button>
+      </p>
+    );
+  }
+  async function save() {
+    setError("");
+    try {
+      await api.consensus(reviewId, stageId, recordId, decision, decision === "exclude" && reason ? reason : null, true, note);
+      setOpen(false);
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  return (
+    <div className="lead-decision">
+      <span className="inline-actions">
+        <select value={decision} onChange={(e) => setDecision(e.target.value as "include" | "exclude")}>
+          <option value="include">Include</option>
+          <option value="exclude">Exclude</option>
+        </select>
+        {decision === "exclude" && reasons.length > 0 && (
+          <select value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">{required ? t("Hauptgrund wählen") : t("ohne Grund")}</option>
+            {reasons.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        )}
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Begründung, steht im Log")} />
+        <button onClick={() => setOpen(false)}>{t("Abbrechen")}</button>
+        <button className="primary" onClick={save} disabled={!note.trim()}>{t("Festlegen")}</button>
+      </span>
+      <small className="muted">{t("Gilt als Klärung: Die Entscheidung steht fest, gleich wie die Stimmen lauten. Der Methodentext zählt sie eigens.")}</small>
+      {error && <Banner kind="error">{error}</Banner>}
     </div>
   );
 }

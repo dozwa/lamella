@@ -680,6 +680,7 @@ pub async fn record_flag(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn consensus_record(
     state: State<'_, AppState>,
     review_id: String,
@@ -687,10 +688,21 @@ pub async fn consensus_record(
     record_id: String,
     decision: String,
     primary_reason: Option<String>,
+    lead: Option<bool>,
+    note: Option<String>,
 ) -> Res<()> {
-    // Die Methode bleibt leer: Der Kern setzt sie nach der Klärungsregel der Stufe.
+    // Ohne `lead` bleibt die Methode leer: Der Kern setzt sie nach der Klärungsregel der Stufe.
+    let method = if lead.unwrap_or(false) { "lead" } else { "" };
     open(&state, &review_id)?
-        .record_consensus(&uuid(&stage_id)?, &record_id, &decision, "", primary_reason.as_deref(), &[], "")
+        .record_consensus(
+            &uuid(&stage_id)?,
+            &record_id,
+            &decision,
+            method,
+            primary_reason.as_deref(),
+            &[],
+            note.as_deref().unwrap_or_default(),
+        )
         .map_err(err)
 }
 

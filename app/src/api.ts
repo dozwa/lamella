@@ -1391,8 +1391,8 @@ export const api = {
   aiKeyStatus: () => call<boolean>("ai_key_status"),
   aiKeySet: (key: string) => call<void>("ai_key_set", { key }),
   aiKeyClear: () => call<void>("ai_key_clear"),
-  consensus: (reviewId: string, stageId: string, recordId: string, decision: string, primaryReason: string | null) =>
-    call<void>("consensus_record", { reviewId, stageId, recordId, decision, primaryReason }),
+  consensus: (reviewId: string, stageId: string, recordId: string, decision: string, primaryReason: string | null, lead = false, note = "") =>
+    call<void>("consensus_record", { reviewId, stageId, recordId, decision, primaryReason, lead, note }),
   unblind: (reviewId: string, stageId: string) => call<void>("stage_unblind", { reviewId, stageId }),
   close: (reviewId: string, stageId: string) => call<Snapshot>("stage_close", { reviewId, stageId }),
   gate: (reviewId: string, stageId: string) => call<GateResult | null>("stage_gate", { reviewId, stageId }),

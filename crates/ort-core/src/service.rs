@@ -2548,6 +2548,13 @@ impl Review {
         // Gespräch, sonst dritte Person: Wer selbst abgestimmt hat, hält ein Gespräch fest; wer nicht
         // abgestimmt hat, entscheidet als dritte Person.
         let voted = stage.votes.contains_key(&(record.clone(), self.me.actor_id));
+        // Entscheid der Leitung: auch ohne Konflikt, nur mit Begründung.
+        if method == "lead" {
+            require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+            if note.trim().is_empty() {
+                return Err(invalid(tr!("Ein Entscheid der Leitung braucht eine Begründung.")));
+            }
+        }
         let method = match method {
             "" if third_person => "third_person",
             "" if stage.config.conflict_rule == "discussion_third" && !voted => "third_person",

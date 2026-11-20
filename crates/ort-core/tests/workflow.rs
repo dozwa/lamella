@@ -613,6 +613,22 @@ fn discussion_first_then_a_third_person_is_counted_apart() {
     let methods = t.owner.report().unwrap().methods;
     assert!(methods.contains("ohne Einigung entschied eine dritte Person"), "{methods}");
     assert!(methods.contains("Davon im Gespräch: 1, durch eine dritte Person: 1."), "{methods}");
+
+    // Die Leitung entscheidet einen Eintrag direkt, auch ohne Konflikt, nur mit Begründung.
+    let open_record = &records[2];
+    assert!(matches!(
+        t.owner.record_consensus(&stage.id, open_record, "include", "lead", None, &[], " "),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        t.r1.record_consensus(&stage.id, open_record, "include", "lead", None, &[], "Grund"),
+        Err(Error::Forbidden(_))
+    ));
+    t.owner.record_consensus(&stage.id, open_record, "include", "lead", None, &[], "eindeutig im Volltext").unwrap();
+    assert_eq!(t.owner.final_decisions(&stage.id).unwrap()[open_record].decision.as_deref(), Some("include"));
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("Über 1 davon entschied die Leitung direkt, jeweils mit Begründung."), "{methods}");
+    assert!(methods.contains("Davon im Gespräch: 1, durch eine dritte Person: 1."), "{methods}");
 }
 
 #[test]
