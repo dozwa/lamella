@@ -113,9 +113,13 @@ export function Pill({ children, tone }: { children: React.ReactNode; tone?: str
   return <span className={`pill pill-${resolved}`}>{children}</span>;
 }
 
+/**
+ * Hinweis oder Fehler. Mit `onClose` ist es die Antwort auf einen Arbeitsschritt: Sie bleibt beim Scrollen
+ * oben im Blickfeld stehen (`banner-live`), damit sie auch sieht, wer weit unten auf einen Knopf gedrückt hat.
+ */
 export function Banner({ kind, children, onClose }: { kind: "error" | "notice"; children: React.ReactNode; onClose?: () => void }) {
   return (
-    <div className={`banner banner-${kind}`} role={kind === "error" ? "alert" : "status"}>
+    <div className={`banner banner-${kind}${onClose ? " banner-live" : ""}`} role={kind === "error" ? "alert" : "status"}>
       <Icon name={kind === "error" ? "x" : "check"} />
       <span>{children}</span>
       {onClose && (
