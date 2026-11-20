@@ -84,6 +84,8 @@ export function StagePage() {
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Geschlossen, aber das Gate ist nicht erfüllt: kein Erfolg und kein Fehler.
+  const [warning, setWarning] = useState("");
   // Gewählter Hauptgrund je Eintrag für den Konsens „Exclude“
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
 
@@ -132,6 +134,7 @@ export function StagePage() {
   async function closeStage() {
     // Verblindet oder mit offenen Konflikten schließt der Kern nicht; das steht hier vor der Rückfrage.
     setNotice("");
+    setWarning("");
     if (stage.blind_active) {
       setError(t("Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen."));
       return;
@@ -161,7 +164,7 @@ export function StagePage() {
       const closed = await api.close(reviewId, stageId);
       if (!closed.gate) setNotice(t("Stufe geschlossen, Snapshot erstellt."));
       else if (closed.gate.passed) setNotice(t("Stufe geschlossen, Snapshot erstellt. Gate erfüllt: {gate}.", { gate: gateText(closed.gate) }));
-      else setNotice(t("Stufe geschlossen, Snapshot erstellt. Gate nicht erfüllt: {gate}.", { gate: gateText(closed.gate) }));
+      else setWarning(t("Stufe geschlossen, Snapshot erstellt. Gate nicht erfüllt: {gate}.", { gate: gateText(closed.gate) }));
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -205,6 +208,7 @@ export function StagePage() {
       </PageHeader>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
+      {warning && <Banner kind="warning" onClose={() => setWarning("")}>{warning}</Banner>}
 
       <div className="stats">
         <Stat label={t("Dein Fortschritt")} value={`${summary.progress.done} / ${summary.progress.total}`} detail={t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })} />

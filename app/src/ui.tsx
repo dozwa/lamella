@@ -117,10 +117,21 @@ export function Pill({ children, tone }: { children: React.ReactNode; tone?: str
  * Hinweis oder Fehler. Mit `onClose` ist es die Antwort auf einen Arbeitsschritt: Sie bleibt beim Scrollen
  * oben im Blickfeld stehen (`banner-live`), damit sie auch sieht, wer weit unten auf einen Knopf gedrückt hat.
  */
-export function Banner({ kind, children, onClose }: { kind: "error" | "notice"; children: React.ReactNode; onClose?: () => void }) {
+export function Banner({ kind, children, onClose }: { kind: "error" | "notice" | "warning"; children: React.ReactNode; onClose?: () => void }) {
+  // Eine Erfolgsmeldung geht von selbst wieder, damit sie nicht noch beim übernächsten Schritt dasteht:
+  // nach einigen Sekunden, bei langem Text später. Fehler und Warnungen bleiben, bis jemand sie schließt.
+  const close = useRef(onClose);
+  close.current = onClose;
+  const text = typeof children === "string" ? children : "";
+  const live = !!onClose;
+  useEffect(() => {
+    if (kind !== "notice" || !live) return;
+    const timer = window.setTimeout(() => close.current?.(), Math.min(30000, 6000 + text.length * 60));
+    return () => window.clearTimeout(timer);
+  }, [kind, live, text]);
   return (
-    <div className={`banner banner-${kind}${onClose ? " banner-live" : ""}`} role={kind === "error" ? "alert" : "status"}>
-      <Icon name={kind === "error" ? "x" : "check"} />
+    <div className={`banner banner-${kind}${onClose ? " banner-live" : ""}`} role={kind === "notice" ? "status" : "alert"}>
+      <Icon name={kind === "error" ? "x" : kind === "warning" ? "flag" : "check"} />
       <span>{children}</span>
       {onClose && (
         <button className="plain" onClick={onClose} aria-label={t("Schließen")}>

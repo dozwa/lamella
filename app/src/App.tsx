@@ -237,6 +237,8 @@ function Shell({ me }: { me: Person }) {
   const here = location.pathname + location.search;
   const [notice, setNoticeAt] = useState({ text: "", at: "" });
   const setNotice = (text: string, at = here) => setNoticeAt({ text, at });
+  // Wer die Seite verlässt, sieht die Meldung bei der Rückkehr nicht noch einmal.
+  useEffect(() => setNoticeAt((current) => (current.text && current.at !== here ? { text: "", at: "" } : current)), [here]);
   const [error, setError] = useState("");
   // Begriffe und Stufen des offenen Reviews für die Seitenleiste. Die Seite des Reviews meldet sie nach jedem
   // Laden; auf den Seiten einer Stufe lädt die Hülle sie selbst.

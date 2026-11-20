@@ -698,30 +698,7 @@ function ImportsTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
   return (
     <>
-      {review.imports.length === 0 ? (
-        <Empty icon="upload" title={t("Noch nichts importiert")}>{t("Exportiere die Treffer jeder Suche als RIS, BibTeX oder im PubMed-Format und lies sie hier ein.")}</Empty>
-      ) : (
-        <Group title={t("Importe")}>
-          {review.imports.map((b) => (
-            <Row key={b.id}>
-              <span className="person">
-                <span className="file-icon"><Icon name="file" /></span>
-                <span>
-                  {b.filename}
-                  <small>
-                    {b.status === "failed" ? b.error : `${tn("{n} Eintrag", "{n} Einträge", b.n_records)} · ${tn("{n} Dublette", "{n} Dubletten", b.n_duplicates)}`}
-                    {b.source && ` · ${b.source}`}
-                    {b.origin && ` · ${ORIGIN_LABEL[b.origin] ?? b.origin}`}
-                    {b.status !== "failed" && (b.search_version != null ? ` · ${t("Suchversion {version}", { version: b.search_version })}` : ` · ${t("ohne Suchversion")}`)}
-                  </small>
-                </span>
-              </span>
-              <Pill>{IMPORT_STATUS[b.status] ?? b.status}</Pill>
-            </Row>
-          ))}
-        </Group>
-      )}
-      <Duplicates review={review} run={run} />
+      {/* Das Formular steht oben, damit es nicht mit jedem Import weiter nach unten rutscht. */}
       {manage && (
         <Group
           title={t("Datei importieren")}
@@ -756,6 +733,30 @@ function ImportsTab({ review, run }: { review: ReviewDetail; run: Run }) {
           </Row>
         </Group>
       )}
+      {review.imports.length === 0 ? (
+        <Empty icon="upload" title={t("Noch nichts importiert")}>{t("Exportiere die Treffer jeder Suche als RIS, BibTeX oder im PubMed-Format und lies sie hier ein.")}</Empty>
+      ) : (
+        <Group title={t("Importe")}>
+          {review.imports.map((b) => (
+            <Row key={b.id}>
+              <span className="person">
+                <span className="file-icon"><Icon name="file" /></span>
+                <span>
+                  {b.filename}
+                  <small>
+                    {b.status === "failed" ? b.error : `${tn("{n} Eintrag", "{n} Einträge", b.n_records)} · ${tn("{n} Dublette", "{n} Dubletten", b.n_duplicates)}`}
+                    {b.source && ` · ${b.source}`}
+                    {b.origin && ` · ${ORIGIN_LABEL[b.origin] ?? b.origin}`}
+                    {b.status !== "failed" && (b.search_version != null ? ` · ${t("Suchversion {version}", { version: b.search_version })}` : ` · ${t("ohne Suchversion")}`)}
+                  </small>
+                </span>
+              </span>
+              <Pill>{IMPORT_STATUS[b.status] ?? b.status}</Pill>
+            </Row>
+          ))}
+        </Group>
+      )}
+      <Duplicates review={review} run={run} />
     </>
   );
 }
