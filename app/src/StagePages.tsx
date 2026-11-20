@@ -7,6 +7,7 @@ import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { formatNumber, formatPercent, t } from "./i18n";
 import { inFolder } from "./settings";
+import { SubsetsGroup } from "./Subsets";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
 export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };
@@ -251,6 +252,8 @@ export function StagePage() {
           </div>
         </Group>
       )}
+
+      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} />
 
       {summary.reviewers && (
         <Group title={t("Team")} footer={stage.blind_active ? t("Verblindet: Hier steht nur, wie viele Stimmen eingegangen sind. Neue Stimmen kommen über Rückmeldungen herein.") : undefined}>

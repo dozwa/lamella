@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
-import { api, canManage, canVote, errorText, FullText, MyVote, Progress, Vote, reasonsOf, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
+import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -33,6 +33,13 @@ const VOTE_FILTERS: Record<string, { label: string; min?: number; max?: number }
   min2: { label: t("mindestens 2 Stimmen"), min: 2 },
   max1: { label: t("höchstens 1 Stimme"), max: 1 },
 };
+const LIST_ORDERS: [ListOrder, string][] = [
+  ["position", t("Reihenfolge der Stufe")],
+  ["title", t("Nach Titel")],
+  ["author", t("Nach Autorin oder Autor")],
+  ["year_desc", t("Nach Jahr, neueste zuerst")],
+  ["year", t("Nach Jahr, älteste zuerst")],
+];
 const STATUS_LABEL: Record<string, string> = { disagreement: t("Konflikt"), needs_clarification: t("Zur Klärung"), consensus: t("Konsens") };
 
 /** Je Stufe eine eigene Instanz, damit Filter und Auswahl nicht von einer Stufe in die nächste wandern. */
@@ -58,6 +65,11 @@ function Screening() {
   const [decision, setDecision] = useState("");
   const [person, setPerson] = useState("");
   const [voteCount, setVoteCount] = useState("");
+  // Reihenfolge der Liste; „nächster Eintrag“ folgt ihr.
+  const [sort, setSort] = useState<ListOrder>("position");
+  // Teilmenge: "" = alle, "mine" = die eigenen, sonst die Nummer. Wer Teilmengen hat, beginnt mit den eigenen.
+  const [subset, setSubset] = useState("");
+  const subsetChosen = useRef(false);
   const [keyword, setKeyword] = useState("");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -81,8 +93,11 @@ function Screening() {
 
   const filter = useCallback((): RecordFilter => {
     const votes = VOTE_FILTERS[voteCount] ?? {};
-    return { decision: decision || null, person: person || null, votes_min: votes.min ?? null, votes_max: votes.max ?? null, keyword: keyword || null, query: query || null, limit };
-  }, [decision, person, voteCount, keyword, query, limit]);
+    return {
+      decision: decision || null, person: person || null, votes_min: votes.min ?? null, votes_max: votes.max ?? null, keyword: keyword || null, query: query || null,
+      sort, subset: subset && subset !== "mine" ? Number(subset) : null, mine: subset === "mine", limit,
+    };
+  }, [decision, person, voteCount, keyword, query, sort, subset, limit]);
 
   const show = useCallback((item: RecordItem | null, vote: MyVote | null) => {
     setRecord(item);
@@ -137,9 +152,13 @@ function Screening() {
         const loaded = await api.records(reviewId, stageId, filter());
         if (stale) return;
         setList(loaded);
+        if (!subsetChosen.current && loaded.my_subsets.length > 0) {
+          subsetChosen.current = true;
+          setSubset("mine");
+        }
         // Gehört der offene Eintrag nicht zur gefilterten Liste, zeigt die Seite deren ersten. Ist die Liste
         // nur ein Ausschnitt, bleibt er stehen: Er kann weiter hinten liegen.
-        const filtered = decision || person || voteCount || keyword || query;
+        const filtered = decision || person || voteCount || keyword || query || subset;
         const complete = loaded.items.length >= loaded.total;
         const open = openRecord.current;
         if (filtered && complete && open && loaded.items.length > 0 && !loaded.items.some((row) => row.id === open)) {
@@ -153,7 +172,7 @@ function Screening() {
       stale = true;
       clearTimeout(timer);
     };
-  }, [reviewId, stageId, filter, query, select]);
+  }, [reviewId, stageId, filter, query, select, decision, person, voteCount, keyword, subset]);
 
   // Beim Öffnen: Stufe laden und mit dem nächsten offenen Eintrag beginnen.
   useEffect(() => {
@@ -177,7 +196,7 @@ function Screening() {
   /** Nach einer Entscheidung: nächster Eintrag der Liste hinter dem aktuellen, der meine Stimme noch braucht,
    *  sonst der nächste der Stufe. Was die Stufe braucht, entscheidet der Kern nach ihrer Auswahlregel. */
   const advance = useCallback(async (votedId: string) => {
-    const [loaded, next] = await Promise.all([api.records(reviewId, stageId, filter()), api.next(reviewId, stageId)]);
+    const [loaded, next] = await Promise.all([api.records(reviewId, stageId, filter()), api.next(reviewId, stageId, sort)]);
     const rows = loaded.items;
     const at = rows.findIndex((r) => r.id === votedId);
     const following = at >= 0 ? rows.slice(at + 1).find((r) => r.wants_my_vote) : undefined;
@@ -185,7 +204,7 @@ function Screening() {
     setProgress(next.progress);
     if (following) await select(following.id);
     else show(next.record, null);
-  }, [reviewId, stageId, filter, select, show]);
+  }, [reviewId, stageId, filter, sort, select, show]);
 
   // Läuft das Speichern noch, gilt eine weitere Taste nicht: Der nächste Eintrag steht noch nicht da, und
   // niemand soll über einen Eintrag abstimmen, den er nicht gesehen hat. Das sagt die Seite aber, statt die
@@ -375,6 +394,18 @@ function Screening() {
             <select value={voteCount} onChange={(e) => { setVoteCount(e.target.value); setLimit(PAGE); }} disabled={locked.has("votes")} aria-label={t("Zahl der Stimmen")}>
               {Object.entries(VOTE_FILTERS).map(([value, f]) => <option key={value} value={value}>{f.label}</option>)}
             </select>
+            {list && list.subsets > 0 && (
+              <select value={subset} onChange={(e) => { subsetChosen.current = true; setSubset(e.target.value); setLimit(PAGE); }} aria-label={t("Teilmenge")}>
+                <option value="">{t("Alle Teilmengen")}</option>
+                <option value="mine" disabled={list.my_subsets.length === 0}>{t("Meine Teilmengen")}</option>
+                {Array.from({ length: list.subsets }, (_, i) => i + 1).map((k) => (
+                  <option key={k} value={String(k)}>{list.my_subsets.includes(k) ? t("Teilmenge {n} (meine)", { n: k }) : t("Teilmenge {n}", { n: k })}</option>
+                ))}
+              </select>
+            )}
+            <select value={sort} onChange={(e) => { setSort(e.target.value as ListOrder); setLimit(PAGE); }} aria-label={t("Sortierung")}>
+              {LIST_ORDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
             {locked.size > 0 && <small className="locked-hint"><Icon name="lock" size={11} /> {t("Verblindet: Konflikt, Person und Zahl der Stimmen sind gesperrt.")}</small>}
             {list && list.keywords.length > 0 && (
               <div className="filter-chips" role="group" aria-label={t("Schlagwörter")}>
@@ -395,7 +426,7 @@ function Screening() {
                   <span className="record-row-text">
                     <span className="record-row-title">{r.title || t("(ohne Titel)")}</span>
                     <small>
-                      {[r.year, r.n_votes !== null ? tn("{n} Stimme", "{n} Stimmen", r.n_votes) : null, r.status ? STATUS_LABEL[r.status] : null].filter(Boolean).join(" · ")}
+                      {[r.year, list.subsets > 0 && r.subset !== null && subset === "" ? t("Teilmenge {n}", { n: r.subset }) : null, r.n_votes !== null ? tn("{n} Stimme", "{n} Stimmen", r.n_votes) : null, r.status ? STATUS_LABEL[r.status] : null].filter(Boolean).join(" · ")}
                     </small>
                   </span>
                 </button>

@@ -25,6 +25,7 @@ use ort_core::service::{
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
+use ort_core::subsets::{SubsetAssignment, SubsetsView};
 use ort_core::workflow::{self, GateResult, TemplateInfo};
 use ort_core::{i18n, tr, Identity, PublicIdentity, Review};
 use serde::Serialize;
@@ -452,8 +453,67 @@ pub async fn stage_detail(state: State<'_, AppState>, review_id: String, stage_i
 }
 
 #[tauri::command]
-pub async fn stage_next(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<NextRecord> {
-    open(&state, &review_id)?.next_record(&uuid(&stage_id)?).map_err(err)
+pub async fn stage_next(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    sort: Option<String>,
+) -> Res<NextRecord> {
+    open(&state, &review_id)?.next_record_in(&uuid(&stage_id)?, sort.as_deref().unwrap_or("position")).map_err(err)
+}
+
+/// Aufteilung einer Stufe in Teilmengen: Teile, Personen und was die eigene Person tun kann.
+#[tauri::command]
+pub async fn subsets_get(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<SubsetsView> {
+    open(&state, &review_id)?.subsets(&uuid(&stage_id)?).map_err(err)
+}
+
+/// Teilt die Stufe nach einer Regel in `n` Teile; `n` gleich 0 hebt die Aufteilung auf (nur Leitung).
+#[tauri::command]
+pub async fn subsets_define(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    rule: String,
+    n: i64,
+    seed: Option<i64>,
+) -> Res<SubsetsView> {
+    open(&state, &review_id)?.define_subsets(&uuid(&stage_id)?, &rule, n, seed).map_err(err)
+}
+
+/// Gibt Teilmengen Personen (nur Leitung). Eine leere Liste gibt den Teil wieder zur Selbstwahl frei.
+#[tauri::command]
+pub async fn subsets_assign(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    assignments: Vec<SubsetAssignment>,
+) -> Res<SubsetsView> {
+    open(&state, &review_id)?.assign_subsets(&uuid(&stage_id)?, &assignments).map_err(err)
+}
+
+/// Verteilt die genannten Personen reihum auf alle Teilmengen (nur Leitung).
+#[tauri::command]
+pub async fn subsets_distribute(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    actors: Vec<String>,
+) -> Res<SubsetsView> {
+    let actors = actors.iter().map(|id| uuid(id)).collect::<Res<Vec<_>>>()?;
+    open(&state, &review_id)?.distribute_subsets(&uuid(&stage_id)?, &actors).map_err(err)
+}
+
+/// Übernimmt eine freie Teilmenge oder gibt sie wieder ab.
+#[tauri::command]
+pub async fn subset_claim(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    subset: usize,
+    claimed: bool,
+) -> Res<SubsetsView> {
+    open(&state, &review_id)?.claim_subset(&uuid(&stage_id)?, subset, claimed).map_err(err)
 }
 
 #[tauri::command]

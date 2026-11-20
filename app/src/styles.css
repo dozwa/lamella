@@ -1115,3 +1115,16 @@ button.small { height: 26px; padding: 0 10px; }
 .test-ok { color: var(--c-inc); }
 .test-failed { color: var(--c-exc); overflow-wrap: anywhere; }
 .row > .inline-actions input:not(.switch) { width: 260px; }
+
+/* Teilmengen einer Stufe */
+.subset-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px 14px; }
+.subset-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.subset-form input[type="number"] { width: 110px; }
+.subset-summary { padding: 10px 14px 4px; color: var(--ink-2); }
+.subset-table td { vertical-align: top; }
+.subset-table tr.subset-mine td:first-child { font-weight: 600; }
+.subset-person { display: inline-block; margin-right: 12px; }
+.subset-people { margin-top: 8px; }
+.subset-actions { text-align: right; white-space: nowrap; }
+.subset-actions button { margin-left: 6px; }
+.subset-distribute { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-top: 0.5px solid var(--line); }

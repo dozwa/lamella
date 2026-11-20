@@ -73,6 +73,8 @@ export interface Stage {
   unblinded: boolean;
   closed: boolean;
   blind_active: boolean;
+  /** Zahl der Teilmengen, 0 ohne Aufteilung. */
+  subsets: number;
   station: string | null;
   round: number;
   decision_rule: string;
@@ -438,8 +440,55 @@ export interface RecordFilter {
   votes_max?: number | null;
   keyword?: string | null;
   query?: string | null;
+  /** Reihenfolge der Liste; ohne Angabe die der Stufe. */
+  sort?: ListOrder | null;
+  /** Nur diese Teilmenge. */
+  subset?: number | null;
+  /** Nur die eigenen Teilmengen. */
+  mine?: boolean;
   offset?: number;
   limit?: number | null;
+}
+
+export type ListOrder = "position" | "title" | "author" | "year" | "year_desc";
+
+export type SubsetRule = "random" | "title" | "author" | "year" | "position";
+
+export interface SubsetMember {
+  actor_id: string;
+  name: string;
+  is_me: boolean;
+  /** Bearbeitete Einträge des Teils; fehlt für andere, solange die Stufe verblindet ist. */
+  done: number | null;
+}
+
+export interface Subset {
+  number: number;
+  size: number;
+  first: string;
+  last: string;
+  /** Von der Leitung vergeben; sonst steht der Teil zur Selbstwahl. */
+  assigned: boolean;
+  members: SubsetMember[];
+  mine: boolean;
+  can_claim: boolean;
+  can_release: boolean;
+}
+
+export interface Subsets {
+  /** Regel der geltenden Aufteilung; fehlt, wenn die Stufe nicht geteilt ist. */
+  rule: SubsetRule | null;
+  seed: number | null;
+  defined_by: string;
+  defined_at: string;
+  subsets: Subset[];
+  /** So viele Personen braucht ein Teil. */
+  capacity: number;
+  n_records: number;
+  can_manage: boolean;
+  can_write: boolean;
+  closed: boolean;
+  people: { actor_id: string; name: string; role: string }[];
 }
 
 export interface ListRow {
@@ -452,6 +501,8 @@ export interface ListRow {
   n_votes: number | null;
   status: string | null;
   decision: string | null;
+  /** Teilmenge des Eintrags, wenn die Stufe geteilt ist. */
+  subset: number | null;
 }
 
 export interface RecordList {
@@ -459,6 +510,9 @@ export interface RecordList {
   total: number;
   keywords: { keyword: string; kind: "include" | "exclude"; n: number }[];
   locked: string[];
+  /** Zahl der Teilmengen der Stufe, 0 ohne Aufteilung, und die eigenen davon. */
+  subsets: number;
+  my_subsets: number[];
 }
 
 export interface MyVote {
@@ -983,7 +1037,7 @@ export interface FormCell {
 }
 
 export type EntryStatus = "open" | "extracted" | "conflict" | "incomplete" | "done";
-export type MineStatus = "open" | "draft" | "completed" | "todo" | "to_verify" | "locked";
+export type MineStatus = "open" | "draft" | "completed" | "todo" | "to_verify" | "locked" | "other";
 
 export interface FormRow {
   record_id: string;
@@ -994,6 +1048,8 @@ export interface FormRow {
   source_type: string;
   n_records: number;
   mine: MineStatus;
+  /** Teilmenge der Quelle, wenn die Stufe geteilt ist. */
+  subset: number | null;
   status: EntryStatus | null;
   n_completed: number | null;
   cells: FormCell[];
@@ -1142,8 +1198,18 @@ export const api = {
 
   openStage: (reviewId: string, params: StageParams) => call<Stage>("stage_open", { reviewId, params }),
   stage: (reviewId: string, stageId: string) => call<StageDetail>("stage_detail", { reviewId, stageId }),
-  next: (reviewId: string, stageId: string) =>
-    call<{ record: RecordItem | null; progress: Progress }>("stage_next", { reviewId, stageId }),
+  next: (reviewId: string, stageId: string, sort: ListOrder = "position") =>
+    call<{ record: RecordItem | null; progress: Progress }>("stage_next", { reviewId, stageId, sort }),
+  subsets: (reviewId: string, stageId: string) => call<Subsets>("subsets_get", { reviewId, stageId }),
+  /** Teilt die Stufe in `n` Teile; `n` gleich 0 hebt die Aufteilung auf. */
+  subsetsDefine: (reviewId: string, stageId: string, rule: SubsetRule, n: number, seed: number | null) =>
+    call<Subsets>("subsets_define", { reviewId, stageId, rule, n, seed }),
+  subsetsAssign: (reviewId: string, stageId: string, assignments: { subset: number; actors: string[] }[]) =>
+    call<Subsets>("subsets_assign", { reviewId, stageId, assignments }),
+  subsetsDistribute: (reviewId: string, stageId: string, actors: string[]) =>
+    call<Subsets>("subsets_distribute", { reviewId, stageId, actors }),
+  subsetClaim: (reviewId: string, stageId: string, subset: number, claimed: boolean) =>
+    call<Subsets>("subset_claim", { reviewId, stageId, subset, claimed }),
   records: (reviewId: string, stageId: string, filter: RecordFilter) =>
     call<RecordList>("stage_records", { reviewId, stageId, filter }),
   record: (reviewId: string, stageId: string, recordId: string) =>

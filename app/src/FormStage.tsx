@@ -33,6 +33,7 @@ import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
 import { t, tn } from "./i18n";
 import { inFolder, useSettings } from "./settings";
+import { SubsetsGroup } from "./Subsets";
 import { Banner, Empty, Group, Icon, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
 
 const MINE_LABEL: Record<MineStatus, string> = {
@@ -42,8 +43,9 @@ const MINE_LABEL: Record<MineStatus, string> = {
   todo: t("nachzutragen"),
   to_verify: t("zu prüfen"),
   locked: t("extrahiert jemand anderes"),
+  other: t("andere Teilmenge"),
 };
-const MINE_TONE: Record<MineStatus, string | undefined> = { open: undefined, draft: "yellow", completed: "green", todo: "red", to_verify: "blue", locked: undefined };
+const MINE_TONE: Record<MineStatus, string | undefined> = { open: undefined, draft: "yellow", completed: "green", todo: "red", to_verify: "blue", locked: undefined, other: undefined };
 const STATUS_LABEL: Record<EntryStatus, string> = {
   open: t("wartet auf Extraktion"),
   extracted: t("wartet auf Prüfung"),
@@ -99,10 +101,12 @@ export function FormStagePage() {
   const { stage, form, rows, counts } = view;
   const manage = canManage(view.role);
   const sources = term(view.terms, "sources", t("Quellen"));
-  const mineOpen = rows.find((r) => r.mine !== "completed" && r.mine !== "locked");
+  const mineOpen = rows.find((r) => r.mine !== "completed" && r.mine !== "locked" && r.mine !== "other");
+  // In einer geteilten Stufe zählt der eigene Fortschritt nur über die eigenen Teilmengen.
+  const mineTotal = rows.filter((r) => r.mine !== "other").length;
   // Wer selbst nichts extrahiert hat, während zu jeder Quelle genug andere fertig sind, klärt nur noch:
   // Die Seite zeigt dann keinen eigenen Fortschritt und führt zu den Abweichungen statt zum Extrahieren.
-  const watching = !stage.blind_active && rows.length > 0 && rows.every((r) => r.mine === "open" && r.status !== null && r.status !== "open");
+  const watching = !stage.blind_active && rows.length > 0 && rows.every((r) => (r.mine === "open" || r.mine === "other") && r.status !== null && r.status !== "open");
   const firstConflict = rows.find((r) => r.status === "conflict");
   const entry = (recordId: string) => `/reviews/${reviewId}/forms/${stageId}/${recordId}`;
 
@@ -180,7 +184,7 @@ export function FormStagePage() {
       <div className="stats">
         {watching
           ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben extrahiert; du klärst Abweichungen")} />
-          : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${rows.length}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : t("fertig gemeldet")} />}
+          : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${mineTotal}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : t("fertig gemeldet")} />}
         {counts ? (
           <>
             <Stat label={t("Abgeglichen")} value={`${counts.done} / ${rows.length}`} detail={[counts.open && t("{n} offen", { n: counts.open }), counts.extracted && t("{n} zu prüfen", { n: counts.extracted }), counts.incomplete && t("{n} unvollständig", { n: counts.incomplete })].filter(Boolean).join(" · ") || t("alle fertig")} />
@@ -197,6 +201,8 @@ export function FormStagePage() {
           />
         )}
       </div>
+
+      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={sources} onChange={load} />
 
       <Group title={sources} footer={stage.blind_active ? t("Verblindet: Die Tabelle zeigt nur deine eigenen Werte.") : t("Gültige Werte nach dem Abgleich. Rot markierte Felder weichen ab und sind zu klären.")}>
         <div className="form-table-wrap">
@@ -215,7 +221,7 @@ export function FormStagePage() {
                   <td className="form-source">
                     <Link to={entry(row.record_id)}>{row.title || t("(ohne Titel)")}</Link>
                     <div className="muted small-text">
-                      {[row.authors.split(";")[0], row.year, row.label, typeLabel(view.source_types, row.source_type), row.n_records > 1 ? t("{n} Einträge", { n: row.n_records }) : null].filter(Boolean).join(" · ")}
+                      {[row.authors.split(";")[0], row.year, row.label, typeLabel(view.source_types, row.source_type), row.subset !== null ? t("Teilmenge {n}", { n: row.subset }) : null, row.n_records > 1 ? t("{n} Einträge", { n: row.n_records }) : null].filter(Boolean).join(" · ")}
                     </div>
                   </td>
                   <td>{watching ? <span className="muted">–</span> : <Pill tone={MINE_TONE[row.mine]}>{MINE_LABEL[row.mine]}</Pill>}</td>

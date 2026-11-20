@@ -524,9 +524,11 @@ pub struct FormRow {
     pub source_type: String,
     /// Einträge der Quelle; mehr als einer bei einem Bündel.
     pub n_records: usize,
-    /// Eigener Stand: `open`, `draft`, `completed`, `todo` (nachzutragen), `to_verify` oder `locked`
-    /// (jemand anderes extrahiert).
+    /// Eigener Stand: `open`, `draft`, `completed`, `todo` (nachzutragen), `to_verify`, `locked`
+    /// (jemand anderes extrahiert) oder `other` (liegt in einer Teilmenge anderer Personen).
     pub mine: &'static str,
+    /// Teilmenge der Quelle, wenn die Stufe geteilt ist.
+    pub subset: Option<usize>,
     /// Stand des Abgleichs; fehlt, solange die Stufe verblindet ist.
     pub status: Option<&'static str>,
     pub n_completed: Option<usize>,
@@ -699,6 +701,10 @@ impl Parts {
     fn mine(&self, record: &str, me: &Uuid) -> &'static str {
         let key = (record.to_string(), *me);
         let completed = self.values.completed.get(&key);
+        let untouched = completed.is_none() && self.values.values.get(&key).is_none_or(|v| v.is_empty());
+        if untouched && !self.stage.responsible(record, me) {
+            return "other";
+        }
         if self.verifies(record, me) {
             return match completed.is_some_and(|c| c.verify) {
                 true => "completed",
@@ -891,6 +897,7 @@ impl Review {
         let role = require(&state, &self.me.actor_id, allowed)?.to_string();
         let events = self.store.stage_events(stage_id)?;
         let stage = StageState::build(stage_id, &events).ok_or_else(|| not_found(tr!("Stufe nicht gefunden.")))?;
+        let stage = self.with_subsets(stage)?;
         let form_id =
             stage.config.form_id.ok_or_else(|| invalid(tr!("Diese Stufe arbeitet nicht mit einem Formular.")))?;
         let form = self.form_defs()?.get(&form_id).cloned();
@@ -967,6 +974,7 @@ impl Review {
                 source_type,
                 n_records: records.len(),
                 mine: parts.mine(&record, &me),
+                subset: parts.stage.subsets.as_ref().and_then(|s| s.of.get(&record).copied()),
                 status: (!blind).then_some(compared.status),
                 n_completed: (!blind).then_some(compared.n_completed),
                 cells,

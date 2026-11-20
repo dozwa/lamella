@@ -15,6 +15,7 @@ use ort_core::projection::Verify;
 use ort_core::registration::RegistrationDraft;
 use ort_core::report::{Level, Retrieval};
 use ort_core::service::{ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
+use ort_core::subsets::SubsetAssignment;
 use ort_core::workflow::{builtin_template, StationView};
 use ort_core::Review;
 use serde_json::{json, Value};
@@ -2435,4 +2436,179 @@ fn ai_extraction_proposes_values_from_the_fulltext_and_the_person_takes_them_ove
         Err(Error::Forbidden(_))
     ));
     assert!(!t.owner.form_entry(&pilot.id, record).unwrap().ai.allowed);
+}
+
+fn titles(review: &Review, stage: &Uuid, change: &dyn Fn(&mut RecordFilter)) -> Vec<String> {
+    let mut filter = RecordFilter::default();
+    change(&mut filter);
+    let list = review.stage_records(stage, &filter).unwrap();
+    list.items.iter().map(|i| i.title.split(' ').next().unwrap_or_default().to_string()).collect()
+}
+
+#[test]
+fn subsets_split_a_stage_and_each_person_gets_only_their_part() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let (r1, r2) = (t.r1.me().actor_id, t.r2.me().actor_id);
+
+    // Die Liste lässt sich sortieren; „nächster Eintrag“ folgt derselben Reihenfolge.
+    let by = |order: &'static str| titles(&t.owner, &stage, &move |f| f.sort = Some(order.into()));
+    assert_eq!(by("title"), ["Deep", "Knowledge", "Large", "Rule-based"]);
+    assert_eq!(by("year"), ["Rule-based", "Large", "Deep", "Knowledge"]);
+    assert_eq!(by("year_desc"), ["Knowledge", "Deep", "Large", "Rule-based"]);
+    assert_eq!(by("author"), ["Large", "Deep", "Rule-based", "Knowledge"]);
+    let unknown = RecordFilter { sort: Some("zufall".into()), ..RecordFilter::default() };
+    assert!(matches!(t.owner.stage_records(&stage, &unknown), Err(Error::Invalid(_))));
+    assert!(t.owner.next_record_in(&stage, "year_desc").unwrap().record.unwrap().title.starts_with("Knowledge"));
+
+    // Nur die Leitung teilt auf; ohne Aufteilung gibt es nichts zu übernehmen.
+    assert!(matches!(t.r1.define_subsets(&stage, "title", 2, None), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.define_subsets(&stage, "title", 1, None), Err(Error::Invalid(_))));
+    assert!(matches!(t.owner.define_subsets(&stage, "title", 5, None), Err(Error::Invalid(_))));
+    assert!(matches!(t.owner.define_subsets(&stage, "farbe", 2, None), Err(Error::Invalid(_))));
+    assert!(matches!(t.owner.claim_subset(&stage, 1, true), Err(Error::Invalid(_))));
+    let view = t.owner.define_subsets(&stage, "title", 2, Some(5)).unwrap();
+    assert_eq!((view.rule.as_deref(), view.seed, view.capacity), (Some("title"), None, 2), "Seed nur bei Zufall");
+    let shape: Vec<(usize, usize, &str, &str)> =
+        view.subsets.iter().map(|s| (s.number, s.size, s.first.as_str(), s.last.as_str())).collect();
+    assert_eq!(shape[0], (1, 2, "Deep learning for headache class…", "Knowledge graphs in neurology: a…"));
+    assert_eq!((shape[1].0, shape[1].1), (2, 2));
+    assert_eq!(t.owner.get_stage(&stage).unwrap().subsets, 2);
+    // Niemand ist zugeordnet: Niemandem wird etwas vorgelegt.
+    assert!(t.owner.next_record(&stage).unwrap().record.is_none());
+
+    // Selbstwahl: r1 und r2 übernehmen denselben Teil, ohne voneinander zu wissen. Beide bleiben.
+    for member in [&t.r1, &t.r2] {
+        send_package(&t.owner, member);
+    }
+    let mine = t.r1.claim_subset(&stage, 1, true).unwrap();
+    assert!(mine.subsets[0].mine && mine.subsets[0].can_release && !mine.subsets[0].can_claim);
+    assert!(matches!(t.r1.claim_subset(&stage, 1, true), Err(Error::Conflict(_))));
+    assert!(matches!(t.r1.claim_subset(&stage, 3, true), Err(Error::NotFound(_))));
+    assert!(matches!(t.viewer.claim_subset(&stage, 1, true), Err(Error::Forbidden(_))));
+    t.r2.claim_subset(&stage, 1, true).unwrap();
+    let progress = t.r1.next_record(&stage).unwrap();
+    assert_eq!((progress.progress.done, progress.progress.total), (0, 2));
+    let offered = progress.record.unwrap().title;
+    assert!(offered.starts_with("Deep") || offered.starts_with("Knowledge"), "nur der eigene Teil: {offered}");
+    assert_eq!(titles(&t.r1, &stage, &|f| (f.mine, f.sort) = (true, Some("title".into()))), ["Deep", "Knowledge"]);
+    assert_eq!(titles(&t.r1, &stage, &|f| f.subset = Some(2)).len(), 2);
+    let all = t.r1.stage_records(&stage, &RecordFilter::default()).unwrap();
+    assert_eq!((all.subsets, all.my_subsets.clone()), (2, vec![1]));
+    for row in &all.items {
+        assert_eq!(row.wants_my_vote, row.subset == Some(1), "{}", row.title);
+    }
+    for reviewer in [&t.r1, &t.r2] {
+        assert!(send_return(reviewer, &t.owner).rejected.is_empty());
+    }
+    let view = t.owner.subsets(&stage).unwrap();
+    assert_eq!(view.subsets[0].members.len(), 2);
+    assert!(matches!(t.owner.claim_subset(&stage, 1, true), Err(Error::Conflict(_))), "voll besetzt");
+
+    // Wer im Teil gearbeitet hat, gibt ihn nicht mehr ab. Eine Stimme außerhalb bleibt gültig.
+    let first = t.r1.next_record(&stage).unwrap().record.unwrap().id.to_string();
+    vote(&t.r1, &stage, &first, "include");
+    assert!(matches!(t.r1.claim_subset(&stage, 1, false), Err(Error::Conflict(_))));
+    t.r2.claim_subset(&stage, 1, false).unwrap();
+    let outside = t.r1.stage_records(&stage, &RecordFilter { subset: Some(2), ..RecordFilter::default() }).unwrap();
+    vote(&t.r1, &stage, &outside.items[0].id.to_string(), "exclude");
+    assert_eq!(t.r1.next_record(&stage).unwrap().progress.total, 3, "zwei Stimmen und ein offener Eintrag im Teil");
+
+    // Die Leitung weist zu; das geht der Selbstwahl vor.
+    for reviewer in [&t.r1, &t.r2] {
+        send_return(reviewer, &t.owner);
+    }
+    assert!(matches!(t.r1.assign_subsets(&stage, &[]), Err(Error::Forbidden(_))));
+    let viewer = SubsetAssignment { subset: 2, actors: vec![t.viewer.me().actor_id] };
+    assert!(matches!(t.owner.assign_subsets(&stage, &[viewer]), Err(Error::Invalid(_))));
+    let view = t.owner.assign_subsets(&stage, &[SubsetAssignment { subset: 2, actors: vec![r2] }]).unwrap();
+    assert!(view.subsets[1].assigned && !view.subsets[0].assigned);
+    assert_eq!(view.subsets[0].members.iter().map(|m| (m.actor_id, m.done)).collect::<Vec<_>>(), [(r1, Some(1))]);
+    send_package(&t.owner, &t.r2);
+    assert!(matches!(t.r2.claim_subset(&stage, 2, true), Err(Error::Conflict(_))));
+    assert_eq!(titles(&t.r2, &stage, &|f| (f.mine, f.sort) = (true, Some("title".into()))), ["Large", "Rule-based"]);
+    assert_eq!(t.r2.next_record(&stage).unwrap().progress.total, 2);
+    // Verblindet sieht r2 nicht, wie weit r1 ist.
+    assert_eq!(t.r2.subsets(&stage).unwrap().subsets[0].members[0].done, None);
+
+    // Reihum verteilen: je Teil so viele Personen, wie die Stufe Stimmen braucht.
+    let view = t.owner.distribute_subsets(&stage, &[r1, r2, t.owner.me().actor_id]).unwrap();
+    let people: Vec<Vec<Uuid>> = view.subsets.iter().map(|s| s.members.iter().map(|m| m.actor_id).collect()).collect();
+    assert_eq!(people, [vec![r1, r2], vec![t.owner.me().actor_id, r1]]);
+
+    // Zufällig mit Seed: Derselbe Seed ergibt dieselbe Aufteilung; die neue beginnt ohne Personen.
+    let digest_of = |review: &Review| {
+        let file: Value = serde_json::from_str(&review.stage_file(&stage, "json").unwrap()).unwrap();
+        file["stage"]["subsets"].clone()
+    };
+    t.owner.unblind_stage(&stage).unwrap();
+    let random = t.owner.define_subsets(&stage, "random", 2, Some(7)).unwrap();
+    assert_eq!((random.seed, random.subsets[0].members.len(), random.subsets[0].first.as_str()), (Some(7), 0, ""));
+    let first = digest_of(&t.owner);
+    assert_eq!((first["rule"].as_str(), first["seed"].as_i64()), (Some("random"), Some(7)));
+    t.owner.define_subsets(&stage, "title", 2, None).unwrap();
+    t.owner.define_subsets(&stage, "random", 2, Some(7)).unwrap();
+    assert_eq!(digest_of(&t.owner)["subsets_sha256"], first["subsets_sha256"]);
+    assert!(t.owner.define_subsets(&stage, "random", 2, None).unwrap().seed.is_some(), "ohne Angabe gezogen");
+    t.owner.define_subsets(&stage, "random", 2, Some(7)).unwrap();
+    t.owner.distribute_subsets(&stage, &[r1, r2]).unwrap();
+    // Auf dem Rechner von r1 ergibt sich dieselbe Aufteilung.
+    send_package(&t.owner, &t.r1);
+    let here: Vec<Option<usize>> =
+        t.owner.stage_records(&stage, &RecordFilter::default()).unwrap().items.iter().map(|i| i.subset).collect();
+    let there: Vec<Option<usize>> =
+        t.r1.stage_records(&stage, &RecordFilter::default()).unwrap().items.iter().map(|i| i.subset).collect();
+    assert_eq!(here, there);
+    assert_eq!(here.iter().filter(|s| **s == Some(1)).count(), 2);
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("zufällig in 2 gleich große Teilmengen geteilt"), "{methods}");
+    assert!(methods.contains("Seed 7") && methods.contains("bearbeiteten 2 Personen"), "{methods}");
+
+    // Aufheben: Alles wird wieder allen vorgelegt. Nach dem Schließen ändert sich nichts mehr.
+    assert_eq!(t.owner.define_subsets(&stage, "title", 0, None).unwrap().subsets.len(), 0);
+    assert_eq!(t.owner.next_record(&stage).unwrap().progress.total, 4);
+    assert!(!t.owner.report_file("methods").unwrap().content.contains("Teilmengen"));
+    t.owner.define_subsets(&stage, "year", 2, None).unwrap();
+    send_package(&t.owner, &t.r2);
+    t.r2.claim_subset(&stage, 1, true).unwrap();
+    t.owner.close_stage(&stage).unwrap();
+    assert!(matches!(t.owner.define_subsets(&stage, "title", 2, None), Err(Error::Conflict(_))));
+    // Eine Übernahme nach dem Schließen wird beim Einlesen abgelehnt.
+    let report = send_return(&t.r2, &t.owner);
+    assert!(report.rejected.iter().any(|r| r.contains("geschlossen")), "{:?}", report.rejected);
+}
+
+#[test]
+fn subsets_also_split_a_form_stage() {
+    let t = team_before_charting();
+    t.owner.publish_form(&charting_form(json!({}))).unwrap();
+    t.owner.override_gate("charting_pilot", "Formular aus einem früheren Review").unwrap();
+    let stage = open(&t, "charting", |_| {}).id;
+    let (r1, r2) = (t.r1.me().actor_id, t.r2.me().actor_id);
+    let view = t.owner.define_subsets(&stage, "random", 2, Some(11)).unwrap();
+    assert_eq!(view.subsets.iter().map(|s| s.size).collect::<Vec<_>>(), [2, 2]);
+    let list = [SubsetAssignment { subset: 1, actors: vec![r1] }, SubsetAssignment { subset: 2, actors: vec![r2] }];
+    t.owner.assign_subsets(&stage, &list).unwrap();
+    for member in [&t.r1, &t.r2] {
+        send_package(&t.owner, member);
+    }
+    let rows = t.r1.form_stage(&stage).unwrap().rows;
+    for row in &rows {
+        assert_eq!(row.mine == "open", row.subset == Some(1), "{}", row.title);
+        assert_eq!(row.mine == "other", row.subset == Some(2), "{}", row.title);
+    }
+    // „Nächste offene Quelle“ bleibt im eigenen Teil.
+    let own: Vec<Uuid> = rows.iter().filter(|r| r.subset == Some(1)).map(|r| r.record_id).collect();
+    let foreign = rows.iter().find(|r| r.subset == Some(2)).unwrap().record_id.to_string();
+    assert_eq!(t.r1.form_entry(&stage, &own[0].to_string()).unwrap().next_open, Some(own[1]));
+    assert_eq!(t.r1.form_entry(&stage, &foreign).unwrap().next_open.map(|id| own.contains(&id)), Some(true));
+    chart(&t.r1, &stage, &own[0].to_string(), "Polen", "RCT");
+    assert_eq!(t.r1.subsets(&stage).unwrap().subsets[0].members[0].done, Some(1));
+    // Wer außerhalb des eigenen Teils extrahiert, darf das; die Quelle zählt dann als eigene.
+    chart(&t.r1, &stage, &foreign, "Polen", "RCT");
+    assert!(t.r1.form_stage(&stage).unwrap().rows.iter().filter(|r| r.mine == "completed").count() == 2);
+    assert!(send_return(&t.r1, &t.owner).rejected.is_empty());
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("Seed 11"), "{methods}");
 }

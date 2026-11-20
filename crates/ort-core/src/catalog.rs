@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 38] = [
+pub static CATALOG: [Spec; 41] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -217,6 +217,33 @@ pub static CATALOG: [Spec; 38] = [
         writer: Writer::Write,
         stage: StageRule::Open,
         check: highlight_removed,
+    },
+    Spec {
+        name: "SubsetsDefined",
+        label: "Teilmengen festgelegt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: subsets_defined,
+    },
+    Spec {
+        name: "SubsetsAssigned",
+        label: "Teilmengen zugewiesen",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: subsets_assigned,
+    },
+    Spec {
+        name: "SubsetClaimed",
+        label: "Teilmenge übernommen oder abgegeben",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Write,
+        stage: StageRule::Open,
+        check: subset_claimed,
     },
     Spec {
         name: "AiPolicySet",
@@ -991,6 +1018,63 @@ fn vote(p: &Value) -> Check {
 fn record_flagged(p: &Value) -> Check {
     uuid(p, "record_id")?;
     optional(p, "note", is_text)
+}
+
+/// Regeln, nach denen eine Stufe in Teilmengen geteilt wird: zufällig oder in der Reihenfolge von
+/// Titel, Autorinnen und Autoren, Jahr oder der Stufe selbst.
+pub const SUBSET_RULES: [&str; 5] = ["random", "title", "author", "year", "position"];
+/// Höchstzahl der Teilmengen einer Stufe.
+pub const MAX_SUBSETS: i64 = 100;
+/// Höchstzahl der Personen einer Teilmenge.
+pub const MAX_SUBSET_PEOPLE: usize = 50;
+
+/// Teilmengen einer Stufe: festgelegt, zugewiesen, übernommen. Sie liegen in der Hauptkette und
+/// gelten für Screening- wie für Formular-Stufen.
+pub fn is_subset(event_type: &str) -> bool {
+    matches!(event_type, "SubsetsDefined" | "SubsetsAssigned" | "SubsetClaimed")
+}
+
+/// `n` gleich 0 hebt die Aufteilung auf. Der Seed gehört zur zufälligen Aufteilung.
+fn subsets_defined(p: &Value) -> Check {
+    uuid(p, "split")?;
+    one_of(p, "rule", &SUBSET_RULES)?;
+    integer(p, "n", 0)?;
+    let n = p.get("n").and_then(Value::as_i64).unwrap_or(0);
+    if n == 1 || n > MAX_SUBSETS {
+        return Err(tr!("Eine Stufe hat zwischen 2 und {} Teilmengen.", MAX_SUBSETS));
+    }
+    optional(p, "seed", |p, key| integer(p, key, 0))?;
+    if n > 0 && p.get("rule").and_then(Value::as_str) == Some("random") && p.get("seed").is_none_or(Value::is_null) {
+        return Err(tr!("Die zufällige Aufteilung braucht einen Seed."));
+    }
+    optional(p, "subsets_sha256", is_text)
+}
+
+fn subsets_assigned(p: &Value) -> Check {
+    uuid(p, "split")?;
+    let list = p
+        .get("assignments")
+        .and_then(Value::as_array)
+        .ok_or(tr!("Feld „{}“ fehlt oder ist keine Liste.", "assignments"))?;
+    if list.is_empty() || list.len() > MAX_SUBSETS as usize {
+        return Err(tr!("Eine Zuweisung nennt zwischen 1 und {} Teilmengen.", MAX_SUBSETS));
+    }
+    for item in list {
+        integer(item, "subset", 1)?;
+        if id_list(item, "actors")?.len() > MAX_SUBSET_PEOPLE {
+            return Err(tr!("Eine Teilmenge hat höchstens {} Personen.", MAX_SUBSET_PEOPLE));
+        }
+    }
+    Ok(())
+}
+
+fn subset_claimed(p: &Value) -> Check {
+    uuid(p, "split")?;
+    integer(p, "subset", 1)?;
+    match p.get("claimed").is_some_and(Value::is_boolean) {
+        true => Ok(()),
+        false => Err(tr!("Feld „{}“ fehlt oder ist kein Wahrheitswert.", "claimed")),
+    }
 }
 
 /// Längster Begründungstext eines KI-Vorschlags, in Zeichen.

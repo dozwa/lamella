@@ -489,6 +489,27 @@ impl Store {
         )
     }
 
+    /// Einträge einer Stufe in der schlanken Form, in der Reihenfolge der Zuweisung.
+    pub fn stage_keys(&self, stage_id: &Uuid) -> Result<Vec<RecordKey>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, title, authors, year, doi, pmid, duplicate_of FROM record \
+             JOIN stage_assignment a ON a.record_id = record.id WHERE a.stage_instance_id = ?1 ORDER BY a.position",
+        )?;
+        let rows = stmt.query_map([stage_id.to_string()], |r| {
+            let dup: Option<String> = r.get("duplicate_of")?;
+            Ok(RecordKey {
+                id: parse_uuid(r.get("id")?)?,
+                title: r.get("title")?,
+                authors: r.get("authors")?,
+                year: r.get("year")?,
+                doi: r.get("doi")?,
+                pmid: r.get("pmid")?,
+                duplicate_of: dup.map(parse_uuid).transpose()?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn record(&self, id: &Uuid) -> Result<Option<RecordRow>> {
         Ok(self.records_where("WHERE id = ?1", &[&id.to_string()])?.pop())
     }

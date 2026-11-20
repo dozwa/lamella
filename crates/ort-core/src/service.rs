@@ -26,7 +26,8 @@ use crate::import;
 use crate::projection::{FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify, VoteInfo};
 use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
-use crate::store::{AssignmentRow, BatchRow, RecordRow, Store};
+use crate::store::{AssignmentRow, BatchRow, RecordKey, RecordRow, Store};
+use crate::subsets;
 use crate::tr;
 use crate::workflow::{self, Facts, GateResult, SchemaElement, StationView, Template, Workflow, WORKFLOW_TYPES};
 
@@ -85,6 +86,8 @@ pub struct StageView {
     pub reason_required: bool,
     pub form_id: Option<Uuid>,
     pub form_version: Option<i64>,
+    /// Zahl der Teilmengen, 0 ohne Aufteilung.
+    pub subsets: usize,
 }
 
 /// Ablauf des Reviews für die Oberfläche: Vorlage, Begriffe und Stationen mit Zustand.
@@ -305,6 +308,12 @@ pub struct RecordFilter {
     /// Schlagwort der Kriterien, gesucht in Titel und Abstract.
     pub keyword: Option<String>,
     pub query: Option<String>,
+    /// Reihenfolge der Liste (`subsets::ORDERS`); ohne Angabe die der Stufe.
+    pub sort: Option<String>,
+    /// Nur diese Teilmenge.
+    pub subset: Option<usize>,
+    /// Nur die eigenen Teilmengen.
+    pub mine: bool,
     pub offset: usize,
     pub limit: Option<usize>,
 }
@@ -322,6 +331,8 @@ pub struct ListRow {
     pub n_votes: Option<usize>,
     pub status: Option<String>,
     pub decision: Option<String>,
+    /// Teilmenge des Eintrags, wenn die Stufe geteilt ist.
+    pub subset: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -340,6 +351,9 @@ pub struct RecordList {
     pub keywords: Vec<KeywordCount>,
     /// Filter, die in dieser Stufe gerade gesperrt sind: `conflict`, `person`, `votes`.
     pub locked: Vec<&'static str>,
+    /// Zahl der Teilmengen der Stufe, 0 ohne Aufteilung, und die eigenen davon.
+    pub subsets: usize,
+    pub my_subsets: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -632,8 +646,8 @@ impl Review {
     }
 
     pub(crate) fn stage_state(&self, stage_id: &Uuid) -> Result<StageState> {
-        StageState::build(stage_id, &self.store.stage_events(stage_id)?)
-            .ok_or_else(|| not_found(tr!("Stufe nicht gefunden.")))
+        let stage = StageState::build(stage_id, &self.store.stage_events(stage_id)?);
+        self.with_subsets(stage.ok_or_else(|| not_found(tr!("Stufe nicht gefunden.")))?)
     }
 
     // ------------------------------------------------------------ Ablauf
@@ -1955,7 +1969,7 @@ impl Review {
     /// Person noch gebraucht wird; bei `unanimous` sind das alle Einträge der Stufe.
     fn progress(&self, stage: &StageState) -> Result<Progress> {
         let done = self.my_votes(stage).len();
-        if stage.config.decision_rule == "unanimous" {
+        if stage.config.decision_rule == "unanimous" && stage.subsets.is_none() {
             return Ok(Progress { done, total: stage.config.n_records.max(0) as usize });
         }
         let open = self
@@ -1988,17 +2002,20 @@ impl Review {
 
     /// Nächster Record, zu dem die eigene Stimme gebraucht wird, in der für alle gleichen Reihenfolge.
     pub fn next_record(&self, stage_id: &Uuid) -> Result<NextRecord> {
+        self.next_record_in(stage_id, "position")
+    }
+
+    /// Wie [`Review::next_record`], aber in der Reihenfolge, in der die Liste gerade sortiert ist.
+    pub fn next_record_in(&self, stage_id: &Uuid, order: &str) -> Result<NextRecord> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &ROLES)?;
         let stage = self.stage_state(stage_id)?;
         let me = self.me.actor_id;
-        let next = self
-            .store
-            .assignments(Some(stage_id))?
-            .into_iter()
-            .find(|a| stage.wants_vote_from(&a.record_id.to_string(), &me));
+        let mut keys = self.store.stage_keys(stage_id)?;
+        subsets::sort(&mut keys, order);
+        let next = keys.into_iter().find(|r| stage.wants_vote_from(&r.id.to_string(), &me));
         Ok(NextRecord {
-            record: next.map(|a| self.record_item(&a.record_id.to_string())).transpose()?,
+            record: next.map(|r| self.record_item(&r.id.to_string())).transpose()?,
             progress: self.progress(&stage)?,
         })
     }
@@ -2046,10 +2063,22 @@ impl Review {
         let keyword = filter.keyword.as_deref().map(str::trim).filter(|k| !k.is_empty()).map(str::to_lowercase);
         let query = filter.query.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_lowercase);
         let limit = filter.limit.unwrap_or(LIST_LIMIT);
+        let order = filter.sort.as_deref().filter(|o| !o.is_empty()).unwrap_or("position");
+        if !subsets::ORDERS.contains(&order) {
+            return Err(invalid(tr!("Unbekannte Reihenfolge der Liste.")));
+        }
+        let mut rows = self.store.stage_records(stage_id)?;
+        if order != "position" {
+            rows.sort_by_cached_key(|r| subsets::sort_key(order, &key_of(r)));
+        }
+        let split = stage.subsets.as_ref();
+        let my_subsets: Vec<usize> =
+            split.map(|s| (1..=s.n).filter(|k| s.members(*k).contains(&me)).collect()).unwrap_or_default();
         let mut items = Vec::new();
         let mut total = 0;
-        for r in self.store.stage_records(stage_id)? {
+        for r in rows {
             let id = r.id.to_string();
+            let subset = split.and_then(|s| s.of.get(&id).copied());
             let text = format!("{}\n{}", r.title, r.abstract_text).to_lowercase();
             for (count, needle) in keywords.iter_mut().zip(&needles) {
                 if text.contains(needle.as_str()) {
@@ -2067,7 +2096,9 @@ impl Review {
             } && filter.votes_min.is_none_or(|n| votes >= n)
                 && filter.votes_max.is_none_or(|n| votes <= n)
                 && keyword.as_ref().is_none_or(|k| text.contains(k.as_str()))
-                && query.as_ref().is_none_or(|q| text.contains(q.as_str()));
+                && query.as_ref().is_none_or(|q| text.contains(q.as_str()))
+                && filter.subset.is_none_or(|k| subset == Some(k))
+                && (!filter.mine || split.is_none() || subset.is_some_and(|k| my_subsets.contains(&k)));
             if !matches {
                 continue;
             }
@@ -2080,13 +2111,14 @@ impl Review {
                     n_votes: (!blind).then_some(votes),
                     status: if blind { None } else { Some(status.unwrap_or("pending").to_string()) },
                     decision: finals.get(&id).and_then(|f| f.decision.clone()),
+                    subset,
                     title: r.title,
                     year: r.year,
                 });
             }
         }
         let locked = if blind { vec!["conflict", "person", "votes"] } else { Vec::new() };
-        Ok(RecordList { items, total, keywords, locked })
+        Ok(RecordList { items, total, keywords, locked, subsets: split.map_or(0, |s| s.n), my_subsets })
     }
 
     /// Ein Eintrag der Stufe mit der eigenen Stimme, etwa um sie zu ändern.
@@ -2307,6 +2339,7 @@ impl Review {
                     "journal": r.journal, "doi": r.doi, "status": status, "decision": decision,
                     "n_votes": n_votes, "reason": if reason.is_empty() { Value::Null } else { json!(reason) },
                     "votes": votes, "consensus": consensus,
+                    "subset": stage.subsets.as_ref().and_then(|s| s.of.get(&id)),
                 }));
             }
         }
@@ -2320,6 +2353,10 @@ impl Review {
                 "id": c.id, "name": c.name, "station": c.station, "round": c.round,
                 "decision_rule": c.decision_rule, "conflict_rule": c.conflict_rule,
                 "min_reviewers": c.min_reviewers, "closed": stage.closed,
+                "subsets": stage.subsets.as_ref().map(|s| json!({
+                    "rule": s.rule, "n": s.n, "seed": s.seed, "subsets_sha256": s.digest,
+                    "members": (1..=s.n).map(|k| s.members(k).to_vec()).collect::<Vec<_>>(),
+                })),
             },
             "records": rows,
         });
@@ -2388,6 +2425,18 @@ pub(crate) fn stage_criteria(state: &ReviewState, stage: &StageState) -> Criteri
     Criteria::from_payload(payload)
 }
 
+fn key_of(r: &RecordRow) -> RecordKey {
+    RecordKey {
+        id: r.id,
+        title: r.title.clone(),
+        authors: r.authors.clone(),
+        year: r.year,
+        doi: String::new(),
+        pmid: String::new(),
+        duplicate_of: None,
+    }
+}
+
 pub(crate) fn stage_view(s: &StageState) -> StageView {
     let c = &s.config;
     StageView {
@@ -2416,5 +2465,6 @@ pub(crate) fn stage_view(s: &StageState) -> StageView {
         reason_required: c.reason_required,
         form_id: c.form_id,
         form_version: c.form_version,
+        subsets: s.subsets.as_ref().map_or(0, |x| x.n),
     }
 }

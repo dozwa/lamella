@@ -224,6 +224,25 @@ const members = [
   { actor_id: "d0000000-0000-4000-8000-000000000004", name: "Clara Weiß", role: "reviewer", is_me: false },
   { actor_id: "e0000000-0000-4000-8000-000000000005", name: "Dora Lang", role: "viewer", is_me: false },
 ];
+// Aufteilung der Stufen in Teilmengen, je Stufe: Regel, Seed und die Personen je Teil.
+const subsetState = new Map<string, { rule: string; seed: number | null; people: string[][]; assigned: boolean[] }>();
+function subsetsView(stageId: string, total: number) {
+  const split = subsetState.get(stageId);
+  const n = split?.people.length ?? 0;
+  return {
+    rule: split?.rule ?? null, seed: split?.seed ?? null, defined_by: me.name, defined_at: new Date().toISOString(),
+    subsets: (split?.people ?? []).map((actors, i) => ({
+      number: i + 1, size: Math.floor(((i + 1) * total) / n) - Math.floor((i * total) / n), first: "", last: "",
+      assigned: split?.assigned[i] ?? false,
+      members: actors.map((id) => ({ actor_id: id, name: members.find((m) => m.actor_id === id)?.name ?? id, is_me: id === me.actor_id, done: 0 })),
+      mine: actors.includes(me.actor_id),
+      can_claim: !split?.assigned[i] && !actors.includes(me.actor_id) && actors.length < 2,
+      can_release: !split?.assigned[i] && actors.includes(me.actor_id),
+    })),
+    capacity: 2, n_records: total, can_manage: true, can_write: true, closed: false,
+    people: members.filter((m) => m.role !== "viewer").map(({ actor_id, name, role }) => ({ actor_id, name, role })),
+  };
+}
 const record = (i: number, title: string, abstract: string) => ({
   id: `rec-${i}`, title, abstract, authors: "Okafor C.; Rossi M.; Tanaka H.", year: 2023,
   journal: "Cephalalgia Digital", doi: `10.5555/mig.2023.10${i}`, url: "", keywords: "migraine; smartphone app; cohort study",
@@ -503,11 +522,12 @@ export function installMock() {
         return {
           items: hits.map((r) => {
             const st = listState[r.id];
-            return { id: r.id, title: r.title, year: r.year, my_decision: st.mine, wants_my_vote: !st.mine, n_votes: blind ? null : st.n, status: blind ? null : st.status, decision: null };
+            return { id: r.id, title: r.title, year: r.year, my_decision: st.mine, wants_my_vote: !st.mine, n_votes: blind ? null : st.n, status: blind ? null : st.status, decision: null, subset: null };
           }),
           total: hits.length,
           keywords: [...criteria.include_keywords.map(count("include")), ...criteria.exclude_keywords.map(count("exclude"))],
           locked: blind ? ["conflict", "person", "votes"] : [],
+          subsets: 0, my_subsets: [],
         };
       }
       case "stage_record": {
@@ -681,6 +701,38 @@ export function installMock() {
           return Array.isArray(custom) ? custom[0] : custom;
         }
         return "Ok";
+      }
+      case "subsets_get": return subsetsView(String(a.stageId), records.length);
+      case "subsets_define": {
+        const n = Number(a.n);
+        if (n === 0) subsetState.delete(String(a.stageId));
+        else subsetState.set(String(a.stageId), { rule: String(a.rule), seed: a.rule === "random" ? Number(a.seed ?? 4711) : null, people: Array.from({ length: n }, () => []), assigned: Array(n).fill(false) });
+        return subsetsView(String(a.stageId), records.length);
+      }
+      case "subsets_assign": {
+        const split = subsetState.get(String(a.stageId));
+        for (const item of a.assignments as { subset: number; actors: string[] }[]) {
+          if (!split) break;
+          split.people[item.subset - 1] = item.actors;
+          split.assigned[item.subset - 1] = item.actors.length > 0;
+        }
+        return subsetsView(String(a.stageId), records.length);
+      }
+      case "subsets_distribute": {
+        const split = subsetState.get(String(a.stageId));
+        const actors = a.actors as string[];
+        const each = Math.min(2, actors.length);
+        if (split) {
+          split.people = split.people.map((_, k) => Array.from({ length: each }, (_, j) => actors[(k * each + j) % actors.length]));
+          split.assigned = split.people.map(() => true);
+        }
+        return subsetsView(String(a.stageId), records.length);
+      }
+      case "subset_claim": {
+        const split = subsetState.get(String(a.stageId));
+        const at = Number(a.subset) - 1;
+        if (split) split.people[at] = a.claimed ? [...split.people[at], me.actor_id] : split.people[at].filter((id) => id !== me.actor_id);
+        return subsetsView(String(a.stageId), records.length);
       }
       default: return null;
     }

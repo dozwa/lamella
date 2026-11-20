@@ -13,7 +13,8 @@
 //! Werte und den Abgleich je Feld, [`protocol`] die Registrierung des Protokolls, die Abweichungen danach
 //! und die Checkliste des Berichts. [`settings`] hält, was nur für diesen Rechner gilt: Einstellungen des
 //! Programms und je Review. [`ai`] baut den Prompt für einen KI-Vorschlag im Screening und liest die
-//! Antwort; gesendet wird in der App. [`highlights`] hält Markierungen und Kommentare im Volltext.
+//! Antwort; gesendet wird in der App. [`highlights`] hält Markierungen und Kommentare im Volltext,
+//! [`subsets`] die Aufteilung einer Stufe in Teilmengen und wer welche bearbeitet.
 
 pub mod agreement;
 pub mod ai;
@@ -40,6 +41,7 @@ pub mod service;
 pub mod settings;
 pub mod sources;
 pub mod store;
+pub mod subsets;
 pub mod workflow;
 
 pub use error::{Error, Result};

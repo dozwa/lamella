@@ -968,12 +968,15 @@ impl Review {
                     .iter()
                     .find(|l| l.key == station.key || group.first().is_some_and(|s| l.key == s.config.id.to_string()));
                 out.push_str(&self.station_text(data, station, &label, &group, level, &mut limitations));
+                out.push_str(&subsets_text(&group, records));
             }
         }
 
         for chart in charting {
             out.push_str(&format!("\n## {}\n\n", i18n::text(&chart.station.label)));
             out.push_str(&charting_text(data, chart, &mut limitations));
+            let stages: Vec<&StageState> = chart.stages.iter().map(|(stage, _)| *stage).collect();
+            out.push_str(&subsets_text(&stages, &flow.sources_term));
         }
 
         let changes = protocol.deviations.iter().filter(|d| d.kind != "gate").map(|d| {
@@ -1195,6 +1198,38 @@ impl Review {
         }
         out
     }
+}
+
+/// Was der Methodentext über die Aufteilung in Teilmengen sagt: Regel, Zahl der Teile, Seed und wie
+/// viele Personen daran gearbeitet haben. Ohne Aufteilung steht nichts da.
+fn subsets_text(stages: &[&StageState], units: &str) -> String {
+    let mut out = String::new();
+    for stage in stages {
+        let Some(split) = &stage.subsets else { continue };
+        let people: BTreeSet<&Uuid> = (1..=split.n).flat_map(|k| split.members(k)).collect();
+        let how = match split.rule.as_str() {
+            "random" => tr!(
+                "zufällig in {} gleich große Teilmengen geteilt (die nach ID sortierten {} mit ChaCha8 gemischt, Seed {}, und der Reihe nach verteilt)",
+                split.n,
+                units,
+                split.seed.unwrap_or(0)
+            ),
+            "title" => tr!("nach dem Titel sortiert und in {} gleich große Teilmengen geteilt", split.n),
+            "author" => tr!("nach den Autorinnen und Autoren sortiert und in {} gleich große Teilmengen geteilt", split.n),
+            "year" => tr!("nach dem Jahr sortiert und in {} gleich große Teilmengen geteilt", split.n),
+            _ => tr!("in der Reihenfolge der Stufe in {} gleich große Teilmengen geteilt", split.n),
+        };
+        let who = match people.len() {
+            0 => tr!("Die Teilmengen sind noch niemandem zugeordnet."),
+            1 => tr!("Die Teilmengen bearbeitete 1 Person."),
+            n => tr!("Die Teilmengen bearbeiteten {} Personen; jede sah nur ihre Teilmengen.", n),
+        };
+        out.push_str(&match stages.len() {
+            1 => tr!("\nDie {} wurden {}. {}\n", units, how, who),
+            _ => tr!("\n{}: Die {} wurden {}. {}\n", i18n::text(&stage.config.name), units, how, who),
+        });
+    }
+    out
 }
 
 /// Was der Methodentext über KI-Vorschläge einer Station sagt. Verblindete Stufen bleiben außen vor;

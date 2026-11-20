@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::catalog;
 use crate::event::{sha256_hex, Event};
+use crate::subsets::Subsets;
 
 pub fn order_key(e: &Event) -> (&str, Uuid, &str, i64) {
     (e.occurred_at.as_str(), e.actor_id, e.stream.as_str(), e.seq)
@@ -221,6 +222,8 @@ pub struct StageState {
     pub suggestions: BTreeMap<(String, Uuid), SuggestionInfo>,
     /// (record_id, actor_id, Markierung) → Markierung im Volltext, wie sie zuletzt gesetzt wurde.
     pub highlights: BTreeMap<(String, Uuid, Uuid), HighlightInfo>,
+    /// Aufteilung in Teilmengen, falls die Leitung die Stufe geteilt hat.
+    pub subsets: Option<Subsets>,
 }
 
 /// Eine Markierung im Volltext. Die Lage steht in Zehntausendsteln der Seite (`catalog::HIGHLIGHT_UNITS`).
@@ -295,6 +298,7 @@ impl StageState {
             flags: BTreeMap::new(),
             suggestions: BTreeMap::new(),
             highlights: BTreeMap::new(),
+            subsets: Subsets::build(&events),
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -466,9 +470,19 @@ impl StageState {
         self.config.verify.as_ref().is_none_or(|v| v.covers(record_id))
     }
 
+    /// Ob der Eintrag der Person vorgelegt wird: immer, solange die Stufe nicht geteilt ist, sonst nur
+    /// in ihren Teilmengen.
+    pub fn responsible(&self, record_id: &str, actor: &Uuid) -> bool {
+        self.subsets.as_ref().is_none_or(|s| s.responsible(record_id, actor))
+    }
+
     /// Ob die Person zu diesem Eintrag noch abstimmen soll. Grundlage sind die Stimmen, die auf
-    /// diesem Rechner vorliegen; in einer verblindeten Stufe sind das nur die eigenen.
+    /// diesem Rechner vorliegen; in einer verblindeten Stufe sind das nur die eigenen. In einer
+    /// geteilten Stufe nur zu Einträgen ihrer Teilmengen.
     pub fn wants_vote_from(&self, record_id: &str, actor: &Uuid) -> bool {
+        if !self.responsible(record_id, actor) {
+            return false;
+        }
         let votes: Vec<(&Uuid, &VoteInfo)> =
             self.votes.iter().filter(|((r, _), _)| r == record_id).map(|((_, a), v)| (a, v)).collect();
         if votes.iter().any(|(a, _)| *a == actor) {
