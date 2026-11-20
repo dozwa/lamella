@@ -13,7 +13,7 @@ import { ScreeningPage } from "./Screening";
 import { folder, inFolder } from "./settings";
 import { SettingsPage } from "./SettingsPage";
 import { StagePage } from "./StagePages";
-import { isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext } from "./shared";
+import { inFlowOrder, isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext } from "./shared";
 import { Avatar, Banner, Icon } from "./ui";
 
 /** Aktionen, die von überall erreichbar sind. */
@@ -242,6 +242,7 @@ function Shell({ me }: { me: Person }) {
   const [error, setError] = useState("");
   // Begriffe und Stufen des offenen Reviews für die Seitenleiste. Die Seite des Reviews meldet sie nach jedem
   // Laden; auf den Seiten einer Stufe lädt die Hülle sie selbst.
+  const [tick, setTick] = useState(0);
   const [shared, setShared] = useState<{ reviewId: string; terms: Record<string, string>; stages: Stage[] }>({ reviewId: "", terms: {}, stages: [] });
   const shareTerms = useCallback((reviewId: string, terms: Record<string, string>, stages: Stage[]) => setShared({ reviewId, terms, stages }), []);
   const openReview = useMatch("/reviews/:reviewId/*")?.params.reviewId;
@@ -249,14 +250,16 @@ function Shell({ me }: { me: Person }) {
   useEffect(() => {
     if (!openReview || onReviewPage) return;
     let live = true;
-    api.review(openReview).then((detail) => live && setShared({ reviewId: openReview, terms: detail.workflow.terms, stages: detail.stages })).catch(() => undefined);
+    api.review(openReview).then((detail) => live && setShared({ reviewId: openReview, terms: detail.workflow.terms, stages: inFlowOrder(detail) })).catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [openReview, onReviewPage, location.pathname]);
+  }, [openReview, onReviewPage, location.pathname, tick]);
   const known = shared.reviewId === openReview;
 
+  // Neu laden lässt auch die Stufen der Seitenleiste neu holen, etwa nach dem Schließen einer Stufe.
   const refresh = useCallback(() => {
+    setTick((n) => n + 1);
     api.reviews().then(setReviews).catch((e) => setError(errorText(e)));
   }, []);
   useEffect(refresh, [refresh]);

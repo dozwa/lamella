@@ -38,7 +38,7 @@ import { RegistrationTab } from "./Registration";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
-import { isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
+import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
 import { Avatar, Banner, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
 const IMPORT_STATUS: Record<string, string> = { running: t("läuft"), done: t("fertig"), failed: t("fehlgeschlagen") };
@@ -71,7 +71,7 @@ export function ReviewPage() {
     try {
       const loaded = await api.review(reviewId);
       setReview(loaded);
-      shareTerms(reviewId, loaded.workflow.terms, loaded.stages);
+      shareTerms(reviewId, loaded.workflow.terms, inFlowOrder(loaded));
     } catch (e) {
       setError(errorText(e));
     }

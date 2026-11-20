@@ -7,6 +7,7 @@ import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { formatNumber, formatPercent, t } from "./i18n";
 import { inFolder } from "./settings";
+import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
@@ -83,6 +84,7 @@ export function StagePage() {
   const [detail, setDetail] = useState<StageDetail | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [subsets, setSubsets] = useState<Subsets | null>(null);
+  const refreshSidebar = useRefreshSidebar();
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -186,6 +188,7 @@ export function StagePage() {
     setNotice("");
     try {
       const closed = await api.close(reviewId, stageId);
+      refreshSidebar();
       if (!closed.gate) setNotice(t("Stufe geschlossen, Snapshot erstellt."));
       else if (closed.gate.passed) setNotice(t("Stufe geschlossen, Snapshot erstellt. Gate erfüllt: {gate}.", { gate: gateText(closed.gate) }));
       else setWarning(t("Stufe geschlossen, Snapshot erstellt. Gate nicht erfüllt: {gate}.", { gate: gateText(closed.gate) }));

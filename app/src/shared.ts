@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { Stage } from "./api";
+import type { ReviewDetail, Stage } from "./api";
 import { capital, t } from "./i18n";
 
 /** Rollen, wie die Oberfläche sie nennt. Im Log stehen die Schlüssel. */
@@ -29,6 +29,18 @@ export const REVIEW_TABS = [
 ] as const;
 export type ReviewTab = (typeof REVIEW_TABS)[number]["value"];
 export const isReviewTab = (value: string | null): value is ReviewTab => REVIEW_TABS.some((tab) => tab.value === value);
+
+/**
+ * Stufen in der Reihenfolge des Ablaufs: nach Station, darin nach Runde. Stufen ohne Station (freie Vorlage)
+ * stehen in der Reihenfolge ihrer Eröffnung dahinter.
+ */
+export function inFlowOrder(detail: ReviewDetail): Stage[] {
+  const keys = detail.workflow.stations.map((s) => s.key);
+  const at = (stage: Stage) => (stage.station && keys.includes(stage.station) ? keys.indexOf(stage.station) : keys.length);
+  return detail.stages.map((stage, i) => ({ stage, i }))
+    .sort((a, b) => at(a.stage) - at(b.stage) || a.stage.round - b.stage.round || a.i - b.i)
+    .map((x) => x.stage);
+}
 
 /** Begriffe aus der Vorlage und Stufen des offenen Reviews, damit die Seitenleiste sie zeigen kann. */
 export const TermsContext = createContext<(reviewId: string, terms: Record<string, string>, stages: Stage[]) => void>(() => {});

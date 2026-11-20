@@ -33,6 +33,7 @@ import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
 import { t, tn } from "./i18n";
 import { inFolder, useSettings } from "./settings";
+import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
 import { Banner, Empty, Group, Icon, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
 
@@ -68,6 +69,7 @@ export function FormStagePage() {
   const { reviewId = "", stageId = "" } = useParams();
   const navigate = useNavigate();
   const [view, setView] = useState<FormStageView | null>(null);
+  const refreshSidebar = useRefreshSidebar();
   const [frequencies, setFrequencies] = useState<Frequency[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -92,8 +94,10 @@ export function FormStagePage() {
       await action();
       setNotice(done);
       await load();
+      return true;
     } catch (e) {
       setError(errorText(e));
+      return false;
     }
   }
 
@@ -134,7 +138,7 @@ export function FormStagePage() {
     if (gate) text += "\n\n" + (gate.passed ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate) }) : t("Das Gate der Station ist nicht erfüllt: {gate}.", { gate: gateText(gate) }));
     if (differing > 0) text += "\n\n" + t("Quellen mit offenen Abweichungen: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: differing });
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
-    if (ok) await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."));
+    if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) refreshSidebar();
   }
 
   async function exportFile(kind: "table" | "frequencies" | "json") {
