@@ -249,8 +249,8 @@ Nur für Entwicklung und Tests.
 - **KI-Vorschlag:** Auf der Screening-Seite holt „KI-Vorschlag“ (anfangs Taste A) eine Einschätzung zum offenen
   Eintrag ein. Die App fragt eine selbst eingetragene API nach dem Muster von OpenAI (`chat/completions`), etwa
   ein lokales Ollama; Adresse, Modell und Prompt stehen in den Einstellungen, der API-Schlüssel im Schlüsselbund.
-  Der Prompt entsteht aus Titel, Fragestellung und Kriterien des Reviews und dem Eintrag (auf Wunsch mit
-  Autoren, Jahr, Zeitschrift); die Vorlage dazu lässt sich ändern, auch je Review. Für abweichende APIs lassen
+  Der Prompt entsteht aus Titel, Fragestellung und Kriterien des Reviews und dem Eintrag mit Jahr (auf
+  Wunsch auch Autoren und Zeitschrift); die Vorlage dazu lässt sich ändern, auch je Review. Für abweichende APIs lassen
   sich Pfad, zusätzliche Felder der Anfrage und die Stelle des Antworttexts einstellen. Ein Dialog zeigt
   Entscheidung, Grund und Begründung; übernehmen gibt die eigene Stimme ab, ablehnen lässt den Eintrag offen.
   Jeder Vorschlag steht mit Modell, Prüfsumme des Prompts und Ausgang im Log, in der Kette der Stufe: Solange

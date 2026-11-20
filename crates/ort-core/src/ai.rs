@@ -28,7 +28,7 @@ pub const PLACEHOLDERS: [&str; 5] = ["review", "questions", "criteria", "record"
 pub struct Options {
     /// Vorlage mit Platzhaltern wie `{{criteria}}`; leer heißt Standardvorlage.
     pub template: String,
-    /// Autoren, Jahr, Zeitschrift und DOI mitsenden.
+    /// Autoren, Zeitschrift und DOI mitsenden (das Jahr geht immer mit).
     pub publication: bool,
 }
 
@@ -150,7 +150,8 @@ pub fn criteria_block(criteria: &Criteria, element: impl Fn(&str) -> String) -> 
     out.join("\n\n")
 }
 
-/// Der Eintrag als Text. Publikationsangaben nur auf Wunsch, damit Autoren und Zeitschrift das Urteil
+/// Der Eintrag als Text. Das Jahr steht immer dabei, weil Kriterien oft einen Zeitraum nennen und die
+/// Screening-Seite es ebenfalls zeigt. Autoren, Zeitschrift und DOI nur auf Wunsch, damit sie das Urteil
 /// nicht färben.
 pub fn record_block(record: &RecordItem, publication: bool) -> String {
     let mut out = Vec::new();
@@ -160,9 +161,9 @@ pub fn record_block(record: &RecordItem, publication: bool) -> String {
         text => format!("{}: {text}", tr!("Abstract")),
     });
     out.extend(line(tr!("Schlagwörter"), &record.keywords));
+    out.extend(line(tr!("Jahr"), &record.year.map(|y| y.to_string()).unwrap_or_default()));
     if publication {
         out.extend(line(tr!("Autoren"), &record.authors));
-        out.extend(line(tr!("Jahr"), &record.year.map(|y| y.to_string()).unwrap_or_default()));
         out.extend(line(tr!("Zeitschrift"), &record.journal));
         out.extend(line(tr!("DOI"), &record.doi));
     }
@@ -423,7 +424,8 @@ mod tests {
 
         let plain = record_block(&record(), false);
         assert!(plain.contains("Titel: Migräne bei Erwachsenen") && plain.contains("Schlagwörter: Migräne"));
-        assert!(!plain.contains("Muster") && !plain.contains("2021") && !plain.contains("Kopfschmerz Journal"));
+        assert!(plain.contains("Jahr: 2021"), "das Jahr gehört immer dazu");
+        assert!(!plain.contains("Muster") && !plain.contains("Kopfschmerz Journal") && !plain.contains("10.1/x"));
         let full = record_block(&record(), true);
         assert!(full.contains("Autoren: Muster, A.") && full.contains("Jahr: 2021") && full.contains("DOI: 10.1/x"));
         let mut bare = record();

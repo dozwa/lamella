@@ -317,7 +317,7 @@ function AiRows({ value, onChange, onError }: { value: Ai; onChange: (next: Ai) 
       <Setting label={t("Verbindung")} hint={test && test !== "running" ? <span className={test.ok ? "test-ok" : "test-failed"}>{test.text}</span> : t("Schickt eine kurze Probe mit den Werten oben.")}>
         <button className="small" disabled={test === "running" || !value.enabled} onClick={runTest}>{test === "running" ? t("Probe läuft …") : t("Verbindung testen")}</button>
       </Setting>
-      <Switch label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Jahr, Zeitschrift und DOI. Ausgeschaltet urteilt die KI nur nach Titel, Abstract und Schlagwörtern.")} checked={value.publication} onChange={(publication) => set({ publication })} />
+      <Switch label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Zeitschrift und DOI. Ausgeschaltet urteilt die KI nur nach Titel, Abstract, Schlagwörtern und Jahr.")} checked={value.publication} onChange={(publication) => set({ publication })} />
       <PromptSetting label={t("Prompt fürs Screening")} value={value.prompt} onSave={(prompt) => set({ prompt })} onError={onError} />
       <PromptSetting label={t("Prompt für die Extraktion")} kind="extraction" value={value.extraction_prompt} onSave={(extraction_prompt) => set({ extraction_prompt })} onError={onError} />
       <Switch label={t("Erweitert")} hint={t("Für APIs, die vom Muster abweichen.")} checked={advanced} onChange={setAdvanced} />
@@ -556,7 +556,7 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
       </Group>
 
       <Group title={t("KI-Unterstützung")} footer={review.ai_allowed ? t("Adresse, Modell und Schlüssel stehen in den Einstellungen des Programms.") : t("Die Leitung hat KI-Vorschläge für dieses Review abgeschaltet. Diese Angaben wirken erst wieder, wenn sie erlaubt sind.")}>
-        <Setting label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Jahr, Zeitschrift und DOI.")}>
+        <Setting label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Zeitschrift und DOI; das Jahr geht immer mit.")}>
           <select
             value={project.ai_publication === null ? PROGRAM : project.ai_publication ? "yes" : "no"}
             aria-label={t("Publikationsangaben mitsenden")}

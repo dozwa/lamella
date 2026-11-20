@@ -132,7 +132,7 @@ pub struct Ai {
     pub prompt: String,
     /// Eigene Vorlage für den Prompt der Extraktion aus dem Volltext; leer heißt Standardvorlage.
     pub extraction_prompt: String,
-    /// Autoren, Jahr, Zeitschrift und DOI mitsenden.
+    /// Autoren, Zeitschrift und DOI mitsenden (das Jahr geht immer mit).
     pub publication: bool,
     /// Pfad des Endpunkts hinter der Adresse.
     pub path: String,

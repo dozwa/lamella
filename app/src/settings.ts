@@ -34,7 +34,7 @@ export interface Ai {
   prompt: string;
   /** Eigene Vorlage für den Prompt der Extraktion; leer heißt Standardvorlage. */
   extraction_prompt: string;
-  /** Autoren, Jahr, Zeitschrift und DOI mitsenden. */
+  /** Autoren, Zeitschrift und DOI mitsenden (das Jahr geht immer mit). */
   publication: boolean;
   path: string;
   /** JSON-Objekt, dessen Felder in die Anfrage kommen. */
