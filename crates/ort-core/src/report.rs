@@ -1387,7 +1387,7 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     out.push_str(&extraction_ai_text(data, &label, chart, limitations));
     if !is_sample(chart.station) {
         out.push_str(&match summary.fields.len() {
-            1 => tr!("\nErhoben wurden 1 Angabe:\n\n"),
+            1 => tr!("\nErhoben wurde 1 Angabe:\n\n"),
             n => tr!("\nErhoben wurden {} Angaben:\n\n", n),
         });
         for field in &summary.fields {
@@ -1399,6 +1399,10 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
                 line.push_str(&format!(" ({})", field.options.join(", ")));
             }
             if !field.analysis.trim().is_empty() {
+                // Ohne Beschreibung endet die Zeile noch nicht mit einem Satzzeichen.
+                if !line.ends_with(['.', '?', '!']) {
+                    line.push('.');
+                }
                 line.push_str(&tr!(" Auswertung: {}.", one_line(field.analysis.trim_end_matches('.'))));
             }
             out.push_str(&line);
@@ -1424,7 +1428,12 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
             }
         }
         out.push_str(". ");
-        if s.n_resolved > 0 {
+        if s.n_resolved > 0 && stage.config.decision_rule == "single_verified" {
+            out.push_str(&match s.n_resolved {
+                1 => tr!("1 Feld wurde bei der Prüfung berichtigt. "),
+                n => tr!("{} Felder wurden bei der Prüfung berichtigt. ", n),
+            });
+        } else if s.n_resolved > 0 {
             out.push_str(&match s.n_resolved {
                 1 => tr!("1 Feld wurde in der Klärung festgelegt. "),
                 n => tr!("{} Felder wurden in der Klärung festgelegt. ", n),

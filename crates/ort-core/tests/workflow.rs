@@ -1791,7 +1791,9 @@ fn reviews_without_a_checklist_in_the_template_get_none() {
 #[test]
 fn single_extraction_is_checked_by_a_second_person() {
     let t = team_before_charting();
-    t.owner.publish_form(&charting_form(json!({}))).unwrap();
+    let mut form = charting_form(json!({}));
+    form["fields"][1]["analysis"] = json!("Häufigkeit");
+    t.owner.publish_form(&form).unwrap();
     t.owner.override_gate("charting_pilot", "Formular aus einem früheren Review").unwrap();
     assert!(t
         .owner
@@ -1825,6 +1827,10 @@ fn single_extraction_is_checked_by_a_second_person() {
     let counts = t.owner.form_stage(&stage.id).unwrap().counts.unwrap();
     assert_eq!((counts.done, counts.open), (1, 3));
     assert!(!t.owner.close_stage(&stage.id).unwrap().gate.unwrap().passed, "drei Quellen fehlen noch");
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("1 Feld wurde bei der Prüfung berichtigt."), "{methods}");
+    assert!(!methods.contains("in der Klärung festgelegt"), "{methods}");
+    assert!(methods.contains("- Design (Kohorte, RCT). Auswertung: Häufigkeit."), "{methods}");
 }
 
 #[test]
