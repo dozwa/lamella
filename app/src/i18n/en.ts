@@ -180,6 +180,7 @@ export const en = {
   "Die Regeln sind nach dem Öffnen fest. Für andere Regeln öffnest du eine neue Stufe.": "The rules are fixed once the stage is open. For other rules, open a new stage.",
   "Die Reviews liegen fest im Datenordner der App; ein Ordner in einer Cloud kann die Dateien beschädigen. Weitergegeben werden Pakete, nie die Review-Dateien selbst.": "Reviews always live in the app’s data folder; a cloud folder can damage the files. Packages are passed on, never the review files themselves.",
   "Die Stufe ist geschlossen": "The stage is closed",
+  "Die letzte Entscheidung wurde noch gespeichert. Diese Eingabe gilt nicht; gib sie für den Eintrag, der jetzt offen ist, noch einmal.": "The last decision was still being saved. This input does not count; enter it again for the record that is open now.",
   "Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen.": "The stage is still blinded. Unblind it first and resolve what is open; then it can be closed.",
   "Offene Konflikte: {n}. Kläre sie zuerst; danach lässt sich die Stufe schließen.": "Open conflicts: {n}. Resolve them first; then the stage can be closed.",
   "Offene Konflikte: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.": "Open conflicts: {n}. They cannot be resolved once the stage is closed.",

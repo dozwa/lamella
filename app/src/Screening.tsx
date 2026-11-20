@@ -172,8 +172,17 @@ function Screening() {
     else show(next.record, null);
   }, [reviewId, stageId, filter, select, show]);
 
+  // Läuft das Speichern noch, gilt eine weitere Taste nicht: Der nächste Eintrag steht noch nicht da, und
+  // niemand soll über einen Eintrag abstimmen, den er nicht gesehen hat. Das sagt die Seite aber, statt die
+  // Taste still zu verschlucken. Die Sperre ist ein Ref, damit zwei Tasten im selben Augenblick nicht beide gelten.
+  const sending = useRef(false);
   const send = useCallback(async (action: (recordId: string) => Promise<void>, label: string) => {
-    if (!record || busy) return;
+    if (!record) return;
+    if (sending.current) {
+      setError(t("Die letzte Entscheidung wurde noch gespeichert. Diese Eingabe gilt nicht; gib sie für den Eintrag, der jetzt offen ist, noch einmal."));
+      return;
+    }
+    sending.current = true;
     setBusy(true);
     setError("");
     try {
@@ -183,9 +192,10 @@ function Screening() {
     } catch (e) {
       setError(errorText(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
-  }, [record, busy, advance]);
+  }, [record, advance]);
 
   const required = detail?.stage.reason_required ?? false;
   const reasonList = useMemo(() => (detail ? reasonsOf(detail.criteria) : []), [detail]);
