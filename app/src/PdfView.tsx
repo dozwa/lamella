@@ -434,9 +434,15 @@ export function PdfView({ load, onExternal, marks }: {
     const rects = lineRects(Array.from(range.getClientRects()), start.getBoundingClientRect());
     text = text.replace(/\s+/g, " ").trim();
     if (rects.length === 0 || !text) return;
-    const end = range.getBoundingClientRect();
+    // Die Farbwahl steht unter der letzten markierten Zeile, bei Platzmangel über der ersten. Das Rechteck der
+    // ganzen Auswahl taugt dafür nicht: pdf.js zieht beim Auswählen ein Hilfselement über die ganze Seite.
+    const box = start.getBoundingClientRect();
+    const [first, last] = [rects[0], rects[rects.length - 1]];
+    const at = (value: number, size: number) => (value / HIGHLIGHT_UNITS) * size;
+    const below = box.top + at(last[1] + last[3], box.height);
+    const above = box.top + at(first[1], box.height) - 56;
     setEditing(null);
-    setDraft({ page: Number(start.dataset.page), rects, text, x: end.left, y: Math.min(end.bottom, window.innerHeight - 60) });
+    setDraft({ page: Number(start.dataset.page), rects, text, x: box.left + at(last[0], box.width), y: below + 56 > window.innerHeight && above > 0 ? above : below });
   }
 
   async function add(color: string, comment: boolean) {
