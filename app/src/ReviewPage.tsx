@@ -198,6 +198,14 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
   const records = term(workflow.terms, "records", t("Einträge"));
   const stages = new Map(review.stages.map((s) => [s.id, s]));
   const unique = review.n_records - review.n_duplicates;
+  const external = review.n_external_duplicates;
+  const duplicates = review.n_duplicates > 0 && external > 0
+    ? t("{n} Dubletten erkannt, {m} vorab entfernt", { n: review.n_duplicates, m: formatNumber(external) })
+    : review.n_duplicates > 0
+      ? tn("{n} Dublette erkannt", "{n} Dubletten erkannt", review.n_duplicates)
+      : external > 0
+        ? tn("{n} Dublette vorab entfernt", "{n} Dubletten vorab entfernt", external)
+        : t("keine Dubletten");
   const blocking = workflow.stations.filter((s) => s.blocking);
   // Stationen ohne Abschlussregel werden nie „fertig“; sie taugen nicht als nächster Schritt.
   const next = workflow.stations.find((s) => s.available && s.state !== "done" && s.state !== "locked" && (s.blocking || s.kind === "screening" || s.kind === "form"));
@@ -207,7 +215,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
     <>
       <StationBar stations={workflow.stations} />
       <div className="stats compact">
-        <Stat label={capital(records)} value={formatNumber(unique)} detail={review.n_duplicates > 0 ? tn("{n} Dublette erkannt", "{n} Dubletten erkannt", review.n_duplicates) : t("keine Dubletten")} />
+        <Stat label={capital(records)} value={formatNumber(unique)} detail={duplicates} />
         <Stat label={t("Team")} value={review.members.length} detail={t("{n} mit Schreibrecht", { n: review.members.filter((m) => canVote(m.role)).length })} />
         <Stat label={t("Stufen")} value={review.stages.length} detail={openStages ? t("{n} offen", { n: openStages }) : t("keine offen")} />
         {blocking.length > 0 && (

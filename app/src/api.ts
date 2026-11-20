@@ -383,6 +383,8 @@ export interface ReviewDetail {
   members: Member[];
   n_records: number;
   n_duplicates: number;
+  /** Vor dem Import in anderen Anwendungen entfernte Dubletten (Vermerk der Leitung). */
+  n_external_duplicates: number;
   criteria: Criteria;
   stages: Stage[];
   imports: ImportBatch[];

@@ -453,7 +453,7 @@ export function installMock() {
       ];
       case "review_detail": return {
         id: a.reviewId, title: a.reviewId === "r2" ? "KI-gestützte Triage in der Notaufnahme" : "Digitale Interventionen bei Migräne",
-        role: "owner", me: me.actor_id, members, n_records: 40, n_duplicates: 2, criteria, ai_allowed: aiAllowed,
+        role: "owner", me: me.actor_id, members, n_records: 40, n_duplicates: 2, n_external_duplicates: 0, criteria, ai_allowed: aiAllowed,
         stages: a.reviewId === "r2" ? [] : [...stages, formStage],
         workflow: a.reviewId === "r2" ? freeWorkflow : jbiWorkflow,
         imports: [

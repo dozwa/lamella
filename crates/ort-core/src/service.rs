@@ -114,6 +114,8 @@ pub struct ReviewDetail {
     pub members: Vec<MemberView>,
     pub n_records: i64,
     pub n_duplicates: i64,
+    /// Dubletten, die vor dem Import in einer anderen Anwendung entfernt wurden (Vermerk der Leitung).
+    pub n_external_duplicates: i64,
     pub criteria: Criteria,
     pub stages: Vec<StageView>,
     pub imports: Vec<ImportView>,
@@ -1488,6 +1490,7 @@ impl Review {
             members: self.members()?,
             n_records,
             n_duplicates: n_exact + n_resolved,
+            n_external_duplicates: self.external_duplicates()?.iter().map(|x| x.removed).sum(),
             criteria: Criteria::from_payload(state.criteria.as_ref()),
             stages: self.list_stages()?,
             imports,
