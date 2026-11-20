@@ -5,6 +5,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   api,
   BUNDLE_FILTER,
+  RecordMatch,
+  TABLE_FILTER,
   canManage,
   canVote,
   ChainReport,
@@ -394,7 +396,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [blind, setBlind] = useState(rules.blind.value);
   const [minReviewers, setMinReviewers] = useState(rules.min_reviewers.value);
   const [maybeAs, setMaybeAs] = useState(rules.maybe_as.value ?? "");
-  const [verifyScope, setVerifyScope] = useState<"all" | "sample">("all");
+  const [verifyScope, setVerifyScope] = useState<"all" | "sample" | "list">("all");
+  const [listed, setListed] = useState<RecordMatch | null>(null);
+  const [verifyListed, setVerifyListed] = useState<RecordMatch | null>(null);
   const [verifyPercent, setVerifyPercent] = useState(20);
   const [reasonRequired, setReasonRequired] = useState(defaults.reason_required);
   const hasReasons = reasonsOf(review.criteria).length > 0;
@@ -403,6 +407,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const sources = term(review.workflow.terms, "sources", t("Quellen"));
   // In der Vorlage festgelegte Eingangsmenge bleibt fest; nur der freie Ablauf lässt die Wahl.
   const scopeFixed = review.workflow.published && !station.free_rounds;
+  // Eine Stichprobe darf auch als Liste kommen, etwa ein in einem anderen Programm gezogener Pilot.
+  const sampleStation = defaults.scope === "sample" && !isForm;
+  const missingList = (scope === "list" && !listed?.ids.length) || (single && !isForm && verifyScope === "list" && !verifyListed?.ids.length);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -410,12 +417,15 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       name, scope, blind: single ? false : blind, min_reviewers: minReviewers, maybe_as: maybeAs || null,
       kind: station.key,
       sample_size: scope === "sample" ? sampleSize : null,
+      record_ids: scope === "list" ? listed?.ids ?? [] : [],
       seed: null,
       source_stage: scope === "from_stage" ? sourceStage || null : null,
       station: station.key,
       decision_rule: decisionRule,
       conflict_rule: conflictRule,
-      verify: single && !isForm ? { scope: verifyScope, percent: verifyScope === "sample" ? verifyPercent : null } : null,
+      verify: single && !isForm
+        ? { scope: verifyScope, percent: verifyScope === "sample" ? verifyPercent : null, records: verifyScope === "list" ? verifyListed?.ids ?? [] : [] }
+        : null,
       reason_required: reasonRequired,
     });
   }
@@ -430,12 +440,22 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
         </Row>
         <Row>
           <label htmlFor="stage-scope">{t("Umfang")}</label>
-          <select id="stage-scope" value={scope} onChange={(e) => setScope(e.target.value)} disabled={scopeFixed && !isForm}>
+          <select id="stage-scope" value={scope} onChange={(e) => setScope(e.target.value)} disabled={scopeFixed && !isForm && !sampleStation}>
             <option value="sample">{isForm ? t("Stichprobe je Quellenart") : t("Zufallsstichprobe")}</option>
-            <option value="all">{isForm ? t("Alle eingeschlossenen {sources}", { sources }) : t("Alle {records} ohne Dubletten", { records })}</option>
-            {!isForm && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
+            {!isForm && (!scopeFixed || sampleStation) && <option value="list">{t("Vorgegebene Liste aus einer Datei")}</option>}
+            {(!scopeFixed || !sampleStation || isForm) && <option value="all">{isForm ? t("Alle eingeschlossenen {sources}", { sources }) : t("Alle {records} ohne Dubletten", { records })}</option>}
+            {!isForm && (!scopeFixed || !sampleStation) && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
           </select>
         </Row>
+        {scope === "list" && (
+          <Row>
+            <label>
+              {t("Liste")}
+              <small>{t("Tabelle mit Kennung, DOI, PMID oder Titel und Jahr, oder eine Kennung je Zeile")}</small>
+            </label>
+            <ListPicker review={review} value={listed} onChange={setListed} />
+          </Row>
+        )}
         {scope === "sample" && (
           <Row>
             <label htmlFor="stage-sample">{isForm ? t("{sources} je Quellenart", { sources }) : t("Größe der Stichprobe")}</label>
@@ -467,15 +487,16 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
             <span>{t("Eine Person extrahiert, eine zweite prüft jede {source}. Die Stufe ist nicht verblindet.", { source: term(review.workflow.terms, "source", t("Quelle")) })}</span>
           </Row>
         ) : single ? (
-          <Row>
+          <><Row>
             <label htmlFor="stage-verify">
               {t("Zweite Stimme für")}
               <small>{t("Die zweite Person sieht die Ausschlüsse; die Stufe ist nicht verblindet")}</small>
             </label>
             <span className="inline-actions">
-              <select id="stage-verify" value={verifyScope} onChange={(e) => setVerifyScope(e.target.value as "all" | "sample")}>
+              <select id="stage-verify" value={verifyScope} onChange={(e) => setVerifyScope(e.target.value as "all" | "sample" | "list")}>
                 <option value="all">{t("alle Ausschlüsse")}</option>
                 <option value="sample">{t("eine Stichprobe der Ausschlüsse")}</option>
+                <option value="list">{t("eine vorgegebene Liste, gleich wie entschieden")}</option>
               </select>
               {verifyScope === "sample" && (
                 <>
@@ -484,6 +505,15 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
               )}
             </span>
           </Row>
+          {verifyScope === "list" && (
+            <Row>
+              <label>
+                {t("Prüfmenge")}
+                <small>{t("Die zweite Person bewertet jeden Eintrag der Liste")}</small>
+              </label>
+              <ListPicker review={review} value={verifyListed} onChange={setVerifyListed} />
+            </Row>
+          )}</>
         ) : (
           <Row>
             <label htmlFor="stage-min">
@@ -532,9 +562,44 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       <p className="hint">{t("Die Regeln sind nach dem Öffnen fest. Für andere Regeln öffnest du eine neue Stufe.")}</p>
       <div className="sheet-actions">
         <button type="button" onClick={onCancel}>{t("Abbrechen")}</button>
-        <button className="primary" type="submit">{t("Stufe öffnen")}</button>
+        <button className="primary" type="submit" disabled={missingList}>{t("Stufe öffnen")}</button>
       </div>
     </form>
+  );
+}
+
+/** Liest eine Liste von Einträgen aus einer Datei und zeigt, was zugeordnet wurde. */
+function ListPicker({ review, value, onChange }: { review: ReviewDetail; value: RecordMatch | null; onChange: (m: RecordMatch | null) => void }) {
+  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+
+  async function pick() {
+    const path = await open({ multiple: false, directory: false, defaultPath: await folder("export", review.id), filters: TABLE_FILTER });
+    if (typeof path !== "string") return;
+    setError("");
+    try {
+      onChange(await api.matchRecords(review.id, path));
+      setName(path.split("/").pop() ?? path);
+    } catch (e) {
+      onChange(null);
+      setError(errorText(e));
+    }
+  }
+
+  const records = term(review.workflow.terms, "records", t("Einträge"));
+  return (
+    <div className="list-picker">
+      <button type="button" onClick={pick}>{value ? t("Andere Datei…") : t("Datei wählen…")}</button>
+      {value && (
+        <p className="hint">
+          {t("{file}: {n} {records} aus {rows} Zeilen zugeordnet.", { file: name, n: formatNumber(value.ids.length), records, rows: formatNumber(value.n_rows) })}
+          {value.unmatched.length > 0 && (
+            <> {t("Ohne Treffer: {list}", { list: value.unmatched.slice(0, 5).join(" · ") + (value.unmatched.length > 5 ? " …" : "") })}</>
+          )}
+        </p>
+      )}
+      {error && <Banner kind="error">{error}</Banner>}
+    </div>
   );
 }
 

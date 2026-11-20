@@ -967,7 +967,15 @@ fn stage_instance_opened(p: &Value) -> Check {
     optional(p, "form_version", |p, key| integer(p, key, 1))?;
     optional(p, "verify", |p, key| {
         let v = &p[key];
-        one_of(v, "scope", &["all", "sample"]).map_err(|e| tr!("Feld „{}“: {}", key, e))?;
+        one_of(v, "scope", &["all", "sample", "list"]).map_err(|e| tr!("Feld „{}“: {}", key, e))?;
+        if v["scope"] == "list" {
+            let ok = v.get("records").and_then(Value::as_array).is_some_and(|items| {
+                !items.is_empty() && items.iter().all(|r| r.as_str().is_some_and(|r| Uuid::parse_str(r).is_ok()))
+            });
+            if !ok {
+                return Err(tr!("Feld „{}“: Die Liste der zu prüfenden Einträge fehlt oder ist ungültig.", key));
+            }
+        }
         if v["scope"] == "sample" {
             let percent = v.get("percent").and_then(Value::as_i64);
             if !percent.is_some_and(|n| (1..=100).contains(&n)) {

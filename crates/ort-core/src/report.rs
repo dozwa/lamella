@@ -331,7 +331,7 @@ fn units<'a>(workflow: &Workflow, stages: &'a [StageState]) -> Vec<Unit<'a>> {
         if station.free_rounds {
             // Freier Ablauf: Jede Stufe ist eine Ebene, in der Reihenfolge ihrer Eröffnung.
             for stage in stages.iter().filter(|s| own.iter().any(|o| o.config.id == s.config.id)) {
-                if stage.config.scope.as_deref() == Some("sample") {
+                if stage.config.is_sample() {
                     continue;
                 }
                 out.push(Unit {
@@ -1043,11 +1043,18 @@ impl Review {
         let Some(last) = stages.last() else { return String::new() };
         let config = &last.config;
         let mut out = String::new();
-        let pilot = is_sample(station) || config.scope.as_deref() == Some("sample");
+        let pilot = is_sample(station) || config.is_sample();
         if pilot {
-            out.push_str(&match stages.len() {
-                1 => tr!("Vor der Auswahl bewertete das Team in 1 Runde eine Zufallsstichprobe. "),
-                n => tr!("Vor der Auswahl bewertete das Team in {} Runden eine Zufallsstichprobe. ", n),
+            let listed = stages.iter().all(|s| s.config.scope.as_deref() == Some("list"));
+            out.push_str(&match (stages.len(), listed) {
+                (1, false) => tr!("Vor der Auswahl bewertete das Team in 1 Runde eine Zufallsstichprobe. "),
+                (n, false) => tr!("Vor der Auswahl bewertete das Team in {} Runden eine Zufallsstichprobe. ", n),
+                (1, true) => tr!(
+                    "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe von {} {}. ",
+                    config.n_records,
+                    records
+                ),
+                (n, true) => tr!("Vor der Auswahl bewertete das Team in {} Runden vorgegebene Stichproben. ", n),
             });
             if let Some(p) = station.gate.iter().find(|g| g.check == "agreement_min").and_then(|g| g.percent) {
                 out.push_str(&tr!("Für den Übergang waren mindestens {} Übereinstimmung verlangt. ", percent(p)));
@@ -1057,6 +1064,21 @@ impl Review {
         // Regel der Auswahl
         let sources = &data.flow.sources_term;
         match config.decision_rule.as_str() {
+            "single_verified" if config.verify.as_ref().is_some_and(|v| v.scope == "list") => {
+                let n = config.verify.as_ref().map_or(0, |v| v.records.len());
+                out.push_str(&tr!(
+                    "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe von {} {} ebenfalls. ",
+                    n,
+                    records
+                ));
+                limitations.push(tr!(
+                    "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe von {} {}. Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n",
+                    label,
+                    n,
+                    records,
+                    sources
+                ));
+            }
             "single_verified" => match config.verify.as_ref().filter(|v| v.scope == "sample").and_then(|v| v.percent) {
                 Some(p) => {
                     out.push_str(&tr!(

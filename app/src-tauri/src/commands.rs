@@ -13,6 +13,7 @@ use ort_core::fulltext::{
 };
 use ort_core::guidance::{self, Guideline};
 use ort_core::highlights::{Highlight, NewHighlight};
+use ort_core::matching::RecordMatch;
 use ort_core::projection::SuggestionInfo;
 use ort_core::protocol::Protocol;
 use ort_core::registration::{OsfImport, RegistrationDraft};
@@ -268,6 +269,14 @@ pub async fn records_import(
 }
 
 // ---------------------------------------------------------------- Suche und Dubletten
+
+/// Ordnet die Zeilen einer Datei aus einem anderen Programm den Einträgen zu, etwa eine dort
+/// gezogene Stichprobe.
+#[tauri::command]
+pub async fn records_match(state: State<'_, AppState>, review_id: String, path: String) -> Res<RecordMatch> {
+    let bytes = std::fs::read(&path).map_err(err)?;
+    open(&state, &review_id)?.match_records(&String::from_utf8_lossy(&bytes)).map_err(err)
+}
 
 #[tauri::command]
 pub async fn searches(state: State<'_, AppState>, review_id: String) -> Res<Vec<SearchView>> {

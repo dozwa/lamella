@@ -153,22 +153,45 @@ pub struct StageConfig {
     pub form_version: Option<i64>,
 }
 
+impl StageConfig {
+    /// Ob die Stufe nur eine Stichprobe bewertet: zufällig gezogen (`sample`) oder als Liste
+    /// vorgegeben (`list`), etwa ein Pilot, der in einem anderen Programm gezogen wurde.
+    pub fn is_sample(&self) -> bool {
+        matches!(self.scope.as_deref(), Some("sample" | "list"))
+    }
+}
+
 /// Zweite Stimme für Ausschlüsse bei der Regel `single_verified`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Verify {
-    /// `all` oder `sample`.
+    /// `all`, `sample` oder `list`.
     pub scope: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub percent: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<i64>,
+    /// Bei `list`: die vorgegebene Prüfmenge, etwa eine anderswo gezogene Stichprobe.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<String>,
 }
 
 impl Verify {
+    /// Ob die erste Stimme zu diesem Eintrag eine zweite braucht. Bei `all` und `sample` gilt das
+    /// nur für Ausschlüsse, bei `list` für jede Entscheidung über einen Eintrag der Liste: Die
+    /// Liste ist eine Stichprobe der Entscheidungen, nicht der Ausschlüsse.
+    pub fn wants_second(&self, record_id: &str, excluded: bool) -> bool {
+        match self.scope.as_str() {
+            "list" => self.records.iter().any(|r| r == record_id),
+            _ => excluded && self.covers(record_id),
+        }
+    }
+
     /// Ob ein Eintrag zur Prüfmenge gehört. Hängt nur an Seed und ID und ist damit für alle gleich.
     pub fn covers(&self, record_id: &str) -> bool {
-        if self.scope != "sample" {
-            return true;
+        match self.scope.as_str() {
+            "list" => return self.records.iter().any(|r| r == record_id),
+            "sample" => {}
+            _ => return true,
         }
         let digest = sha256_hex(format!("{}:{record_id}", self.seed.unwrap_or(0)).as_bytes());
         let bucket = u32::from_str_radix(&digest[..8], 16).unwrap_or(0) % 100;
@@ -448,7 +471,7 @@ impl StageState {
                     let excluded = value.as_deref() == Some("exclude");
                     let needed = match rule {
                         "liberal" => min.max(2),
-                        "single_verified" if excluded && self.needs_second_vote(&record) => 2,
+                        "single_verified" if self.needs_second_vote(&record, excluded) => 2,
                         "single_verified" => 1,
                         _ => min,
                     };
@@ -465,9 +488,18 @@ impl StageState {
             .collect()
     }
 
-    /// Bei `single_verified`: ob ein Ausschluss dieses Eintrags eine zweite Stimme braucht.
-    pub fn needs_second_vote(&self, record_id: &str) -> bool {
-        self.config.verify.as_ref().is_none_or(|v| v.covers(record_id))
+    /// Bei `single_verified`: ob die erste Stimme zu diesem Eintrag eine zweite braucht; `excluded`
+    /// sagt, ob sie ausschließt. Ohne Angabe zur Prüfung braucht jeder Ausschluss eine zweite.
+    pub fn needs_second_vote(&self, record_id: &str, excluded: bool) -> bool {
+        match &self.config.verify {
+            Some(v) => v.wants_second(record_id, excluded),
+            None => excluded,
+        }
+    }
+
+    /// Ob die Stufe nur eine Stichprobe bewertet: zufällig gezogen oder als Liste vorgegeben.
+    pub fn is_sample(&self) -> bool {
+        self.config.is_sample()
     }
 
     /// Ob der Eintrag der Person vorgelegt wird: immer, solange die Stufe nicht geteilt ist, sonst nur
@@ -496,7 +528,7 @@ impl StageState {
             "liberal" => !votes.iter().any(|(_, v)| mapped(v) == "include"),
             "single_verified" => {
                 votes.is_empty()
-                    || (votes.len() == 1 && mapped(votes[0].1) == "exclude" && self.needs_second_vote(record_id))
+                    || (votes.len() == 1 && self.needs_second_vote(record_id, mapped(votes[0].1) == "exclude"))
             }
             _ => true,
         }

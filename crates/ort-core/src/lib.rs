@@ -32,6 +32,7 @@ pub mod guidance;
 pub mod highlights;
 pub mod i18n;
 pub mod import;
+pub mod matching;
 pub mod projection;
 pub mod protocol;
 pub mod registration;

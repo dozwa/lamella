@@ -257,7 +257,6 @@
   "Die KI weist den Zugang ab ({}). Prüfe den API-Schlüssel in den Einstellungen.": "The AI refuses access ({}). Check the API key in the settings.",
   "Die Leitung hat KI-Vorschläge für dieses Review abgeschaltet.": "The lead has switched off AI suggestions for this review.",
   "Die Maybe-Regel muss leer, include oder exclude sein.": "The Maybe rule must be empty, include or exclude.",
-  "Die Prüfung gilt für alle Ausschlüsse oder für eine Stichprobe.": "Verification covers all exclusions or a sample.",
   "Die Quelle fehlt, z. B. MEDLINE oder ClinicalTrials.gov.": "The source is missing, e.g. MEDLINE or ClinicalTrials.gov.",
   "Die Quellenart hat höchstens {} Zeichen.": "The source type has at most {} characters.",
   "Die Records in der Datei passen nicht zur signierten Prüfsumme ihres Imports.": "The records in the file do not match the signed checksum of their import.",
@@ -985,5 +984,16 @@
   "1 Feld wurde bei der Prüfung berichtigt. ": "1 field was corrected during verification. ",
   "{} Felder wurden bei der Prüfung berichtigt. ": "{} fields were corrected during verification. ",
   "\nErhoben wurde 1 Angabe:\n\n": "\n1 item was charted:\n\n",
-  "Freie Texte schreibst du knapp und in der Sprache, in der die Felder des Formulars beschriftet sind, auch wenn der Volltext eine andere Sprache hat; das gilt auch für kurze Angaben wie Länder oder Orte. Ein Zitat bleibt wörtlich in der Sprache des Volltexts.": "Write free text briefly and in the language the form's fields are labelled in, even if the full text is in another language; this also applies to short entries such as countries or places. A quote stays verbatim in the language of the full text."
+  "Freie Texte schreibst du knapp und in der Sprache, in der die Felder des Formulars beschriftet sind, auch wenn der Volltext eine andere Sprache hat; das gilt auch für kurze Angaben wie Länder oder Orte. Ein Zitat bleibt wörtlich in der Sprache des Volltexts.": "Write free text briefly and in the language the form's fields are labelled in, even if the full text is in another language; this also applies to short entries such as countries or places. A quote stays verbatim in the language of the full text.",
+  "Feld „{}“: Die Liste der zu prüfenden Einträge fehlt oder ist ungültig.": "Field “{}”: the list of records to verify is missing or invalid.",
+  "Ungültige ID eines Eintrags.": "Invalid record ID.",
+  "Die Liste der zu prüfenden Einträge ist leer.": "The list of records to verify is empty.",
+  "Die Prüfung gilt für alle Ausschlüsse, eine Stichprobe oder eine vorgegebene Liste.": "Verification covers all exclusions, a sample or a given list.",
+  "Die Liste der Einträge für diese Stufe ist leer.": "The list of records for this stage is empty.",
+  "{} Einträge der Liste sind nicht im Review oder als Dublette entfernt.": "{} records of the list are not in the review or were removed as duplicates.",
+  "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe von {} {}. ": "Before the selection, the team screened a given sample of {} {} in 1 round. ",
+  "Vor der Auswahl bewertete das Team in {} Runden vorgegebene Stichproben. ": "Before the selection, the team screened given samples in {} rounds. ",
+  "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe von {} {} ebenfalls. ": "One person screened each record; a second person also screened a given sample of {} {}. ",
+  "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe von {} {}. Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n": "- In “{}”, only one person screened each record; a second screened a given sample of {} {}. This departs from two independent votes per record; some eligible {} may therefore be missing.\n",
+  "Die Datei enthält keine Zeilen.": "The file contains no rows."
 }

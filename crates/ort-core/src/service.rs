@@ -23,6 +23,7 @@ use crate::event::{now_timestamp, parse_public_key, sha256_hex, Event, Identity,
 use crate::forms::PILOT_PER_TYPE;
 use crate::fulltext::FullText;
 use crate::import;
+use crate::matching;
 use crate::projection::{FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify, VoteInfo};
 use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
@@ -480,6 +481,9 @@ pub struct OpenStage {
     pub reason_required: Option<bool>,
     /// Formular einer Formular-Stufe. Ohne Angabe das einzige mit dem Zweck der Station.
     pub form_id: Option<Uuid>,
+    /// Bei `scope = "list"`: die vorgegebenen Einträge, etwa ein anderswo gezogener Pilot.
+    #[serde(default)]
+    pub record_ids: Vec<Uuid>,
 }
 
 impl Default for OpenStage {
@@ -500,6 +504,7 @@ impl Default for OpenStage {
             verify: None,
             reason_required: None,
             form_id: None,
+            record_ids: Vec::new(),
         }
     }
 }
@@ -801,6 +806,7 @@ impl Review {
             verify: None,
             reason_required: Some(d.reason_required),
             form_id: None,
+            record_ids: Vec::new(),
         })
     }
 
@@ -1613,16 +1619,40 @@ impl Review {
                     "Bei „eine Stimme mit Prüfung“ sieht die zweite Person die Ausschlüsse. Die Stufe kann deshalb nicht verblindet sein."
                 )));
             }
-            let mut verify = params.verify.clone().unwrap_or(Verify { scope: "all".into(), percent: None, seed: None });
+            let mut verify = params.verify.clone().unwrap_or(Verify {
+                scope: "all".into(),
+                percent: None,
+                seed: None,
+                records: vec![],
+            });
+            if verify.scope != "list" {
+                verify.records.clear();
+            }
             match verify.scope.as_str() {
                 "all" => (verify.percent, verify.seed) = (None, None),
+                "list" => {
+                    (verify.percent, verify.seed) = (None, None);
+                    let ids: Vec<Uuid> = verify
+                        .records
+                        .iter()
+                        .map(|r| Uuid::parse_str(r).map_err(|_| invalid(tr!("Ungültige ID eines Eintrags."))))
+                        .collect::<Result<_>>()?;
+                    verify.records = self.active_ids(&ids)?.into_iter().map(|id| id.to_string()).collect();
+                    if verify.records.is_empty() {
+                        return Err(invalid(tr!("Die Liste der zu prüfenden Einträge ist leer.")));
+                    }
+                }
                 "sample" => {
                     if !verify.percent.is_some_and(|p| (1..=100).contains(&p)) {
                         return Err(invalid(tr!("Der Anteil der Stichprobe muss zwischen 1 und 100 Prozent liegen.")));
                     }
                     verify.seed = Some(verify.seed.unwrap_or_else(|| rand::thread_rng().gen_range(1..2_147_483_647)));
                 }
-                _ => return Err(invalid(tr!("Die Prüfung gilt für alle Ausschlüsse oder für eine Stichprobe."))),
+                _ => {
+                    return Err(invalid(tr!(
+                        "Die Prüfung gilt für alle Ausschlüsse, eine Stichprobe oder eine vorgegebene Liste."
+                    )))
+                }
             }
             Some(verify)
         } else {
@@ -1644,7 +1674,7 @@ impl Review {
         let source_stage = params.source_stage.or(view.defaults.as_ref().and_then(|d| d.source_stage));
 
         let resolutions = self.resolutions()?;
-        let sample_scope = params.scope == "sample";
+        let sample_scope = matches!(params.scope.as_str(), "sample" | "list");
         let mut seed = params.seed;
         let ids: Vec<String> = match params.scope.as_str() {
             "all" | "sample" if is_form => {
@@ -1652,6 +1682,13 @@ impl Review {
                 self.form_stage_ids(per_type, &mut seed)?
             }
             _ if is_form => return Err(invalid(tr!("Eine Formular-Stufe bekommt alle Quellen oder eine Stichprobe."))),
+            "list" => {
+                let ids = self.active_ids(&params.record_ids)?;
+                if ids.is_empty() {
+                    return Err(invalid(tr!("Die Liste der Einträge für diese Stufe ist leer.")));
+                }
+                ids.into_iter().map(|id| id.to_string()).collect()
+            }
             "from_stage" => {
                 let source_id = source_stage.ok_or_else(|| invalid(tr!("Quellstufe fehlt.")))?;
                 let source = self.stage_state(&source_id)?;
@@ -1745,7 +1782,7 @@ impl Review {
             "name": name, "kind": params.kind, "blind": params.blind, "min_reviewers": params.min_reviewers,
             "maybe_as": params.maybe_as, "criteria_version": criteria.version.to_string(),
             "scope": params.scope, "sample_size": if sample_scope { Some(ids.len()) } else { None },
-            "seed": if sample_scope { seed } else { None },
+            "seed": if params.scope == "sample" { seed } else { None },
             "source_stage": if params.scope == "from_stage" { source_stage.map(|s| s.to_string()) } else { None },
             "n_records": ids.len(), "record_ids_sha256": self.store.assignment_digest(&stage_id)?,
             "station": key, "round": round, "decision_rule": decision_rule, "conflict_rule": conflict_rule,
@@ -1758,6 +1795,43 @@ impl Review {
         self.append("StageInstanceOpened", Some(stage_id), payload)?;
         tx.commit()?;
         self.get_stage(&stage_id)
+    }
+
+    /// Einträge des Reviews ohne entfernte Dubletten.
+    pub(crate) fn active_records(&self) -> Result<Vec<RecordRow>> {
+        let resolutions = self.resolutions()?;
+        Ok(self
+            .store
+            .records_where("WHERE duplicate_of IS NULL", &[])?
+            .into_iter()
+            .filter(|r| !resolutions.is_removed(&r.id))
+            .collect())
+    }
+
+    /// Ordnet die Zeilen einer Datei aus einem anderen Programm den Einträgen zu, etwa eine dort
+    /// gezogene Stichprobe. Nur eine Projektion; gespeichert wird nichts.
+    pub fn match_records(&self, text: &str) -> Result<matching::RecordMatch> {
+        require(&self.state()?, &self.me.actor_id, &WRITE_ROLES)?;
+        let table = matching::read_table(text);
+        if table.rows.is_empty() {
+            return Err(invalid(tr!("Die Datei enthält keine Zeilen.")));
+        }
+        Ok(matching::match_table(&table, &self.active_records()?))
+    }
+
+    /// Prüft eine vorgegebene Liste von Einträgen: Jeder muss im Review sein und darf keine entfernte
+    /// Dublette sein. Gibt die Liste ohne Wiederholungen in ihrer Reihenfolge zurück.
+    fn active_ids(&self, ids: &[Uuid]) -> Result<Vec<Uuid>> {
+        let active: BTreeSet<Uuid> = self.active_records()?.into_iter().map(|r| r.id).collect();
+        let unknown = ids.iter().filter(|id| !active.contains(id)).count();
+        if unknown > 0 {
+            return Err(invalid(tr!(
+                "{} Einträge der Liste sind nicht im Review oder als Dublette entfernt.",
+                unknown
+            )));
+        }
+        let mut seen = BTreeSet::new();
+        Ok(ids.iter().copied().filter(|id| seen.insert(*id)).collect())
     }
 
     pub fn unblind_stage(&self, stage_id: &Uuid) -> Result<()> {
@@ -1804,7 +1878,7 @@ impl Review {
             )));
         }
         let open = self.open_conflicts(&stage)?;
-        if open > 0 && stage.config.scope.as_deref() != Some("sample") {
+        if open > 0 && !stage.is_sample() {
             return Err(conflict(match stage.config.form_id {
                 Some(_) => tr!(
                     "Quellen mit offenen Abweichungen: {}. Kläre sie zuerst; danach lässt sich die Stufe schließen.",
@@ -2160,12 +2234,12 @@ impl Review {
         if stage.config.decision_rule == "single_verified" && !stage.blind_active() {
             let others: Vec<(&Uuid, &VoteInfo)> =
                 stage.votes.iter().filter(|((r, a), _)| *r == record && *a != me).map(|((_, a), v)| (a, v)).collect();
-            let first = others.first().filter(|_| others.len() == 1 && stage.needs_second_vote(&record));
             let excluded = |v: &VoteInfo| {
                 v.decision == "exclude"
                     || (v.decision == "maybe" && stage.config.maybe_as.as_deref() == Some("exclude"))
             };
-            if let Some((actor, v)) = first.filter(|(_, v)| excluded(v)) {
+            let first = others.first().filter(|_| others.len() == 1);
+            if let Some((actor, v)) = first.filter(|(_, v)| stage.needs_second_vote(&record, excluded(v))) {
                 verifying = Some(ConflictVote {
                     name: self.name_of(actor)?,
                     decision: v.decision.clone(),

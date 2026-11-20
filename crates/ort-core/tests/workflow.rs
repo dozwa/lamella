@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common::{criteria, person, retrieve_fulltexts, search, send_package, send_return, wire, Team, SECOND_SOURCE};
 use ort_core::error::Error;
@@ -303,7 +303,7 @@ fn single_verified_rule_matches_hand_calculation() {
     assert!(t.owner.open_stage(&blind).unwrap_err().to_string().contains("nicht verblindet"));
 
     let stage = open(&t, "screening", |p| p.decision_rule = Some("single_verified".into()));
-    assert_eq!(stage.verify, Some(Verify { scope: "all".into(), percent: None, seed: None }));
+    assert_eq!(stage.verify, Some(Verify { scope: "all".into(), percent: None, seed: None, records: vec![] }));
     let [a, b, c, d]: [String; 4] = order(&t, &stage.id).try_into().unwrap();
     for (record, decision) in [(&a, "include"), (&b, "exclude"), (&c, "exclude"), (&d, "maybe")] {
         vote(&t.r1, &stage.id, record, decision);
@@ -354,7 +354,7 @@ fn verification_sample_can_be_recomputed_from_seed_and_id() {
     let t = Team::with_template(Some("free"));
     let stage = open(&t, "screening", |p| {
         p.decision_rule = Some("single_verified".into());
-        p.verify = Some(Verify { scope: "sample".into(), percent: Some(50), seed: Some(11) });
+        p.verify = Some(Verify { scope: "sample".into(), percent: Some(50), seed: Some(11), records: vec![] });
     });
     let verify = stage.verify.clone().unwrap();
     // Nachrechnen ohne die App: SHA-256 über „Seed:ID“, erste acht Hex-Stellen, Rest bei Teilung durch 100.
@@ -379,10 +379,57 @@ fn verification_sample_can_be_recomputed_from_seed_and_id() {
     // Ohne Seed würfelt die App einen und schreibt ihn in die Stufe; ohne Anteil geht es nicht.
     let mut params = t.owner.stage_defaults("screening").unwrap();
     params.decision_rule = Some("single_verified".into());
-    params.verify = Some(Verify { scope: "sample".into(), percent: Some(20), seed: None });
+    params.verify = Some(Verify { scope: "sample".into(), percent: Some(20), seed: None, records: vec![] });
     assert!(t.owner.open_stage(&params).unwrap().verify.unwrap().seed.is_some());
-    params.verify = Some(Verify { scope: "sample".into(), percent: None, seed: None });
+    params.verify = Some(Verify { scope: "sample".into(), percent: None, seed: None, records: vec![] });
     assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))));
+}
+
+#[test]
+fn a_sample_and_a_verification_set_can_be_given_as_a_list() {
+    let t = Team::with_template(Some("free"));
+    let ids: Vec<Uuid> = t.owner.records(None, false).unwrap().iter().map(|r| r.id).collect();
+    // Ein anderswo gezogener Pilot: genau diese Einträge, doppelte Angaben zählen einmal.
+    let pilot = open(&t, "screening", |p| {
+        p.name = "Pilot".into();
+        p.scope = "list".into();
+        p.record_ids = vec![ids[2], ids[0], ids[2]];
+    });
+    assert_eq!((pilot.scope.as_deref(), pilot.n_records, pilot.seed), (Some("list"), 2, None));
+    let listed: BTreeSet<String> = order(&t, &pilot.id).into_iter().collect();
+    assert_eq!(listed, [ids[0], ids[2]].iter().map(|i| i.to_string()).collect());
+    let mut params = t.owner.stage_defaults("screening").unwrap();
+    params.scope = "list".into();
+    params.record_ids = vec![Uuid::new_v4()];
+    assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))), "unbekannter Eintrag");
+    params.record_ids = vec![];
+    assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))), "leere Liste");
+
+    // Prüfmenge als Liste: Die zweite Person bewertet jeden Eintrag der Liste, gleich wie die erste
+    // entschieden hat; außerhalb der Liste gilt die erste Stimme.
+    let stage = open(&t, "screening", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.blind = false;
+        p.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![ids[0].to_string()] });
+    });
+    let (a, b) = (ids[0].to_string(), ids[1].to_string());
+    for record in order(&t, &stage.id) {
+        vote(&t.r1, &stage.id, &record, if record == a { "include" } else { "exclude" });
+    }
+    send_return(&t.r1, &t.owner);
+    send_package(&t.owner, &t.r2);
+    let finals = t.owner.final_decisions(&stage.id).unwrap();
+    assert_eq!(finals[&a].status, "pending", "auch ein Einschluss der Liste braucht die zweite Stimme");
+    assert_eq!((finals[&b].decision.as_deref(), finals[&b].status), (Some("exclude"), "single"));
+    assert_eq!(t.r2.next_record(&stage.id).unwrap().record.map(|r| r.id.to_string()), Some(a.clone()));
+    assert_eq!(t.r2.stage_record(&stage.id, &a).unwrap().verifying.unwrap().decision, "include");
+    let mut params = t.owner.stage_defaults("screening").unwrap();
+    params.decision_rule = Some("single_verified".into());
+    params.blind = false;
+    params.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![] });
+    assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))), "leere Prüfmenge");
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("eine zweite Person bewertete eine vorgegebene Stichprobe von 1 "), "{methods}");
 }
 
 #[test]
@@ -1116,7 +1163,7 @@ fn abbreviated_selection_is_named_as_a_limitation() {
         p.blind = false;
         p.min_reviewers = 1;
         p.decision_rule = Some("single_verified".into());
-        p.verify = Some(Verify { scope: "sample".into(), percent: Some(20), seed: Some(7) });
+        p.verify = Some(Verify { scope: "sample".into(), percent: Some(20), seed: Some(7), records: vec![] });
     });
     let report = t.owner.report().unwrap();
     assert_eq!(report.problems, Vec::<String>::new());

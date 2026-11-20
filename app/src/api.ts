@@ -89,9 +89,18 @@ export interface Stage {
 
 /** Zweite Stimme für Ausschlüsse bei der Regel „eine Stimme mit Prüfung“. */
 export interface Verify {
-  scope: "all" | "sample";
+  scope: "all" | "sample" | "list";
   percent?: number | null;
   seed?: number | null;
+  /** Bei `list`: die vorgegebene Prüfmenge. */
+  records?: string[];
+}
+
+/** Zeilen einer Datei, den Einträgen des Reviews zugeordnet. */
+export interface RecordMatch {
+  ids: string[];
+  n_rows: number;
+  unmatched: string[];
 }
 
 /** Eine Regel der Vorlage und ob sie beim Öffnen einer Stufe geändert werden darf. */
@@ -790,6 +799,8 @@ export interface StageParams {
   verify: Verify | null;
   reason_required: boolean | null;
   form_id?: string | null;
+  /** Bei `scope = "list"`: die vorgegebenen Einträge. */
+  record_ids?: string[];
 }
 
 export const RULE_LABEL: Record<string, string> = {
@@ -1183,6 +1194,7 @@ export const api = {
   fulltextUnavailable: (reviewId: string, recordId: string, reason: string) =>
     call<void>("fulltext_unavailable", { reviewId, recordId, reason }),
   resetFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_reset", { reviewId, recordId }),
+  matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */
   readFulltext: (reviewId: string, recordId: string) => call<ArrayBuffer>("fulltext_read", { reviewId, recordId }),
@@ -1287,6 +1299,9 @@ export const api = {
   openFeedback: (channel: "email" | "github", kind: "bug" | "feature", title: string, body: string) =>
     call<void>("feedback_open", { channel, kind, title, body }),
 };
+
+/** Tabellen und Listen aus anderen Programmen: Stichproben, Entscheidungen, KI-Läufe. */
+export const TABLE_FILTER = [{ name: t("Tabelle oder Liste"), extensions: ["csv", "tsv", "txt"] }];
 
 export const BUNDLE_FILTER = [{ name: t("Paket oder Rückmeldung"), extensions: ["ortpkg", "ortvotes"] }];
 
