@@ -426,7 +426,7 @@ fn only_the_lead_may_write_workflow_events() {
         copy.store().append(copy.me(), event_type, stage, payload).unwrap();
         let report = merge(&t.owner, &wire(&export_return(&copy).unwrap())).unwrap();
         assert_eq!(report.accepted, 0, "{event_type}");
-        assert!(report.rejected[0].contains("Owner und Admins"), "{event_type}: {:?}", report.rejected);
+        assert!(report.rejected[0].contains("Leitung und Admins"), "{event_type}: {:?}", report.rejected);
     }
     assert_eq!(t.owner.detail().unwrap().workflow.version, 1);
     assert_eq!(states(&t.owner)["pilot_title_abstract"], "running");
@@ -1658,7 +1658,7 @@ fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() 
     let forged = json!({"registered_on": "2025-01-01", "registry": "PROSPERO", "identifier": "", "note": ""});
     t.r1.store().append(t.r1.me(), "ProtocolRegistered", None, forged).unwrap();
     let report = merge(&t.owner, &wire(&export_return(&t.r1).unwrap())).unwrap();
-    assert!(report.rejected.iter().any(|r| r.contains("Owner und Admins")), "{:?}", report.rejected);
+    assert!(report.rejected.iter().any(|r| r.contains("Leitung und Admins")), "{:?}", report.rejected);
     assert_eq!(t.owner.protocol().unwrap().registration.unwrap().registry, "OSF");
 }
 
@@ -1825,7 +1825,7 @@ fn form_events_are_checked_when_a_file_is_read() {
     assert!(rejected(&t.viewer, "FormValueRecorded", Some(pilot.id), value("country", json!("Polen")))
         .contains("darf nicht abstimmen"));
     let published = charting_form(json!({"form_id": form.id, "version": 2}));
-    assert!(rejected(&t.r1, "FormVersionPublished", None, published).contains("Owner und Admins"));
+    assert!(rejected(&t.r1, "FormVersionPublished", None, published).contains("Leitung und Admins"));
     // Wert passt nicht zum Feld, Stimme in einer Formular-Stufe, Klärung in einer verblindeten Stufe
     assert!(rejected(&t.r1, "FormValueRecorded", Some(pilot.id), value("n", json!("viele"))).contains("ganze Zahl"));
     let vote = json!({"record_id": record, "decision": "include"});

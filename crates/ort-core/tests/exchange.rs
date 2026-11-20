@@ -177,7 +177,7 @@ fn reviewer_cannot_grant_roles_by_editing_the_log() {
         .unwrap();
     let report = merge(&t.owner, &wire(&export_return(&t.r1).unwrap())).unwrap();
     assert_eq!(report.accepted, 0);
-    assert!(report.rejected[0].contains("Owner und Admins"), "{:?}", report.rejected);
+    assert!(report.rejected[0].contains("Leitung und Admins"), "{:?}", report.rejected);
     assert!(t.owner.state().unwrap().role_of(&friend.actor_id).is_none());
 }
 
@@ -262,7 +262,7 @@ fn searches_and_duplicate_decisions_need_the_lead() {
         copy.store().append(copy.me(), event_type, None, payload).unwrap();
         let report = merge(&t.owner, &wire(&export_return(&copy).unwrap())).unwrap();
         assert_eq!(report.accepted, 0, "{event_type}");
-        assert!(report.rejected[0].contains("Owner und Admins"), "{event_type}: {:?}", report.rejected);
+        assert!(report.rejected[0].contains("Leitung und Admins"), "{event_type}: {:?}", report.rejected);
     }
     assert_eq!(t.owner.searches().unwrap().len(), 1);
     assert_eq!(t.owner.records(None, false).unwrap().len(), 4);
@@ -297,7 +297,7 @@ fn bundles_and_source_types_need_the_lead() {
         copy.store().append(copy.me(), event_type, None, payload).unwrap();
         let report = merge(&t.owner, &wire(&export_return(&copy).unwrap())).unwrap();
         assert_eq!(report.accepted, 0, "{event_type}");
-        assert!(report.rejected[0].contains("Owner und Admins"), "{event_type}: {:?}", report.rejected);
+        assert!(report.rejected[0].contains("Leitung und Admins"), "{event_type}: {:?}", report.rejected);
     }
     assert_eq!(t.owner.sources().unwrap().n_sources, 3, "das Bündel steht noch");
 }
@@ -352,8 +352,8 @@ fn fulltext_status_needs_write_rights_and_zotero_links_need_the_lead() {
     // Falsche Rolle an der App vorbei, und ein Pfad, der aus dem Ordner herausführt.
     let forged = [
         (&t.viewer, "FullTextStatusSet", status, "nicht abstimmen"),
-        (&t.r1, "ZoteroLibraryLinked", link, "Owner und Admins"),
-        (&t.r1, "ZoteroItemMapped", mapped, "Owner und Admins"),
+        (&t.r1, "ZoteroLibraryLinked", link, "Leitung und Admins"),
+        (&t.r1, "ZoteroItemMapped", mapped, "Leitung und Admins"),
         (
             &t.r1,
             "FullTextStatusSet",
@@ -484,7 +484,7 @@ fn ai_suggestions_need_write_rights_and_an_open_screening_stage() {
     let (_dir, copy) = copy_of(&t, &t.r2);
     copy.store().append(copy.me(), "AiPolicySet", None, json!({"allowed": true})).unwrap();
     let report = merge(&t.owner, &wire(&export_return(&copy).unwrap())).unwrap();
-    assert!(report.rejected[0].contains("Owner und Admins"), "{:?}", report.rejected);
+    assert!(report.rejected[0].contains("Leitung und Admins"), "{:?}", report.rejected);
     assert!(!t.owner.detail().unwrap().ai_allowed);
     t.owner.set_ai_policy(true).unwrap();
 

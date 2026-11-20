@@ -3,7 +3,8 @@ import { createContext, useContext } from "react";
 import type { Stage } from "./api";
 import { capital, t } from "./i18n";
 
-export const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", reviewer: "Reviewer", viewer: "Viewer" };
+/** Rollen, wie die Oberfläche sie nennt. Im Log stehen die Schlüssel. */
+export const ROLE_LABEL: Record<string, string> = { owner: t("Leitung"), admin: "Admin", reviewer: "Reviewer", viewer: t("Lesend") };
 
 /** Seitenleiste neu laden, z. B. nach Anlegen oder Einlesen eines Reviews. */
 export const RefreshContext = createContext<() => void>(() => {});

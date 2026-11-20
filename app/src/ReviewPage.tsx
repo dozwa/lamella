@@ -145,12 +145,12 @@ type Run = (action: () => Promise<string | void>, done?: string) => Promise<void
 const STATE_LABEL: Record<Station["state"], string> = { locked: t("Gesperrt"), open: t("Offen"), running: t("Läuft"), done: t("Abgeschlossen") };
 const STATE_TONE: Record<Station["state"], string | undefined> = { locked: undefined, open: "blue", running: "yellow", done: "green" };
 const TOOL_TABS: Record<string, { tab: Tab; label: string }[]> = {
-  protocol: [{ tab: "criteria", label: t("Kriterien öffnen") }, { tab: "members", label: t("Mitglieder öffnen") }, { tab: "registration", label: t("Registrierung vorbereiten öffnen") }],
+  protocol: [{ tab: "criteria", label: t("Kriterien öffnen") }, { tab: "members", label: t("Mitglieder öffnen") }, { tab: "registration", label: t("Registrierung vorbereiten") }],
   search: [{ tab: "search", label: t("Suche öffnen") }],
   import: [{ tab: "imports", label: t("Import und Dubletten öffnen") }],
   fulltext: [{ tab: "fulltext", label: t("Volltexte öffnen") }],
-  citation: [{ tab: "search", label: t("Suche festhalten öffnen") }, { tab: "imports", label: t("Treffer einlesen öffnen") }],
-  bundling: [{ tab: "sources", label: t("Quellen bündeln öffnen") }],
+  citation: [{ tab: "search", label: t("Suche festhalten") }, { tab: "imports", label: t("Treffer einlesen") }],
+  bundling: [{ tab: "sources", label: t("Quellen bündeln") }],
 };
 
 /** Auswahlregeln heißen beim Extrahieren anders als beim Screening. */
@@ -216,7 +216,10 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
       {next && (
         <p className="next-step">
           <Icon name="play" size={12} />{" "}
-          {next.checks.some((c) => c.passed === false)
+          {(next.kind === "screening" || next.kind === "form") && next.rounds.length === 0
+            // Noch keine Runde: Der nächste Schritt ist das Öffnen; die Abschlussregeln kommen danach.
+            ? tx("Als Nächstes: {station} – Stufe öffnen", { station: <strong>{next.label}</strong> })
+            : next.checks.some((c) => c.passed === false)
             ? tx("Als Nächstes: {station} – offen: {checks}", {
                 station: <strong>{next.label}</strong>,
                 checks: next.checks.filter((c) => c.passed === false).map((c) => c.label).join(", "),
@@ -241,7 +244,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
               </header>
               <p className="muted">{station.description}</p>
               {station.state === "locked" && station.available && (
-                <p className="station-note"><Icon name="lock" size={12} /> {t("Wartet auf: {stations}", { stations: station.blocked_by.map((b) => b.label).join(", ") })}</p>
+                <p className="station-note"><Icon name="lock" size={12} /> {t("Wartet auf: {stations}", { stations: station.blocked_by[station.blocked_by.length - 1]?.label ?? "" })}</p>
               )}
               <CheckList checks={station.checks} />
               {station.overridden && <p className="station-note"><Icon name="flag" size={12} /> {t("Übersteuert: {reason}", { reason: station.overridden })}</p>}
@@ -641,10 +644,10 @@ function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) {
           <Row>
             <label htmlFor="new-role">{t("Rolle")}</label>
             <select id="new-role" value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="reviewer">Reviewer</option>
-              <option value="admin">Admin</option>
-              <option value="viewer">Viewer</option>
-              <option value="owner">Owner</option>
+              <option value="reviewer">{ROLE_LABEL.reviewer}</option>
+              <option value="admin">{ROLE_LABEL.admin}</option>
+              <option value="viewer">{ROLE_LABEL.viewer}</option>
+              <option value="owner">{ROLE_LABEL.owner}</option>
             </select>
           </Row>
           <Row>

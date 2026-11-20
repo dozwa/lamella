@@ -879,7 +879,7 @@ impl Review {
             }
             let owners = state.members.values().filter(|m| m.role == "owner").count();
             if current.role == "owner" && role != "owner" && owners == 1 {
-                return Err(invalid(tr!("Ein Review braucht mindestens einen Owner.")));
+                return Err(invalid(tr!("Ein Review braucht mindestens eine Leitung.")));
             }
         }
         let tx = self.store.conn().unchecked_transaction()?;

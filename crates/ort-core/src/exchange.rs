@@ -530,7 +530,7 @@ fn authorize(e: &Event, context: &MergeContext) -> std::result::Result<(), Strin
     match spec.writer {
         Writer::Creator if has_created => return Err(tr!("Das Review ist hier schon angelegt.")),
         Writer::Creator => {}
-        Writer::Manage if !MANAGE_ROLES.contains(&role) => return Err(tr!("Nur Owner und Admins dürfen das.")),
+        Writer::Manage if !MANAGE_ROLES.contains(&role) => return Err(tr!("Nur Leitung und Admins dürfen das.")),
         Writer::Manage => {}
         Writer::Write if !WRITE_ROLES.contains(&role) => return Err(tr!("Diese Person darf nicht abstimmen.")),
         Writer::Write => {}
@@ -671,7 +671,7 @@ mod tests {
         assert!(check(&unknown_stage, &none, &none).unwrap_err().contains("nicht bekannt"));
         // Verwaltung bleibt Owner und Admins vorbehalten, Konsens gibt es erst nach dem Entblinden
         let opened = Event { event_type: "StageUnblinded".into(), stream: MAIN_STREAM.into(), ..good.clone() };
-        assert!(check(&opened, &none, &none).unwrap_err().contains("Owner und Admins"));
+        assert!(check(&opened, &none, &none).unwrap_err().contains("Leitung und Admins"));
         let consensus = Event { event_type: "ConsensusRecorded".into(), stream: MAIN_STREAM.into(), ..good.clone() };
         assert_eq!(check(&consensus, &none, &none), Ok(()));
         assert!(check(&consensus, &none, &known).unwrap_err().contains("verblindeten"));
