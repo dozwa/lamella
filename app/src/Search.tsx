@@ -31,12 +31,17 @@ function HitCount({ version }: { version: SearchVersion }) {
     ? t("{records} importiert ({files} Dateien)", { records: version.n_records, files: version.n_imports })
     : t("{records} importiert", { records: version.n_records });
   if (version.hits == null) return <span className="muted">{imported}</span>;
-  const differs = version.hits !== version.n_records;
-  return (
-    <span className={differs ? "hits-differ" : "muted"}>
-      {[t("{hits} gemeldet", { hits: version.hits }), imported, differs ? t("weicht ab") : null].filter(Boolean).join(" · ")}
-    </span>
-  );
+  // Mit Trefferlimit werden höchstens so viele übernommen: Verglichen wird dann mit dem Limit.
+  const limited = version.hit_limit != null && version.hit_limit < version.hits;
+  const expected = limited ? version.hit_limit : version.hits;
+  const differs = expected !== version.n_records;
+  const parts = [
+    t("{hits} gemeldet", { hits: formatNumber(version.hits) }),
+    limited ? t("Limit {n}", { n: formatNumber(version.hit_limit!) }) : null,
+    imported,
+    differs ? t("weicht ab") : null,
+  ];
+  return <span className={differs ? "hits-differ" : "muted"}>{parts.filter(Boolean).join(" · ")}</span>;
 }
 
 function VersionBody({ version, review }: { version: SearchVersion; review: ReviewDetail }) {

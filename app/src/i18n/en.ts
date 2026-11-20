@@ -814,6 +814,7 @@ export const en = {
   "{count} offen": "{count} open",
   "{count} {records} bleiben": "{count} {records} remain",
   "{file} entfernen": "Remove {file}",
+  "Limit {n}": "limit {n}",
   "{hits} gemeldet": "{hits} reported",
   "{name} (Version {version})": "{name} (version {version})",
   "{name} ist jetzt Mitglied. Schick unter „Austausch“ ein Paket.": "{name} is now a member. Send a package under “Exchange”.",
