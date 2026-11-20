@@ -196,6 +196,8 @@ fn failed_gate_can_be_overridden_with_a_reason() {
     let pilot = open(&t, "pilot_title_abstract", |_| {});
     // Niemand hat doppelt bewertet: nichts zu messen, Gate nicht erfüllt.
     assert!(matches!(t.owner.override_gate("pilot_title_abstract", "eilig"), Err(Error::Conflict(_))));
+    assert!(matches!(t.owner.close_stage(&pilot.id), Err(Error::Conflict(_))), "verblindet schließt nichts");
+    t.owner.unblind_stage(&pilot.id).unwrap();
     let gate = t.owner.close_stage(&pilot.id).unwrap().gate.unwrap();
     assert_eq!((gate.passed, gate.checks[0].denominator, gate.checks[0].percent_x100), (false, 0, None));
     assert_eq!(states(&t.owner)["title_abstract"], "locked");
@@ -214,6 +216,7 @@ fn failed_gate_can_be_overridden_with_a_reason() {
 
     // Eine neue Runde nach dem Übersteuern muss ihr Gate wieder selbst bestehen.
     let again = open(&t, "pilot_title_abstract", |_| {});
+    t.owner.unblind_stage(&again.id).unwrap();
     t.owner.close_stage(&again.id).unwrap();
     assert_eq!(station(&t.owner, "pilot_title_abstract").state, "open");
 }
@@ -455,7 +458,9 @@ fn reviews_without_a_template_run_freely_as_before() {
     assert_eq!((first.decision_rule.as_str(), first.min_reviewers, first.blind), ("unanimous", 2, true));
     let screening = station(&t.owner, "screening");
     assert_eq!((screening.state, screening.rounds.len()), ("running", 2));
+    t.owner.unblind_stage(&first.id).unwrap();
     assert!(t.owner.close_stage(&first.id).unwrap().gate.is_none());
+    t.owner.unblind_stage(&second.id).unwrap();
     t.owner.close_stage(&second.id).unwrap();
     assert_eq!(station(&t.owner, "screening").state, "done");
     assert!(t.owner.events().unwrap().iter().all(|e| !e.event_type.starts_with("Gate")));
@@ -1484,6 +1489,14 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     assert_eq!(data["frequencies"][0]["field"], "design");
     assert!(matches!(t.owner.stage_file(&charting.id, "csv"), Err(Error::Invalid(_))), "keine Stimmen im Formular");
 
+    // Mit einer offenen Abweichung schließt die Stufe nicht: Danach wäre nichts mehr zu klären.
+    t.r1.record_form_value(&charting.id, &records[0], "setting", &json!("Klinik")).unwrap();
+    send_return(&t.r1, &t.owner);
+    assert_eq!(t.owner.form_stage(&charting.id).unwrap().counts.unwrap().conflict, 1);
+    let refused = t.owner.close_stage(&charting.id).unwrap_err();
+    assert!(matches!(&refused, Error::Conflict(text) if text.contains("Abweichungen: 1")), "{refused:?}");
+    t.owner.record_form_consensus(&charting.id, &records[0], "setting", &json!("Hausarztpraxis"), "").unwrap();
+
     let closed = t.owner.close_stage(&charting.id).unwrap();
     assert!(closed.gate.unwrap().passed);
     assert_eq!((states(&t.owner)["charting"], states(&t.owner)["report"]), ("done", "open"));
@@ -2142,7 +2155,9 @@ fn ai_suggestions_are_noted_stay_blind_and_never_count_as_votes() {
     let ai: Vec<(&str, Option<&str>)> = votes.iter().map(|v| (v.name.as_str(), v.ai.as_deref())).collect();
     assert_eq!(ai, [("r1", Some("exclude")), ("r2", None)]);
 
-    // In einer geschlossenen Stufe gibt es keine Vorschläge mehr.
+    // In einer geschlossenen Stufe gibt es keine Vorschläge mehr. Vorher muss der Konflikt geklärt sein.
+    assert!(matches!(t.owner.close_stage(&stage), Err(Error::Conflict(_))));
+    t.owner.record_consensus(&stage, record, "include", "", None, &[], "").unwrap();
     t.owner.close_stage(&stage).unwrap();
     assert!(matches!(t.owner.ai_request(&stage, record, &options), Err(Error::Conflict(_))));
 }

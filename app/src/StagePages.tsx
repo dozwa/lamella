@@ -130,7 +130,17 @@ export function StagePage() {
   }
 
   async function closeStage() {
-    // Vorab zeigen, was das Gate der Station ergäbe. Verblindet gibt der Kern darüber keine Auskunft.
+    // Verblindet oder mit offenen Konflikten schließt der Kern nicht; das steht hier vor der Rückfrage.
+    setNotice("");
+    if (stage.blind_active) {
+      setError(t("Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen."));
+      return;
+    }
+    if (conflicts.length > 0 && stage.scope !== "sample") {
+      setError(t("Offene Konflikte: {n}. Kläre sie zuerst; danach lässt sich die Stufe schließen.", { n: conflicts.length }));
+      return;
+    }
+    // Vorab zeigen, was das Gate der Station ergäbe.
     const gate = await api.gate(reviewId, stageId).catch(() => null);
     let text = t("Danach sind keine Stimmen mehr möglich, auch keine nachgereichten. Der Stand wird als Snapshot festgehalten.");
     if (gate) {
@@ -138,9 +148,10 @@ export function StagePage() {
       text += gate.passed
         ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate) })
         : t("Das Gate der Station ist nicht erfüllt: {gate}. Die nächste Station bleibt gesperrt, bis eine neue Runde das Gate erfüllt oder die Leitung es mit Begründung übersteuert.", { gate: gateText(gate) });
-    } else if (stage.blind_active) {
+    }
+    if (conflicts.length > 0) {
       text += "\n\n";
-      text += t("Die Stufe ist noch verblindet. Konflikte lassen sich erst nach dem Entblinden klären.");
+      text += t("Offene Konflikte: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: conflicts.length });
     }
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
     if (!ok) return;

@@ -1737,13 +1737,47 @@ impl Review {
         Ok(())
     }
 
-    /// Schließt die Stufe und hält den Stand aller Ketten als Snapshot fest.
+    /// Was vor dem Schließen noch zu klären ist: strittige oder markierte Einträge, in einer
+    /// Formular-Stufe Quellen mit Abweichungen.
+    fn open_conflicts(&self, stage: &StageState) -> Result<usize> {
+        if stage.config.form_id.is_some() {
+            let parts = self.form_parts(&stage.config.id, &ROLES)?;
+            let assigned = self.store.assignments(Some(&stage.config.id))?;
+            return Ok(assigned
+                .iter()
+                .filter(|a| parts.compare(&a.record_id.to_string()).status == "conflict")
+                .count());
+        }
+        let decisions = stage.final_decisions();
+        Ok(decisions.values().filter(|d| matches!(d.status, "disagreement" | "needs_clarification")).count())
+    }
+
+    /// Schließt die Stufe und hält den Stand aller Ketten als Snapshot fest. Verblindet oder mit offenen
+    /// Konflikten geht das nicht; Stichproben (Pilot) dürfen mit offenen Konflikten schließen, weil ihre
+    /// Entscheidungen nicht weiterlaufen und eine neue Runde neu zieht.
     pub fn close_stage(&self, stage_id: &Uuid) -> Result<Snapshot> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
         let stage = self.stage_state(stage_id)?;
         if stage.closed {
             return Err(conflict(tr!("Die Stufe ist bereits geschlossen.")));
+        }
+        // Nach dem Schließen ist nichts mehr zu klären. Eine verblindete Stufe bliebe für immer verblindet,
+        // ein offener Konflikt für immer unentschieden: Beides wäre eine Sackgasse.
+        if stage.blind_active() {
+            return Err(conflict(tr!(
+                "Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen."
+            )));
+        }
+        let open = self.open_conflicts(&stage)?;
+        if open > 0 && stage.config.scope.as_deref() != Some("sample") {
+            return Err(conflict(match stage.config.form_id {
+                Some(_) => tr!(
+                    "Quellen mit offenen Abweichungen: {}. Kläre sie zuerst; danach lässt sich die Stufe schließen.",
+                    open
+                ),
+                None => tr!("Offene Konflikte: {}. Kläre sie zuerst; danach lässt sich die Stufe schließen.", open),
+            }));
         }
         let label = format!("Abschluss {}", stage.config.name);
         let workflow = self.workflow()?;

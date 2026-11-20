@@ -109,10 +109,21 @@ export function FormStagePage() {
   }
 
   async function closeStage() {
+    // Verblindet oder mit offenen Abweichungen schließt der Kern nicht; das steht hier vor der Rückfrage.
+    setNotice("");
+    if (stage.blind_active) {
+      setError(t("Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen."));
+      return;
+    }
+    const differing = counts?.conflict ?? 0;
+    if (differing > 0 && stage.scope !== "sample") {
+      setError(t("Quellen mit offenen Abweichungen: {n}. Kläre sie zuerst; danach lässt sich die Stufe schließen.", { n: differing }));
+      return;
+    }
     const gate = await api.gate(reviewId, stageId).catch(() => null);
     let text = t("Danach sind keine Werte mehr möglich, auch keine nachgereichten. Der Stand wird als Snapshot festgehalten.");
     if (gate) text += "\n\n" + (gate.passed ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate) }) : t("Das Gate der Station ist nicht erfüllt: {gate}.", { gate: gateText(gate) }));
-    else if (stage.blind_active) text += "\n\n" + t("Die Stufe ist noch verblindet. Abweichungen lassen sich erst nach dem Entblinden klären.");
+    if (differing > 0) text += "\n\n" + t("Quellen mit offenen Abweichungen: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: differing });
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
     if (ok) await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."));
   }

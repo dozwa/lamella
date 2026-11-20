@@ -682,7 +682,7 @@ impl Parts {
         &self.form.current().fields
     }
 
-    fn compare(&self, record: &str) -> Compared {
+    pub(crate) fn compare(&self, record: &str) -> Compared {
         let c = &self.stage.config;
         self.values.compare(record, self.fields(), &c.decision_rule, c.min_reviewers)
     }

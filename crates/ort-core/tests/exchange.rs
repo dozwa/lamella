@@ -467,6 +467,7 @@ fn ai_suggestions_need_write_rights_and_an_open_screening_stage() {
     // Nach dem Schließen der Stufe kommt kein Vorschlag mehr an.
     let (_dir, late) = copy_of(&t, &t.r2);
     late.store().append(late.me(), "AiSuggestionReceived", Some(stage), received).unwrap();
+    t.owner.unblind_stage(&stage).unwrap();
     t.owner.close_stage(&stage).unwrap();
     let report = merge(&t.owner, &wire(&export_return(&late).unwrap())).unwrap();
     assert!(report.rejected[0].contains("geschlossen"), "{:?}", report.rejected);
