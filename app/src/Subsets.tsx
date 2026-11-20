@@ -136,12 +136,16 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange, onView, stamp
     </div>
   );
 
+  // Gleich große Teile trennen auch mitten in einem Jahrgang oder Anfangsbuchstaben; dann teilen sich zwei
+  // benachbarte Teilmengen die Grenze, was ohne Satz dazu wie ein Fehler aussieht.
+  const shared = view.subsets.some((s, i) => i > 0 && s.first !== "" && s.first === view.subsets[i - 1].last);
   const footer = split
     ? [
+      shared ? t("Weil alle Teilmengen gleich groß sind, kann ein Wert an der Grenze in zwei benachbarten Teilmengen vorkommen.") : "",
       t("Jede Person bekommt nur die {units} ihrer Teilmengen vorgelegt.", { units }),
       tn("Eine Teilmenge braucht {n} Person.", "Eine Teilmenge braucht {n} Personen.", view.capacity),
       t("Was die Leitung nicht vergeben hat, kann jede Person mit Stimmrecht selbst übernehmen. Regel und Seed stehen im Log und im Methodentext."),
-    ].join(" ")
+    ].filter(Boolean).join(" ")
     : t("Teilt die {units} der Stufe in gleich große Teilmengen, zufällig oder sortiert. Danach bekommt jede Person nur ihre Teilmengen vorgelegt. Bei der zufälligen Aufteilung ergibt derselbe Seed dieselbe Aufteilung.", { units });
 
   return (

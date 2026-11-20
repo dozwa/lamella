@@ -1182,6 +1182,7 @@ export const en = {
   "{n} Teilmengen, {rule}. Aufgeteilt von {name} am {date}.": "{n} subsets, {rule}. Split by {name} on {date}.",
   "{n} unterbesetzt": "{n} short of people",
   "{rule}, Seed {seed}": "{rule}, seed {seed}",
+  "Weil alle Teilmengen gleich groß sind, kann ein Wert an der Grenze in zwei benachbarten Teilmengen vorkommen.": "Because all subsets are the same size, a value at a boundary can appear in two neighbouring subsets.",
   "Jede Person bekommt nur die {units} ihrer Teilmengen vorgelegt.": "Each person is shown only the {units} of their subsets.",
   "Eine Teilmenge braucht {n} Person.": { one: "A subset needs {n} person.", other: "A subset needs {n} people." },
   "Was die Leitung nicht vergeben hat, kann jede Person mit Stimmrecht selbst übernehmen. Regel und Seed stehen im Log und im Methodentext.": "Anyone who may vote can take a subset the lead has not assigned. Rule and seed are in the log and in the methods text.",
