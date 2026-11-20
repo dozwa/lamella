@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, suggestionLabel } from "./AiSuggestion";
-import { api, canManage, canVote, errorText, FullText, MyVote, Progress, reasonsOf, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
+import { api, canManage, canVote, errorText, FullText, MyVote, Progress, Vote, reasonsOf, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -49,6 +49,8 @@ function Screening() {
   const [record, setRecord] = useState<RecordItem | null>(null);
   const [myVote, setMyVote] = useState<MyVote | null>(null);
   const [fulltext, setFulltext] = useState<FullText | null>(null);
+  // Bei „eine Stimme mit Prüfung“: der Ausschluss, den diese Person gerade prüft.
+  const [verifying, setVerifying] = useState<Vote | null>(null);
   const [reading, setReading] = useState<"abstract" | "fulltext" | null>(null);
   const [primary, setPrimary] = useState<string | null>(null);
   const [reasons, setReasons] = useState<string[]>([]);
@@ -95,12 +97,14 @@ function Screening() {
   useEffect(() => {
     let stale = false;
     setFulltext(null);
+    setVerifying(null);
     setSuggestion(null);
     setAi(null);
     if (recordId) {
       api.record(reviewId, stageId, recordId).then((found) => {
         if (stale) return;
         setFulltext(found.fulltext);
+        setVerifying(found.verifying);
         setSuggestion(found.my_suggestion);
       }).catch(() => undefined);
     }
@@ -129,7 +133,16 @@ function Screening() {
     const timer = setTimeout(async () => {
       try {
         const loaded = await api.records(reviewId, stageId, filter());
-        if (!stale) setList(loaded);
+        if (stale) return;
+        setList(loaded);
+        // Gehört der offene Eintrag nicht zur gefilterten Liste, zeigt die Seite deren ersten. Ist die Liste
+        // nur ein Ausschnitt, bleibt er stehen: Er kann weiter hinten liegen.
+        const filtered = decision || person || voteCount || keyword || query;
+        const complete = loaded.items.length >= loaded.total;
+        const open = openRecord.current;
+        if (filtered && complete && open && loaded.items.length > 0 && !loaded.items.some((row) => row.id === open)) {
+          select(loaded.items[0].id);
+        }
       } catch (e) {
         if (!stale) setError(errorText(e));
       }
@@ -138,7 +151,7 @@ function Screening() {
       stale = true;
       clearTimeout(timer);
     };
-  }, [reviewId, stageId, filter, query]);
+  }, [reviewId, stageId, filter, query, select]);
 
   // Beim Öffnen: Stufe laden und mit dem nächsten offenen Eintrag beginnen.
   useEffect(() => {
@@ -306,6 +319,7 @@ function Screening() {
         </div>
         <span className="screening-tools">
           <span className="screening-count">{progress ? `${progress.done} / ${progress.total}` : ""}</span>
+          <Link className="button ghost focus-hide" to={`/reviews/${reviewId}/stages/${stageId}`} title={t("Übereinstimmung, Klärung und Abschluss der Stufe")}><Icon name="chart" size={14} /> {t("Auswertung")}</Link>
           <FocusButton on={focus} onChange={setFocus} />
           <button className="ghost focus-hide" aria-pressed={layout.show_list} onClick={() => setLayout({ show_list: !layout.show_list })} title={t("Liste ein- oder ausblenden")}><Icon name="stack" size={14} /> {t("Liste")}</button>
           <button className="ghost focus-hide" aria-pressed={showCriteria} onClick={() => setShowCriteria(!showCriteria)} title={t("Kriterien ein- oder ausblenden")}><Icon name="list" size={14} /> {t("Kriterien")}</button>
@@ -433,6 +447,17 @@ function Screening() {
                           })}
                     </p>
                   )}
+                  {verifying && !myVote && (
+                    <p className="my-vote verify-hint">
+                      <Icon name="eye" size={12} />{" "}
+                      {tx("Du prüfst einen Ausschluss: {name} hat diesen Eintrag ausgeschlossen{reason}. Schließt du ihn auch aus, gilt der Ausschluss; sonst geht der Eintrag in die Klärung.", {
+                        name: <strong>{verifying.name}</strong>,
+                        reason: [verifying.primary_reason, ...verifying.reasons].filter(Boolean).length > 0 || verifying.note
+                          ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join(" · ")})`
+                          : "",
+                      })}
+                    </p>
+                  )}
                   {reasonList.length > 0 && (
                     <div className="reasons" role="group" aria-label={required ? t("Hauptgrund für den Ausschluss") : t("Ausschlussgründe")}>
                       {reasonList.map((reason, i) => {
@@ -469,7 +494,7 @@ function Screening() {
                     </button>
                   </div>
                   {suggestion && <AiLine suggestion={suggestion} onShow={() => setAi({ step: "done", recordId: record.id, suggestion })} />}
-                  {last && <p className="last-vote">{t("Gespeichert: {label}", { label: last })}</p>}
+                  {last && <p className="last-vote">{t("Voriger Eintrag gespeichert: {label}", { label: last })}</p>}
                 </div>
               )}
             </>

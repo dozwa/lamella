@@ -372,7 +372,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const records = term(review.workflow.terms, "records", t("Einträge"));
   const [name, setName] = useState(defaults.name);
   const [scope, setScope] = useState(defaults.scope);
-  const [sampleSize, setSampleSize] = useState(defaults.sample_size ?? 25);
+  // Eine Stichprobe kann nicht größer sein als das, was da ist.
+  const available = Math.max(1, review.n_records - review.n_duplicates);
+  const [sampleSize, setSampleSize] = useState(station.kind === "form" ? defaults.sample_size ?? 25 : Math.min(defaults.sample_size ?? 25, available));
   const [sourceStage, setSourceStage] = useState(defaults.source_stage ?? "");
   const [decisionRule, setDecisionRule] = useState(rules.decision_rule.value);
   const [conflictRule, setConflictRule] = useState(rules.conflict_rule.value);

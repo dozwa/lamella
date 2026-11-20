@@ -473,6 +473,8 @@ export interface RecordDetail {
   my_vote: MyVote | null;
   fulltext: FullText | null;
   my_suggestion: Suggestion | null;
+  /** Bei „eine Stimme mit Prüfung“: der Ausschluss der ersten Person, den diese Person prüfen soll. */
+  verifying: Vote | null;
 }
 
 /** Ein KI-Vorschlag zu einem Eintrag, wie er im Log steht. Er ist keine Stimme. */

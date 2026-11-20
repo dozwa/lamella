@@ -23,7 +23,7 @@ use crate::event::{now_timestamp, parse_public_key, sha256_hex, Event, Identity,
 use crate::forms::PILOT_PER_TYPE;
 use crate::fulltext::FullText;
 use crate::import;
-use crate::projection::{FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify};
+use crate::projection::{FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify, VoteInfo};
 use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
 use crate::store::{AssignmentRow, BatchRow, RecordRow, Store};
@@ -358,6 +358,8 @@ pub struct RecordDetail {
     pub fulltext: Option<FullText>,
     /// Der letzte eigene KI-Vorschlag zu diesem Eintrag.
     pub my_suggestion: Option<SuggestionInfo>,
+    /// Bei „eine Stimme mit Prüfung“: der Ausschluss der ersten Person, den diese Person prüfen soll.
+    pub verifying: Option<ConflictVote>,
 }
 
 pub const LIST_LIMIT: usize = 200;
@@ -2101,7 +2103,29 @@ impl Review {
         });
         let fulltext = Uuid::parse_str(&record).ok().and_then(|id| self.fulltexts().ok()?.status.remove(&id));
         let my_suggestion = stage.suggestions.get(&(record.clone(), self.me.actor_id)).cloned();
-        Ok(RecordDetail { record: self.record_item(&record)?, my_vote, fulltext, my_suggestion })
+        // Die Stufe ist bei dieser Regel nie verblindet; wer prüft, soll sehen, was er prüft.
+        let mut verifying = None;
+        let me = self.me.actor_id;
+        if stage.config.decision_rule == "single_verified" && !stage.blind_active() {
+            let others: Vec<(&Uuid, &VoteInfo)> =
+                stage.votes.iter().filter(|((r, a), _)| *r == record && *a != me).map(|((_, a), v)| (a, v)).collect();
+            let first = others.first().filter(|_| others.len() == 1 && stage.needs_second_vote(&record));
+            let excluded = |v: &VoteInfo| {
+                v.decision == "exclude"
+                    || (v.decision == "maybe" && stage.config.maybe_as.as_deref() == Some("exclude"))
+            };
+            if let Some((actor, v)) = first.filter(|(_, v)| excluded(v)) {
+                verifying = Some(ConflictVote {
+                    name: self.name_of(actor)?,
+                    decision: v.decision.clone(),
+                    primary_reason: v.primary_reason.clone(),
+                    reasons: v.reasons.clone(),
+                    note: v.note.clone(),
+                    ai: None,
+                });
+            }
+        }
+        Ok(RecordDetail { record: self.record_item(&record)?, my_vote, fulltext, my_suggestion, verifying })
     }
 
     // ------------------------------------------------------------ Auswertung

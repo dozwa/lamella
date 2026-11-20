@@ -182,7 +182,7 @@
   "Das Formular nennt zu jedem Feld eine Beschreibung und, wo möglich, feste Auswahlwerte.": "For each field the form gives a description and, where possible, fixed choices.",
   "Das Formular „{}“ wurde in 1 Runde an einer Zufallsstichprobe je Quellenart erprobt und im Team abgestimmt. ": "The form “{}” was piloted in 1 round on a random sample per source type and agreed within the team. ",
   "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart erprobt und im Team abgestimmt. ": "The form “{}” was piloted in {} rounds on a random sample per source type and agreed within the team. ",
-  "Das ganze Team bewertet eine Zufallsstichprobe. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien überarbeiten und eine neue Runde öffnen.": "The whole team screens a random sample. The review moves on once agreement reaches 75%; otherwise revise the criteria and open a new round.",
+  "Mindestens zwei Personen bewerten unabhängig dieselbe Zufallsstichprobe, am besten das ganze Team. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien überarbeiten und eine neue Runde öffnen.": "At least two people independently screen the same random sample, ideally the whole team. The review moves on once agreement reaches 75%; otherwise revise the criteria and open a new round.",
   "Das ist kein Ordner.": "That is not a folder.",
   "Das ist keine Datei im verknüpften Ordner.": "That is not a file in the linked folder.",
   "Das ist keine Identitätsdatei des Open Review Tool.": "This is not an identity file of the Open Review Tool.",

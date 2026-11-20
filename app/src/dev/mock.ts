@@ -141,7 +141,7 @@ const jbiStations = [
       { check: "no_unresolved_duplicates", label: "Mögliche Dubletten entschieden", passed: false, detail: "2 offen" },
     ],
   }),
-  station("pilot_title_abstract", "screening", "Pilot Titel/Abstract", "Das ganze Team bewertet eine Zufallsstichprobe. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien überarbeiten und eine neue Runde öffnen.", {
+  station("pilot_title_abstract", "screening", "Pilot Titel/Abstract", "Mindestens zwei Personen bewerten unabhängig dieselbe Zufallsstichprobe, am besten das ganze Team. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien überarbeiten und eine neue Runde öffnen.", {
     ...done,
     checks: [{ check: "agreement_min", label: "Übereinstimmung mindestens 75 %", passed: true, detail: "84,0 % bei 25 doppelt bewerteten Einträgen" }],
     rounds: [
@@ -517,6 +517,7 @@ export function installMock() {
           my_vote: st?.mine ? { decision: st.mine, primary_reason: st.primary, reasons: [], note: "" } : null,
           fulltext: a.stageId === "s3" ? fulltextOf("Okafor - 2023 - Smartphone-based behavioural therapy.pdf") : null,
           my_suggestion: suggestions.get(String(a.recordId)) ?? null,
+          verifying: null,
         };
       }
       case "vote_cast": {

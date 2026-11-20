@@ -60,7 +60,7 @@
       "key": "pilot_title_abstract",
       "kind": "screening",
       "label": "Pilot Titel/Abstract",
-      "description": "Das ganze Team bewertet eine Zufallsstichprobe. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien überarbeiten und eine neue Runde öffnen.",
+      "description": "Mindestens zwei Personen bewerten unabhängig dieselbe Zufallsstichprobe, am besten das ganze Team. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien überarbeiten und eine neue Runde öffnen.",
       "input": { "scope": "sample", "sample_size": 25 },
       "rules": { "decision_rule": { "value": "unanimous", "editable": false } },
       "gate": [{ "check": "agreement_min", "percent": 75 }]

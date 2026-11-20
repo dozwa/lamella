@@ -327,6 +327,11 @@ fn single_verified_rule_matches_hand_calculation() {
             .map(|row| row.id.to_string())
             .collect();
     assert_eq!(wanted, vec![b.clone(), c.clone()]);
+    // Wer prüft, sieht den Ausschluss der ersten Person; bei einem Einschluss gibt es nichts zu prüfen.
+    let checked = t.r2.stage_record(&stage.id, &b).unwrap().verifying.unwrap();
+    assert_eq!((checked.name.as_str(), checked.decision.as_str()), ("r1", "exclude"));
+    assert!(t.r2.stage_record(&stage.id, &a).unwrap().verifying.is_none());
+    assert!(t.r1.stage_record(&stage.id, &b).unwrap().verifying.is_none(), "die eigene Stimme prüft niemand");
     vote(&t.r2, &stage.id, &b, "exclude");
     vote(&t.r2, &stage.id, &c, "include");
     assert!(t.r2.next_record(&stage.id).unwrap().record.is_none());
