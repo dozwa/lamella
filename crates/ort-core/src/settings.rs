@@ -357,7 +357,7 @@ impl Settings {
         let Ok(text) = std::fs::read_to_string(data_dir.join(FILE)) else {
             return Self::default();
         };
-        let mut settings: Self = serde_json::from_str(&text).unwrap_or_default();
+        let mut settings: Self = lenient(&text);
         let standard = Self::default();
         let known = |value: &mut String, allowed: &[&str], fallback: &str| {
             if !allowed.contains(&value.as_str()) {
@@ -409,6 +409,65 @@ impl Settings {
     }
 }
 
+/// Liest gespeicherte Einstellungen so weit wie möglich: Jeder Wert, der zum Typ passt, wird übernommen;
+/// ein Wert mit falschem Typ (von Hand geändert, von einer anderen Version geschrieben) fällt allein auf
+/// den Standard zurück, statt die ganze Datei zu verwerfen. In verschachtelten Gruppen wie `ai` gilt das
+/// je Feld.
+fn lenient<T: Default + Serialize + serde::de::DeserializeOwned>(text: &str) -> T {
+    let Ok(stored) = serde_json::from_str::<serde_json::Value>(text) else {
+        return T::default();
+    };
+    if let Ok(whole) = serde_json::from_value(stored.clone()) {
+        return whole;
+    }
+    let Ok(mut base) = serde_json::to_value(T::default()) else {
+        return T::default();
+    };
+    let fits = |value: &serde_json::Value| serde_json::from_value::<T>(value.clone()).is_ok();
+    take_fitting(&mut base, &stored, &mut Vec::new(), &fits);
+    serde_json::from_value(base).unwrap_or_default()
+}
+
+/// Übernimmt aus `stored` jeden Wert unter `path`, mit dem `base` als Ganzes noch gültig bleibt.
+fn take_fitting(
+    base: &mut serde_json::Value,
+    stored: &serde_json::Value,
+    path: &mut Vec<String>,
+    fits: &dyn Fn(&serde_json::Value) -> bool,
+) {
+    let Some(entries) = stored.as_object() else { return };
+    for (key, value) in entries {
+        path.push(key.clone());
+        let mut candidate = base.clone();
+        let fresh = place(&mut candidate, path, value.clone());
+        if fresh && fits(&candidate) {
+            *base = candidate;
+        } else if value.is_object() {
+            take_fitting(base, value, path, fits);
+        }
+        path.pop();
+    }
+}
+
+/// Setzt `value` unter `path`; falsch, wenn der Weg nicht durch ein Objekt führt.
+fn place(root: &mut serde_json::Value, path: &[String], value: serde_json::Value) -> bool {
+    let Some((last, parents)) = path.split_last() else { return false };
+    let mut node = root;
+    for key in parents {
+        match node.get_mut(key) {
+            Some(next) if next.is_object() => node = next,
+            _ => return false,
+        }
+    }
+    match node.as_object_mut() {
+        Some(map) => {
+            map.insert(last.clone(), value);
+            true
+        }
+        None => false,
+    }
+}
+
 impl ProjectSettings {
     pub fn check(&self) -> Result<()> {
         check_language(self.output_language.as_deref().unwrap_or_default())?;
@@ -425,7 +484,7 @@ impl Review {
     /// Einstellungen dieses Reviews auf diesem Rechner. Jedes Mitglied hat eigene, auch wer nur liest.
     pub fn project_settings(&self) -> Result<ProjectSettings> {
         let stored = self.store.meta(META_KEY)?.unwrap_or_default();
-        let mut project: ProjectSettings = serde_json::from_str(&stored).unwrap_or_default();
+        let mut project: ProjectSettings = lenient(&stored);
         if !PROJECT_COLORS.contains(&project.color.as_str()) {
             project.color.clear();
         }
@@ -482,6 +541,24 @@ pub struct AiExpected {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_of_the_wrong_type_falls_back_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings { language: "en".into(), ..Settings::default() };
+        settings.ai.enabled = true;
+        settings.ai.model = "gpt-test".into();
+        let mut json = serde_json::to_value(&settings).unwrap();
+        json["export_dir"] = serde_json::Value::Null;
+        json["ai"]["timeout_s"] = serde_json::json!("lang");
+        std::fs::write(dir.path().join(FILE), json.to_string()).unwrap();
+        let loaded = Settings::load(dir.path());
+        assert_eq!(loaded.language, "en");
+        assert!(loaded.ai.enabled);
+        assert_eq!(loaded.ai.model, "gpt-test");
+        assert_eq!(loaded.export_dir, "");
+        assert_eq!(loaded.ai.timeout_s, Settings::default().ai.timeout_s);
+    }
 
     #[test]
     fn shortcuts_allow_combinations_and_reject_clashes() {
