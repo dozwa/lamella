@@ -984,6 +984,7 @@ fn stage_instance_opened(p: &Value) -> Check {
     optional(p, "form_id", uuid)?;
     optional(p, "form_version", |p, key| integer(p, key, 1))?;
     optional(p, "list_origin", is_text)?;
+    optional(p, "carried", |p, key| integer(p, key, 1))?;
     optional(p, "verify", |p, key| {
         let v = &p[key];
         optional(v, "origin", is_text).map_err(|e| tr!("Feld „{}“: {}", key, e))?;

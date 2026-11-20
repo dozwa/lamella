@@ -61,6 +61,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::fulltext_verify,
         commands::records_match,
         commands::votes_import,
+        commands::votes_carry,
         commands::ai_screening_import,
         commands::ai_screening_withdraw,
         commands::verification_extend,

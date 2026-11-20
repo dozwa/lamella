@@ -1044,5 +1044,8 @@
   "Nur über das Sprachmodell kamen {} zu einer zweiten Stimme; zu {} liegt sie vor, {} davon schloss die zweite Person ein. Ein solcher Eintrag galt erst als eingeschlossen, wenn die zweite Person ihn einschloss und die Klärung es bestätigte. ": "Only through the language model did {} get a second vote; it exists for {}, and the second person included {} of them. Such a record counted as included only if the second person included it and the resolution confirmed it. ",
   "Von den eingeschlossenen Einträgen, die das Sprachmodell bewertet hatte, schloss es {} von {} ein (Sensitivität {}). ": "Of the included records the language model had screened, it included {} of {} (sensitivity {}). ",
   "Nur über das Sprachmodell kamen davon {} hinzu.\n": "Of these, {} were added only through the language model.\n",
-  "An den Regeln hat sich nichts geändert.": "Nothing has changed in the rules."
+  "An den Regeln hat sich nichts geändert.": "Nothing has changed in the rules.",
+  "Stimmen lassen sich nur aus einer früheren Runde derselben Station übernehmen.": "Votes can only be taken over from an earlier round of the same station.",
+  "Die frühere Runde ist noch verblindet.": "The earlier round is still blinded.",
+  "{} davon blieben in einer früheren Runde ohne Entscheidung. ": "{} of them were left undecided in an earlier round. "
 }

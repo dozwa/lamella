@@ -405,6 +405,8 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [verifyOrigin, setVerifyOrigin] = useState("");
   const [verifyPercent, setVerifyPercent] = useState(20);
   const [reasonRequired, setReasonRequired] = useState(defaults.reason_required);
+  // Eine weitere Runde kann das KI-Screening der früheren Runden mitnehmen.
+  const [carryAi, setCarryAi] = useState(true);
   const hasReasons = reasonsOf(review.criteria).length > 0;
   const single = decisionRule === "single_verified";
   const isForm = station.kind === "form";
@@ -432,6 +434,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
         ? { scope: verifyScope, percent: verifyScope === "sample" ? verifyPercent : null, records: verifyScope === "list" ? verifyListed?.ids ?? [] : [], origin: verifyScope === "list" ? verifyOrigin : "" }
         : null,
       reason_required: reasonRequired,
+      carry_ai: !isForm && defaults.round > 1 && carryAi,
     });
   }
 
@@ -581,6 +584,15 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
           </label>
           <input id="stage-reason" type="checkbox" className="switch" checked={reasonRequired} onChange={(e) => setReasonRequired(e.target.checked)} disabled={defaults.reason_required} />
         </Row>}
+        {!isForm && defaults.round > 1 && (
+          <Row>
+            <label htmlFor="stage-carry-ai">
+              {t("KI-Screening aus früheren Runden übernehmen")}
+              <small>{t("Für die Einträge dieser Runde, etwa die, die eine geschlossene Runde ohne Entscheidung ließ")}</small>
+            </label>
+            <input id="stage-carry-ai" type="checkbox" className="switch" checked={carryAi} onChange={(e) => setCarryAi(e.target.checked)} />
+          </Row>
+        )}
       </Group>
       <p className="hint">{t("Die Regeln sind nach dem Öffnen fest. Für andere Regeln öffnest du eine neue Stufe.")}</p>
       <div className="sheet-actions">

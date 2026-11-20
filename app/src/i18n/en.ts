@@ -1288,4 +1288,10 @@ export const en = {
   "wie Projekt": "as project",
   "wie Projekt: {value}": "as project: {value}",
   "änderbar": "changeable",
+  "Aus einer früheren Runde": "From an earlier round",
+  "Für die Einträge dieser Runde, etwa die, die eine geschlossene Runde ohne Entscheidung ließ": "For the records of this round, such as those a closed round left undecided",
+  "KI-Screening aus früheren Runden übernehmen": "Take over AI screening from earlier rounds",
+  "nein, aus einer Datei": "no, from a file",
+  "{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.": "{n} {records} are not yet decided, for example because a second vote is missing. They go into the next round of this station.",
+  "{rows} eigene Stimmen in der früheren Runde.": "{rows} own votes in the earlier round.",
 } satisfies Record<string, Entry>;

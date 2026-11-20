@@ -647,6 +647,9 @@ pub struct OpenStage {
     /// Bei `scope = "list"`: wie die Liste entstand; steht im Methodentext.
     #[serde(default)]
     pub list_origin: String,
+    /// KI-Screenings früherer Runden dieser Station für die Einträge der neuen Runde übernehmen.
+    #[serde(default)]
+    pub carry_ai: bool,
 }
 
 impl Default for OpenStage {
@@ -669,6 +672,7 @@ impl Default for OpenStage {
             form_id: None,
             record_ids: Vec::new(),
             list_origin: String::new(),
+            carry_ai: false,
         }
     }
 }
@@ -985,6 +989,7 @@ impl Review {
             form_id: None,
             record_ids: Vec::new(),
             list_origin: String::new(),
+            carry_ai: false,
         })
     }
 
@@ -1983,11 +1988,35 @@ impl Review {
         };
         // Stationen mit festen Runden legen nichts doppelt vor: Eine weitere Runde bekommt nur, was in
         // keiner früheren war, etwa die Treffer der Zitationssuche. Stichproben ziehen jedes Mal neu.
+        // Was eine geschlossene Runde ohne Entscheidung ließ, etwa weil die zweite Stimme fehlte, geht
+        // in die nächste Runde mit.
         let mut earlier: BTreeSet<Uuid> = BTreeSet::new();
+        let mut carried: BTreeSet<Uuid> = BTreeSet::new();
         if workflow.published() && !station.free_rounds && !sample_scope {
             for round in &view.rounds {
-                earlier.extend(self.store.assignments(Some(&round.stage_id))?.into_iter().map(|a| a.record_id));
+                // Nur im Screening; eine Formular-Stufe entscheidet nicht über Stimmen.
+                let decided: BTreeSet<String> = match round.closed && !is_form {
+                    true => self
+                        .stage_state(&round.stage_id)?
+                        .final_decisions()
+                        .into_iter()
+                        .filter(|(_, d)| d.decision.is_some())
+                        .map(|(id, _)| id)
+                        .collect(),
+                    false => BTreeSet::new(),
+                };
+                for a in self.store.assignments(Some(&round.stage_id))? {
+                    match !round.closed || is_form || decided.contains(&a.record_id.to_string()) {
+                        true => {
+                            earlier.insert(a.record_id);
+                        }
+                        false => {
+                            carried.insert(a.record_id);
+                        }
+                    }
+                }
             }
+            carried.retain(|id| !earlier.contains(id));
         }
         let fulltexts = match station.requires_fulltext {
             true => Some(self.fulltexts()?),
@@ -2028,6 +2057,10 @@ impl Review {
             "station": key, "round": round, "decision_rule": decision_rule, "conflict_rule": conflict_rule,
             "verify": verify, "reason_required": reason_required,
         });
+        let n_carried = ids.iter().filter(|id| Uuid::parse_str(id).is_ok_and(|id| carried.contains(&id))).count();
+        if n_carried > 0 {
+            payload["carried"] = json!(n_carried);
+        }
         if params.scope == "list" && !params.list_origin.trim().is_empty() {
             payload["list_origin"] = json!(params.list_origin.trim());
         }
@@ -2036,6 +2069,31 @@ impl Review {
             payload["form_version"] = json!(form.current().version);
         }
         self.append("StageInstanceOpened", Some(stage_id), payload)?;
+        if params.carry_ai {
+            // Das KI-Screening früherer Runden gilt für die Einträge, die diese Runde bekommt.
+            let here: BTreeSet<&String> = ids.iter().collect();
+            for round in &view.rounds {
+                let earlier_stage = self.stage_state(&round.stage_id)?;
+                for s in earlier_stage.ai_screenings.values() {
+                    let decisions: BTreeMap<&String, &String> =
+                        s.decisions.iter().filter(|(r, _)| here.contains(r)).collect();
+                    if decisions.is_empty() {
+                        continue;
+                    }
+                    self.append(
+                        "AiScreeningRecorded",
+                        Some(stage_id),
+                        json!({
+                            "entry": Uuid::new_v4().to_string(), "model": s.model, "prompt": s.prompt, "runs": s.runs,
+                            "rule": s.rule, "note": s.note,
+                            // Ins Log kommt nichts Übersetztes: Name der Runde und Datei, wie sie sind.
+                            "source": format!("{} · {}", earlier_stage.config.name, s.source),
+                            "decisions": decisions,
+                        }),
+                    )?;
+                }
+            }
+        }
         tx.commit()?;
         self.get_stage(&stage_id)
     }
@@ -2371,6 +2429,71 @@ impl Review {
             }
         }
         report.applied = apply;
+        Ok(report)
+    }
+
+    /// Übernimmt die eigenen Stimmen aus einer früheren Runde derselben Station für die Einträge,
+    /// die diese Runde hat, etwa wenn eine Runde mit noch fehlenden zweiten Stimmen geschlossen
+    /// wurde. Jede Person übernimmt nur ihre eigenen; der Tag der Entscheidung bleibt. Ohne `apply`
+    /// wird nur gezählt.
+    pub fn carry_votes(&self, stage_id: &Uuid, from_stage: &Uuid, apply: bool) -> Result<VoteImport> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &WRITE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        let from = self.stage_state(from_stage)?;
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if stage.config.form_id.is_some() || from.config.form_id.is_some() {
+            return Err(invalid(tr!("Diese Stufe arbeitet mit einem Formular, nicht mit Stimmen.")));
+        }
+        if stage.config.station != from.config.station || from.config.round >= stage.config.round {
+            return Err(invalid(tr!("Stimmen lassen sich nur aus einer früheren Runde derselben Station übernehmen.")));
+        }
+        if from.blind_active() && !from.closed {
+            return Err(invalid(tr!("Die frühere Runde ist noch verblindet.")));
+        }
+        let assigned: BTreeSet<String> =
+            self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id.to_string()).collect();
+        let criteria = stage_criteria(&state, &stage);
+        let mine = self.my_votes(&stage);
+        let mut report = VoteImport { applied: apply, ..Default::default() };
+        for ((record, actor), vote) in &from.votes {
+            if *actor != self.me.actor_id {
+                continue;
+            }
+            report.n_rows += 1;
+            if !assigned.contains(record) {
+                report.not_in_stage += 1;
+                continue;
+            }
+            if mine.contains_key(record) {
+                report.unchanged += 1;
+                continue;
+            }
+            if let Err(e) = check_reasons(
+                &criteria,
+                stage.config.reason_required,
+                &vote.decision,
+                vote.primary_reason.as_deref(),
+                &vote.reasons,
+            ) {
+                report.invalid.push(format!("{record}: {e}"));
+                continue;
+            }
+            report.cast += 1;
+            if apply {
+                let mut payload = json!({
+                    "record_id": record, "decision": vote.decision, "reasons": vote.reasons, "note": vote.note,
+                    "decided_on": vote.decided_on.clone().unwrap_or_else(|| vote.at.chars().take(10).collect()),
+                    "imported_from": from.config.name,
+                });
+                if let Some(code) = &vote.primary_reason {
+                    payload["primary_reason"] = json!(code);
+                }
+                self.append("VoteCast", Some(*stage_id), payload)?;
+            }
+        }
         Ok(report)
     }
 

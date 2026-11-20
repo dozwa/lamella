@@ -753,6 +753,73 @@ fn consensus_rules_are_set_for_the_project_and_per_station() {
 }
 
 #[test]
+fn a_further_round_takes_what_a_closed_round_left_undecided() {
+    let t = jbi_team_with_protocol();
+    t.owner.override_gate("pilot_title_abstract", "Pilot in einem anderen Programm").unwrap();
+    let ids: Vec<Uuid> = t.owner.records(None, false).unwrap().iter().map(|r| r.id).collect();
+    let (x, y) = (ids[0].to_string(), ids[1].to_string());
+    let ta = open(&t, "title_abstract", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.conflict_rule = Some("discussion_third".into());
+        p.blind = false;
+        p.verify = Some(Verify {
+            scope: "list".into(),
+            percent: None,
+            seed: None,
+            records: vec![x.clone()],
+            origin: String::new(),
+        });
+    });
+    for record in order(&t, &ta.id) {
+        vote(&t.r1, &ta.id, &record, "exclude");
+    }
+    send_return(&t.r1, &t.owner);
+    let csv = format!("record_id,overall\n{y},include\n");
+    let meta = AiScreeningMeta { model: "LLM".into(), prompt: "v1".into(), rule: "any".into(), note: String::new() };
+    t.owner.import_ai_screening(&ta.id, "llm.csv", &csv, &meta, true).unwrap();
+    send_package(&t.owner, &t.r2);
+    vote(&t.r2, &ta.id, &x, "exclude");
+    send_return(&t.r2, &t.owner);
+    // Geschlossen, obwohl die zweite Stimme zu y fehlt: y bleibt ohne Entscheidung.
+    let closed = t.owner.close_stage(&ta.id).unwrap();
+    assert!(!closed.gate.unwrap().passed);
+
+    // Runde 2 bekommt genau y, dazu das KI-Screening; die erste Person übernimmt ihre Stimme.
+    let round2 = open(&t, "title_abstract", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.conflict_rule = Some("discussion_third".into());
+        p.blind = false;
+        p.verify = None;
+        p.carry_ai = true;
+    });
+    assert_eq!((round2.round, round2.n_records), (2, 1));
+    assert_eq!(order(&t, &round2.id), std::slice::from_ref(&y));
+    assert_eq!(t.owner.stage_detail(&round2.id).unwrap().ai_screenings.len(), 1);
+    send_package(&t.owner, &t.r1);
+    let preview = t.r1.carry_votes(&round2.id, &ta.id, false).unwrap();
+    assert_eq!((preview.cast, preview.not_in_stage), (1, ids.len() - 2 + 1));
+    t.r1.carry_votes(&round2.id, &ta.id, true).unwrap();
+    assert_eq!(t.r1.carry_votes(&round2.id, &ta.id, false).unwrap().unchanged, 1, "zweimal übernehmen ändert nichts");
+    assert!(matches!(t.r1.carry_votes(&ta.id, &round2.id, false), Err(Error::Conflict(_) | Error::Invalid(_))));
+    send_return(&t.r1, &t.owner);
+    send_package(&t.owner, &t.r2);
+    let next = t.r2.next_record(&round2.id).unwrap().record.unwrap();
+    assert_eq!(next.id.to_string(), y);
+    vote(&t.r2, &round2.id, &y, "include");
+    send_return(&t.r2, &t.owner);
+    t.owner.record_consensus(&round2.id, &y, "include", "", None, &[], "").unwrap();
+    assert!(t.owner.close_stage(&round2.id).unwrap().gate.unwrap().passed);
+    assert_eq!(states(&t.owner)["title_abstract"], "done");
+    let report = t.owner.report().unwrap();
+    assert!(
+        report.methods.contains("1 davon blieben in einer früheren Runde ohne Entscheidung."),
+        "{}",
+        report.methods
+    );
+    assert_eq!(report.flow.levels[0].ai_added, 1);
+}
+
+#[test]
 fn third_person_rule_keeps_voters_from_recording_consensus() {
     let t = Team::with_template(Some("free"));
     let stage = open(&t, "screening", |p| {

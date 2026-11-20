@@ -478,7 +478,7 @@ impl Review {
                         level.included += 1;
                         level.other_included += i64::from(other.contains(id));
                         let key = id.to_string();
-                        level.ai_added += i64::from(unit.stages.iter().any(|s| s.ai_confirmed(&key)));
+                        level.ai_added += i64::from(ai_added(&unit.stages, &key));
                         included.insert(*id);
                     }
                     Outcome::Exclude(code) => {
@@ -546,7 +546,8 @@ impl Review {
             .iter()
             .filter(|id| {
                 let key = id.to_string();
-                stages.iter().any(|s| s.ai_confirmed(&key))
+                let all: Vec<&StageState> = stages.iter().collect();
+                ai_added(&all, &key)
             })
             .count() as i64;
         let flow = Flow {
@@ -1191,6 +1192,9 @@ impl Review {
             let people: BTreeSet<Uuid> = stage.votes.keys().map(|(_, actor)| *actor).collect();
             out.push_str(&people_text(people.len() as i64));
             out.push_str(&agreement_text(stage, records));
+            if c.carried > 0 {
+                out.push_str(&tr!("{} davon blieben in einer früheren Runde ohne Entscheidung. ", c.carried));
+            }
             out.push_str(&imported_text(stage));
             out.push_str(&extensions_text(stage, &data.flow.record_term, records));
             out.push_str(&extra_votes_text(stage, &data.flow.record_term, records));
@@ -1252,6 +1256,19 @@ impl Review {
         }
         out
     }
+}
+
+/// Ob ein Eintrag über ein KI-Screening hinzukam, auch über Runden hinweg: In einer Runde löste nur
+/// die KI die zweite Stimme aus, und in dieser oder einer späteren Runde folgte auf den Ausschluss der
+/// ersten Stimme ein Einschluss.
+fn ai_added(stages: &[&StageState], record: &str) -> bool {
+    stages.iter().any(|s| s.ai_confirmed(record))
+        || (stages.iter().any(|s| s.ai_triggered(record))
+            && stages.iter().any(|s| {
+                let votes = s.ordered_votes(record);
+                votes.first().is_some_and(|v| v.decision == "exclude")
+                    && votes.iter().skip(1).any(|v| v.decision == "include")
+            }))
 }
 
 /// Ergebnis eines KI-Screenings außerhalb der App, gemessen an den am Ende Eingeschlossenen: wie

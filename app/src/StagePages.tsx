@@ -186,6 +186,11 @@ export function StagePage() {
       text += "\n\n";
       text += t("Offene Konflikte: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: conflicts.length });
     }
+    const undecided = (summary?.decisions?.pending ?? 0) + (summary?.decisions?.needs_clarification ?? 0);
+    if (undecided > 0) {
+      text += "\n\n";
+      text += t("{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.", { n: undecided, records });
+    }
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
     if (!ok) return;
     setError("");

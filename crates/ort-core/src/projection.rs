@@ -148,6 +148,8 @@ pub struct StageConfig {
     pub verify: Option<Verify>,
     /// Bei `scope = "list"`: wie die Liste der Einträge entstand.
     pub list_origin: Option<String>,
+    /// Einträge, die eine frühere, geschlossene Runde ohne Entscheidung ließ.
+    pub carried: i64,
     /// Jeder Ausschluss braucht genau einen Hauptgrund aus den Kriterien der Stufe.
     pub reason_required: bool,
     /// Formular einer Formular-Stufe; Screening-Stufen haben keines.
@@ -373,6 +375,7 @@ impl StageState {
             conflict_rule: s("conflict_rule").unwrap_or_else(|| "discussion".into()),
             verify: p.get("verify").and_then(|v| serde_json::from_value(v.clone()).ok()),
             list_origin: s("list_origin"),
+            carried: i("carried").unwrap_or(0),
             reason_required: p.get("reason_required").and_then(Value::as_bool).unwrap_or(false),
             form_id: s("form_id").and_then(|id| Uuid::parse_str(&id).ok()),
             form_version: i("form_version"),

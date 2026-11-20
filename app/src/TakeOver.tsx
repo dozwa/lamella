@@ -1,5 +1,5 @@
 // Übernahme aus anderen Programmen: eigene Entscheidungen aus einer Datei, etwa aus Rayyan.
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, errorText, ExtendSpec, ExtensionPreview, ExtensionView, TABLE_FILTER, VoteImport } from "./api";
 import { formatNumber, t, tn } from "./i18n";
@@ -22,6 +22,28 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
   const [path, setPath] = useState("");
   const [only, setOnly] = useState<string | null>(null);
   const [preview, setPreview] = useState<VoteImport | null>(null);
+  // Frühere Runden derselben Station, aus denen sich die eigenen Stimmen übernehmen lassen.
+  const [rounds, setRounds] = useState<{ id: string; name: string }[]>([]);
+  const [fromRound, setFromRound] = useState("");
+  useEffect(() => {
+    api.review(reviewId).then((r) => {
+      const me = r.stages.find((s) => s.id === stageId);
+      setRounds(r.stages.filter((s) => me && s.station === me.station && s.round < me.round).map((s) => ({ id: s.id, name: s.name })));
+    }).catch(() => undefined);
+  }, [reviewId, stageId]);
+
+  async function lookRound(id: string) {
+    setFromRound(id);
+    setPath("");
+    setError("");
+    if (!id) return setPreview(null);
+    try {
+      setPreview(await api.carryVotes(reviewId, stageId, id, false));
+    } catch (e) {
+      setPreview(null);
+      setError(errorText(e));
+    }
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +66,7 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
     const file = await open({ multiple: false, directory: false, defaultPath: await folder("export", reviewId), filters: TABLE_FILTER });
     if (typeof file !== "string") return;
     setPath(file);
+    setFromRound("");
     setOnly(null);
     await look(file, null);
   }
@@ -56,7 +79,9 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
   async function apply() {
     setBusy(true);
     try {
-      const done = await api.importVotes(reviewId, stageId, path, only, true);
+      const done = fromRound
+        ? await api.carryVotes(reviewId, stageId, fromRound, true)
+        : await api.importVotes(reviewId, stageId, path, only, true);
       onDone(t("{n} Stimmen übernommen, {m} geändert, {k} schon so abgegeben.", { n: done.cast, m: done.revised, k: done.unchanged }));
     } catch (e) {
       setError(errorText(e));
@@ -79,10 +104,21 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
     >
       <p>{t("Liest deine eigenen Entscheidungen aus einer Tabelle eines anderen Programms, etwa Rayyan oder Covidence. Sie werden zu deinen Stimmen in dieser Stufe, mit dem Tag der Entscheidung aus der Datei. Lies nur deine eigene Datei ein: Die Stimmen tragen deine Signatur.")}</p>
       <p className="hint">{t("Spalten: Kennung, DOI, PMID oder Titel mit Jahr; decision (include, exclude, maybe); dazu wahlweise exclusion_reason (Kürzel, durch Semikolon getrennt), note und decided_on (JJJJ-MM-TT).")}</p>
-      <div className="inline-actions">
-        <button onClick={pick} disabled={busy}>{path ? t("Andere Datei…") : t("Datei wählen…")}</button>
-        {path && <span className="muted">{path.split("/").pop()}</span>}
-      </div>
+      {rounds.length > 0 && (
+        <label className="field">
+          <span>{t("Aus einer früheren Runde")}</span>
+          <select value={fromRound} onChange={(e) => lookRound(e.target.value)} disabled={busy}>
+            <option value="">{t("nein, aus einer Datei")}</option>
+            {rounds.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </label>
+      )}
+      {!fromRound && (
+        <div className="inline-actions">
+          <button onClick={pick} disabled={busy}>{path ? t("Andere Datei…") : t("Datei wählen…")}</button>
+          {path && <span className="muted">{path.split("/").pop()}</span>}
+        </div>
+      )}
       {choosing && (
         <label className="field">
           <span>{t("Die Datei enthält mehrere Stufen. Welche Zeilen gelten?")}</span>
@@ -94,7 +130,9 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
       )}
       {preview && (!choosing || only !== null) && (
         <ul className="plain-list">
-          <li>{t("{rows} Zeilen gelesen.", { rows: formatNumber(preview.n_rows) })}</li>
+          <li>{fromRound
+            ? t("{rows} eigene Stimmen in der früheren Runde.", { rows: formatNumber(preview.n_rows) })
+            : t("{rows} Zeilen gelesen.", { rows: formatNumber(preview.n_rows) })}</li>
           <li>{tn("{n} neue Stimme", "{n} neue Stimmen", preview.cast)}</li>
           {preview.revised > 0 && <li>{tn("{n} eigene Stimme wird geändert", "{n} eigene Stimmen werden geändert", preview.revised)}</li>}
           {preview.unchanged > 0 && <li>{tn("{n} Stimme ist schon so abgegeben", "{n} Stimmen sind schon so abgegeben", preview.unchanged)}</li>}

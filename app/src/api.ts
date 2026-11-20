@@ -912,6 +912,8 @@ export interface StageParams {
   record_ids?: string[];
   /** Bei `scope = "list"`: wie die Liste entstand. */
   list_origin?: string;
+  /** KI-Screenings früherer Runden dieser Station übernehmen. */
+  carry_ai?: boolean;
 }
 
 export const RULE_LABEL: Record<string, string> = {
@@ -1306,6 +1308,8 @@ export const api = {
   fulltextUnavailable: (reviewId: string, recordId: string, reason: string) =>
     call<void>("fulltext_unavailable", { reviewId, recordId, reason }),
   resetFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_reset", { reviewId, recordId }),
+  carryVotes: (reviewId: string, stageId: string, fromStage: string, apply: boolean) =>
+    call<VoteImport>("votes_carry", { reviewId, stageId, fromStage, apply }),
   importVotes: (reviewId: string, stageId: string, path: string, only: string | null, apply: boolean) =>
     call<VoteImport>("votes_import", { reviewId, stageId, path, only, apply }),
   importAiScreening: (reviewId: string, stageId: string, path: string, meta: AiScreeningMeta, apply: boolean) =>

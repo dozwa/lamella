@@ -655,6 +655,19 @@ pub async fn rules_set(
     open(&state, &review_id)?.set_rules(&defaults, &stations, &change_note).map_err(err)
 }
 
+/// Übernimmt die eigenen Stimmen aus einer früheren Runde derselben Station; ohne `apply` nur die
+/// Vorschau.
+#[tauri::command]
+pub async fn votes_carry(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    from_stage: String,
+    apply: bool,
+) -> Res<VoteImport> {
+    open(&state, &review_id)?.carry_votes(&uuid(&stage_id)?, &uuid(&from_stage)?, apply).map_err(err)
+}
+
 #[tauri::command]
 pub async fn record_flag(
     state: State<'_, AppState>,
