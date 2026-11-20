@@ -1053,8 +1053,8 @@ pub async fn ai_suggest(
     record_id: String,
     request_id: String,
 ) -> Res<AiSuggestionView> {
-    let (access, key) = ai_access(&state)?;
     let stage = uuid(&stage_id)?;
+    // Erst Rechte und Stufe prüfen, dann den Zugang: Wer nicht schreiben darf, erfährt das zuerst.
     // Die Datei des Reviews bleibt nicht offen, solange die KI rechnet.
     let request = {
         let review = open(&state, &review_id)?;
@@ -1062,6 +1062,7 @@ pub async fn ai_suggest(
         let options = ort_core::ai::Options { template: own.ai_prompt, publication: own.ai_publication };
         review.ai_request(&stage, &record_id, &options).map_err(err)?
     };
+    let (access, key) = ai_access(&state)?;
     let model = access.model.trim().to_string();
     let answer = ai_answer(&state, &review_id, "screening", &request_id, access, key, request.messages.clone()).await?;
     let suggestion = open(&state, &review_id)?
@@ -1083,8 +1084,8 @@ pub async fn ai_extract(
     pages: Vec<String>,
     request_id: String,
 ) -> Res<ExtractionInfo> {
-    let (access, key) = ai_access(&state)?;
     let stage = uuid(&stage_id)?;
+    // Erst Rechte und Stufe prüfen, dann den Zugang: Wer nicht schreiben darf, erfährt das zuerst.
     // Die Datei des Reviews bleibt nicht offen, solange die KI rechnet.
     let sent = {
         let review = open(&state, &review_id)?;
@@ -1092,6 +1093,7 @@ pub async fn ai_extract(
         let options = ort_core::ai::Options { template: own.ai_extraction_prompt, publication: own.ai_publication };
         review.ai_extraction_request(&stage, &record_id, &uuid(&fulltext_id)?, &pages, &options).map_err(err)?
     };
+    let (access, key) = ai_access(&state)?;
     let model = access.model.trim().to_string();
     let answer =
         ai_answer(&state, &review_id, "extraction", &request_id, access, key, sent.request.messages.clone()).await?;
