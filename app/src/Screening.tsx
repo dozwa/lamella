@@ -479,6 +479,46 @@ function Screening() {
                   {showFulltext && <span className="reading-title" title={record.title}>{record.title}</span>}
                 </div>
               )}
+              <div className="record-context">
+              {verifying && !myVote && (
+                <p className="my-vote verify-hint">
+                  <Icon name="eye" size={12} />{" "}
+                  {tx(verifying.decision === "exclude" || verifying.decision === "maybe"
+                    ? "Du prüfst einen Ausschluss: {name} hat diesen Eintrag ausgeschlossen{reason}. Schließt du ihn auch aus, gilt der Ausschluss; sonst geht der Eintrag in die Klärung."
+                    : "Der Eintrag gehört zur Prüfmenge: {name} hat ihn eingeschlossen{reason}. Entscheidest du gleich, gilt das; sonst geht der Eintrag in die Klärung.", {
+                    name: <strong>{verifying.name}</strong>,
+                    reason: [verifying.primary_reason, ...verifying.reasons].filter(Boolean).length > 0 || verifying.note
+                      ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join(" · ")})`
+                      : "",
+                  })}
+                </p>
+              )}
+              {aiScreening.map((a, i) => (
+                <p key={i} className="my-vote verify-hint">
+                  <Icon name="spark" size={12} />{" "}
+                  {tx("KI-Screening außerhalb der App ({model}): {decision}. Es zählt nicht als Stimme.", {
+                    model: [a.model, a.prompt].filter(Boolean).join(", "),
+                    decision: <strong>{a.decision === "include" ? t("schließt ein") : t("schließt aus")}</strong>,
+                  })}
+                </p>
+              ))}
+              {canManage(detail.role) && !stage.closed && !stage.blind_active && (
+                <LeadDecision
+                  reviewId={reviewId}
+                  stageId={stageId}
+                  recordId={record.id}
+                  reasons={reasonList.map((r) => r.code)}
+                  required={stage.reason_required}
+                  onDone={() => advance(record.id)}
+                />
+              )}
+              {foreignSubset !== null && (
+                <p className="my-vote verify-hint">
+                  <Icon name="people" size={12} />{" "}
+                  {t("Dieser Eintrag liegt in Teilmenge {n}, nicht in deinen. Deine Stimme gilt trotzdem und zählt zu deinem Fortschritt.", { n: foreignSubset })}
+                </p>
+              )}
+              </div>
               {fulltext?.status === "unavailable" && <p className="reading-note">{t("Volltext nicht beschaffbar: {reason}", { reason: fulltext.reason ?? "" })}</p>}
               {showFulltext ? (
                 <PdfView load={loadFulltext} marks={marks} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
@@ -504,50 +544,12 @@ function Screening() {
                           })}
                     </p>
                   )}
-                  {verifying && !myVote && (
-                    <p className="my-vote verify-hint">
-                      <Icon name="eye" size={12} />{" "}
-                      {tx(verifying.decision === "exclude" || verifying.decision === "maybe"
-                        ? "Du prüfst einen Ausschluss: {name} hat diesen Eintrag ausgeschlossen{reason}. Schließt du ihn auch aus, gilt der Ausschluss; sonst geht der Eintrag in die Klärung."
-                        : "Der Eintrag gehört zur Prüfmenge: {name} hat ihn eingeschlossen{reason}. Entscheidest du gleich, gilt das; sonst geht der Eintrag in die Klärung.", {
-                        name: <strong>{verifying.name}</strong>,
-                        reason: [verifying.primary_reason, ...verifying.reasons].filter(Boolean).length > 0 || verifying.note
-                          ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join(" · ")})`
-                          : "",
-                      })}
-                    </p>
-                  )}
-                  {aiScreening.map((a, i) => (
-                    <p key={i} className="my-vote verify-hint">
-                      <Icon name="spark" size={12} />{" "}
-                      {tx("KI-Screening außerhalb der App ({model}): {decision}. Es zählt nicht als Stimme.", {
-                        model: [a.model, a.prompt].filter(Boolean).join(", "),
-                        decision: <strong>{a.decision === "include" ? t("schließt ein") : t("schließt aus")}</strong>,
-                      })}
-                    </p>
-                  ))}
-                  {canManage(detail.role) && !stage.closed && !stage.blind_active && (
-                    <LeadDecision
-                      reviewId={reviewId}
-                      stageId={stageId}
-                      recordId={record.id}
-                      reasons={reasonList.map((r) => r.code)}
-                      required={stage.reason_required}
-                      onDone={() => advance(record.id)}
-                    />
-                  )}
-                  {foreignSubset !== null && (
-                    <p className="my-vote verify-hint">
-                      <Icon name="people" size={12} />{" "}
-                      {t("Dieser Eintrag liegt in Teilmenge {n}, nicht in deinen. Deine Stimme gilt trotzdem und zählt zu deinem Fortschritt.", { n: foreignSubset })}
-                    </p>
-                  )}
                   {reasonList.length > 0 && (
                     <div className="reasons" role="group" aria-label={required ? t("Hauptgrund für den Ausschluss") : t("Ausschlussgründe")}>
                       {reasonList.map((reason, i) => {
                         const on = required ? primary === reason.code : reasons.includes(reason.code);
                         return (
-                          <button key={reason.code} className={`chip toggle ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleReason(reason.code)} title={showFulltext ? [reason.text, reason.note].filter(Boolean).join(" – ") : reason.note || undefined}>
+                          <button key={reason.code} className={`chip toggle ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleReason(reason.code)} title={[reason.text, reason.note].filter(Boolean).join(" – ")}>
                             {i < 9 && <Kbd>{i + 1}</Kbd>} <strong>{reason.code}</strong> <span className="reason-text">{reason.text}</span>
                           </button>
                         );
