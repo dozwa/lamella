@@ -350,6 +350,8 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                       await api.openStage(review.id, params);
                       setCreating(null);
                     }, t("Stufe geöffnet. Schick den Mitgliedern unter „Austausch“ ein neues Paket."))
+                      // Das Formular ist weg und die Seite kürzer; die Station mit der neuen Runde bleibt im Blick.
+                      .then(() => document.getElementById(`station-${station.key}`)?.scrollIntoView({ block: "center" }))
                   }
                 />
               )}

@@ -262,8 +262,9 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
   const lang = outputLanguage(useProjectSettings(review.id)?.effective.output_language);
   const setLang = (code: string) => void saveProjectSettings(review.id, { output_language: code }).catch((e) => setError(errorText(e)));
   const load = () => api.report(review.id, lang).then(setReport).catch((e) => setError(errorText(e)));
+  // Nach einer Änderung bleibt der alte Stand stehen, bis der neue da ist: Die Seite springt nicht nach oben.
+  useEffect(() => setReport(null), [review.id]);
   useEffect(() => {
-    setReport(null);
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review, lang]);
