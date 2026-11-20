@@ -572,6 +572,11 @@ fn an_ai_screening_from_outside_only_adds_records_for_a_second_person() {
     assert_eq!(t.r1.stage_record(&stage.id, &a).unwrap().ai_screening.len(), 0, "r1 hat das Paket noch nicht");
     send_return(&t.r2, &t.owner);
     assert_eq!(t.owner.final_decisions(&stage.id).unwrap()[&a].status, "disagreement");
+    // Erst die Klärung macht den Eintrag zum Einschluss; dann zählt er als über die KI hinzugekommen.
+    t.owner.record_consensus(&stage.id, &a, "include", "", None, &[], "").unwrap();
+    let report = t.owner.report().unwrap();
+    assert_eq!((report.flow.levels[0].ai_added, report.flow.ai_only), (1, 1));
+    assert!(report.svg.contains("eingeschlossen über das KI-Screening: 1"), "{}", report.svg);
     let members = t.owner.members().unwrap();
     assert_eq!(members.len(), 4, "die KI ist kein Mitglied");
     let methods = t.owner.report().unwrap().methods;
@@ -580,6 +585,9 @@ fn an_ai_screening_from_outside_only_adds_records_for_a_second_person() {
         "{methods}"
     );
     assert!(methods.contains("Zu 1 der von ihm eingeschlossenen"), "{methods}");
+    assert!(methods.contains("Nur über das Sprachmodell kamen 1 Eintrag zu einer zweiten Stimme; zu 1 liegt sie vor, 1 davon schloss die zweite Person ein."), "{methods}");
+    assert!(methods.contains("schloss es 1 von "), "{methods}");
+    assert!(methods.contains("Nur über das Sprachmodell kamen davon 1 hinzu."), "{methods}");
 }
 
 #[test]

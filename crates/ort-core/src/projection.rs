@@ -215,6 +215,17 @@ pub struct VoteInfo {
     pub decided_on: Option<String>,
     /// Datei, aus der die Stimme übernommen wurde.
     pub imported_from: Option<String>,
+    /// Zeitpunkt im Log.
+    pub at: String,
+}
+
+impl VoteInfo {
+    /// Wann entschieden wurde, zum Ordnen der Stimmen zu einem Eintrag: der Tag aus der Datei eines
+    /// anderen Programms, sonst der Zeitpunkt im Log; bei gleichem Tag entscheidet der Zeitpunkt im Log.
+    pub fn order_key(&self) -> (String, String) {
+        let day = self.decided_on.clone().unwrap_or_else(|| self.at.chars().take(10).collect());
+        (day, self.at.clone())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -393,6 +404,7 @@ impl StageState {
                         seq: e.seq,
                         decided_on: e.payload_str("decided_on").map(str::to_string),
                         imported_from: e.payload_str("imported_from").map(str::to_string),
+                        at: e.occurred_at.clone(),
                     };
                     let key = (record, e.actor_id);
                     if state.votes.get(&key).is_none_or(|old| old.seq < info.seq) {
@@ -611,6 +623,41 @@ impl StageState {
         // Ein KI-Screening darf nur hinzufügen: Schließt es ein, was die erste Stimme ausschließt,
         // entscheidet das nicht die KI, sondern eine zweite Person.
         verify || (excluded && self.ai_includes(record_id))
+    }
+
+    /// Ob der Eintrag nur wegen eines KI-Screenings eine zweite Stimme bekam und die zweite Person ihn
+    /// wie die KI einschloss: Die KI schließt ihn ein, die Prüfmenge verlangte keine zweite Stimme,
+    /// und unter den Stimmen sind ein Ausschluss und ein Einschluss.
+    pub fn ai_confirmed(&self, record_id: &str) -> bool {
+        self.ai_triggered(record_id)
+            && self.ordered_votes(record_id).iter().skip(1).any(|v| self.mapped(v) == "include")
+    }
+
+    /// Ob der Eintrag nur wegen eines KI-Screenings eine zweite Stimme braucht oder bekam: Die KI
+    /// schließt ihn ein, die Prüfmenge verlangte keine zweite Stimme, und die erste Stimme schließt aus.
+    pub fn ai_triggered(&self, record_id: &str) -> bool {
+        if self.config.decision_rule != "single_verified" || !self.ai_includes(record_id) {
+            return false;
+        }
+        let covered =
+            self.extended(record_id) || self.config.verify.as_ref().is_none_or(|v| v.wants_second(record_id, true));
+        !covered && self.ordered_votes(record_id).first().is_some_and(|v| self.mapped(v) == "exclude")
+    }
+
+    /// Stimmen zu einem Eintrag in der Reihenfolge, in der entschieden wurde.
+    pub fn ordered_votes(&self, record_id: &str) -> Vec<&VoteInfo> {
+        let mut votes: Vec<&VoteInfo> =
+            self.votes.iter().filter(|((r, _), _)| r == record_id).map(|(_, v)| v).collect();
+        votes.sort_by_key(|v| v.order_key());
+        votes
+    }
+
+    /// Entscheidung einer Stimme nach der Maybe-Regel der Stufe.
+    fn mapped(&self, vote: &VoteInfo) -> String {
+        match (vote.decision.as_str(), self.config.maybe_as.as_deref()) {
+            ("maybe", Some(to)) => to.to_string(),
+            (d, _) => d.to_string(),
+        }
     }
 
     /// Ob eine Erweiterung der Prüfmenge diesen Eintrag enthält.

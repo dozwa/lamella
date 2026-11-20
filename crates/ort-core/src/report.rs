@@ -90,6 +90,9 @@ pub struct Level {
     /// Registern (Zitationssuche, andere Wege).
     pub other_assessed: i64,
     pub other_included: i64,
+    /// Eingeschlossene, die nur über ein KI-Screening zur zweiten Stimme kamen und die die zweite
+    /// Person einschloss.
+    pub ai_added: i64,
 }
 
 /// Vor dem Import entfernte Dubletten je Anwendung.
@@ -121,6 +124,8 @@ pub struct Flow {
     pub included_sources: Option<i64>,
     /// Eingeschlossene Quellen je Quellenart; leer, solange keine Quellenart vergeben ist.
     pub source_types: Vec<TypeCount>,
+    /// Am Ende eingeschlossen und auf einer Ebene nur über ein KI-Screening hinzugekommen.
+    pub ai_only: i64,
     /// Ob in keiner Ebene mehr etwas offen ist.
     pub complete: bool,
     pub record_term: String,
@@ -463,6 +468,7 @@ impl Review {
                 fulltext: is_fulltext,
                 other_assessed: latest.keys().filter(|id| other.contains(id)).count() as i64,
                 other_included: 0,
+                ai_added: 0,
             };
             let mut included = BTreeSet::new();
             let mut by_reason: BTreeMap<String, i64> = BTreeMap::new();
@@ -471,6 +477,8 @@ impl Review {
                     Outcome::Include => {
                         level.included += 1;
                         level.other_included += i64::from(other.contains(id));
+                        let key = id.to_string();
+                        level.ai_added += i64::from(unit.stages.iter().any(|s| s.ai_confirmed(&key)));
                         included.insert(*id);
                     }
                     Outcome::Exclude(code) => {
@@ -534,7 +542,15 @@ impl Review {
                 None => external.push(ExternalCount { tool: x.tool.clone(), removed: x.removed }),
             }
         }
+        let ai_only = last_included
+            .iter()
+            .filter(|id| {
+                let key = id.to_string();
+                stages.iter().any(|s| s.ai_confirmed(&key))
+            })
+            .count() as i64;
         let flow = Flow {
+            ai_only,
             other_identified: summary.sources.iter().filter(|s| is_other(&s.origin)).map(|s| s.n_records).sum(),
             included_sources: levels.last().map(|_| units.len() as i64),
             source_types,
@@ -1006,6 +1022,7 @@ impl Review {
                 (_, true) => tr!("{} {} wurden eingeschlossen.\n", n, records),
                 (_, false) => tr!("{} {} wurden eingeschlossen (vorläufig).\n", n, records),
             });
+            out.push_str(&ai_result_text(data));
             let other = flow.levels.last().map_or(0, |l| l.other_included);
             if flow.other_identified > 0 {
                 out.push_str(&match other {
@@ -1198,7 +1215,7 @@ impl Review {
         }
 
         out.push_str(&ai_text(data, label, stages, limitations));
-        out.push_str(&ai_screening_text(stages, records));
+        out.push_str(&ai_screening_text(stages, &data.flow.record_term, records));
 
         if let Some(level) = level {
             out.push('\n');
@@ -1237,10 +1254,38 @@ impl Review {
     }
 }
 
+/// Ergebnis eines KI-Screenings außerhalb der App, gemessen an den am Ende Eingeschlossenen: wie
+/// viele davon es einschloss (Sensitivität) und wie viele nur über es hinzukamen.
+fn ai_result_text(data: &Data) -> String {
+    let screenings: Vec<&StageState> =
+        data.stages.iter().filter(|s| !s.ai_screenings.is_empty() && !s.blind_active()).collect();
+    if screenings.is_empty() || data.included.is_empty() {
+        return String::new();
+    }
+    let screened: Vec<String> = data
+        .included
+        .iter()
+        .map(|id| id.to_string())
+        .filter(|id| screenings.iter().any(|s| s.ai_screenings.values().any(|x| x.decisions.contains_key(id))))
+        .collect();
+    let hit = screened.iter().filter(|id| screenings.iter().any(|s| s.ai_includes(id))).count();
+    let mut out = tr!(
+        "Von den eingeschlossenen Einträgen, die das Sprachmodell bewertet hatte, schloss es {} von {} ein (Sensitivität {}). ",
+        hit,
+        screened.len(),
+        match screened.len() {
+            0 => "–".to_string(),
+            n => percent(decimal(100.0 * hit as f64 / n as f64, 1)),
+        }
+    );
+    out.push_str(&tr!("Nur über das Sprachmodell kamen davon {} hinzu.\n", data.flow.ai_only));
+    out
+}
+
 /// Was der Methodentext über ein KI-Screening außerhalb der App sagt: Modell, Prompt, Läufe und
 /// Regel, wie viele Einträge die KI einschloss und wie viele davon eine zweite Person bewertete.
 /// Nichts für eine verblindete Stufe.
-fn ai_screening_text(stages: &[&StageState], records: &str) -> String {
+fn ai_screening_text(stages: &[&StageState], one: &str, records: &str) -> String {
     let mut out = String::new();
     for stage in stages.iter().filter(|s| !s.blind_active()) {
         for s in stage.ai_screenings.values() {
@@ -1279,6 +1324,19 @@ fn ai_screening_text(stages: &[&StageState], records: &str) -> String {
                 checked,
                 records
             ));
+            // Nur über die KI zur zweiten Stimme gekommen, und was die zweite Person daraus machte.
+            let triggered: Vec<&String> = included.iter().copied().filter(|r| stage.ai_triggered(r)).collect();
+            if !triggered.is_empty() {
+                let confirmed = triggered.iter().filter(|r| stage.ai_confirmed(r)).count();
+                let decided =
+                    triggered.iter().filter(|r| stage.votes.keys().filter(|(rec, _)| rec == **r).count() > 1).count();
+                out.push_str(&tr!(
+                    "Nur über das Sprachmodell kamen {} zu einer zweiten Stimme; zu {} liegt sie vor, {} davon schloss die zweite Person ein. Ein solcher Eintrag galt erst als eingeschlossen, wenn die zweite Person ihn einschloss und die Klärung es bestätigte. ",
+                    count(triggered.len() as i64, one, records),
+                    decided,
+                    confirmed
+                ));
+            }
         }
     }
     out
@@ -2011,7 +2069,8 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
             )
             .line_if(level.open > 0, tr!("noch offen: {}", level.open))
             .line_if(level.blinded > 0, tr!("davon in verblindeter Stufe: {}", level.blinded))
-            .line_if(branch, tr!("aus anderen Quellen: {}", level.other_assessed));
+            .line_if(branch, tr!("aus anderen Quellen: {}", level.other_assessed))
+            .line_if(level.ai_added > 0, tr!("eingeschlossen über das KI-Screening: {}", level.ai_added));
         let mut excluded = TextBox::new(tr!("Ausgeschlossen: {}", level.excluded));
         if level.fulltext {
             for reason in &level.reasons {
@@ -2026,7 +2085,8 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
         let other = flow.levels.last().map_or(0, |l| l.other_included);
         let mut last = TextBox::new(tr!("Eingeschlossen: {}", count(sources, &flow.source_term, &flow.sources_term)))
             .line_if(sources != n, tr!("{} darin: {}", records, n))
-            .line_if(branch, tr!("{} aus anderen Quellen: {}", records, other));
+            .line_if(branch, tr!("{} aus anderen Quellen: {}", records, other))
+            .line_if(flow.ai_only > 0, tr!("{} nur über das KI-Screening: {}", records, flow.ai_only));
         for kind in &flow.source_types {
             last = last.line(format!("{}: {}", kind.label, kind.n));
         }
@@ -2132,6 +2192,7 @@ mod tests {
             fulltext: true,
             other_assessed: 0,
             other_included: 0,
+            ai_added: 0,
         }
     }
 
@@ -2157,6 +2218,7 @@ mod tests {
             included: Some(12),
             included_sources: Some(12),
             source_types: Vec::new(),
+            ai_only: 0,
             other_identified: 0,
             complete: true,
             record_term: "Eintrag".into(),
