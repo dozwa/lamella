@@ -256,13 +256,15 @@ export function AiScreeningDialog({ reviewId, stageId, records, onClose, onDone 
 }
 
 /** Die eingelesenen KI-Screenings einer Stufe; die Leitung kann eines zurücknehmen. */
-export function AiScreeningGroup({ items, manage, records, onWithdraw }: {
+export function AiScreeningGroup({ items, withdrawn, manage, records, onWithdraw, onRestore }: {
   items: AiScreeningView[];
+  withdrawn: AiScreeningView[];
   manage: boolean;
   records: string;
   onWithdraw: (entry: string) => void;
+  onRestore: (entry: string) => void;
 }) {
-  if (items.length === 0) return null;
+  if (items.length === 0 && (withdrawn.length === 0 || !manage)) return null;
   const rule = (r: string) => RULES.find((x) => x.value === r)?.label ?? r;
   return (
     <Group title={t("KI-Screening außerhalb der App")} footer={t("Zählt nie als Stimme. Einträge, die die KI einschließt und die erste Stimme ausschließt, bekommt eine zweite Person vorgelegt.")}>
@@ -277,6 +279,15 @@ export function AiScreeningGroup({ items, manage, records, onWithdraw }: {
             <span className="num">{t("{k} von {n} {records} eingeschlossen, {f} zur zweiten Stimme", { k: formatNumber(s.n_include), n: formatNumber(s.n_records), records, f: formatNumber(s.n_flagged) })}</span>
             {manage && <button onClick={() => onWithdraw(s.entry)}>{t("Zurücknehmen")}</button>}
           </span>
+        </Row>
+      ))}
+      {manage && withdrawn.map((s) => (
+        <Row key={s.entry}>
+          <span className="muted">
+            {t("Zurückgenommen: {model}", { model: s.model })}{s.prompt && <> · {s.prompt}</>}
+            <small> · {formatNumber(s.n_records)} {records}</small>
+          </span>
+          <button onClick={() => onRestore(s.entry)}>{t("Wiederherstellen")}</button>
         </Row>
       ))}
     </Group>

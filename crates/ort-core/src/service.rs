@@ -327,6 +327,8 @@ pub struct StageDetail {
     pub ai_allowed: bool,
     /// KI-Screenings außerhalb der App; in einer verblindeten Stufe nur die eigenen.
     pub ai_screenings: Vec<AiScreeningView>,
+    /// Zurückgenommene KI-Screenings, die sich wiederherstellen lassen.
+    pub ai_withdrawn: Vec<AiScreeningView>,
     /// Erweiterungen der Prüfmenge bei „eine Stimme mit Prüfung“.
     pub extensions: Vec<ExtensionView>,
 }
@@ -2616,7 +2618,8 @@ impl Review {
             members: self.members()?,
             terms: template.terms,
             ai_allowed: state.ai_allowed(),
-            ai_screenings: self.ai_screening_views(&stage)?,
+            ai_screenings: self.ai_screening_views(&stage, &stage.ai_screenings)?,
+            ai_withdrawn: self.ai_screening_views(&stage, &stage.ai_withdrawn)?,
             extensions: stage
                 .extensions
                 .values()
@@ -2748,9 +2751,13 @@ impl Review {
         Ok(())
     }
 
-    fn ai_screening_views(&self, stage: &StageState) -> Result<Vec<AiScreeningView>> {
+    fn ai_screening_views(
+        &self,
+        stage: &StageState,
+        screenings: &BTreeMap<Uuid, crate::projection::AiScreening>,
+    ) -> Result<Vec<AiScreeningView>> {
         let mut out = Vec::new();
-        for s in stage.ai_screenings.values() {
+        for s in screenings.values() {
             if stage.blind_active() && s.by != self.me.actor_id {
                 continue;
             }
@@ -2876,6 +2883,25 @@ impl Review {
             report.applied = true;
         }
         Ok(report)
+    }
+
+    /// Stellt ein zurückgenommenes KI-Screening mit seinem letzten Stand wieder her.
+    pub fn restore_ai_screening(&self, stage_id: &Uuid, entry: &Uuid) -> Result<()> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        let old = stage.ai_withdrawn.get(entry).ok_or_else(|| not_found(tr!("Vermerk nicht gefunden.")))?;
+        self.append(
+            "AiScreeningRecorded",
+            Some(*stage_id),
+            json!({
+                "entry": entry.to_string(), "model": old.model, "prompt": old.prompt, "runs": old.runs,
+                "rule": old.rule, "note": old.note, "source": old.source, "decisions": old.decisions,
+            }),
+        )?;
+        Ok(())
     }
 
     /// Nimmt ein eingelesenes KI-Screening zurück.

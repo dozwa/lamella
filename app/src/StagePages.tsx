@@ -331,14 +331,26 @@ export function StagePage() {
         items={detail.extensions}
         manage={manage && !stage.closed}
         records={records}
-        onWithdraw={(id) => run(() => api.withdrawExtension(reviewId, stageId, id), t("Erweiterung zurückgenommen."))}
+        onWithdraw={async (id) => {
+          const ok = await ask(t("Die Einträge der Erweiterung brauchen dann keine zweite Stimme mehr; abgegebene Stimmen bleiben."), {
+            title: t("Erweiterung zurücknehmen?"), kind: "warning", okLabel: t("Zurücknehmen"), cancelLabel: t("Abbrechen"),
+          });
+          if (ok) await run(() => api.withdrawExtension(reviewId, stageId, id), t("Erweiterung zurückgenommen."));
+        }}
       />
 
       <AiScreeningGroup
         items={detail.ai_screenings}
+        withdrawn={detail.ai_withdrawn}
         manage={manage && !stage.closed}
         records={records}
-        onWithdraw={(entry) => run(() => api.withdrawAiScreening(reviewId, stageId, entry), t("KI-Screening zurückgenommen."))}
+        onWithdraw={async (entry) => {
+          const ok = await ask(t("Das KI-Screening gilt dann nicht mehr für diese Runde. Es bleibt im Log und lässt sich wiederherstellen."), {
+            title: t("KI-Screening zurücknehmen?"), kind: "warning", okLabel: t("Zurücknehmen"), cancelLabel: t("Abbrechen"),
+          });
+          if (ok) await run(() => api.withdrawAiScreening(reviewId, stageId, entry), t("KI-Screening zurückgenommen."));
+        }}
+        onRestore={(entry) => run(() => api.restoreAiScreening(reviewId, stageId, entry), t("KI-Screening wiederhergestellt."))}
       />
 
       <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} onView={setSubsets} stamp={summary} />

@@ -463,6 +463,8 @@ export interface StageDetail {
   ai_allowed: boolean;
   /** KI-Screenings außerhalb der App; in einer verblindeten Stufe nur die eigenen. */
   ai_screenings: AiScreeningView[];
+  /** Zurückgenommene KI-Screenings, die sich wiederherstellen lassen. */
+  ai_withdrawn: AiScreeningView[];
   /** Erweiterungen der Prüfmenge bei „eine Stimme mit Prüfung“. */
   extensions: ExtensionView[];
 }
@@ -1314,6 +1316,8 @@ export const api = {
     call<VoteImport>("votes_import", { reviewId, stageId, path, only, apply }),
   importAiScreening: (reviewId: string, stageId: string, path: string, meta: AiScreeningMeta, apply: boolean) =>
     call<AiScreeningImport>("ai_screening_import", { reviewId, stageId, path, meta, apply }),
+  restoreAiScreening: (reviewId: string, stageId: string, entry: string) =>
+    call<void>("ai_screening_restore", { reviewId, stageId, entry }),
   withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
     call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
   extendVerification: (reviewId: string, stageId: string, spec: ExtendSpec, apply: boolean) =>

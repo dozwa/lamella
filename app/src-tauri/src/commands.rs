@@ -607,6 +607,16 @@ pub async fn ai_screening_import(
 }
 
 #[tauri::command]
+pub async fn ai_screening_restore(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    entry: String,
+) -> Res<()> {
+    open(&state, &review_id)?.restore_ai_screening(&uuid(&stage_id)?, &uuid(&entry)?).map_err(err)
+}
+
+#[tauri::command]
 pub async fn ai_screening_withdraw(
     state: State<'_, AppState>,
     review_id: String,

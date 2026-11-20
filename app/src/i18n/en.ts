@@ -1300,4 +1300,11 @@ export const en = {
   "Gilt als Klärung: Die Entscheidung steht fest, gleich wie die Stimmen lauten. Der Methodentext zählt sie eigens.": "Counts as a resolution: the decision stands, whatever the votes say. The methods text counts it separately.",
   "Hauptgrund wählen": "Choose main reason",
   "ohne Grund": "without reason",
+  "Zurückgenommen: {model}": "Withdrawn: {model}",
+  "Wiederherstellen": "Restore",
+  "Das KI-Screening gilt dann nicht mehr für diese Runde. Es bleibt im Log und lässt sich wiederherstellen.": "The AI screening then no longer applies to this round. It stays in the log and can be restored.",
+  "KI-Screening zurücknehmen?": "Withdraw AI screening?",
+  "KI-Screening wiederhergestellt.": "AI screening restored.",
+  "Die Einträge der Erweiterung brauchen dann keine zweite Stimme mehr; abgegebene Stimmen bleiben.": "The records of the extension then no longer need a second vote; votes already cast remain.",
+  "Erweiterung zurücknehmen?": "Withdraw extension?",
 } satisfies Record<string, Entry>;

@@ -273,6 +273,8 @@ pub struct StageState {
     /// Stimme; schließt die KI einen Eintrag ein, den die erste Stimme ausschließt, braucht er bei
     /// `single_verified` eine zweite Stimme.
     pub ai_screenings: BTreeMap<Uuid, AiScreening>,
+    /// Zurückgenommene KI-Screenings mit ihrem letzten Stand, damit sie sich wiederherstellen lassen.
+    pub ai_withdrawn: BTreeMap<Uuid, AiScreening>,
     /// Erweiterungen der Prüfmenge bei `single_verified`, je Vermerk (`extension`). Jeder Eintrag
     /// darin braucht eine zweite Stimme, gleich wie die erste entschied.
     pub extensions: BTreeMap<Uuid, Extension>,
@@ -391,6 +393,7 @@ impl StageState {
             highlights: BTreeMap::new(),
             subsets: Subsets::build(&events),
             ai_screenings: BTreeMap::new(),
+            ai_withdrawn: BTreeMap::new(),
             extensions: BTreeMap::new(),
         };
         for e in events {
@@ -463,9 +466,12 @@ impl StageState {
                         .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
                         .collect();
                     if decisions.is_empty() {
-                        state.ai_screenings.remove(&entry);
+                        if let Some(old) = state.ai_screenings.remove(&entry) {
+                            state.ai_withdrawn.insert(entry, old);
+                        }
                         continue;
                     }
+                    state.ai_withdrawn.remove(&entry);
                     state.ai_screenings.insert(
                         entry,
                         AiScreening {

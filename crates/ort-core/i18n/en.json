@@ -1049,5 +1049,6 @@
   "Die frühere Runde ist noch verblindet.": "The earlier round is still blinded.",
   "{} davon blieben in einer früheren Runde ohne Entscheidung. ": "{} of them were left undecided in an earlier round. ",
   "Ein Entscheid der Leitung braucht eine Begründung.": "A decision by the lead needs a reason.",
-  "Über {} davon entschied die Leitung direkt, jeweils mit Begründung. ": "For {} of them the lead decided directly, each with a reason. "
+  "Über {} davon entschied die Leitung direkt, jeweils mit Begründung. ": "For {} of them the lead decided directly, each with a reason. ",
+  "Die Prüfmenge ist „alle Ausschlüsse“ oder ein Anteil zwischen 1 und 100 Prozent.": "The verification set is “all exclusions” or a share between 1 and 100 percent."
 }
