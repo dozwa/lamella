@@ -382,6 +382,7 @@ export function StagePage() {
             <Row key={r.name}>
               <span className="person"><Avatar name={r.name} /> {r.name}</span>
               <span className="meter-cell">
+                {r.n_open ? <span className="pill-open">{t("{n} offen", { n: formatNumber(r.n_open) })}</span> : null}
                 <span className="meter"><span style={{ width: `${(r.n_votes / Math.max(stage.n_records, maxVotes)) * 100}%` }} /></span>
                 <span className="num">{r.n_votes}</span>
               </span>

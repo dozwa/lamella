@@ -883,7 +883,8 @@ export interface Estimate {
 export interface Summary {
   stage: Stage;
   progress: Progress;
-  reviewers: { name: string; n_votes: number }[] | null;
+  /** Je Person: abgegebene Stimmen und was noch ihre Stimme braucht (fehlt bei verblindeter Stufe). */
+  reviewers: { name: string; n_votes: number; n_open?: number | null }[] | null;
   decisions: {
     include: number;
     exclude: number;

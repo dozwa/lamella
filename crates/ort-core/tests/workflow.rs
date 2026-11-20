@@ -820,6 +820,10 @@ fn a_further_round_takes_what_a_closed_round_left_undecided() {
     assert!(matches!(t.r1.carry_votes(&ta.id, &round2.id, false), Err(Error::Conflict(_) | Error::Invalid(_))));
     send_return(&t.r1, &t.owner);
     send_package(&t.owner, &t.r2);
+    // Die Leitung sieht, bei wem noch etwas offen ist, auch wenn die Person noch keine Stimme hat.
+    let team = t.owner.summary(&round2.id).unwrap().reviewers.unwrap();
+    let r2_row = team.iter().find(|r| r.name == t.r2.name_of(&t.r2.me().actor_id).unwrap()).expect("r2 im Team");
+    assert_eq!((r2_row.n_votes, r2_row.n_open), (0, Some(1)));
     let next = t.r2.next_record(&round2.id).unwrap().record.unwrap();
     assert_eq!(next.id.to_string(), y);
     vote(&t.r2, &round2.id, &y, "include");

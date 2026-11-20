@@ -576,6 +576,10 @@ pub struct Conflict {
 pub struct ReviewerCount {
     pub name: String,
     pub n_votes: usize,
+    /// Einträge, die noch die Stimme dieser Person brauchen, nach den Regeln der Stufe (Rollen,
+    /// Prüfmenge, KI-Screening, Teilmengen). Fehlt, solange die Stufe verblindet ist: Dann kennt
+    /// dieser Rechner die Stimmen der anderen nicht.
+    pub n_open: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -3355,9 +3359,21 @@ impl Review {
             for (_, actor) in stage.votes.keys() {
                 *counts.entry(*actor).or_default() += 1;
             }
+            // Auch wer noch keine Stimme hat, aber welche geben soll, steht im Team.
+            let records: Vec<String> =
+                self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id.to_string()).collect();
+            let open_for = |actor: &Uuid| -> Option<usize> {
+                (!stage.blind_active() && !stage.closed)
+                    .then(|| records.iter().filter(|r| stage.wants_vote_from(r, actor)).count())
+            };
+            for actor in state.members.keys().filter(|a| state.role_of(a).is_some_and(|r| WRITE_ROLES.contains(&r))) {
+                if !counts.contains_key(actor) && open_for(actor).is_some_and(|n| n > 0) {
+                    counts.insert(*actor, 0);
+                }
+            }
             let mut reviewers = Vec::new();
             for (actor, n_votes) in counts {
-                reviewers.push(ReviewerCount { name: self.name_of(&actor)?, n_votes });
+                reviewers.push(ReviewerCount { name: self.name_of(&actor)?, n_votes, n_open: open_for(&actor) });
             }
             reviewers.sort_by(|a, b| a.name.cmp(&b.name));
             out.reviewers = Some(reviewers);

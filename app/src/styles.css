@@ -1154,3 +1154,4 @@ button.small { height: 26px; padding: 0 10px; }
 .lead-decision input { min-width: 220px; }
 .roles-picker { display: flex; gap: 24px; flex-wrap: wrap; }
 .roles-picker > div { display: flex; flex-direction: column; gap: 4px; }
+.pill-open { font-size: 12px; color: var(--c-may); white-space: nowrap; margin-right: 8px; }
