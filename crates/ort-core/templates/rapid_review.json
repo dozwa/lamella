@@ -120,7 +120,7 @@
       "key": "extraction",
       "kind": "form",
       "label": "Datenextraktion und Bewertung",
-      "description": "Eine Person extrahiert jede Studie und beurteilt das Verzerrungsrisiko, eine zweite prüft die Angaben und das Urteil. Später dazugekommene Studien laufen als weitere Runde.",
+      "description": "Eine Person extrahiert jede Studie und beurteilt das Verzerrungsrisiko, eine zweite prüft die Angaben und das Urteil; das gilt auch für die Studien aus dem Pilot. Später dazugekommene Studien laufen als weitere Runde.",
       "gate": [{ "check": "all_sources_assigned" }, { "check": "all_extracted" }, { "check": "no_open_differences" }]
     },
     {

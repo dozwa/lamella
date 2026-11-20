@@ -367,7 +367,7 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
         </Row>
       </Group>
 
-      <Group title={t("Sprache")}>
+      <Group title={t("Sprache")} footer={t("Die Ausgabesprache übersetzt die Texte der App. Was ihr selbst geschrieben habt (Kriterien, Felder des Formulars, Namen von Suchen und Stufen), bleibt in der Sprache, in der es angelegt wurde.")}>
         <Setting label={t("Sprache der Oberfläche")} hint={t("Ein Wechsel lädt die Oberfläche neu.")}>
           <select value={settings.language} aria-label={t("Sprache der Oberfläche")} onChange={(e) => setLanguage(e.target.value as "").catch((x) => setError(errorText(x)))}>
             <option value="">{t("Wie im System")}</option>
@@ -524,7 +524,7 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
         </Setting>
       </Group>
 
-      <Group title={t("Sprache")}>
+      <Group title={t("Sprache")} footer={t("Die Ausgabesprache übersetzt die Texte der App. Was ihr selbst geschrieben habt (Kriterien, Felder des Formulars, Namen von Suchen und Stufen), bleibt in der Sprache, in der es angelegt wurde.")}>
         <Setting label={t("Sprache der Ausgabe")} hint={t("Für Bericht und Registrierung dieses Reviews.")}>
           <select
             value={project.output_language ?? PROGRAM}

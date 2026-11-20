@@ -60,7 +60,8 @@ export function ReviewPage() {
   const [params, setParams] = useSearchParams();
   const wanted = params.get("tab");
   const tab: Tab = isReviewTab(wanted) ? wanted : "overview";
-  const setTab = (next: Tab) => setParams(next === "overview" ? {} : { tab: next });
+  // `origin` belegt im Import die Suche dieser Herkunft vor (Sprung von der Station „Zitationssuche“).
+  const setTab = (next: Tab, origin?: string) => setParams(next === "overview" ? {} : origin ? { tab: next, origin } : { tab: next });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // Meldungen gehören zum Bereich, in dem sie entstanden.
@@ -125,7 +126,7 @@ export function ReviewPage() {
         {tab === "exchange" && <ExchangeTab review={review} run={run} />}
         {tab === "members" && <MembersTab review={review} run={run} />}
         {tab === "search" && <SearchTab review={review} run={run} />}
-        {tab === "imports" && <ImportsTab review={review} run={run} />}
+        {tab === "imports" && <ImportsTab review={review} run={run} wantedOrigin={params.get("origin") ?? ""} />}
         {tab === "fulltext" && <FullTextTab review={review} run={run} />}
         {tab === "sources" && <SourcesTab review={review} run={run} />}
         {tab === "criteria" && <CriteriaTab review={review} run={run} />}
@@ -144,12 +145,12 @@ type Run = (action: () => Promise<string | void>, done?: string) => Promise<void
 
 const STATE_LABEL: Record<Station["state"], string> = { locked: t("Gesperrt"), open: t("Offen"), running: t("Läuft"), done: t("Abgeschlossen") };
 const STATE_TONE: Record<Station["state"], string | undefined> = { locked: undefined, open: "blue", running: "yellow", done: "green" };
-const TOOL_TABS: Record<string, { tab: Tab; label: string }[]> = {
+const TOOL_TABS: Record<string, { tab: Tab; label: string; origin?: string }[]> = {
   protocol: [{ tab: "criteria", label: t("Kriterien öffnen") }, { tab: "members", label: t("Mitglieder öffnen") }, { tab: "registration", label: t("Registrierung vorbereiten") }],
   search: [{ tab: "search", label: t("Suche öffnen") }],
   import: [{ tab: "imports", label: t("Import und Dubletten öffnen") }],
   fulltext: [{ tab: "fulltext", label: t("Volltexte öffnen") }],
-  citation: [{ tab: "search", label: t("Suche festhalten") }, { tab: "imports", label: t("Treffer einlesen") }],
+  citation: [{ tab: "search", label: t("Suche festhalten") }, { tab: "imports", label: t("Treffer einlesen"), origin: "citation" }],
   bundling: [{ tab: "sources", label: t("Quellen bündeln") }],
 };
 
@@ -188,7 +189,7 @@ function CheckList({ checks }: { checks: StationCheck[] }) {
   );
 }
 
-function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; goTo: (tab: Tab) => void }) {
+function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; goTo: (tab: Tab, origin?: string) => void }) {
   const [creating, setCreating] = useState<Station | null>(null);
   const [overriding, setOverriding] = useState("");
   const [reason, setReason] = useState("");
@@ -300,7 +301,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
 
               <div className="station-actions">
                 {(TOOL_TABS[station.tool ?? ""] ?? []).map((tool) => (
-                  <button key={tool.tab} onClick={() => goTo(tool.tab)}>{tool.label}</button>
+                  <button key={tool.tab} onClick={() => goTo(tool.tab, tool.origin)}>{tool.label}</button>
                 ))}
                 {station.kind === "form" && <button onClick={() => goTo("forms")}>{t("Formular öffnen")}</button>}
                 {station.kind === "report" && station.available && (
@@ -329,7 +330,9 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                 >
                   <label htmlFor={`override-${station.key}`}>{t("Warum gilt die Station ohne erfülltes Gate als abgeschlossen?")}</label>
                   <div className="inline-form">
-                    <input id={`override-${station.key}`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Begründung, erscheint später im Bericht")} required autoFocus />
+                    <input id={`override-${station.key}`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Begründung, erscheint später im Bericht")} required autoFocus
+                      // Die Eingabetaste übersteuert nicht: Der Schritt steht im Bericht und braucht den Knopf.
+                      onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
                     <button type="button" onClick={() => setOverriding("")}>{t("Abbrechen")}</button>
                     <button className="primary" type="submit">{t("Übersteuern")}</button>
                   </div>
@@ -662,18 +665,20 @@ function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) {
   );
 }
 
-function ImportsTab({ review, run }: { review: ReviewDetail; run: Run }) {
+function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail; run: Run; wantedOrigin: string }) {
   const manage = canManage(review.role);
   const [searches, setSearches] = useState<Search[]>([]);
   // ID einer Suche oder leer für einen Import ohne Suchversion
   const [searchId, setSearchId] = useState("");
   const [source, setSource] = useState("");
-  const [origin, setOrigin] = useState("database");
+  const [origin, setOrigin] = useState(wantedOrigin || "database");
 
   useEffect(() => {
     api.searches(review.id).then((list) => {
       setSearches(list);
-      setSearchId((current) => (list.some((s) => s.id === current) ? current : list.length === 1 ? list[0].id : ""));
+      // Wer von einer Station mit eigener Herkunft kommt (Zitationssuche), findet deren neueste Suche vorbelegt.
+      const wanted = wantedOrigin ? list.filter((s) => s.versions[s.versions.length - 1].origin === wantedOrigin).pop() : undefined;
+      setSearchId((current) => (list.some((s) => s.id === current) ? current : wanted ? wanted.id : list.length === 1 ? list[0].id : ""));
     }).catch(() => setSearches([]));
   }, [review]);
 

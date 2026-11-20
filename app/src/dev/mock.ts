@@ -183,7 +183,7 @@ const jbiStations = [
     rounds: [{ round: 1, stage_id: "s4", name: "Charting-Pilot", closed: false, gate: null }],
     defaults: { name: "Charting-Pilot (Runde 2)", round: 2, scope: "sample", sample_size: 2, source_stage: null, rules, reason_required: false },
   }),
-  station("charting", "form", "Charting", "Alle Quellen mit dem abgestimmten Formular extrahieren und abgleichen. Später dazugekommene Quellen laufen als weitere Runde.", {
+  station("charting", "form", "Charting", "Alle Quellen mit dem abgestimmten Formular extrahieren und abgleichen, auch die aus dem Pilot noch einmal. Später dazugekommene Quellen laufen als weitere Runde.", {
     available: true, blocking: true, blocked_by: [{ key: "charting_pilot", label: "Charting-Pilot" }],
     checks: [
       { check: "all_sources_assigned", label: "Alle Quellen einer Runde zugeteilt", passed: false, detail: "3 ohne Runde" },
