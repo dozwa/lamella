@@ -307,7 +307,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
           value={formatNumber(flow.identified)}
           detail={
             branch
-              ? tn("{n} Import-Quelle, davon {other} aus anderen Quellen", "{n} Import-Quellen, davon {other} aus anderen Quellen", flow.sources.length, { other: flow.other_identified })
+              ? tn("{n} Import-Quelle; Einträge aus anderen Quellen: {other}", "{n} Import-Quellen; Einträge aus anderen Quellen: {other}", flow.sources.length, { other: flow.other_identified })
               : tn("{n} Import-Quelle", "{n} Import-Quellen", flow.sources.length)
           }
         />

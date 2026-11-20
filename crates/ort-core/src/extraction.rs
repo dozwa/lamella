@@ -358,7 +358,8 @@ impl Review {
         };
         let mut review = Vec::new();
         review.extend(line(tr!("Titel"), &state.title));
-        review.extend(line(tr!("Art des Reviews"), &template.review_type));
+        // Der Name der Vorlage, nicht ihr interner Schlüssel.
+        review.extend(line(tr!("Art des Reviews"), &template.name));
         review.extend(line(tr!("Stufe"), &parts.stage.config.name));
         let (answers, _) = registration::answers(&self.store().events_of_types(&["ProtocolDrafted"])?);
         let questions: Vec<&str> = ["primary_questions", "secondary_questions"]

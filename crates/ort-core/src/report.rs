@@ -1221,7 +1221,7 @@ fn ai_text(data: &Data, label: &str, stages: &[&StageState], limitations: &mut V
         ));
     }
     tr!(
-        "\nKI-Unterstützung: Vorschläge einer KI zu {}, eingeholt von {} (Modell: {}). Übernommen: {}, abgelehnt: {}, ohne Vermerk: {}. Ein Vorschlag zählte nie als Stimme; die Entscheidung traf stets die Person.\n",
+        "\nKI-Unterstützung: {} mit Vorschlag einer KI, eingeholt von {} (Modell: {}). Übernommen: {}, abgelehnt: {}, ohne Vermerk: {}. Ein Vorschlag zählte nie als Stimme; die Entscheidung traf stets die Person.\n",
         count(records.len() as i64, &data.flow.record_term, &data.flow.records_term),
         count(people.len() as i64, &tr!("Person"), &tr!("Personen")),
         models.into_iter().collect::<Vec<_>>().join(", "),
@@ -1732,9 +1732,13 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
 
     for level in &flow.levels {
         if let Some(r) = &level.retrieval {
-            let missing = TextBox::new(tr!("Nicht beschafft: {}", r.unavailable + r.open))
-                .line(tr!("nicht beschaffbar: {}", r.unavailable))
-                .line_if(r.open > 0, tr!("Beschaffung offen: {}", r.open));
+            // Ist nichts mehr offen, wäre die Aufteilung dieselbe Zahl zweimal.
+            let missing = match r.open {
+                0 => TextBox::new(tr!("Nicht beschaffbar: {}", r.unavailable)),
+                open => TextBox::new(tr!("Nicht beschafft: {}", r.unavailable + open))
+                    .line(tr!("nicht beschaffbar: {}", r.unavailable))
+                    .line(tr!("Beschaffung offen: {}", open)),
+            };
             out.push((TextBox::new(tr!("Volltext gesucht: {}", r.sought)), Side::Out(missing)));
         }
         let main = TextBox::new(tr!("{}: {} geprüft", level.label, level.assessed))

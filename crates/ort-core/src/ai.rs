@@ -261,7 +261,8 @@ impl Review {
 
         let mut review = Vec::new();
         review.extend(line(tr!("Titel"), &state.title));
-        review.extend(line(tr!("Art des Reviews"), &template.review_type));
+        // Der Name der Vorlage, nicht ihr interner Schlüssel.
+        review.extend(line(tr!("Art des Reviews"), &template.name));
         review.extend(line(tr!("Stufe"), &stage.config.name));
         if workflow.station_of(&stage).is_some_and(|s| s.requires_fulltext) {
             review.push(tr!("Zur Beurteilung liegen nur Titel und Abstract vor, nicht der Volltext."));

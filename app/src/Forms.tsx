@@ -234,7 +234,7 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
     <>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {view.forms.length === 0 && (
-        <Empty icon="list" title={t("Noch kein Formular für das {term}", { term: view.term })}>
+        <Empty icon="list" title={t("Noch kein Formular: {term}", { term: view.term })}>
           <p>
             {manage
               ? t("Das Formular legt fest, was aus jeder Quelle festgehalten wird. Im Pilot stimmt ihr es ab; danach bestätigt die Leitung es.")

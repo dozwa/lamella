@@ -1051,7 +1051,7 @@ fn report_adds_up_at_every_step_and_keeps_blind_decisions_out() {
             "Vor der Auswahl entfernt: 2",
             "Titel/Abstract: 4 geprüft",
             "Volltext gesucht: 4",
-            "nicht beschaffbar: 1",
+            "Nicht beschaffbar: 1",
             "Volltext-Screening: 3 geprüft",
             "Ausgeschlossen: 2",
             "E1 Falsche Population: 1",
@@ -2216,7 +2216,7 @@ fn the_lead_switches_ai_off_and_the_methods_text_names_its_use() {
     let text = methods(&t.owner);
     for part in [
         "KI-Vorschläge hat die Leitung für dieses Review am",
-        "Vorschläge einer KI zu 1 Eintrag, eingeholt von 2 Personen (Modell: llama3, qwen)",
+        "1 Eintrag mit Vorschlag einer KI, eingeholt von 2 Personen (Modell: llama3, qwen)",
         "Übernommen: 1, abgelehnt: 1, ohne Vermerk: 0",
         "Sie können die Entscheidungen beeinflusst haben",
         "nachdem die Leitung sie abgeschaltet hatte: 1",
