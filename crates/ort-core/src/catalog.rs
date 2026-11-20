@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 42] = [
+pub static CATALOG: [Spec; 43] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -163,6 +163,15 @@ pub static CATALOG: [Spec; 42] = [
         writer: Writer::Write,
         stage: StageRule::Open,
         check: record_flagged,
+    },
+    Spec {
+        name: "VerificationExtended",
+        label: "Prüfmenge erweitert",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: verification_extended,
     },
     Spec {
         name: "AiScreeningRecorded",
@@ -1115,6 +1124,26 @@ fn ai_policy_set(p: &Value) -> Check {
 
 // Die Entscheidung heißt hier `suggested` und nicht `decision`: Ein Vorschlag ist keine Stimme, und die
 // Regeln für Ausschlussgründe gelten für ihn nicht.
+/// Woher die Einträge einer Erweiterung der Prüfmenge kommen.
+pub const EXTENSION_SOURCES: [&str; 3] = ["random", "list", "all"];
+
+/// Erweiterung der Prüfmenge: die Einträge und wie sie bestimmt wurden. Eine leere Liste nimmt die
+/// Erweiterung zurück.
+fn verification_extended(p: &Value) -> Check {
+    uuid(p, "extension")?;
+    one_of(p, "source", &EXTENSION_SOURCES)?;
+    let records = p.get("records").and_then(Value::as_array).ok_or_else(|| tr!("Feld „records“ fehlt."))?;
+    if !records.iter().all(|r| r.as_str().is_some_and(|r| Uuid::parse_str(r).is_ok())) {
+        return Err(tr!("Feld „records“ enthält eine ungültige ID."));
+    }
+    optional(p, "decision", |p, key| one_of(p, key, &["include", "exclude", "maybe"]))?;
+    optional(p, "percent", |p, key| integer(p, key, 1))?;
+    optional(p, "count", |p, key| integer(p, key, 1))?;
+    optional(p, "seed", |p, key| integer(p, key, 0))?;
+    optional(p, "origin", is_text)?;
+    optional(p, "note", is_text)
+}
+
 /// Regeln, nach denen mehrere Läufe eines KI-Screenings einen Eintrag einschließen.
 pub const AI_SCREENING_RULES: [&str; 3] = ["any", "majority", "all"];
 

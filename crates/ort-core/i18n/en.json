@@ -1022,5 +1022,21 @@
   "Außerhalb der Prüfmenge liegen weitere zweite Stimmen vor ({}); sie zählen wie jede Stimme. ": "Outside the verification set there are further second votes ({}); they count like any vote. ",
   "Abweichungen klären die beteiligten Personen im Gespräch; ohne Einigung entscheidet eine dritte Person, die den Eintrag nicht selbst bewertet hat.": "Disagreements are resolved by discussion between the people involved; if they do not agree, a third person who did not screen the record decides.",
   "Abweichungen wurden im Gespräch geklärt; ohne Einigung entschied eine dritte Person, die den Eintrag nicht selbst bewertet hatte. ": "Disagreements were resolved by discussion; where there was no agreement, a third person who had not screened the record decided. ",
-  "Davon im Gespräch: {}, durch eine dritte Person: {}. ": "Of these, by discussion: {}, by a third person: {}. "
+  "Davon im Gespräch: {}, durch eine dritte Person: {}. ": "Of these, by discussion: {}, by a third person: {}. ",
+  "Ereignis: Prüfmenge erweitert": "verification set extended",
+  "Feld „records“ fehlt.": "Field “records” is missing.",
+  "Feld „records“ enthält eine ungültige ID.": "Field “records” contains an invalid ID.",
+  "Eine Prüfmenge gibt es nur in Screening-Stufen mit „eine Stimme mit Prüfung“.": "A verification set exists only in screening stages with “one vote with verification”.",
+  "Woher kommen die Einträge? Zufall, Liste oder alle.": "Where do the records come from? Random, list or all.",
+  "Wie viele? Ein Anteil zwischen 1 und 100 Prozent oder eine Anzahl.": "How many? A share between 1 and 100 percent or a number.",
+  "Die Erweiterung wäre leer.": "The extension would be empty.",
+  " mit Ausschluss durch die erste Stimme": " excluded by the first vote",
+  " mit Einschluss durch die erste Stimme": " included by the first vote",
+  " mit „Vielleicht“ durch die erste Stimme": " marked “maybe” by the first vote",
+  ", Seed {}": ", seed {}",
+  "zufällig {} der Stufe aus den noch nicht geprüften Einträgen{}{}": "random {} of the stage from the records not yet verified{}{}",
+  "zufällig {} aus den noch nicht geprüften Einträgen{}{}": "random {} from the records not yet verified{}{}",
+  "alle noch nicht geprüften Einträge{}": "all records not yet verified{}",
+  "vorgegebene Liste": "given list",
+  "Die Prüfmenge wurde um {} erweitert ({}); zweite Stimmen liegen zu {} davon vor. ": "The verification set was extended by {} ({}); second votes exist for {} of them. "
 }

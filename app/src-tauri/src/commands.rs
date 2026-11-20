@@ -20,9 +20,9 @@ use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
 use ort_core::search::Search;
 use ort_core::service::{
-    AiScreeningImport, AiScreeningMeta, ChainReport, Conflict, DuplicateList, ImportSource, NextRecord, OpenStage,
-    PairDecision, RecordDetail, RecordFilter, RecordList, ReviewDetail, ReviewListItem, SearchView, Snapshot,
-    StageDetail, StageView, Summary, VoteImport,
+    AiScreeningImport, AiScreeningMeta, ChainReport, Conflict, DuplicateList, ExtendSpec, ExtensionPreview,
+    ImportSource, NextRecord, OpenStage, PairDecision, RecordDetail, RecordFilter, RecordList, ReviewDetail,
+    ReviewListItem, SearchView, Snapshot, StageDetail, StageView, Summary, VoteImport,
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
@@ -614,6 +614,28 @@ pub async fn ai_screening_withdraw(
     entry: String,
 ) -> Res<()> {
     open(&state, &review_id)?.withdraw_ai_screening(&uuid(&stage_id)?, &uuid(&entry)?).map_err(err)
+}
+
+/// Erweitert die Prüfmenge einer Stufe; ohne `apply` nur die Vorschau.
+#[tauri::command]
+pub async fn verification_extend(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    spec: ExtendSpec,
+    apply: bool,
+) -> Res<ExtensionPreview> {
+    open(&state, &review_id)?.extend_verification(&uuid(&stage_id)?, &spec, apply).map_err(err)
+}
+
+#[tauri::command]
+pub async fn verification_withdraw(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    extension: String,
+) -> Res<()> {
+    open(&state, &review_id)?.withdraw_extension(&uuid(&stage_id)?, &uuid(&extension)?).map_err(err)
 }
 
 #[tauri::command]

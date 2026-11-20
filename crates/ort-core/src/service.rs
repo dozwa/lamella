@@ -325,6 +325,8 @@ pub struct StageDetail {
     pub ai_allowed: bool,
     /// KI-Screenings außerhalb der App; in einer verblindeten Stufe nur die eigenen.
     pub ai_screenings: Vec<AiScreeningView>,
+    /// Erweiterungen der Prüfmenge bei „eine Stimme mit Prüfung“.
+    pub extensions: Vec<ExtensionView>,
 }
 
 /// Filter der Liste auf der Screening-Seite. Leere Felder filtern nicht.
@@ -437,6 +439,55 @@ pub struct AiScreeningView {
     pub n_include: usize,
     /// Eingeschlossen von der KI, ausgeschlossen von der ersten Stimme: geht an eine zweite Person.
     pub n_flagged: usize,
+}
+
+/// Wie die Leitung eine Erweiterung der Prüfmenge bestimmt. Grundmenge sind die Einträge der Stufe,
+/// die noch nicht zur Prüfmenge gehören, wahlweise nur die, deren einzige Stimme `decision` lautet.
+/// Daraus `all` (alle), `random` (`percent` der Stufe oder `count` Einträge, mit `seed`) oder `list`
+/// (die Einträge `record_ids`, etwa aus einer Datei).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ExtendSpec {
+    pub source: String,
+    pub decision: Option<String>,
+    pub percent: Option<i64>,
+    pub count: Option<i64>,
+    pub seed: Option<i64>,
+    pub record_ids: Vec<Uuid>,
+    pub origin: String,
+    pub note: String,
+}
+
+/// Ergebnis einer Erweiterung der Prüfmenge; ohne `applied` nur die Vorschau.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ExtensionPreview {
+    /// Einträge der Grundmenge.
+    pub n_pool: usize,
+    /// Einträge, die dazukommen.
+    pub n_records: usize,
+    /// Davon schon mit zweiter Stimme.
+    pub n_done: usize,
+    /// Einträge einer Liste, die schon zur Prüfmenge gehören oder nicht zur Stufe.
+    pub n_skipped: usize,
+    pub seed: Option<i64>,
+    pub applied: bool,
+}
+
+/// Eine Erweiterung der Prüfmenge, wie die Stufenseite sie zeigt.
+#[derive(Clone, Debug, Serialize)]
+pub struct ExtensionView {
+    pub id: Uuid,
+    pub n_records: usize,
+    pub n_done: usize,
+    pub source: String,
+    pub decision: Option<String>,
+    pub percent: Option<i64>,
+    pub count: Option<i64>,
+    pub seed: Option<i64>,
+    pub origin: String,
+    pub note: String,
+    pub by: String,
+    pub at: String,
 }
 
 /// Was beim Einlesen eines KI-Screenings angegeben wird.
@@ -638,6 +689,11 @@ fn clean_reasons<'a>(primary_reason: Option<&'a str>, reasons: &[String]) -> (Op
         }
     }
     (primary, out)
+}
+
+/// Zahl der Stimmen zu einem Eintrag.
+fn votes_on(stage: &StageState, record: &str) -> usize {
+    stage.votes.keys().filter(|(r, _)| r == record).count()
 }
 
 /// Ob die einzige Stimme zu einem Eintrag ihn ausschließt (Maybe nach der Regel der Stufe).
@@ -2351,7 +2407,135 @@ impl Review {
             terms: template.terms,
             ai_allowed: state.ai_allowed(),
             ai_screenings: self.ai_screening_views(&stage)?,
+            extensions: stage
+                .extensions
+                .values()
+                .map(|x| {
+                    Ok(ExtensionView {
+                        id: x.id,
+                        n_records: x.records.len(),
+                        n_done: x.records.iter().filter(|r| votes_on(&stage, r) > 1).count(),
+                        source: x.source.clone(),
+                        decision: x.decision.clone(),
+                        percent: x.percent,
+                        count: x.count,
+                        seed: x.seed,
+                        origin: x.origin.clone(),
+                        note: x.note.clone(),
+                        by: self.name_of(&x.by)?,
+                        at: x.at.clone(),
+                    })
+                })
+                .collect::<Result<_>>()?,
         })
+    }
+
+    /// Erweitert die Prüfmenge einer Stufe mit „eine Stimme mit Prüfung“, etwa weil eine Abweichung
+    /// in der Stichprobe zum Einschluss führte. Nur die Leitung. Die Einträge werden einmal bestimmt
+    /// und stehen im Ereignis; ohne `apply` nur die Vorschau.
+    pub fn extend_verification(&self, stage_id: &Uuid, spec: &ExtendSpec, apply: bool) -> Result<ExtensionPreview> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.decision_rule != "single_verified" || stage.config.form_id.is_some() {
+            return Err(invalid(tr!("Eine Prüfmenge gibt es nur in Screening-Stufen mit „eine Stimme mit Prüfung“.")));
+        }
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if !catalog::EXTENSION_SOURCES.contains(&spec.source.as_str()) {
+            return Err(invalid(tr!("Woher kommen die Einträge? Zufall, Liste oder alle.")));
+        }
+        if spec.decision.as_deref().is_some_and(|d| !DECISIONS.contains(&d)) {
+            return Err(invalid(tr!("Entscheidung muss include, exclude oder maybe sein.")));
+        }
+        let assigned: Vec<String> = {
+            let mut ids: Vec<String> =
+                self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id.to_string()).collect();
+            ids.sort();
+            ids
+        };
+        // Schon in der Prüfmenge: aus der Liste beim Öffnen oder einer früheren Erweiterung.
+        let covered = |r: &str| {
+            stage.extended(r) || stage.config.verify.as_ref().is_some_and(|v| v.scope == "list" && v.covers(r))
+        };
+        let only_vote = |r: &str| {
+            let votes: Vec<&VoteInfo> = stage.votes.iter().filter(|((rec, _), _)| rec == r).map(|(_, v)| v).collect();
+            (votes.len() == 1).then(|| votes[0].decision.clone())
+        };
+        let pool: Vec<String> = assigned
+            .iter()
+            .filter(|r| !covered(r))
+            .filter(|r| spec.decision.as_ref().is_none_or(|d| only_vote(r).as_deref() == Some(d.as_str())))
+            .cloned()
+            .collect();
+        let mut seed = None;
+        let mut skipped = 0;
+        let picked: Vec<String> = match spec.source.as_str() {
+            "all" => pool.clone(),
+            "list" => {
+                let wanted: BTreeSet<String> = spec.record_ids.iter().map(|id| id.to_string()).collect();
+                skipped = wanted.iter().filter(|r| !pool.contains(r)).count();
+                pool.iter().filter(|r| wanted.contains(*r)).cloned().collect()
+            }
+            _ => {
+                let amount = match (spec.percent, spec.count) {
+                    (Some(p), _) if (1..=100).contains(&p) => (assigned.len() as i64 * p + 50) / 100,
+                    (None, Some(n)) if n >= 1 => n,
+                    _ => {
+                        return Err(invalid(tr!("Wie viele? Ein Anteil zwischen 1 und 100 Prozent oder eine Anzahl.")))
+                    }
+                };
+                let s = spec.seed.unwrap_or_else(|| rand::thread_rng().gen_range(1..2_147_483_647));
+                seed = Some(s);
+                let amount = (amount.max(1) as usize).min(pool.len());
+                let mut rng = ChaCha8Rng::seed_from_u64(s as u64);
+                sample(&mut rng, pool.len(), amount).into_vec().into_iter().map(|i| pool[i].clone()).collect()
+            }
+        };
+        let preview = ExtensionPreview {
+            n_pool: pool.len(),
+            n_records: picked.len(),
+            n_done: picked.iter().filter(|r| votes_on(&stage, r) > 1).count(),
+            n_skipped: skipped,
+            seed,
+            applied: apply,
+        };
+        if apply {
+            if picked.is_empty() {
+                return Err(invalid(tr!("Die Erweiterung wäre leer.")));
+            }
+            let mut payload = json!({
+                "extension": Uuid::new_v4().to_string(), "source": spec.source, "records": picked,
+                "origin": spec.origin.trim(), "note": spec.note.trim(),
+            });
+            for (key, value) in [("percent", spec.percent), ("count", spec.count), ("seed", seed)] {
+                if let Some(v) = value.filter(|_| spec.source == "random") {
+                    payload[key] = json!(v);
+                }
+            }
+            if let Some(d) = &spec.decision {
+                payload["decision"] = json!(d);
+            }
+            self.append("VerificationExtended", Some(*stage_id), payload)?;
+        }
+        Ok(preview)
+    }
+
+    /// Nimmt eine Erweiterung der Prüfmenge zurück; abgegebene Stimmen bleiben.
+    pub fn withdraw_extension(&self, stage_id: &Uuid, extension: &Uuid) -> Result<()> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        let known = stage.extensions.get(extension).ok_or_else(|| not_found(tr!("Vermerk nicht gefunden.")))?;
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        self.append(
+            "VerificationExtended",
+            Some(*stage_id),
+            json!({"extension": extension.to_string(), "source": known.source, "records": []}),
+        )?;
+        Ok(())
     }
 
     fn ai_screening_views(&self, stage: &StageState) -> Result<Vec<AiScreeningView>> {

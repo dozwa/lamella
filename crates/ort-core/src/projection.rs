@@ -260,6 +260,28 @@ pub struct StageState {
     /// Stimme; schließt die KI einen Eintrag ein, den die erste Stimme ausschließt, braucht er bei
     /// `single_verified` eine zweite Stimme.
     pub ai_screenings: BTreeMap<Uuid, AiScreening>,
+    /// Erweiterungen der Prüfmenge bei `single_verified`, je Vermerk (`extension`). Jeder Eintrag
+    /// darin braucht eine zweite Stimme, gleich wie die erste entschied.
+    pub extensions: BTreeMap<Uuid, Extension>,
+}
+
+/// Eine Erweiterung der Prüfmenge, wie die Leitung sie festgelegt hat. Die Einträge stehen im
+/// Ereignis; die Angaben dazu sagen, wie sie bestimmt wurden.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Extension {
+    pub id: Uuid,
+    pub records: BTreeSet<String>,
+    /// `random`, `list` oder `all`.
+    pub source: String,
+    /// Nur Einträge, deren einzige Stimme so lautet; `None` = gleich welche.
+    pub decision: Option<String>,
+    pub percent: Option<i64>,
+    pub count: Option<i64>,
+    pub seed: Option<i64>,
+    pub origin: String,
+    pub note: String,
+    pub by: Uuid,
+    pub at: String,
 }
 
 /// Ein KI-Screening, das außerhalb der App lief und dessen Ergebnis die Leitung eingelesen hat.
@@ -355,6 +377,7 @@ impl StageState {
             highlights: BTreeMap::new(),
             subsets: Subsets::build(&events),
             ai_screenings: BTreeMap::new(),
+            extensions: BTreeMap::new(),
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -389,6 +412,31 @@ impl StageState {
                 }
                 ("RecordFlaggedUndecidable", Some(record)) => *state.flags.entry(record).or_default() += 1,
                 // Innerhalb einer Kette in der Reihenfolge von `seq`: Der spätere Vorschlag ersetzt den früheren.
+                ("VerificationExtended", _) => {
+                    let Some(id) = e.payload_str("extension").and_then(|v| Uuid::parse_str(v).ok()) else { continue };
+                    let records: BTreeSet<String> = string_list(e.payload.get("records")).into_iter().collect();
+                    if records.is_empty() {
+                        state.extensions.remove(&id);
+                        continue;
+                    }
+                    let int = |key: &str| e.payload.get(key).and_then(Value::as_i64);
+                    state.extensions.insert(
+                        id,
+                        Extension {
+                            id,
+                            records,
+                            source: e.payload_str("source").unwrap_or("list").to_string(),
+                            decision: e.payload_str("decision").map(str::to_string),
+                            percent: int("percent"),
+                            count: int("count"),
+                            seed: int("seed"),
+                            origin: e.payload_str("origin").unwrap_or_default().to_string(),
+                            note: e.payload_str("note").unwrap_or_default().to_string(),
+                            by: e.actor_id,
+                            at: e.occurred_at.clone(),
+                        },
+                    );
+                }
                 ("AiScreeningRecorded", _) => {
                     let Some(entry) = e.payload_str("entry").and_then(|v| Uuid::parse_str(v).ok()) else { continue };
                     let decisions: BTreeMap<String, String> = e
@@ -559,10 +607,15 @@ impl StageState {
         let verify = match &self.config.verify {
             Some(v) => v.wants_second(record_id, excluded),
             None => excluded,
-        };
+        } || self.extended(record_id);
         // Ein KI-Screening darf nur hinzufügen: Schließt es ein, was die erste Stimme ausschließt,
         // entscheidet das nicht die KI, sondern eine zweite Person.
         verify || (excluded && self.ai_includes(record_id))
+    }
+
+    /// Ob eine Erweiterung der Prüfmenge diesen Eintrag enthält.
+    pub fn extended(&self, record_id: &str) -> bool {
+        self.extensions.values().any(|x| x.records.contains(record_id))
     }
 
     /// Ob ein KI-Screening außerhalb der App diesen Eintrag einschließt.

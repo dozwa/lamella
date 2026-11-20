@@ -1175,6 +1175,7 @@ impl Review {
             out.push_str(&people_text(people.len() as i64));
             out.push_str(&agreement_text(stage, records));
             out.push_str(&imported_text(stage));
+            out.push_str(&extensions_text(stage, &data.flow.record_term, records));
             out.push_str(&extra_votes_text(stage, &data.flow.record_term, records));
             if !stage.consensus.is_empty() {
                 out.push_str(&match stage.consensus.len() {
@@ -1283,6 +1284,43 @@ fn ai_screening_text(stages: &[&StageState], records: &str) -> String {
     out
 }
 
+/// Wie die Prüfmenge erweitert wurde: je Erweiterung Größe, wie sie bestimmt wurde, und zu wie
+/// vielen Einträgen die zweite Stimme schon vorliegt.
+fn extensions_text(stage: &StageState, one: &str, records: &str) -> String {
+    let mut out = String::new();
+    for x in stage.extensions.values() {
+        let filter = match x.decision.as_deref() {
+            Some("exclude") => tr!(" mit Ausschluss durch die erste Stimme"),
+            Some("include") => tr!(" mit Einschluss durch die erste Stimme"),
+            Some("maybe") => tr!(" mit „Vielleicht“ durch die erste Stimme"),
+            _ => String::new(),
+        };
+        let seed = x.seed.map(|s| tr!(", Seed {}", s)).unwrap_or_default();
+        let mut how = match (x.source.as_str(), x.percent, x.count) {
+            ("random", Some(p), _) => {
+                tr!("zufällig {} der Stufe aus den noch nicht geprüften Einträgen{}{}", percent(p), filter, seed)
+            }
+            ("random", None, Some(n)) => tr!("zufällig {} aus den noch nicht geprüften Einträgen{}{}", n, filter, seed),
+            ("all", _, _) => tr!("alle noch nicht geprüften Einträge{}", filter),
+            _ => tr!("vorgegebene Liste"),
+        };
+        for extra in [&x.origin, &x.note] {
+            if !extra.is_empty() {
+                how.push_str("; ");
+                how.push_str(extra);
+            }
+        }
+        let done = x.records.iter().filter(|r| stage.votes.keys().filter(|(rec, _)| rec == *r).count() > 1).count();
+        out.push_str(&tr!(
+            "Die Prüfmenge wurde um {} erweitert ({}); zweite Stimmen liegen zu {} davon vor. ",
+            count(x.records.len() as i64, one, records),
+            how,
+            done
+        ));
+    }
+    out
+}
+
 /// Bei „eine Stimme mit Prüfung“: zu wie vielen Einträgen eine zweite Stimme vorliegt, obwohl
 /// weder die Prüfmenge noch ein KI-Screening sie verlangte, etwa weil die zweite Person aus Versehen
 /// auch außerhalb ihrer Stichprobe bewertet hat. Diese Stimmen zählen wie jede andere.
@@ -1306,7 +1344,7 @@ fn extra_votes_text(stage: &StageState, one: &str, records: &str) -> String {
                 Some(v) => v.wants_second(record, votes.iter().any(|v| excluded(v))),
                 None => votes.iter().any(|v| excluded(v)),
             };
-            votes.len() > 1 && !wanted
+            votes.len() > 1 && !wanted && !stage.extended(record)
         })
         .count() as i64;
     match extra {

@@ -452,6 +452,44 @@ export interface StageDetail {
   ai_allowed: boolean;
   /** KI-Screenings außerhalb der App; in einer verblindeten Stufe nur die eigenen. */
   ai_screenings: AiScreeningView[];
+  /** Erweiterungen der Prüfmenge bei „eine Stimme mit Prüfung“. */
+  extensions: ExtensionView[];
+}
+
+/** Wie eine Erweiterung der Prüfmenge bestimmt wird. */
+export interface ExtendSpec {
+  source: "random" | "list" | "all";
+  decision: "include" | "exclude" | "maybe" | null;
+  percent: number | null;
+  count: number | null;
+  seed: number | null;
+  record_ids: string[];
+  origin: string;
+  note: string;
+}
+
+export interface ExtensionPreview {
+  n_pool: number;
+  n_records: number;
+  n_done: number;
+  n_skipped: number;
+  seed: number | null;
+  applied: boolean;
+}
+
+export interface ExtensionView {
+  id: string;
+  n_records: number;
+  n_done: number;
+  source: string;
+  decision: string | null;
+  percent: number | null;
+  count: number | null;
+  seed: number | null;
+  origin: string;
+  note: string;
+  by: string;
+  at: string;
 }
 
 /** Ein KI-Screening, das außerhalb der App lief und von der Leitung eingelesen wurde. */
@@ -1263,6 +1301,10 @@ export const api = {
     call<AiScreeningImport>("ai_screening_import", { reviewId, stageId, path, meta, apply }),
   withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
     call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
+  extendVerification: (reviewId: string, stageId: string, spec: ExtendSpec, apply: boolean) =>
+    call<ExtensionPreview>("verification_extend", { reviewId, stageId, spec, apply }),
+  withdrawExtension: (reviewId: string, stageId: string, extension: string) =>
+    call<void>("verification_withdraw", { reviewId, stageId, extension }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */

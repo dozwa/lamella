@@ -1,7 +1,7 @@
 // Übernahme aus anderen Programmen: eigene Entscheidungen aus einer Datei, etwa aus Rayyan.
 import React, { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, errorText, TABLE_FILTER, VoteImport } from "./api";
+import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, errorText, ExtendSpec, ExtensionPreview, ExtensionView, TABLE_FILTER, VoteImport } from "./api";
 import { formatNumber, t, tn } from "./i18n";
 import { folder } from "./settings";
 import { Banner, Group, Modal, Row } from "./ui";
@@ -238,6 +238,179 @@ export function AiScreeningGroup({ items, manage, records, onWithdraw }: {
           <span className="inline-actions">
             <span className="num">{t("{k} von {n} {records} eingeschlossen, {f} zur zweiten Stimme", { k: formatNumber(s.n_include), n: formatNumber(s.n_records), records, f: formatNumber(s.n_flagged) })}</span>
             {manage && <button onClick={() => onWithdraw(s.entry)}>{t("Zurücknehmen")}</button>}
+          </span>
+        </Row>
+      ))}
+    </Group>
+  );
+}
+
+/** Dialog der Leitung: Prüfmenge erweitern. Die Menge ist frei wählbar: Zufall, Liste oder alle,
+ *  jeweils aus den noch nicht geprüften Einträgen, wahlweise nur mit einer bestimmten ersten Stimme. */
+export function ExtendDialog({ reviewId, stageId, records, onClose, onDone }: {
+  reviewId: string;
+  stageId: string;
+  records: string;
+  onClose: () => void;
+  onDone: (text: string) => void;
+}) {
+  const [spec, setSpec] = useState<ExtendSpec>({ source: "random", decision: null, percent: 20, count: null, seed: null, record_ids: [], origin: "", note: "" });
+  const [by, setBy] = useState<"percent" | "count">("percent");
+  const [listName, setListName] = useState("");
+  const [preview, setPreview] = useState<ExtensionPreview | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function change(next: Partial<ExtendSpec>) {
+    setSpec({ ...spec, ...next });
+    setPreview(null);
+  }
+
+  async function look() {
+    setError("");
+    setBusy(true);
+    try {
+      const result = await api.extendVerification(reviewId, stageId, spec, false);
+      setPreview(result);
+      // Der gewürfelte Seed gilt auch für das Erweitern, damit Vorschau und Ergebnis gleich sind.
+      if (result.seed !== null && spec.seed === null) setSpec({ ...spec, seed: result.seed });
+    } catch (e) {
+      setPreview(null);
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickList() {
+    const file = await open({ multiple: false, directory: false, defaultPath: await folder("export", reviewId), filters: TABLE_FILTER });
+    if (typeof file !== "string") return;
+    try {
+      const matched = await api.matchRecords(reviewId, file);
+      setListName(t("{file}: {n} {records} aus {rows} Zeilen zugeordnet.", { file: file.split("/").pop() ?? file, n: formatNumber(matched.ids.length), records, rows: formatNumber(matched.n_rows) }));
+      change({ record_ids: matched.ids });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function apply() {
+    setBusy(true);
+    try {
+      const done = await api.extendVerification(reviewId, stageId, spec, true);
+      onDone(t("Prüfmenge um {n} {records} erweitert.", { n: formatNumber(done.n_records), records }));
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={t("Prüfmenge erweitern")}
+      onClose={onClose}
+      footer={
+        <>
+          <button onClick={onClose}>{t("Abbrechen")}</button>
+          <button onClick={look} disabled={busy}>{t("Vorschau")}</button>
+          <button className="primary" onClick={apply} disabled={busy || !preview || preview.n_records === 0}>{t("Erweitern")}</button>
+        </>
+      }
+    >
+      <p>{t("Jeder Eintrag der Erweiterung bekommt eine zweite Stimme, gleich wie die erste entschieden hat. Ausgewählt wird aus den Einträgen der Stufe, die noch nicht zur Prüfmenge gehören. Die Einträge werden einmal bestimmt und stehen im Log.")}</p>
+      <label className="field">
+        <span>{t("Einträge")}</span>
+        <select value={spec.source} onChange={(e) => change({ source: e.target.value as ExtendSpec["source"] })}>
+          <option value="random">{t("zufällig")}</option>
+          <option value="all">{t("alle")}</option>
+          <option value="list">{t("aus einer Datei")}</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>{t("Nur mit dieser ersten Stimme")}</span>
+        <select value={spec.decision ?? ""} onChange={(e) => change({ decision: (e.target.value || null) as ExtendSpec["decision"] })}>
+          <option value="">{t("gleich welche")}</option>
+          <option value="exclude">{t("Ausschluss")}</option>
+          <option value="include">{t("Einschluss")}</option>
+          <option value="maybe">{t("Vielleicht")}</option>
+        </select>
+      </label>
+      {spec.source === "random" && (
+        <>
+          <label className="field">
+            <span>{t("Größe")}</span>
+            <span className="inline-actions">
+              <select value={by} onChange={(e) => {
+                const next = e.target.value as "percent" | "count";
+                setBy(next);
+                change(next === "percent" ? { percent: spec.percent ?? 20, count: null } : { count: spec.count ?? 50, percent: null });
+              }}>
+                <option value="percent">{t("Prozent der Stufe")}</option>
+                <option value="count">{t("Anzahl")}</option>
+              </select>
+              <input className="narrow-input" type="number" min={1} max={by === "percent" ? 100 : undefined}
+                value={(by === "percent" ? spec.percent : spec.count) ?? ""}
+                onChange={(e) => change(by === "percent" ? { percent: Number(e.target.value) } : { count: Number(e.target.value) })} />
+            </span>
+          </label>
+          <label className="field">
+            <span>{t("Seed (leer = zufällig)")}</span>
+            <input type="number" value={spec.seed ?? ""} onChange={(e) => change({ seed: e.target.value === "" ? null : Number(e.target.value) })} />
+          </label>
+        </>
+      )}
+      {spec.source === "list" && (
+        <div className="inline-actions">
+          <button onClick={pickList}>{spec.record_ids.length ? t("Andere Datei…") : t("Datei wählen…")}</button>
+          {listName && <span className="muted">{listName}</span>}
+        </div>
+      )}
+      <label className="field">
+        <span>{t("Wie gezogen")}</span>
+        <input value={spec.origin} onChange={(e) => change({ origin: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>{t("Anlass")}</span>
+        <input value={spec.note} onChange={(e) => change({ note: e.target.value })} placeholder={t("z. B. Abweichung in der Stichprobe führte zum Einschluss")} />
+      </label>
+      {preview && (
+        <ul className="plain-list">
+          <li>{t("{n} {records} kommen in Frage.", { n: formatNumber(preview.n_pool), records })}</li>
+          <li>{t("{n} {records} kommen dazu; zu {k} liegt die zweite Stimme schon vor.", { n: formatNumber(preview.n_records), records, k: formatNumber(preview.n_done) })}</li>
+          {preview.n_skipped > 0 && <li>{t("{n} {records} der Liste gehören schon zur Prüfmenge oder passen nicht.", { n: formatNumber(preview.n_skipped), records })}</li>}
+          {preview.seed !== null && <li>{t("Seed: {seed}", { seed: preview.seed })}</li>}
+        </ul>
+      )}
+      {error && <Banner kind="error">{error}</Banner>}
+    </Modal>
+  );
+}
+
+/** Die Erweiterungen der Prüfmenge einer Stufe. */
+export function ExtensionsGroup({ items, manage, records, onWithdraw }: {
+  items: ExtensionView[];
+  manage: boolean;
+  records: string;
+  onWithdraw: (id: string) => void;
+}) {
+  if (items.length === 0) return null;
+  const how = (x: ExtensionView) =>
+    x.source === "random"
+      ? x.percent !== null ? t("zufällig {p} % der Stufe, Seed {seed}", { p: x.percent, seed: x.seed ?? "" }) : t("zufällig {n}, Seed {seed}", { n: x.count ?? 0, seed: x.seed ?? "" })
+      : x.source === "all" ? t("alle noch nicht geprüften") : t("vorgegebene Liste");
+  return (
+    <Group title={t("Erweiterungen der Prüfmenge")}>
+      {items.map((x) => (
+        <Row key={x.id}>
+          <span>
+            <strong>{how(x)}</strong>
+            {x.decision && <small className="muted"> · {t("erste Stimme: {d}", { d: x.decision })}</small>}
+            {[x.origin, x.note].filter(Boolean).map((s, i) => <small key={i} className="muted"> · {s}</small>)}
+            <small className="muted"> · {x.by}</small>
+          </span>
+          <span className="inline-actions">
+            <span className="num">{t("{k} von {n} {records} mit zweiter Stimme", { k: formatNumber(x.n_done), n: formatNumber(x.n_records), records })}</span>
+            {manage && <button onClick={() => onWithdraw(x.id)}>{t("Zurücknehmen")}</button>}
           </span>
         </Row>
       ))}

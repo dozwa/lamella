@@ -500,7 +500,7 @@ export function installMock() {
         return {
           stage: s, role: "owner", progress: { done: doneCount(), total: records.length },
           criteria: old ? { ...criteria, version: 1, previous_version: null } : criteria, newer_criteria: old,
-          criteria_schema: criteriaSchema, members, terms, ai_allowed: aiAllowed, ai_screenings: [],
+          criteria_schema: criteriaSchema, members, terms, ai_allowed: aiAllowed, ai_screenings: [], extensions: [],
         };
       }
       case "stage_next": return { record: nextOpen(), progress: { done: doneCount(), total: records.length } };

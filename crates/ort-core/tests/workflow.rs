@@ -14,7 +14,7 @@ use ort_core::highlights::NewHighlight;
 use ort_core::projection::Verify;
 use ort_core::registration::RegistrationDraft;
 use ort_core::report::{Level, Retrieval};
-use ort_core::service::{AiScreeningMeta, ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
+use ort_core::service::{AiScreeningMeta, ExtendSpec, ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
 use ort_core::subsets::SubsetAssignment;
 use ort_core::workflow::{builtin_template, StationView};
 use ort_core::Review;
@@ -604,6 +604,93 @@ fn discussion_first_then_a_third_person_is_counted_apart() {
     let methods = t.owner.report().unwrap().methods;
     assert!(methods.contains("ohne Einigung entschied eine dritte Person"), "{methods}");
     assert!(methods.contains("Davon im Gespräch: 1, durch eine dritte Person: 1."), "{methods}");
+}
+
+#[test]
+fn the_verification_set_can_be_extended_with_a_freely_defined_set() {
+    let t = Team::with_template(Some("free"));
+    let ids: Vec<Uuid> = t.owner.records(None, false).unwrap().iter().map(|r| r.id).collect();
+    let stage = open(&t, "screening", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.blind = false;
+        p.verify = Some(Verify {
+            scope: "list".into(),
+            percent: None,
+            seed: None,
+            records: vec![ids[0].to_string()],
+            origin: String::new(),
+        });
+    });
+    let all = order(&t, &stage.id);
+    for (i, record) in all.iter().enumerate() {
+        vote(&t.r1, &stage.id, record, if i % 2 == 0 { "exclude" } else { "include" });
+    }
+    send_return(&t.r1, &t.owner);
+    let excluded_outside: Vec<&String> =
+        all.iter().enumerate().filter(|(i, r)| i % 2 == 0 && **r != ids[0].to_string()).map(|(_, r)| r).collect();
+
+    // Zufällig einen der Ausschlüsse außerhalb der Prüfmenge, mit festem Seed.
+    let spec = ExtendSpec {
+        source: "random".into(),
+        decision: Some("exclude".into()),
+        count: Some(1),
+        seed: Some(5),
+        note: "Abweichung in der Stichprobe führte zum Einschluss".into(),
+        ..Default::default()
+    };
+    assert!(matches!(t.r1.extend_verification(&stage.id, &spec, false), Err(Error::Forbidden(_))));
+    let preview = t.owner.extend_verification(&stage.id, &spec, false).unwrap();
+    assert_eq!((preview.n_pool, preview.n_records, preview.seed), (excluded_outside.len(), 1, Some(5)));
+    assert!(t.owner.stage_detail(&stage.id).unwrap().extensions.is_empty(), "die Vorschau schreibt nichts");
+    t.owner.extend_verification(&stage.id, &spec, true).unwrap();
+    let detail = t.owner.stage_detail(&stage.id).unwrap();
+    assert_eq!((detail.extensions.len(), detail.extensions[0].n_records), (1, 1));
+    let picked = t
+        .owner
+        .final_decisions(&stage.id)
+        .unwrap()
+        .into_iter()
+        .filter(|(r, d)| d.status == "pending" && *r != ids[0].to_string())
+        .map(|(r, _)| r)
+        .collect::<Vec<_>>();
+    assert_eq!(picked.len(), 1);
+    assert!(excluded_outside.contains(&&picked[0]));
+
+    // Eine Liste: was schon zur Prüfmenge gehört, wird übersprungen. Alle Einschlüsse dazu.
+    let list = ExtendSpec { source: "list".into(), record_ids: vec![ids[0]], ..Default::default() };
+    let preview = t.owner.extend_verification(&stage.id, &list, false).unwrap();
+    assert_eq!((preview.n_records, preview.n_skipped), (0, 1));
+    assert!(matches!(t.owner.extend_verification(&stage.id, &list, true), Err(Error::Invalid(_))));
+    let includes = ExtendSpec { source: "all".into(), decision: Some("include".into()), ..Default::default() };
+    t.owner.extend_verification(&stage.id, &includes, true).unwrap();
+    send_package(&t.owner, &t.r2);
+    let mut offered = 0;
+    while let Some(next) = t.r2.next_record(&stage.id).unwrap().record {
+        vote(&t.r2, &stage.id, &next.id.to_string(), "include");
+        offered += 1;
+    }
+    // Liste beim Öffnen, die zufällige Erweiterung und alle Einschlüsse, jeder Eintrag einmal.
+    let mut expected: BTreeSet<String> =
+        all.iter().enumerate().filter(|(i, _)| i % 2 == 1).map(|(_, r)| r.clone()).collect();
+    expected.insert(ids[0].to_string());
+    expected.insert(picked[0].clone());
+    assert_eq!(offered, expected.len());
+    send_return(&t.r2, &t.owner);
+    let methods = t.owner.report().unwrap().methods;
+    assert!(
+        methods.contains("Die Prüfmenge wurde um 1 Eintrag erweitert (zufällig 1 aus den noch nicht geprüften Einträgen mit Ausschluss durch die erste Stimme, Seed 5; Abweichung in der Stichprobe führte zum Einschluss); zweite Stimmen liegen zu 1 davon vor."),
+        "{methods}"
+    );
+    assert!(
+        methods.contains("(alle noch nicht geprüften Einträge mit Einschluss durch die erste Stimme)"),
+        "{methods}"
+    );
+    assert!(!methods.contains("Außerhalb der Prüfmenge"), "{methods}");
+
+    // Zurücknehmen: Die Stimmen bleiben, die Erweiterung ist weg.
+    let first = t.owner.stage_detail(&stage.id).unwrap().extensions[0].id;
+    t.owner.withdraw_extension(&stage.id, &first).unwrap();
+    assert_eq!(t.owner.stage_detail(&stage.id).unwrap().extensions.len(), 1);
 }
 
 #[test]
