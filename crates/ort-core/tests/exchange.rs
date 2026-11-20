@@ -64,6 +64,25 @@ fn project_settings_stay_on_this_computer() {
     send_package(&t.owner, &t.r1);
     assert_eq!(t.r1.project_settings().unwrap(), ProjectSettings::default());
     assert_eq!(t.r1.list_item().unwrap().color, "");
+
+    // Dauern der KI-Anfragen: je Art und Modell, der Median der letzten, ebenfalls nur auf diesem Rechner.
+    assert_eq!(t.owner.ai_expected("extraction", "llama3").unwrap(), None);
+    for seconds in [40, 75, 50] {
+        t.owner.record_ai_duration("extraction", " llama3 ", seconds).unwrap();
+    }
+    t.owner.record_ai_duration("screening", "llama3", 3).unwrap();
+    let expected = t.owner.ai_expected("extraction", "llama3").unwrap().unwrap();
+    assert_eq!((expected.seconds, expected.requests), (50, 3));
+    assert_eq!(t.owner.ai_expected("screening", "llama3").unwrap().unwrap().seconds, 3);
+    assert_eq!(t.owner.ai_expected("extraction", "qwen").unwrap(), None);
+    for _ in 0..ort_core::settings::AI_DURATIONS_KEPT {
+        t.owner.record_ai_duration("extraction", "llama3", 10).unwrap();
+    }
+    let later = t.owner.ai_expected("extraction", "llama3").unwrap().unwrap();
+    assert_eq!((later.seconds, later.requests), (10, ort_core::settings::AI_DURATIONS_KEPT));
+    assert_eq!(t.owner.events().unwrap().len(), events, "kein Ereignis im Log");
+    send_package(&t.owner, &t.r1);
+    assert_eq!(t.r1.ai_expected("extraction", "llama3").unwrap(), None);
 }
 
 #[test]

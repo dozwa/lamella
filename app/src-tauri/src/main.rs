@@ -21,6 +21,8 @@ pub struct AppState {
     pub data_dir: PathBuf,
     pub identities: identity::IdentityStore,
     pub me: Mutex<Option<ort_core::Identity>>,
+    /// Kennungen abgebrochener KI-Anfragen: Ihre Antwort wird verworfen, wenn sie noch eintrifft.
+    pub cancelled: Mutex<std::collections::HashSet<String>>,
 }
 
 /// Alle Befehle der Oberfläche. Eine Liste für die App und die Entwicklungsbrücke.
@@ -117,6 +119,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::ai_extract_apply,
         commands::ai_policy_set,
         commands::ai_test,
+        commands::ai_cancel,
+        commands::ai_expected,
         commands::ai_default_prompt,
         commands::ai_key_status,
         commands::ai_key_set,
@@ -132,7 +136,7 @@ fn state(data_dir: PathBuf) -> std::io::Result<AppState> {
         eprintln!("Identität nicht geladen: {e}");
         None
     });
-    Ok(AppState { data_dir, identities, me: Mutex::new(me) })
+    Ok(AppState { data_dir, identities, me: Mutex::new(me), cancelled: Mutex::default() })
 }
 
 fn main() {

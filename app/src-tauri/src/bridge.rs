@@ -42,10 +42,15 @@ pub fn run(port: u16) {
     let webview = WebviewWindowBuilder::new(&app, "main", Default::default()).build().expect("Fenster der Brücke");
     let listener = TcpListener::bind(("127.0.0.1", port)).expect("Port der Brücke belegt");
     eprintln!("Brücke auf http://127.0.0.1:{port}, Daten in {}", data_dir.display());
+    // Je Anfrage ein Thread, wie die App Befehle nebeneinander ausführt: Sonst käme etwa `ai_cancel` erst an,
+    // wenn die Antwort der KI schon da ist.
     for stream in listener.incoming().flatten() {
-        if let Err(e) = serve(&webview, &out, stream) {
-            eprintln!("Brücke: {e}");
-        }
+        let (webview, out) = (webview.clone(), out.clone());
+        std::thread::spawn(move || {
+            if let Err(e) = serve(&webview, &out, stream) {
+                eprintln!("Brücke: {e}");
+            }
+        });
     }
 }
 

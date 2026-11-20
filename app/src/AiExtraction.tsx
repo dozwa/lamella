@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from "react";
 
 import { Extraction, FormField, FormValue, showValue } from "./api";
+import { AiWait } from "./AiSuggestion";
 import { t, tn } from "./i18n";
 import { Banner, Icon, Modal, Pill } from "./ui";
 
@@ -17,7 +18,8 @@ export type ExtractionState =
 
 const same = (a: FormValue | undefined, b: FormValue) => JSON.stringify(a ?? null) === JSON.stringify(b);
 
-export function ExtractionDialog({ state, model, fields, values, busy, onApply, onClose, onRetry }: {
+export function ExtractionDialog({ reviewId, state, model, fields, values, busy, onApply, onClose, onRetry }: {
+  reviewId: string;
   state: ExtractionState;
   /** Das eingestellte Modell, solange noch keine Antwort da ist. */
   model: string;
@@ -41,8 +43,8 @@ export function ExtractionDialog({ state, model, fields, values, busy, onApply, 
   if (state.step === "loading") {
     return (
       <Modal title={t("KI-Vorschlag zur Extraktion")} onClose={onClose} footer={<button onClick={onClose}>{t("Abbrechen")}</button>}>
-        <p className="ai-wait"><span className="spinner" aria-hidden="true" /> {t("{model} liest den Volltext …", { model })}</p>
-        <p className="muted">{t("Der Text des Volltexts geht an die eingestellte Adresse der KI. Bei langen Texten dauert die Antwort eine Weile. Trifft sie nach dem Abbrechen noch ein, wird sie trotzdem im Log vermerkt.")}</p>
+        <AiWait reviewId={reviewId} kind="extraction" text={t("{model} liest den Volltext …", { model })} fallback={t("Bei einem Volltext braucht die Antwort oft etwa eine Minute.")} />
+        <p className="muted">{t("Der Text des Volltexts geht an die eingestellte Adresse der KI. Nach dem Abbrechen wird die Antwort verworfen und nichts vermerkt.")}</p>
       </Modal>
     );
   }

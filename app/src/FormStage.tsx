@@ -25,6 +25,7 @@ import {
   term,
 } from "./api";
 import { ExtractionDialog, ExtractionLine, ExtractionState } from "./AiExtraction";
+import { requestId } from "./AiSuggestion";
 import { useHighlights } from "./highlights";
 import { pdfPages, PdfView } from "./PdfView";
 import { stageState } from "./ReviewPage";
@@ -365,6 +366,8 @@ export function FormEntryPage() {
   const started = useRef(Date.now());
   // Die Quelle, die gerade offen ist: Eine Antwort der KI zu einer verlassenen Quelle öffnet keinen Dialog.
   const shown = useRef(recordId);
+  // Kennung der laufenden KI-Anfrage; leer, wenn keine läuft oder sie abgebrochen wurde.
+  const aiRequest = useRef("");
   shown.current = recordId;
 
   const load = useCallback(async () => {
@@ -431,14 +434,18 @@ export function FormEntryPage() {
     if (!fulltext) return;
     setError("");
     setAi({ step: "loading", recordId });
+    const id = requestId();
+    aiRequest.current = id;
     try {
       const pages = await pdfPages(await api.readFulltext(reviewId, fulltext));
-      const suggestion = await api.aiExtract(reviewId, stageId, recordId, fulltext, pages);
-      if (shown.current !== recordId) return;
+      if (aiRequest.current !== id) return;
+      const suggestion = await api.aiExtract(reviewId, stageId, recordId, fulltext, pages, id);
+      // Abgebrochen: Die Antwort ist verworfen und steht nicht im Log.
+      if (shown.current !== recordId || aiRequest.current !== id) return;
       setAi((now) => (now ? { step: "done", recordId, suggestion } : now));
       await load();
     } catch (e) {
-      if (shown.current === recordId) setAi((now) => (now ? { step: "error", recordId, text: errorText(e) } : now));
+      if (shown.current === recordId && aiRequest.current === id) setAi((now) => (now ? { step: "error", recordId, text: errorText(e) } : now));
     }
   }
 
@@ -497,7 +504,22 @@ export function FormEntryPage() {
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
       {ai && ai.recordId === recordId && (
-        <ExtractionDialog state={ai} model={settings.ai.model} fields={form.fields} values={values} busy={busy} onApply={applyAi} onClose={() => setAi(null)} onRetry={askAi} />
+        <ExtractionDialog
+          reviewId={reviewId}
+          state={ai}
+          model={settings.ai.model}
+          fields={form.fields}
+          values={values}
+          busy={busy}
+          onApply={applyAi}
+          onClose={() => {
+            // Schließen, während die KI noch rechnet, bricht ab: Die Antwort wird verworfen.
+            if (ai.step === "loading" && aiRequest.current) api.aiCancel(aiRequest.current).catch(() => undefined);
+            aiRequest.current = "";
+            setAi(null);
+          }}
+          onRetry={askAi}
+        />
       )}
 
       <div className="screening-columns">

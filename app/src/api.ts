@@ -635,6 +635,12 @@ export interface FileProblem {
   problem: "missing" | "changed";
 }
 
+/** Erwartete Dauer einer KI-Anfrage: Median in Sekunden und die Zahl der Anfragen, aus denen er stammt. */
+export interface AiExpected {
+  seconds: number;
+  requests: number;
+}
+
 export interface Conflict {
   record: RecordItem;
   status: string;
@@ -1153,12 +1159,18 @@ export const api = {
   ) => call<void>("vote_cast", { reviewId, stageId, recordId, decision, primaryReason, reasons, note }),
   flag: (reviewId: string, stageId: string, recordId: string, note: string) =>
     call<void>("record_flag", { reviewId, stageId, recordId, note }),
-  aiSuggest: (reviewId: string, stageId: string, recordId: string) => call<AiSuggestion>("ai_suggest", { reviewId, stageId, recordId }),
+  /** `requestId` ist eine frei gewählte Kennung, mit der sich die Anfrage abbrechen lässt (`aiCancel`). */
+  aiSuggest: (reviewId: string, stageId: string, recordId: string, requestId: string) =>
+    call<AiSuggestion>("ai_suggest", { reviewId, stageId, recordId, requestId }),
+  /** Verwirft die Antwort einer laufenden Anfrage: Sie wird nicht im Log vermerkt. */
+  aiCancel: (requestId: string) => call<void>("ai_cancel", { requestId }),
+  /** Erwartete Dauer aus den bisherigen Anfragen dieses Reviews auf diesem Rechner. */
+  aiExpected: (reviewId: string, kind: "screening" | "extraction") => call<AiExpected | null>("ai_expected", { reviewId, kind }),
   aiResolve: (reviewId: string, stageId: string, recordId: string, suggestion: string, outcome: "accepted" | "declined") =>
     call<void>("ai_resolve", { reviewId, stageId, recordId, suggestion, outcome }),
   /** Holt einen Vorschlag für die Felder des Formulars; `pages` ist der Text des Volltexts je Seite. */
-  aiExtract: (reviewId: string, stageId: string, recordId: string, fulltextId: string, pages: string[]) =>
-    call<Extraction>("ai_extract", { reviewId, stageId, recordId, fulltextId, pages }),
+  aiExtract: (reviewId: string, stageId: string, recordId: string, fulltextId: string, pages: string[], requestId: string) =>
+    call<Extraction>("ai_extract", { reviewId, stageId, recordId, fulltextId, pages, requestId }),
   /** Trägt die gewählten Werte ein; eine leere Liste verwirft den Vorschlag. Gibt die Zahl der geänderten Werte zurück. */
   aiExtractApply: (reviewId: string, stageId: string, recordId: string, suggestion: string, accepted: string[]) =>
     call<number>("ai_extract_apply", { reviewId, stageId, recordId, suggestion, accepted }),

@@ -2,11 +2,11 @@
 // Die Anfrage stellt der Kern zusammen und die App sendet sie (`ai_suggest`); der Vorschlag steht danach im
 // Log. Er ist keine Stimme: Übernehmen gibt die Stimme der Person ab, Ablehnen lässt den Eintrag offen.
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 
-import { Criterion, Suggestion } from "./api";
+import { api, Criterion, Suggestion } from "./api";
 import { DECISION_LABEL } from "./StagePages";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 import { Banner, Icon, Kbd, Modal } from "./ui";
 
 /** Was der Dialog gerade zeigt. `prompt` fehlt, wenn ein früherer Vorschlag noch einmal angesehen wird. */
@@ -23,7 +23,39 @@ export function suggestionLabel(suggestion: Suggestion): string {
   return suggestion.reason ? `${decision} · ${suggestion.reason}` : decision;
 }
 
-export function AiDialog({ state, model, reasons, required, busy, onAccept, onDecline, onClose, onRetry }: {
+/**
+ * Wartezeile beider KI-Dialoge: was geschieht, wie lange es schon dauert und womit zu rechnen ist. Der
+ * Erwartungswert stammt aus den bisherigen Anfragen dieses Reviews auf diesem Rechner; ohne solche steht
+ * `fallback` da.
+ */
+export function AiWait({ reviewId, kind, text, fallback }: { reviewId: string; kind: "screening" | "extraction"; text: string; fallback: string }) {
+  const [seconds, setSeconds] = useState(0);
+  const [expected, setExpected] = useState<{ seconds: number; requests: number } | null>(null);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    api.aiExpected(reviewId, kind).then(setExpected).catch(() => setExpected(null));
+    return () => window.clearInterval(timer);
+  }, [reviewId, kind]);
+  return (
+    <>
+      <p className="ai-wait">
+        <span className="spinner" aria-hidden="true" /> {text} <span className="ai-elapsed">{t("{n} s", { n: seconds })}</span>
+      </p>
+      <p className="muted">
+        {expected
+          ? tn("Die bisher {n} Anfrage in diesem Review brauchte {seconds} s.", "Die bisher {n} Anfragen in diesem Review brauchten meist etwa {seconds} s.", expected.requests, { seconds: expected.seconds })
+          : fallback}
+      </p>
+    </>
+  );
+}
+
+/** Kennung einer Anfrage, mit der sie sich abbrechen lässt. */
+export const requestId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export function AiDialog({ reviewId, state, model, reasons, required, busy, onAccept, onDecline, onClose, onRetry }: {
+  reviewId: string;
   state: AiState;
   /** Das eingestellte Modell, solange noch keine Antwort da ist. */
   model: string;
@@ -39,8 +71,8 @@ export function AiDialog({ state, model, reasons, required, busy, onAccept, onDe
   if (state.step === "loading") {
     return (
       <Modal title={t("KI-Vorschlag")} onClose={onClose} footer={<button onClick={onClose}>{t("Abbrechen")}</button>}>
-        <p className="ai-wait"><span className="spinner" aria-hidden="true" /> {t("{model} liest den Eintrag …", { model })}</p>
-        <p className="muted">{t("Trifft die Antwort nach dem Abbrechen noch ein, wird sie trotzdem im Log vermerkt.")}</p>
+        <AiWait reviewId={reviewId} kind="screening" text={t("{model} liest den Eintrag …", { model })} fallback={t("Eine Antwort kommt meist nach wenigen Sekunden.")} />
+        <p className="muted">{t("Nach dem Abbrechen wird die Antwort verworfen und nichts vermerkt.")}</p>
       </Modal>
     );
   }

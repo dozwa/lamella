@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { AiDialog, AiLine, AiState, suggestionLabel } from "./AiSuggestion";
+import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
 import { api, canManage, canVote, errorText, FullText, MyVote, Progress, Vote, reasonsOf, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
@@ -113,6 +113,8 @@ function Screening() {
     };
   }, [reviewId, stageId, recordId]);
   const openRecord = useRef(recordId);
+  // Kennung der laufenden KI-Anfrage; leer, wenn keine läuft oder sie abgebrochen wurde.
+  const aiRequest = useRef("");
   openRecord.current = recordId;
   const loadFulltext = useCallback(() => api.readFulltext(reviewId, recordId ?? ""), [reviewId, recordId]);
   const mayMark = detail !== null && canVote(detail.role) && !detail.stage.closed;
@@ -229,9 +231,13 @@ function Screening() {
     setError("");
     setAi({ step: "loading", recordId });
     // Die Antwort gilt dem Eintrag, zu dem gefragt wurde; ist inzwischen ein anderer offen, verfällt sie hier.
-    const still = (current: AiState | null) => current?.step === "loading" && current.recordId === recordId;
+    const id = requestId();
+    aiRequest.current = id;
+    const still = (current: AiState | null) => aiRequest.current === id && current?.step === "loading" && current.recordId === recordId;
     try {
-      const found = await api.aiSuggest(reviewId, stageId, recordId);
+      const found = await api.aiSuggest(reviewId, stageId, recordId, id);
+      // Abgebrochen: Die Antwort ist verworfen und steht nicht im Log.
+      if (aiRequest.current !== id) return;
       if (openRecord.current === recordId) setSuggestion(found.suggestion);
       setAi((current) => (still(current) ? { step: "done", recordId, suggestion: found.suggestion, prompt: found.prompt } : current));
     } catch (e) {
@@ -330,6 +336,7 @@ function Screening() {
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {ai && (
         <AiDialog
+          reviewId={reviewId}
           state={ai}
           model={settings.ai.model}
           reasons={reasonList}
@@ -337,7 +344,12 @@ function Screening() {
           busy={busy}
           onAccept={acceptAi}
           onDecline={declineAi}
-          onClose={() => setAi(null)}
+          onClose={() => {
+            // Schließen, während die KI noch rechnet, bricht ab: Die Antwort wird verworfen.
+            if (ai.step === "loading" && aiRequest.current) api.aiCancel(aiRequest.current).catch(() => undefined);
+            aiRequest.current = "";
+            setAi(null);
+          }}
           onRetry={askAi}
         />
       )}

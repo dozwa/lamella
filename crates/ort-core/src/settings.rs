@@ -8,6 +8,7 @@
 //! Nichts davon steht im Log oder in einem Paket: Farben, Ordner und Ansicht gehören der Person, nicht
 //! dem Team. [`resolve`] ist die einzige Stelle, die beide Ebenen zusammenführt.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -435,6 +436,47 @@ impl Review {
         project.check()?;
         self.store.set_meta(META_KEY, &serde_json::to_string(project)?)
     }
+
+    /// Merkt sich, wie lange eine Anfrage an die KI auf diesem Rechner gedauert hat: je Art der Anfrage
+    /// (`screening`, `extraction`) und Modell die letzten [`AI_DURATIONS_KEPT`]. Wie die Einstellungen nur
+    /// lokal, nie im Log oder in einem Paket.
+    pub fn record_ai_duration(&self, kind: &str, model: &str, seconds: u32) -> Result<()> {
+        let mut all = self.ai_durations()?;
+        let list = all.entry(duration_key(kind, model)).or_default();
+        list.push(seconds);
+        let surplus = list.len().saturating_sub(AI_DURATIONS_KEPT);
+        list.drain(..surplus);
+        self.store.set_meta(AI_DURATIONS_KEY, &serde_json::to_string(&all)?)
+    }
+
+    /// Womit bei der nächsten Anfrage zu rechnen ist: der Median der bisherigen Dauern mit diesem Modell.
+    pub fn ai_expected(&self, kind: &str, model: &str) -> Result<Option<AiExpected>> {
+        let mut list = self.ai_durations()?.remove(&duration_key(kind, model)).unwrap_or_default();
+        list.sort_unstable();
+        Ok(list.get(list.len() / 2).map(|&seconds| AiExpected { seconds, requests: list.len() }))
+    }
+
+    fn ai_durations(&self) -> Result<BTreeMap<String, Vec<u32>>> {
+        let stored = self.store.meta(AI_DURATIONS_KEY)?.unwrap_or_default();
+        Ok(serde_json::from_str(&stored).unwrap_or_default())
+    }
+}
+
+const AI_DURATIONS_KEY: &str = "ai_durations";
+/// So viele Dauern bleiben je Art und Modell; ältere fallen weg, damit der Wert einem Wechsel der Leitung folgt.
+pub const AI_DURATIONS_KEPT: usize = 20;
+
+fn duration_key(kind: &str, model: &str) -> String {
+    format!("{kind}\n{}", model.trim())
+}
+
+/// Erwartete Dauer einer Anfrage an die KI, aus den bisherigen Anfragen dieses Reviews auf diesem Rechner.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AiExpected {
+    /// Median in Sekunden.
+    pub seconds: u32,
+    /// Zahl der Anfragen, aus denen er stammt.
+    pub requests: usize,
 }
 
 #[cfg(test)]

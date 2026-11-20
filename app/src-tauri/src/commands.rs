@@ -932,6 +932,51 @@ fn ai_access(state: &AppState) -> Res<(settings::Ai, Option<String>)> {
     Ok((access, state.identities.secret(ai::KEY_NAME)?))
 }
 
+/// Sendet die Anfrage und merkt sich im Review, wie lange die Antwort brauchte. Wurde die Anfrage
+/// inzwischen abgebrochen (`ai_cancel` mit derselben Kennung), verfällt die Antwort: Der Aufrufer vermerkt
+/// dann nichts.
+async fn ai_answer(
+    state: &AppState,
+    review_id: &str,
+    kind: &str,
+    request_id: &str,
+    access: settings::Ai,
+    key: Option<String>,
+    messages: Vec<ort_core::ai::Message>,
+) -> Res<String> {
+    let model = access.model.trim().to_string();
+    let started = std::time::Instant::now();
+    let answer = tauri::async_runtime::spawn_blocking(move || ai::complete(&access, key.as_deref(), &messages)).await;
+    let cancelled = state.cancelled.lock().map_err(err)?.remove(request_id);
+    let answer = answer.map_err(err)??;
+    let seconds = u32::try_from(started.elapsed().as_secs()).unwrap_or(u32::MAX).max(1);
+    open(state, review_id)?.record_ai_duration(kind, &model, seconds).map_err(err)?;
+    if cancelled {
+        return Err(tr!("Die Anfrage wurde abgebrochen. Es wurde nichts vermerkt."));
+    }
+    Ok(answer)
+}
+
+/// Bricht eine laufende Anfrage an die KI ab: Ihre Antwort wird verworfen und nicht im Log vermerkt.
+/// Die Anfrage selbst läuft bei der KI zu Ende.
+#[tauri::command]
+pub async fn ai_cancel(state: State<'_, AppState>, request_id: String) -> Res<()> {
+    state.cancelled.lock().map_err(err)?.insert(request_id);
+    Ok(())
+}
+
+/// Erwartete Dauer einer Anfrage (`screening` oder `extraction`) mit dem eingestellten Modell, aus den
+/// bisherigen Anfragen dieses Reviews auf diesem Rechner.
+#[tauri::command]
+pub async fn ai_expected(
+    state: State<'_, AppState>,
+    review_id: String,
+    kind: String,
+) -> Res<Option<settings::AiExpected>> {
+    let model = Settings::load(&state.data_dir).ai.model;
+    open(&state, &review_id)?.ai_expected(&kind, &model).map_err(err)
+}
+
 /// Holt einen Vorschlag der KI zu einem Eintrag und vermerkt ihn im Log. Die Stimme gibt danach die Person ab.
 #[tauri::command]
 pub async fn ai_suggest(
@@ -939,6 +984,7 @@ pub async fn ai_suggest(
     review_id: String,
     stage_id: String,
     record_id: String,
+    request_id: String,
 ) -> Res<AiSuggestionView> {
     let (access, key) = ai_access(&state)?;
     let stage = uuid(&stage_id)?;
@@ -950,10 +996,7 @@ pub async fn ai_suggest(
         review.ai_request(&stage, &record_id, &options).map_err(err)?
     };
     let model = access.model.trim().to_string();
-    let messages = request.messages.clone();
-    let answer = tauri::async_runtime::spawn_blocking(move || ai::complete(&access, key.as_deref(), &messages))
-        .await
-        .map_err(err)??;
+    let answer = ai_answer(&state, &review_id, "screening", &request_id, access, key, request.messages.clone()).await?;
     let suggestion = open(&state, &review_id)?
         .record_ai_suggestion(&stage, &record_id, &model, &request.prompt_sha256, &answer)
         .map_err(|e| format!("{e}\n\n{}", ai::excerpt(&answer, 1500)))?;
@@ -971,6 +1014,7 @@ pub async fn ai_extract(
     record_id: String,
     fulltext_id: String,
     pages: Vec<String>,
+    request_id: String,
 ) -> Res<ExtractionInfo> {
     let (access, key) = ai_access(&state)?;
     let stage = uuid(&stage_id)?;
@@ -982,10 +1026,8 @@ pub async fn ai_extract(
         review.ai_extraction_request(&stage, &record_id, &uuid(&fulltext_id)?, &pages, &options).map_err(err)?
     };
     let model = access.model.trim().to_string();
-    let messages = sent.request.messages.clone();
-    let answer = tauri::async_runtime::spawn_blocking(move || ai::complete(&access, key.as_deref(), &messages))
-        .await
-        .map_err(err)??;
+    let answer =
+        ai_answer(&state, &review_id, "extraction", &request_id, access, key, sent.request.messages.clone()).await?;
     open(&state, &review_id)?
         .record_ai_extraction(&stage, &record_id, &model, &sent, &answer)
         .map_err(|e| format!("{e}\n\n{}", ai::excerpt(&answer, 1500)))
