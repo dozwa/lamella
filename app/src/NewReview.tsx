@@ -77,7 +77,8 @@ export function NewReviewPage() {
           problems.push(`${fileName(file.path)}: ${errorText(e)}`);
         }
       }
-      for (const person of people) {
+      // Unlesbare Dateien stehen im Schritt „Team“ als Fehler und werden nicht versucht.
+      for (const person of people.filter((p) => !p.problem)) {
         try {
           await api.addMember(review.id, person.path, person.role);
         } catch (e) {
@@ -166,7 +167,7 @@ export function NewReviewPage() {
           {people.map((p, i) => (
             <Row key={p.path}>
               <span className="person">
-                <span className="file-icon"><Icon name="key" /></span>
+                <span className={`file-icon${p.problem ? " failed" : ""}`}><Icon name={p.problem ? "x" : "key"} /></span>
                 <span>
                   {p.name || fileName(p.path)}
                   {p.name && <small className="muted"> {fileName(p.path)}</small>}
@@ -174,9 +175,11 @@ export function NewReviewPage() {
                 </span>
               </span>
               <span className="inline-actions">
-                <select value={p.role} onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))} aria-label={t("Rolle für {file}", { file: fileName(p.path) })}>
+                {p.problem
+                  ? <span className="muted small-text">{t("wird nicht hinzugefügt")}</span>
+                  : <select value={p.role} onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))} aria-label={t("Rolle für {file}", { file: fileName(p.path) })}>
                   {Object.entries(ROLE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
+                </select>}
                 <button type="button" className="plain" onClick={() => setPeople(people.filter((_, j) => j !== i))} aria-label={t("{file} entfernen", { file: fileName(p.path) })}><Icon name="x" size={14} /></button>
               </span>
             </Row>

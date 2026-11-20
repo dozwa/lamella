@@ -650,6 +650,7 @@ export const en = {
   "RIS, {count} {records} (vorläufig); lässt sich in Zotero importieren": "RIS, {count} {records} (provisional); can be imported into Zotero",
   "RIS, {count} {records}; lässt sich in Zotero importieren": "RIS, {count} {records}; can be imported into Zotero",
   "Rolle": "Role",
+  "wird nicht hinzugefügt": "will not be added",
   "Rolle für {file}": "Role for {file}",
   "Rolle geändert.": "Role changed.",
   "Rolle von {name}": "Role of {name}",
