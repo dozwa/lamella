@@ -1452,6 +1452,10 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     assert_eq!((current.version, current.after_confirmation, current.confirmed), (2, true, false));
     assert_eq!(current.change_note, "Setting fehlte im Pilot");
     assert!(matches!(t.owner.publish_form(&with_setting("noch einmal")), Err(Error::Conflict(_))));
+    // Der geschlossene Pilot zählt nach der Version, mit der er lief, nicht nach dem neuen Pflichtfeld.
+    let methods = t.owner.report_file("methods").unwrap().content;
+    let pilot_text = methods.split("## Charting-Pilot").nth(1).unwrap().split("\n## ").next().unwrap();
+    assert!(pilot_text.contains("Abgeglichen: 3.") && !pilot_text.contains("Pflichtfeld"), "{pilot_text}");
 
     // Fertige Quellen sind nachzutragen; das Gate hält die Station offen.
     let view = t.owner.form_stage(&charting.id).unwrap();

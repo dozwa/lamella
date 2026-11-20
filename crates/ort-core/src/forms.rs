@@ -685,8 +685,19 @@ impl Parts {
     }
 
     pub(crate) fn compare(&self, record: &str) -> Compared {
+        self.compare_with(record, self.fields())
+    }
+
+    fn compare_with(&self, record: &str, fields: &[Field]) -> Compared {
         let c = &self.stage.config;
-        self.values.compare(record, self.fields(), &c.decision_rule, c.min_reviewers)
+        self.values.compare(record, fields, &c.decision_rule, c.min_reviewers)
+    }
+
+    /// Version, mit der die Stufe lief: bei einer geschlossenen Stufe die neueste, nach der jemand
+    /// abgeschlossen hat. Ein später dazugekommenes Pflichtfeld macht eine fertige Runde nicht unvollständig.
+    pub(crate) fn version_used(&self) -> &FormVersion {
+        let ran = self.stage.closed.then(|| self.values.completed.values().map(|c| c.form_version).max()).flatten();
+        ran.and_then(|v| self.form.versions.iter().find(|x| x.version == v)).unwrap_or(self.form.current())
     }
 
     fn single(&self) -> bool {
@@ -1172,8 +1183,9 @@ impl Review {
         let mut counts = FormCounts::default();
         let mut rows = Vec::new();
         let assignments = self.store.assignments(Some(&stage.config.id))?;
+        let version = parts.version_used();
         for assignment in &assignments {
-            let compared = parts.compare(&assignment.record_id.to_string());
+            let compared = parts.compare_with(&assignment.record_id.to_string(), &version.fields);
             match compared.status {
                 "open" => counts.open += 1,
                 "extracted" => counts.extracted += 1,
@@ -1191,7 +1203,7 @@ impl Review {
             });
         }
         let people: BTreeSet<Uuid> = parts.values.completed.keys().map(|(_, actor)| *actor).collect();
-        let current = parts.form.current();
+        let current = version;
         Ok(StageSummary {
             form_name: current.name.clone(),
             form_version: current.version,
