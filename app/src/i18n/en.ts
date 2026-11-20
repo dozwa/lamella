@@ -189,6 +189,7 @@ export const en = {
   "Diese {source} haben andere schon extrahiert. Du siehst die gültigen Werte und kannst Abweichungen klären.": "Others have already extracted this {source}. You see the valid values and can resolve differences.",
   "Selbst extrahieren": "Extract myself",
   "Die Ausgabesprache übersetzt die Texte der App. Was ihr selbst geschrieben habt (Kriterien, Felder des Formulars, Namen von Suchen und Stufen), bleibt in der Sprache, in der es angelegt wurde.": "The output language translates the app's own texts. What you wrote yourselves (criteria, form fields, names of searches and stages) stays in the language it was written in.",
+  "Geklärt: {decision}": "Resolved: {decision}",
   "Die letzte Entscheidung wurde noch gespeichert. Diese Eingabe gilt nicht; gib sie für den Eintrag, der jetzt offen ist, noch einmal.": "The last decision was still being saved. This input does not count; enter it again for the record that is open now.",
   "Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen.": "The stage is still blinded. Unblind it first and resolve what is open; then it can be closed.",
   "Offene Konflikte: {n}. Kläre sie zuerst; danach lässt sich die Stufe schließen.": "Open conflicts: {n}. Resolve them first; then the stage can be closed.",

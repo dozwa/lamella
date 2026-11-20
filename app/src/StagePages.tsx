@@ -88,21 +88,43 @@ export function StagePage() {
   const [warning, setWarning] = useState("");
   // Gewählter Hauptgrund je Eintrag für den Konsens „Exclude“
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
+  // Auf dieser Seite geklärte Einträge bleiben bis zum Verlassen an ihrem Platz stehen: Nichts rückt nach,
+  // und ein Konsens lässt sich noch ändern. `changing` zeigt die Knöpfe wieder.
+  const [cards, setCards] = useState<{ conflict: Conflict; resolved: { decision: string; reason: string | null } | null; changing: boolean }[]>([]);
 
   const load = useCallback(async () => {
     try {
       const d = await api.stage(reviewId, stageId);
       setDetail(d);
       setSummary(await api.summary(reviewId, stageId));
-      setConflicts(d.stage.blind_active ? [] : await api.conflicts(reviewId, stageId));
+      const open = d.stage.blind_active ? [] : await api.conflicts(reviewId, stageId);
+      setConflicts(open);
+      setCards((before) => [
+        ...before.flatMap((card) => {
+          const still = open.find((c) => c.record.id === card.conflict.record.id);
+          if (still) return [{ conflict: still, resolved: null, changing: false }];
+          return card.resolved ? [card] : [];
+        }),
+        ...open.filter((c) => !before.some((card) => card.conflict.record.id === c.record.id)).map((conflict) => ({ conflict, resolved: null, changing: false })),
+      ]);
     } catch (e) {
       setError(errorText(e));
     }
   }, [reviewId, stageId]);
 
   useEffect(() => {
+    setCards([]);
     load();
   }, [load]);
+
+  /** Hält den Konsens fest und lässt die Karte als geklärt stehen. */
+  function resolve(conflict: Conflict, decision: string, reason: string | null) {
+    const id = conflict.record.id;
+    return run(async () => {
+      await api.consensus(reviewId, stageId, id, decision, reason);
+      setCards((before) => before.map((card) => (card.conflict.record.id === id ? { conflict, resolved: { decision, reason }, changing: false } : card)));
+    }, t("Konsens gespeichert."));
+  }
 
   async function run(action: () => Promise<unknown>, done: string) {
     setError("");
@@ -267,12 +289,12 @@ export function StagePage() {
       {!stage.blind_active && (
         <>
           <h2 className="section-title">{t("Klärung")} <span className="count">{conflicts.length}</span></h2>
-          {conflicts.length === 0 && <Empty icon="check" title={t("Keine offenen Konflikte")} />}
-          {conflicts.map((c) => (
-            <div className="conflict" key={c.record.id}>
+          {cards.length === 0 && <Empty icon="check" title={t("Keine offenen Konflikte")} />}
+          {cards.map(({ conflict: c, resolved, changing }) => (
+            <div className={resolved ? "conflict resolved" : "conflict"} key={c.record.id}>
               <RecordView record={c.record} criteria={criteria} />
               <div className="votes">
-                {c.status === "needs_clarification" && <Pill tone="violet"><Icon name="flag" size={11} /> {t("als nicht entscheidbar markiert")}</Pill>}
+                {!resolved && c.status === "needs_clarification" && <Pill tone="violet"><Icon name="flag" size={11} /> {t("als nicht entscheidbar markiert")}</Pill>}
                 {c.votes.map((v) => (
                   <div className="vote-chip" key={v.name}>
                     <Avatar name={v.name} size={22} />
@@ -286,10 +308,18 @@ export function StagePage() {
                   </div>
                 ))}
               </div>
-              {canVote(role) && !stage.closed && (
+              {resolved && !changing && (
+                <div className="conflict-actions">
+                  <Pill tone="green"><Icon name="check" size={11} /> {t("Geklärt: {decision}", { decision: [DECISION_LABEL[resolved.decision] ?? resolved.decision, resolved.reason].filter(Boolean).join(", ") })}</Pill>
+                  {canVote(role) && !stage.closed && (
+                    <button className="small" onClick={() => setCards(cards.map((card) => (card.conflict.record.id === c.record.id ? { ...card, changing: true } : card)))}>{t("Ändern")}</button>
+                  )}
+                </div>
+              )}
+              {canVote(role) && !stage.closed && (!resolved || changing) && (
                 <div className="conflict-actions">
                   <span className="muted">{t("Konsens")}</span>
-                  <button className="vote-include small" onClick={() => run(() => api.consensus(reviewId, stageId, c.record.id, "include", null), t("Konsens gespeichert."))}><Icon name="check" size={14} /> Include</button>
+                  <button className="vote-include small" onClick={() => resolve(c, "include", null)}><Icon name="check" size={14} /> Include</button>
                   {stage.reason_required && (
                     <select value={consensusReason[c.record.id] ?? ""} onChange={(e) => setConsensusReason({ ...consensusReason, [c.record.id]: e.target.value })} aria-label={t("Hauptgrund für den Ausschluss")}>
                       <option value="">{t("Hauptgrund …")}</option>
@@ -299,7 +329,7 @@ export function StagePage() {
                   <button
                     className="vote-exclude small"
                     disabled={stage.reason_required && !consensusReason[c.record.id]}
-                    onClick={() => run(() => api.consensus(reviewId, stageId, c.record.id, "exclude", consensusReason[c.record.id] || null), t("Konsens gespeichert."))}
+                    onClick={() => resolve(c, "exclude", consensusReason[c.record.id] || null)}
                   >
                     <Icon name="x" size={14} /> Exclude
                   </button>

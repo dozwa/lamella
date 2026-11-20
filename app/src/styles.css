@@ -540,6 +540,7 @@ mark.exc { background: color-mix(in srgb, var(--c-exc) 24%, transparent); }
 .decision-text.d-include::before { background: var(--c-inc); }
 .decision-text.d-maybe::before { background: var(--c-may); }
 .decision-text.d-exclude::before { background: var(--c-exc); }
+.conflict.resolved > :not(.conflict-actions) { opacity: 0.55; }
 .conflict-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--line); }
 .conflict-actions .muted { margin-right: auto; }
 
