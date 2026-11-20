@@ -60,7 +60,7 @@ export function ReviewPage() {
   const [params, setParams] = useSearchParams();
   const wanted = params.get("tab");
   const tab: Tab = isReviewTab(wanted) ? wanted : "overview";
-  // `origin` belegt im Import die Suche dieser Herkunft vor (Sprung von der Station „Zitationssuche“).
+  // `origin` belegt in Suche und Import die Herkunft vor (Sprung von der Station „Zitationssuche“).
   const setTab = (next: Tab, origin?: string) => setParams(next === "overview" ? {} : origin ? { tab: next, origin } : { tab: next });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -125,7 +125,7 @@ export function ReviewPage() {
         {tab === "overview" && <OverviewTab review={review} run={run} goTo={setTab} />}
         {tab === "exchange" && <ExchangeTab review={review} run={run} />}
         {tab === "members" && <MembersTab review={review} run={run} />}
-        {tab === "search" && <SearchTab review={review} run={run} />}
+        {tab === "search" && <SearchTab review={review} run={run} wantedOrigin={params.get("origin") ?? ""} />}
         {tab === "imports" && <ImportsTab review={review} run={run} wantedOrigin={params.get("origin") ?? ""} />}
         {tab === "fulltext" && <FullTextTab review={review} run={run} />}
         {tab === "sources" && <SourcesTab review={review} run={run} />}
@@ -150,7 +150,7 @@ const TOOL_TABS: Record<string, { tab: Tab; label: string; origin?: string }[]> 
   search: [{ tab: "search", label: t("Suche öffnen") }],
   import: [{ tab: "imports", label: t("Import und Dubletten öffnen") }],
   fulltext: [{ tab: "fulltext", label: t("Volltexte öffnen") }],
-  citation: [{ tab: "search", label: t("Suche festhalten") }, { tab: "imports", label: t("Treffer einlesen"), origin: "citation" }],
+  citation: [{ tab: "search", label: t("Suche festhalten"), origin: "citation" }, { tab: "imports", label: t("Treffer einlesen"), origin: "citation" }],
   bundling: [{ tab: "sources", label: t("Quellen bündeln") }],
 };
 

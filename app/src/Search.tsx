@@ -1,6 +1,6 @@
 // Reiter „Suche“: je Quelle eine Suche mit Versionen, Suchstring, Datum, Grenzen und Peer-Review-Vermerk.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { api, canManage, errorText, ORIGIN_LABEL, ReviewDetail, Search, SearchVersion } from "./api";
 import { formatDate, formatNumber, t, tn } from "./i18n";
@@ -134,11 +134,11 @@ function PeerReviewForm({ review, search, version, run, onDone }: {
 }
 
 /** Formular für eine neue Suche oder eine neue Version; die Felder der Vorversion sind vorbelegt. */
-function SearchForm({ review, base, run, onDone }: { review: ReviewDetail; base: Search | null; run: Run; onDone: () => void }) {
+function SearchForm({ review, base, run, onDone, wantedOrigin = "" }: { review: ReviewDetail; base: Search | null; run: Run; onDone: () => void; wantedOrigin?: string }) {
   const last = base ? base.versions[base.versions.length - 1] : null;
   const [source, setSource] = useState(last?.source ?? "");
   const [platform, setPlatform] = useState(last?.platform ?? "");
-  const [origin, setOrigin] = useState(last?.origin ?? "database");
+  const [origin, setOrigin] = useState(last?.origin ?? (wantedOrigin || "database"));
   const [query, setQuery] = useState(last?.query ?? "");
   const [searchedOn, setSearchedOn] = useState(today());
   const [limits, setLimits] = useState(last?.limits ?? "");
@@ -234,22 +234,32 @@ function SearchForm({ review, base, run, onDone }: { review: ReviewDetail; base:
   );
 }
 
-export function SearchTab({ review, run }: { review: ReviewDetail; run: Run }) {
+/** `wantedOrigin`: Sprung von einer Station (z. B. „Zitationssuche“); das Formular öffnet mit dieser Herkunft,
+ *  bei einer schon festgehaltenen Suche dieser Herkunft als neue Version. */
+export function SearchTab({ review, run, wantedOrigin = "" }: { review: ReviewDetail; run: Run; wantedOrigin?: string }) {
   const manage = canManage(review.role);
   const [searches, setSearches] = useState<Search[] | null>(null);
   const [error, setError] = useState("");
   // null: kein Formular; "new": neue Suche; sonst die Suche, die eine neue Version bekommt
   const [editing, setEditing] = useState<Search | "new" | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const preset = useRef(wantedOrigin);
 
   useEffect(() => {
-    api.searches(review.id).then(setSearches).catch((e) => setError(errorText(e)));
-  }, [review]);
+    api.searches(review.id).then((list) => {
+      setSearches(list);
+      if (preset.current && manage) {
+        const wanted = preset.current;
+        preset.current = "";
+        setEditing(list.filter((s) => s.versions[s.versions.length - 1].origin === wanted).pop() ?? "new");
+      }
+    }).catch((e) => setError(errorText(e)));
+  }, [review, manage]);
 
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!searches) return null;
   if (editing) {
-    return <SearchForm key={editing === "new" ? "new" : editing.id} review={review} base={editing === "new" ? null : editing} run={run} onDone={() => setEditing(null)} />;
+    return <SearchForm key={editing === "new" ? "new" : editing.id} review={review} base={editing === "new" ? null : editing} run={run} onDone={() => setEditing(null)} wantedOrigin={wantedOrigin} />;
   }
 
   return (
