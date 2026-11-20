@@ -136,6 +136,17 @@ export interface Rules {
   blind: Rule<boolean>;
 }
 
+/** Abweichungen einer Station von den Regeln des Projekts; fehlt ein Feld, gilt das Projekt. */
+export type RuleOverrides = Partial<Rules>;
+
+/** Die Konsens-Regeln eines Reviews: Vorgaben für das Projekt und je Station mit Stufen. */
+export interface RulesView {
+  published: boolean;
+  version: number;
+  defaults: Rules;
+  stations: { key: string; label: string; kind: string; overrides: RuleOverrides; effective: Rules }[];
+}
+
 export interface GateCheckResult {
   check: string;
   passed: boolean;
@@ -906,7 +917,7 @@ export interface StageParams {
 export const RULE_LABEL: Record<string, string> = {
   unanimous: t("Einstimmig"),
   liberal: t("Eine Einschluss-Stimme genügt"),
-  single_verified: t("Eine Stimme mit Prüfung der Ausschlüsse"),
+  single_verified: t("Eine Stimme, zweite Person prüft"),
 };
 export const CONFLICT_LABEL: Record<string, string> = {
   discussion: t("Diskussion"),
@@ -1305,6 +1316,9 @@ export const api = {
     call<ExtensionPreview>("verification_extend", { reviewId, stageId, spec, apply }),
   withdrawExtension: (reviewId: string, stageId: string, extension: string) =>
     call<void>("verification_withdraw", { reviewId, stageId, extension }),
+  rules: (reviewId: string) => call<RulesView>("rules_get", { reviewId }),
+  setRules: (reviewId: string, defaults: Rules, stations: Record<string, RuleOverrides>, changeNote: string) =>
+    call<number>("rules_set", { reviewId, defaults, stations, changeNote }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */

@@ -32,7 +32,9 @@ use crate::sources;
 use crate::store::{AssignmentRow, BatchRow, RecordKey, RecordRow, Store};
 use crate::subsets;
 use crate::tr;
-use crate::workflow::{self, Facts, GateResult, SchemaElement, StationView, Template, Workflow, WORKFLOW_TYPES};
+use crate::workflow::{
+    self, Facts, GateResult, RuleOverrides, Rules, SchemaElement, StationView, Template, Workflow, WORKFLOW_TYPES,
+};
 
 pub const ROLES: [&str; 4] = ["owner", "admin", "reviewer", "viewer"];
 pub const MANAGE_ROLES: [&str; 2] = ["owner", "admin"];
@@ -488,6 +490,25 @@ pub struct ExtensionView {
     pub note: String,
     pub by: String,
     pub at: String,
+}
+
+/// Die Konsens-Regeln eines Reviews, wie der Regel-Editor sie zeigt.
+#[derive(Clone, Debug, Serialize)]
+pub struct RulesView {
+    pub published: bool,
+    pub version: i64,
+    pub defaults: Rules,
+    pub stations: Vec<StationRules>,
+}
+
+/// Regeln einer Station mit Stufen: was von den Vorgaben abweicht und was damit gilt.
+#[derive(Clone, Debug, Serialize)]
+pub struct StationRules {
+    pub key: String,
+    pub label: String,
+    pub kind: String,
+    pub overrides: RuleOverrides,
+    pub effective: Rules,
 }
 
 /// Was beim Einlesen eines KI-Screenings angegeben wird.
@@ -984,6 +1005,65 @@ impl Review {
             json!({"version": version, "template": template, "change_note": change_note.trim()}),
         )?;
         Ok(version)
+    }
+
+    /// Die Konsens-Regeln des Reviews: die Vorgaben für das ganze Projekt und je Station mit Stufen,
+    /// was dort abweicht. „editable“ sagt, ob eine Runde beim Öffnen davon abweichen darf.
+    pub fn rules(&self) -> Result<RulesView> {
+        require(&self.state()?, &self.me.actor_id, &ROLES)?;
+        let workflow = self.workflow()?;
+        let shown = workflow.template.localized();
+        Ok(RulesView {
+            published: workflow.published(),
+            version: workflow.version,
+            defaults: workflow.template.rules.clone(),
+            stations: shown
+                .stations
+                .iter()
+                .zip(&workflow.template.stations)
+                .filter(|(s, _)| matches!(s.kind.as_str(), "screening" | "form"))
+                .map(|(shown, logged)| StationRules {
+                    key: logged.key.clone(),
+                    label: shown.label.clone(),
+                    kind: logged.kind.clone(),
+                    overrides: logged.rules.clone().unwrap_or_default(),
+                    effective: workflow.template.rules_for(logged),
+                })
+                .collect(),
+        })
+    }
+
+    /// Ändert die Konsens-Regeln: Vorgaben für das Projekt und Abweichungen je Station. Das ergibt
+    /// eine neue Version der Vorlage im Log (mit Begründung, sobald schon eine veröffentlicht ist);
+    /// geöffnete Stufen behalten ihre Regeln, neue Runden nehmen die neuen.
+    pub fn set_rules(
+        &self,
+        defaults: &Rules,
+        stations: &BTreeMap<String, RuleOverrides>,
+        change_note: &str,
+    ) -> Result<i64> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        let workflow = self.workflow()?;
+        let mut template = workflow.template.clone();
+        template.rules = defaults.clone();
+        for station in template.stations.iter_mut() {
+            if let Some(o) = stations.get(&station.key) {
+                if !matches!(station.kind.as_str(), "screening" | "form") {
+                    return Err(invalid(tr!("Die Station „{}“ arbeitet nicht mit Stufen.", station.label)));
+                }
+                station.rules = (o != &RuleOverrides::default()).then(|| o.clone());
+            }
+        }
+        for station in template.stations.iter().filter(|s| s.kind == "form") {
+            if template.rules_for(station).decision_rule.value == "liberal" {
+                return Err(invalid(tr!("Extrahiert wird doppelt oder einfach mit Prüfung.")));
+            }
+        }
+        if template == workflow.template && workflow.published() {
+            return Err(invalid(tr!("An den Regeln hat sich nichts geändert.")));
+        }
+        let value = serde_json::to_value(&template).map_err(|e| invalid(e.to_string()))?;
+        self.publish_workflow(&value, change_note)
     }
 
     /// Schaltet eine Station mit Begründung frei, obwohl ihr Gate nicht erfüllt ist.

@@ -65,6 +65,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::ai_screening_withdraw,
         commands::verification_extend,
         commands::verification_withdraw,
+        commands::rules_get,
+        commands::rules_set,
         commands::fulltext_read,
         commands::fulltext_open_external,
         commands::zotero_libraries,

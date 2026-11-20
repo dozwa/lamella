@@ -37,6 +37,7 @@ import { capital, formatNumber, t, tn, tx } from "./i18n";
 import { folder, inFolder } from "./settings";
 import { ProjectSettingsTab } from "./SettingsPage";
 import { RegistrationTab } from "./Registration";
+import { RulesGroup } from "./Rules";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
@@ -369,6 +370,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
           );
         })}
       </div>
+      <RulesGroup review={review} onSaved={(text) => run(async () => undefined, text)} />
       {!manage && review.stages.length === 0 && (
         <p className="muted center">{t("Sobald die Leitung eine Stufe öffnet, bekommst du ein neues Paket.")}</p>
       )}

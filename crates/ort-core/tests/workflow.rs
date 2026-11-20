@@ -17,6 +17,7 @@ use ort_core::report::{Level, Retrieval};
 use ort_core::service::{AiScreeningMeta, ExtendSpec, ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
 use ort_core::subsets::SubsetAssignment;
 use ort_core::workflow::{builtin_template, StationView};
+use ort_core::workflow::{Rule, RuleOverrides};
 use ort_core::Review;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -699,6 +700,56 @@ fn the_verification_set_can_be_extended_with_a_freely_defined_set() {
     let first = t.owner.stage_detail(&stage.id).unwrap().extensions[0].id;
     t.owner.withdraw_extension(&stage.id, &first).unwrap();
     assert_eq!(t.owner.stage_detail(&stage.id).unwrap().extensions.len(), 1);
+}
+
+#[test]
+fn consensus_rules_are_set_for_the_project_and_per_station() {
+    let t = Team::with_template(Some("jbi_scoping"));
+    let view = t.owner.rules().unwrap();
+    assert!(view.published);
+    assert!(view.stations.iter().any(|s| s.key == "title_abstract"));
+    assert!(view.stations.iter().all(|s| s.kind == "screening" || s.kind == "form"));
+
+    // Projekt: Klärung im Gespräch, sonst dritte Person, in Runden nicht änderbar. Titel/Abstract:
+    // eine Stimme mit Prüfung, in Runden änderbar.
+    let mut defaults = view.defaults.clone();
+    defaults.conflict_rule = Rule { value: "discussion_third".into(), editable: false };
+    let mut stations = BTreeMap::new();
+    stations.insert(
+        "title_abstract".to_string(),
+        RuleOverrides {
+            decision_rule: Some(Rule { value: "single_verified".into(), editable: true }),
+            blind: Some(Rule { value: false, editable: false }),
+            ..Default::default()
+        },
+    );
+    assert!(matches!(t.r1.set_rules(&defaults, &stations, "Protokoll 4.2"), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.set_rules(&defaults, &stations, " "), Err(Error::Invalid(_))), "Begründung fehlt");
+    let version = t.owner.set_rules(&defaults, &stations, "Protokoll 4.2: eine Person, zweite prüft").unwrap();
+    assert_eq!(version, view.version + 1);
+    assert!(matches!(t.owner.set_rules(&defaults, &stations, "noch mal"), Err(Error::Invalid(_))), "nichts geändert");
+
+    let after = t.owner.rules().unwrap();
+    let ta = after.stations.iter().find(|s| s.key == "title_abstract").unwrap();
+    assert_eq!(
+        (ta.effective.decision_rule.value.as_str(), ta.effective.conflict_rule.value.as_str()),
+        ("single_verified", "discussion_third")
+    );
+    let pilot = after.stations.iter().find(|s| s.key == "pilot_title_abstract").unwrap();
+    assert_eq!(pilot.effective.decision_rule.value, "unanimous", "die Station behält ihre eigene Regel");
+    let d = t.owner.stage_defaults("title_abstract").unwrap();
+    assert_eq!(
+        (d.decision_rule.as_deref(), d.conflict_rule.as_deref(), d.blind),
+        (Some("single_verified"), Some("discussion_third"), false)
+    );
+
+    // In der Runde: Was nicht änderbar ist, bleibt fest.
+    let mut form_rule = BTreeMap::new();
+    form_rule.insert(
+        "charting".to_string(),
+        RuleOverrides { decision_rule: Some(Rule { value: "liberal".into(), editable: true }), ..Default::default() },
+    );
+    assert!(matches!(t.owner.set_rules(&defaults, &form_rule, "x"), Err(Error::Invalid(_))), "liberal im Formular");
 }
 
 #[test]

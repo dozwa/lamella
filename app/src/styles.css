@@ -1137,3 +1137,13 @@ button.small { height: 26px; padding: 0 10px; }
 .subset-actions { text-align: right; white-space: nowrap; }
 .subset-actions button { margin-left: 6px; }
 .subset-distribute { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-top: 0.5px solid var(--line); }
+
+/* Konsens-Regeln: Tabelle Projekt und Stationen */
+.rules-table-wrap { overflow-x: auto; }
+.rules-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rules-table th, .rules-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.rules-table thead th { font-weight: 600; color: var(--ink-2, inherit); white-space: nowrap; }
+.rules-table tbody th { font-weight: 500; white-space: nowrap; }
+.rule-cell { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.rule-cell select, .rule-cell input[type=number] { max-width: 220px; }
+.rule-editable { display: flex; align-items: center; gap: 4px; font-size: 12px; }

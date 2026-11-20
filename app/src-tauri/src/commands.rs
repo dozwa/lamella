@@ -22,13 +22,13 @@ use ort_core::search::Search;
 use ort_core::service::{
     AiScreeningImport, AiScreeningMeta, ChainReport, Conflict, DuplicateList, ExtendSpec, ExtensionPreview,
     ImportSource, NextRecord, OpenStage, PairDecision, RecordDetail, RecordFilter, RecordList, ReviewDetail,
-    ReviewListItem, SearchView, Snapshot, StageDetail, StageView, Summary, VoteImport,
+    ReviewListItem, RulesView, SearchView, Snapshot, StageDetail, StageView, Summary, VoteImport,
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
 use ort_core::subsets::{SubsetAssignment, SubsetsView};
-use ort_core::workflow::{self, GateResult, TemplateInfo};
+use ort_core::workflow::{self, GateResult, RuleOverrides, Rules, TemplateInfo};
 use ort_core::{i18n, tr, Identity, PublicIdentity, Review};
 use serde::Serialize;
 use serde_json::Value;
@@ -636,6 +636,23 @@ pub async fn verification_withdraw(
     extension: String,
 ) -> Res<()> {
     open(&state, &review_id)?.withdraw_extension(&uuid(&stage_id)?, &uuid(&extension)?).map_err(err)
+}
+
+#[tauri::command]
+pub async fn rules_get(state: State<'_, AppState>, review_id: String) -> Res<RulesView> {
+    open(&state, &review_id)?.rules().map_err(err)
+}
+
+/// Neue Konsens-Regeln für das Projekt und je Station; ergibt eine neue Version der Vorlage.
+#[tauri::command]
+pub async fn rules_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    defaults: Rules,
+    stations: BTreeMap<String, RuleOverrides>,
+    change_note: String,
+) -> Res<i64> {
+    open(&state, &review_id)?.set_rules(&defaults, &stations, &change_note).map_err(err)
 }
 
 #[tauri::command]

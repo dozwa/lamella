@@ -1043,5 +1043,6 @@
   "{} nur über das KI-Screening: {}": "{} only via the AI screening: {}",
   "Nur über das Sprachmodell kamen {} zu einer zweiten Stimme; zu {} liegt sie vor, {} davon schloss die zweite Person ein. Ein solcher Eintrag galt erst als eingeschlossen, wenn die zweite Person ihn einschloss und die Klärung es bestätigte. ": "Only through the language model did {} get a second vote; it exists for {}, and the second person included {} of them. Such a record counted as included only if the second person included it and the resolution confirmed it. ",
   "Von den eingeschlossenen Einträgen, die das Sprachmodell bewertet hatte, schloss es {} von {} ein (Sensitivität {}). ": "Of the included records the language model had screened, it included {} of {} (sensitivity {}). ",
-  "Nur über das Sprachmodell kamen davon {} hinzu.\n": "Of these, {} were added only through the language model.\n"
+  "Nur über das Sprachmodell kamen davon {} hinzu.\n": "Of these, {} were added only through the language model.\n",
+  "An den Regeln hat sich nichts geändert.": "Nothing has changed in the rules."
 }
