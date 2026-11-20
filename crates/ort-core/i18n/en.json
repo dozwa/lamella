@@ -922,7 +922,6 @@
   "Steht eine Angabe nicht im Volltext, ist „value“ null. Rate nicht und ergänze nichts aus eigenem Wissen.": "If the full text does not report something, “value” is null. Do not guess and add nothing from your own knowledge.",
   "„value“ ist bei Text und Zitat eine Zeichenkette, bei Zahlen eine Zahl, bei einer Auswahl genau einer der genannten Werte und bei einer Mehrfachauswahl eine Liste der genannten Werte.": "“value” is a string for text and quote fields, a number for numbers, exactly one of the listed values for a choice and a list of the listed values for a multiple choice.",
   "„quote“ ist die wörtliche Stelle aus dem Volltext, die den Wert belegt, höchstens zwei Sätze. „page“ ist die Seite, auf der sie steht, nach den Marken im Volltext.": "“quote” is the verbatim passage from the full text that supports the value, two sentences at most. “page” is the page it is on, according to the markers in the full text.",
-  "Freie Texte schreibst du knapp und in der Sprache, in der die Felder des Formulars beschriftet sind, auch wenn der Volltext eine andere Sprache hat. Ein Zitat bleibt wörtlich in der Sprache des Volltexts.": "Write free text briefly and in the language the form's fields are labelled in, even if the full text is in another language. A quote stays verbatim in the language of the full text.",
   "Die Antwort der KI enthält keine lesbaren Werte für das Formular.": "The AI's answer contains no readable values for the form.",
   "Diese Quelle prüfst du nur. Einen KI-Vorschlag gibt es beim Extrahieren.": "You only verify this source. AI suggestions are available when extracting.",
   "Zu dieser Quelle ist kein Volltext beschafft.": "No full text has been retrieved for this source.",
@@ -985,5 +984,6 @@
   "Treffer von {} Suchen noch nicht eingelesen": "hits of {} searches not imported yet",
   "1 Feld wurde bei der Prüfung berichtigt. ": "1 field was corrected during verification. ",
   "{} Felder wurden bei der Prüfung berichtigt. ": "{} fields were corrected during verification. ",
-  "\nErhoben wurde 1 Angabe:\n\n": "\n1 item was charted:\n\n"
+  "\nErhoben wurde 1 Angabe:\n\n": "\n1 item was charted:\n\n",
+  "Freie Texte schreibst du knapp und in der Sprache, in der die Felder des Formulars beschriftet sind, auch wenn der Volltext eine andere Sprache hat; das gilt auch für kurze Angaben wie Länder oder Orte. Ein Zitat bleibt wörtlich in der Sprache des Volltexts.": "Write free text briefly and in the language the form's fields are labelled in, even if the full text is in another language; this also applies to short entries such as countries or places. A quote stays verbatim in the language of the full text."
 }

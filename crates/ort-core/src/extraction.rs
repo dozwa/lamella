@@ -241,7 +241,7 @@ pub fn format_block() -> String {
         tr!("Steht eine Angabe nicht im Volltext, ist „value“ null. Rate nicht und ergänze nichts aus eigenem Wissen."),
         tr!("„value“ ist bei Text und Zitat eine Zeichenkette, bei Zahlen eine Zahl, bei einer Auswahl genau einer der genannten Werte und bei einer Mehrfachauswahl eine Liste der genannten Werte."),
         tr!("„quote“ ist die wörtliche Stelle aus dem Volltext, die den Wert belegt, höchstens zwei Sätze. „page“ ist die Seite, auf der sie steht, nach den Marken im Volltext."),
-        tr!("Freie Texte schreibst du knapp und in der Sprache, in der die Felder des Formulars beschriftet sind, auch wenn der Volltext eine andere Sprache hat. Ein Zitat bleibt wörtlich in der Sprache des Volltexts."),
+        tr!("Freie Texte schreibst du knapp und in der Sprache, in der die Felder des Formulars beschriftet sind, auch wenn der Volltext eine andere Sprache hat; das gilt auch für kurze Angaben wie Länder oder Orte. Ein Zitat bleibt wörtlich in der Sprache des Volltexts."),
     ]
     .join("\n")
 }
