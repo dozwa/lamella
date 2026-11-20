@@ -906,6 +906,8 @@ button.small { height: 26px; padding: 0 10px; }
 .form-panel .reading-note { margin: 10px 0 0; }
 .form-source a { color: var(--ink); font-weight: 500; text-decoration: none; }
 .form-source a:hover { text-decoration: underline; }
+.form-row { cursor: pointer; }
+.form-row:hover > td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 /* ---------------------------------------------------------------- Leitlinie und Registrierung */
 

@@ -99,6 +99,10 @@ export function FormStagePage() {
   const manage = canManage(view.role);
   const sources = term(view.terms, "sources", t("Quellen"));
   const mineOpen = rows.find((r) => r.mine !== "completed" && r.mine !== "locked");
+  // Wer selbst nichts extrahiert hat, während zu jeder Quelle genug andere fertig sind, klärt nur noch:
+  // Die Seite zeigt dann keinen eigenen Fortschritt und führt zu den Abweichungen statt zum Extrahieren.
+  const watching = !stage.blind_active && rows.length > 0 && rows.every((r) => r.mine === "open" && r.status !== null && r.status !== "open");
+  const firstConflict = rows.find((r) => r.status === "conflict");
   const entry = (recordId: string) => `/reviews/${reviewId}/forms/${stageId}/${recordId}`;
 
   async function unblind() {
@@ -157,8 +161,11 @@ export function FormStagePage() {
         {!stage.blind_active && <button onClick={() => exportFile("json")} title={t("Formular, Werte je Quelle und Häufigkeiten in einer Datei")}><Icon name="csv" size={14} /> JSON</button>}
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
         {manage && !stage.closed && <button onClick={closeStage}><Icon name="lock" size={14} /> {t("Schließen")}</button>}
-        {canVote(view.role) && !stage.closed && mineOpen && (
+        {canVote(view.role) && !stage.closed && mineOpen && !watching && (
           <button className="primary" onClick={() => navigate(entry(mineOpen.record_id))}><Icon name="play" size={14} /> {t("Extrahieren")}</button>
+        )}
+        {canVote(view.role) && !stage.closed && watching && firstConflict && (
+          <button className="primary" onClick={() => navigate(entry(firstConflict.record_id))}><Icon name="play" size={14} /> {t("Abweichungen klären")}</button>
         )}
       </PageHeader>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
@@ -170,7 +177,9 @@ export function FormStagePage() {
       )}
 
       <div className="stats">
-        <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${rows.length}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : t("fertig gemeldet")} />
+        {watching
+          ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben extrahiert; du klärst Abweichungen")} />
+          : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${rows.length}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : t("fertig gemeldet")} />}
         {counts ? (
           <>
             <Stat label={t("Abgeglichen")} value={`${counts.done} / ${rows.length}`} detail={[counts.open && t("{n} offen", { n: counts.open }), counts.extracted && t("{n} zu prüfen", { n: counts.extracted }), counts.incomplete && t("{n} unvollständig", { n: counts.incomplete })].filter(Boolean).join(" · ") || t("alle fertig")} />
@@ -201,14 +210,14 @@ export function FormStagePage() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.record_id}>
+                <tr key={row.record_id} className="form-row" onClick={() => navigate(entry(row.record_id))}>
                   <td className="form-source">
                     <Link to={entry(row.record_id)}>{row.title || t("(ohne Titel)")}</Link>
                     <div className="muted small-text">
                       {[row.authors.split(";")[0], row.year, row.label, typeLabel(view.source_types, row.source_type), row.n_records > 1 ? t("{n} Einträge", { n: row.n_records }) : null].filter(Boolean).join(" · ")}
                     </div>
                   </td>
-                  <td><Pill tone={MINE_TONE[row.mine]}>{MINE_LABEL[row.mine]}</Pill></td>
+                  <td>{watching ? <span className="muted">–</span> : <Pill tone={MINE_TONE[row.mine]}>{MINE_LABEL[row.mine]}</Pill>}</td>
                   {row.status && <td><Pill tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Pill>{row.n_completed !== null && <span className="muted small-text"> {row.n_completed}×</span>}</td>}
                   {row.cells.map((cell) => (
                     <td key={cell.field} className={`form-cell c-${cell.status}`} title={cell.status === "differs" ? cell.values.map((g) => `${g.name}: ${showValue(g.value) || t("leer")}`).join("\n") : undefined}>
@@ -344,6 +353,8 @@ export function FormEntryPage() {
   const navigate = useNavigate();
   const [entry, setEntry] = useState<FormEntryView | null>(null);
   const [values, setValues] = useState<Record<string, FormValue>>({});
+  // Selbst extrahieren, obwohl andere die Quelle schon fertig haben
+  const [own, setOwn] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reading, setReading] = useState("abstract");
@@ -373,6 +384,7 @@ export function FormEntryPage() {
     setError("");
     setNotice("");
     setAi(null);
+    setOwn(false);
     started.current = Date.now();
     load().then((loaded) => setReading(loaded?.fulltexts[0] ?? "abstract"));
   }, [load]);
@@ -382,7 +394,12 @@ export function FormEntryPage() {
   const marks = useHighlights(reviewId, reading === "abstract" ? null : reading, mayMark ? stageId : null, setError);
 
   if (!entry) return error ? <Banner kind="error">{error}</Banner> : null;
-  const { stage, form, record, mode, compared } = entry;
+  const { stage, form, record, compared } = entry;
+  // Andere haben diese Quelle schon extrahiert und diese Person hat nichts eingetragen: Dann zeigt die
+  // Seite die gültigen Werte mit den Abweichungen (`resolve`) statt leerer eigener Felder. Wer doch selbst
+  // extrahieren will, schaltet um.
+  const untouched = !entry.completed && Object.values(values).every((v) => v === null);
+  const mode = entry.mode === "extract" && compared !== null && compared.status !== "open" && untouched && !own ? "resolve" : entry.mode;
   const source = term(entry.terms, "source", t("Quelle"));
   const all = [record, ...entry.companions];
   const base = `/reviews/${reviewId}/forms/${stageId}`;
@@ -522,12 +539,18 @@ export function FormEntryPage() {
             </div>
           )}
           {mode === "verify" && <p className="reading-note">{t("Diese {source} hat jemand anderes extrahiert. Prüfe die Werte am Volltext, lege Korrekturen als gültigen Wert fest und schließe die Prüfung ab.", { source })}</p>}
+          {mode === "resolve" && (
+            <p className="reading-note">
+              {t("Diese {source} haben andere schon extrahiert. Du siehst die gültigen Werte und kannst Abweichungen klären.", { source })}{" "}
+              <button className="link" onClick={() => setOwn(true)}>{t("Selbst extrahieren")}</button>
+            </p>
+          )}
           {entry.completed && mode === "extract" && missing.length > 0 && <p className="reading-note">{t("Nachzutragen: {fields}", { fields: missing.map((f) => f.label).join(", ") })}</p>}
           {form.fields.map((field) => {
             const heading = field.group !== group ? field.group : "";
             group = field.group;
             const cell = compared?.cells.find((c) => c.field === field.key);
-            const shown = mode === "verify" ? (cell?.value ?? null) : (values[field.key] ?? null);
+            const shown = mode === "verify" || mode === "resolve" ? (cell?.value ?? null) : (values[field.key] ?? null);
             return (
               <React.Fragment key={field.key}>
                 {heading && <h3 className="form-group-title">{heading}</h3>}
@@ -544,7 +567,7 @@ export function FormEntryPage() {
               </React.Fragment>
             );
           })}
-          {mode !== "read" && (
+          {mode !== "read" && mode !== "resolve" && (
             <div className="form-actions">
               {mode === "extract" && missing.length > 0 && <p className="muted small-text">{t("Es fehlen: {fields}", { fields: missing.map((f) => f.label).join(", ") })}</p>}
               {entry.completed && <p className="muted small-text"><Icon name="check" size={11} /> {entry.completed.verify ? t("Prüfung abgeschlossen. Änderungen werden weiter gespeichert.") : t("Fertig gemeldet. Änderungen werden weiter gespeichert.")}</p>}
