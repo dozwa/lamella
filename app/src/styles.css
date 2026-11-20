@@ -284,12 +284,18 @@ main { max-width: 900px; margin: 0 auto; padding: 44px 36px 64px; }
 .banner-error > .icon { color: var(--c-exc); }
 .banner-warning { background: color-mix(in srgb, var(--c-may) 16%, transparent); }
 .banner-warning > .icon { color: var(--c-may); }
-/* Antwort auf einen Arbeitsschritt: bleibt beim Scrollen oben stehen, deckend und über dem Inhalt. */
-.banner-live { position: sticky; top: 40px; z-index: 6; box-shadow: 0 4px 14px rgb(0 0 0 / 0.10); }
+/* Antwort auf einen Arbeitsschritt: liegt oben über dem Inhalt, ohne Platz zu nehmen, und bleibt beim Scrollen stehen. */
+.toast-layer { position: sticky; top: 40px; height: 0; z-index: 6; }
+#toasts {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: min(600px, calc(100% - 48px));
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+#toasts > .banner { margin: 0; pointer-events: auto; }
+.banner-live { box-shadow: 0 4px 14px rgb(0 0 0 / 0.14); }
 .banner-live.banner-notice { background: color-mix(in srgb, var(--c-inc) 13%, var(--content)); }
 .banner-live.banner-error { background: color-mix(in srgb, var(--c-exc) 13%, var(--content)); }
 .banner-live.banner-warning { background: color-mix(in srgb, var(--c-may) 16%, var(--content)); }
-.modal .banner-live, .screening > .banner-live { position: static; box-shadow: none; }
+.modal .banner-live { box-shadow: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(-3px); } }
 
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 44px 20px; text-align: center; }

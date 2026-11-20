@@ -293,6 +293,7 @@ function Shell({ me }: { me: Person }) {
         <Sidebar me={me} reviews={reviews} terms={known ? shared.terms : {}} stages={known ? shared.stages : []} onImport={actions.importBundle} onNew={newReview} />
         <div className="content">
           <div className="content-drag" data-tauri-drag-region />
+          <div className="toast-layer"><div id="toasts" /></div>
           <main>
             {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
             {notice.text && notice.at === here && <Banner kind="notice" onClose={() => setNotice("")}>{notice.text}</Banner>}

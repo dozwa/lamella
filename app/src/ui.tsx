@@ -1,6 +1,7 @@
 // Bausteine der Oberfläche: Icons, Kopfzeilen, Gruppen, Statuspillen, Kennzahlen.
 
-import React, { useEffect, useRef } from "react";
+import React, { createContext, useContext, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 import { formatPercent, LanguageCode, LANGUAGES, t } from "./i18n";
 
@@ -114,8 +115,8 @@ export function Pill({ children, tone }: { children: React.ReactNode; tone?: str
 }
 
 /**
- * Hinweis oder Fehler. Mit `onClose` ist es die Antwort auf einen Arbeitsschritt: Sie bleibt beim Scrollen
- * oben im Blickfeld stehen (`banner-live`), damit sie auch sieht, wer weit unten auf einen Knopf gedrückt hat.
+ * Hinweis oder Fehler. Mit `onClose` ist es die Antwort auf einen Arbeitsschritt: Sie liegt oben über dem Inhalt
+ * und bleibt beim Scrollen im Blickfeld (`banner-live`), damit sie auch sieht, wer weit unten auf einen Knopf gedrückt hat.
  */
 export function Banner({ kind, children, onClose }: { kind: "error" | "notice" | "warning"; children: React.ReactNode; onClose?: () => void }) {
   // Eine Erfolgsmeldung geht von selbst wieder, damit sie nicht noch beim übernächsten Schritt dasteht:
@@ -129,7 +130,8 @@ export function Banner({ kind, children, onClose }: { kind: "error" | "notice" |
     const timer = window.setTimeout(() => close.current?.(), Math.min(30000, 6000 + text.length * 60));
     return () => window.clearTimeout(timer);
   }, [kind, live, text]);
-  return (
+  const inModal = useContext(InModal);
+  const banner = (
     <div className={`banner banner-${kind}${onClose ? " banner-live" : ""}`} role={kind === "notice" ? "status" : "alert"}>
       <Icon name={kind === "error" ? "x" : kind === "warning" ? "flag" : "check"} />
       <span>{children}</span>
@@ -140,7 +142,14 @@ export function Banner({ kind, children, onClose }: { kind: "error" | "notice" |
       )}
     </div>
   );
+  // Die Antwort auf einen Arbeitsschritt liegt über dem Inhalt (`#toasts` in der Hülle) statt im Fluss der Seite:
+  // Wenn sie kommt oder geht, verrutscht nichts, und ein Klick trifft, worauf er zielte.
+  const host = live && !inModal ? document.getElementById("toasts") : null;
+  return host ? createPortal(banner, host) : banner;
 }
+
+/** Innerhalb eines Dialogs bleiben Meldungen im Dialog. */
+const InModal = createContext(false);
 
 /**
  * Dialog über der Seite. Solange er offen ist, gehören ihm die Tasten: Esc schließt, die Eingabetaste löst
@@ -176,7 +185,7 @@ export function Modal({ title, onClose, onEnter, children, footer }: {
           <strong>{title}</strong>
           <button className="plain" onClick={onClose} aria-label={t("Schließen")}><Icon name="x" size={14} /></button>
         </header>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body"><InModal.Provider value={true}>{children}</InModal.Provider></div>
         {footer && <footer>{footer}</footer>}
       </div>
     </div>
