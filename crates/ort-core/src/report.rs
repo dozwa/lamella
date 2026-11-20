@@ -1226,7 +1226,8 @@ fn subsets_text(stages: &[&StageState], units: &str) -> String {
         };
         out.push_str(&match stages.len() {
             1 => tr!("\nDie {} wurden {}. {}\n", units, how, who),
-            _ => tr!("\n{}: Die {} wurden {}. {}\n", i18n::text(&stage.config.name), units, how, who),
+            // Alle Stufen der Gruppe gehören zu einer Station; die Runde unterscheidet sie in jeder Sprache.
+            _ => tr!("\nRunde {}: Die {} wurden {}. {}\n", stage.config.round, units, how, who),
         });
     }
     out
@@ -1699,13 +1700,22 @@ impl TextBox {
     }
 }
 
-/// Bricht an Leerzeichen um; ein Wort, das länger ist als die Zeile, bleibt ganz.
+/// Bricht an Leerzeichen um; ein Wort, das länger ist als die Zeile, bleibt ganz. Eine Zahl steht nie
+/// allein hinter einem Doppelpunkt am Zeilenende: „entfernt: 12“ wandert dann zusammen in die nächste Zeile.
 fn wrap(text: &str, chars: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     for word in text.split_whitespace() {
         if !current.is_empty() && current.chars().count() + 1 + word.chars().count() > chars {
-            out.push(std::mem::take(&mut current));
+            let number = word.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',');
+            match current.rsplit_once(' ').filter(|_| number && current.ends_with(':')) {
+                Some((head, label)) => {
+                    let label = label.to_string();
+                    out.push(head.to_string());
+                    current = label;
+                }
+                None => out.push(std::mem::take(&mut current)),
+            }
         }
         if !current.is_empty() {
             current.push(' ');
@@ -2042,6 +2052,10 @@ mod tests {
             ("1.340".to_string(), "999".to_string(), "-5.210".to_string())
         );
         assert_eq!(grouped(1_234_567), "1.234.567");
+        assert_eq!(
+            wrap("Dubletten, vorher in Zotero entfernt: 12", 37),
+            ["Dubletten, vorher in Zotero", "entfernt: 12"]
+        );
         assert_eq!(local_date("2026-11-19"), "19.11.2026");
         assert_eq!(code_block("a ``` b"), "````\na ``` b\n````");
         assert_eq!(count(1, "Runde", "Runden"), "1 Runde");

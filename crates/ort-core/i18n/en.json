@@ -968,7 +968,7 @@
   "Die Teilmengen bearbeitete 1 Person.": "1 person worked on the subsets.",
   "Die Teilmengen bearbeiteten {} Personen; jede sah nur ihre Teilmengen.": "{} people worked on the subsets; each was shown only their own.",
   "\nDie {} wurden {}. {}\n": "\nThe {} were {}. {}\n",
-  "\n{}: Die {} wurden {}. {}\n": "\n{}: The {} were {}. {}\n",
+  "\nRunde {}: Die {} wurden {}. {}\n": "\nRound {}: The {} were {}. {}\n",
   "Die Stufe ist nicht aufgeteilt.": "The stage is not split.",
   "Unbekannte Regel für die Aufteilung.": "Unknown rule for the split.",
   "Die Stufe hat weniger Einträge als Teilmengen.": "The stage has fewer records than subsets.",
