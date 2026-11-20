@@ -78,6 +78,7 @@ export const en = {
   "Ausgeschlossene Volltexte mit Grund": "Excluded full texts with reason",
   "ausgeschlossene-volltexte.csv": "excluded-full-texts.csv",
   "Ausschluss": "Exclusion",
+  "Ausschluss: erst den Hauptgrund wählen.": "Exclusion: choose the main reason first.",
   "Ausschluss nur mit Hauptgrund": "Exclusion only with a primary reason",
   "Ausschlussgründe": "Exclusion reasons",
   "Ausschlusskriterium": "Exclusion criterion",

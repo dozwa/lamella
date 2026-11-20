@@ -434,7 +434,7 @@ function Screening() {
                 </div>
               )}
               {mayVote && (
-                <div className="decision-dock">
+                <div className={showFulltext ? "decision-dock compact" : "decision-dock"}>
                   {myVote && (
                     <p className="my-vote">
                       {myVote.primary_reason
@@ -463,22 +463,22 @@ function Screening() {
                       {reasonList.map((reason, i) => {
                         const on = required ? primary === reason.code : reasons.includes(reason.code);
                         return (
-                          <button key={reason.code} className={`chip toggle ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleReason(reason.code)} title={reason.note || undefined}>
-                            {i < 9 && <Kbd>{i + 1}</Kbd>} <strong>{reason.code}</strong> {reason.text}
+                          <button key={reason.code} className={`chip toggle ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleReason(reason.code)} title={showFulltext ? [reason.text, reason.note].filter(Boolean).join(" – ") : reason.note || undefined}>
+                            {i < 9 && <Kbd>{i + 1}</Kbd>} <strong>{reason.code}</strong> <span className="reason-text">{reason.text}</span>
                           </button>
                         );
                       })}
                     </div>
                   )}
-                  {required && <p className="reason-hint">{primary ? t("Hauptgrund für den Ausschluss: {reason}", { reason: primary }) : t("Ein Ausschluss braucht in dieser Stufe genau einen Hauptgrund.")}</p>}
+                  {required && <p className="reason-hint">{primary ? t("Hauptgrund für den Ausschluss: {reason}", { reason: primary }) : showFulltext ? t("Ausschluss: erst den Hauptgrund wählen.") : t("Ein Ausschluss braucht in dieser Stufe genau einen Hauptgrund.")}</p>}
                   <div className="dock-row">
                     <input className="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Notiz (optional)")} aria-label={t("Notiz")} />
                     <button className="ghost" disabled={busy} onClick={() => send((id) => api.flag(reviewId, stageId, id, note), t("Zur Klärung"))} title={t("Nicht entscheidbar, zur Klärung geben")}>
-                      <Icon name="flag" size={14} /> {t("Zur Klärung")}
+                      <Icon name="flag" size={14} /> <span className="dock-label">{t("Zur Klärung")}</span>
                     </button>
                     {aiOn && (
                       <button className="ghost" disabled={busy} onClick={askAi} title={t("Vorschlag der KI zu diesem Eintrag einholen")}>
-                        <Icon name="spark" size={14} /> {t("KI-Vorschlag")} {keys.ai && <Kbd>{shortcutLabel(keys.ai)}</Kbd>}
+                        <Icon name="spark" size={14} /> <span className="dock-label">{t("KI-Vorschlag")}</span> {keys.ai && <Kbd>{shortcutLabel(keys.ai)}</Kbd>}
                       </button>
                     )}
                   </div>
