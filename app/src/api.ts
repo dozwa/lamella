@@ -873,6 +873,7 @@ export const RULE_LABEL: Record<string, string> = {
 export const CONFLICT_LABEL: Record<string, string> = {
   discussion: t("Diskussion"),
   third_person: t("Entscheid durch eine dritte Person"),
+  discussion_third: t("Diskussion, ohne Einigung dritte Person"),
 };
 
 /** Begriff aus der Vorlage, z. B. „Einträge“ oder „Quellen“. */

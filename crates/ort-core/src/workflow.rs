@@ -25,7 +25,9 @@ use crate::tr;
 
 pub const STATION_KINDS: [&str; 4] = ["setup", "screening", "form", "report"];
 pub const DECISION_RULES: [&str; 3] = ["unanimous", "liberal", "single_verified"];
-pub const CONFLICT_RULES: [&str; 2] = ["discussion", "third_person"];
+/// Klärungsregeln: im Gespräch; durch eine dritte Person, die nicht abgestimmt hat; oder im
+/// Gespräch und ohne Einigung durch eine dritte Person (`discussion_third`).
+pub const CONFLICT_RULES: [&str; 3] = ["discussion", "third_person", "discussion_third"];
 const SETUP_CHECKS: [&str; 9] = [
     "criteria_published",
     "min_writers",

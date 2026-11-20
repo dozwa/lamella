@@ -2286,8 +2286,12 @@ impl Review {
                 "In dieser Stufe entscheidet eine dritte Person. Du hast zu diesem Eintrag selbst abgestimmt."
             )));
         }
+        // Gespräch, sonst dritte Person: Wer selbst abgestimmt hat, hält ein Gespräch fest; wer nicht
+        // abgestimmt hat, entscheidet als dritte Person.
+        let voted = stage.votes.contains_key(&(record.clone(), self.me.actor_id));
         let method = match method {
             "" if third_person => "third_person",
+            "" if stage.config.conflict_rule == "discussion_third" && !voted => "third_person",
             "" => "discussion",
             other => other,
         };

@@ -1019,5 +1019,8 @@
   "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe ({}). ": "Before the selection, the team screened a given sample ({}) in 1 round. ",
   "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe ({}) ebenfalls. ": "One person screened each record; a second person also screened a given sample ({}). ",
   "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe ({}). Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n": "- In “{}”, only one person screened each record; a second screened a given sample ({}). This departs from two independent votes per record; some eligible {} may therefore be missing.\n",
-  "Außerhalb der Prüfmenge liegen weitere zweite Stimmen vor ({}); sie zählen wie jede Stimme. ": "Outside the verification set there are further second votes ({}); they count like any vote. "
+  "Außerhalb der Prüfmenge liegen weitere zweite Stimmen vor ({}); sie zählen wie jede Stimme. ": "Outside the verification set there are further second votes ({}); they count like any vote. ",
+  "Abweichungen klären die beteiligten Personen im Gespräch; ohne Einigung entscheidet eine dritte Person, die den Eintrag nicht selbst bewertet hat.": "Disagreements are resolved by discussion between the people involved; if they do not agree, a third person who did not screen the record decides.",
+  "Abweichungen wurden im Gespräch geklärt; ohne Einigung entschied eine dritte Person, die den Eintrag nicht selbst bewertet hatte. ": "Disagreements were resolved by discussion; where there was no agreement, a third person who had not screened the record decided. ",
+  "Davon im Gespräch: {}, durch eine dritte Person: {}. ": "Of these, by discussion: {}, by a third person: {}. "
 }

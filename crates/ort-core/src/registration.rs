@@ -679,6 +679,9 @@ impl Review {
                     "third_person" => {
                         tr!("Abweichungen entscheidet eine dritte Person, die den Eintrag nicht selbst bewertet hat.")
                     }
+                    "discussion_third" => tr!(
+                        "Abweichungen klären die beteiligten Personen im Gespräch; ohne Einigung entscheidet eine dritte Person, die den Eintrag nicht selbst bewertet hat."
+                    ),
                     _ => tr!(
                         "Abweichungen klären die beteiligten Personen im Gespräch; das Ergebnis wird als Konsens festgehalten."
                     ),

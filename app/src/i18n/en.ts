@@ -1244,4 +1244,5 @@ export const en = {
   "Wie gezogen": "How drawn",
   "Steht im Methodentext, z. B. „mit sample.py, Seed 20261111“": "Appears in the methods text, e.g. “with sample.py, seed 20261111”",
   "Steht im Methodentext, z. B. „mit der Stichprobenfunktion von Rayyan, ohne Seed“": "Appears in the methods text, e.g. “with Rayyan’s sampling function, without seed”",
+  "Diskussion, ohne Einigung dritte Person": "Discussion, third person if no agreement",
 } satisfies Record<string, Entry>;

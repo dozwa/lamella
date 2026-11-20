@@ -1138,13 +1138,18 @@ impl Review {
             Some("exclude") => tr!("„Vielleicht“ zählte als Ausschluss. "),
             _ => tr!("„Vielleicht“ blieb eine eigene Antwort und musste geklärt werden. "),
         });
-        if config.decision_rule != "single_verified" && config.min_reviewers.max(1) > 1
-            || config.decision_rule == "liberal"
+        // Auch bei „eine Stimme mit Prüfung“ gibt es Abweichungen: zwischen erster und zweiter Stimme.
+        if config.min_reviewers.max(1) > 1
+            || matches!(config.decision_rule.as_str(), "liberal" | "single_verified")
+            || stages.iter().any(|s| !s.consensus.is_empty())
         {
             out.push_str(&match config.conflict_rule.as_str() {
                 "third_person" => {
                     tr!("Abweichungen entschied eine dritte Person, die den Eintrag nicht selbst bewertet hatte. ")
                 }
+                "discussion_third" => tr!(
+                    "Abweichungen wurden im Gespräch geklärt; ohne Einigung entschied eine dritte Person, die den Eintrag nicht selbst bewertet hatte. "
+                ),
                 _ => tr!("Abweichungen wurden im Gespräch geklärt. "),
             });
         }
@@ -1176,6 +1181,14 @@ impl Review {
                     1 => tr!("Über 1 Eintrag wurde in der Klärung entschieden. "),
                     n => tr!("Über {} {} wurde in der Klärung entschieden. ", n, records),
                 });
+                if stage.config.conflict_rule == "discussion_third" {
+                    let third = stage.consensus.values().filter(|c| c.method == "third_person").count();
+                    out.push_str(&tr!(
+                        "Davon im Gespräch: {}, durch eine dritte Person: {}. ",
+                        stage.consensus.len() - third,
+                        third
+                    ));
+                }
             }
             if !stage.closed {
                 out.push_str(&tr!("Die Stufe ist noch offen. "));

@@ -583,6 +583,30 @@ fn an_ai_screening_from_outside_only_adds_records_for_a_second_person() {
 }
 
 #[test]
+fn discussion_first_then_a_third_person_is_counted_apart() {
+    let t = Team::with_template(Some("free"));
+    let stage = open(&t, "screening", |p| {
+        p.conflict_rule = Some("discussion_third".into());
+        p.blind = false;
+    });
+    let records = order(&t, &stage.id);
+    for record in &records[..2] {
+        vote(&t.r1, &stage.id, record, "include");
+        vote(&t.r2, &stage.id, record, "exclude");
+    }
+    send_return(&t.r1, &t.owner);
+    send_return(&t.r2, &t.owner);
+    send_package(&t.owner, &t.r1);
+    // r1 hat abgestimmt: ein Gespräch. Die Leitung hat nicht abgestimmt: dritte Person.
+    t.r1.record_consensus(&stage.id, &records[0], "include", "", None, &[], "").unwrap();
+    send_return(&t.r1, &t.owner);
+    t.owner.record_consensus(&stage.id, &records[1], "exclude", "", None, &[], "").unwrap();
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("ohne Einigung entschied eine dritte Person"), "{methods}");
+    assert!(methods.contains("Davon im Gespräch: 1, durch eine dritte Person: 1."), "{methods}");
+}
+
+#[test]
 fn third_person_rule_keeps_voters_from_recording_consensus() {
     let t = Team::with_template(Some("free"));
     let stage = open(&t, "screening", |p| {
