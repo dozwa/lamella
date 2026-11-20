@@ -80,7 +80,7 @@ export function t(key: Key, params?: Params): string {
  * `{n}` ist immer die Zahl.
  */
 export function tn(one: Key, other: string, count: number, params?: Params): string {
-  const all = { n: count, ...params };
+  const all = { n: formatNumber(count), ...params };
   if (!catalog) return fill(count === 1 ? one : other, all);
   return fill(pattern(one, count), all);
 }

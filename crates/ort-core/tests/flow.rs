@@ -447,7 +447,7 @@ fn duplicates_removed_elsewhere_and_hits_per_line_are_documented() {
         assert!(report.methods.contains("außerhalb der App Dubletten entfernt (Zotero: 2)"), "{}", report.methods);
         for text in [
             "Treffer der gesamten Suche laut Quelle: 5",
-            "| #1 | headache OR migraine | 9000 |",
+            "| #1 | headache OR migraine | 9.000 |",
             "| 2 | adult \\| adults | – |",
             "| #3 | #1 AND #2 | 5 |",
         ] {

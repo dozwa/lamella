@@ -806,15 +806,15 @@ impl Review {
                 out.push_str(&tr!("- Grenzen: {}\n", v.limits));
             }
             if let Some(limit) = v.hit_limit {
-                out.push_str(&tr!("- Übernommen wurden höchstens die ersten {} Treffer.\n", limit));
+                out.push_str(&tr!("- Übernommen wurden höchstens die ersten {} Treffer.\n", grouped(limit)));
             }
             if let Some(hits) = v.hits {
-                out.push_str(&tr!("- Treffer der gesamten Suche laut Quelle: {}\n", hits));
+                out.push_str(&tr!("- Treffer der gesamten Suche laut Quelle: {}\n", grouped(hits)));
             }
             out.push_str(&tr!(
                 "- Importiert: {} (davon {} beim Import als Dublette erkannt)\n",
-                latest.n_records,
-                latest.n_duplicates
+                grouped(latest.n_records),
+                grouped(latest.n_duplicates)
             ));
             for review in &v.peer_reviews {
                 out.push_str(&tr!(
@@ -830,7 +830,7 @@ impl Review {
                 ));
                 for (i, line) in v.lines.iter().enumerate() {
                     let label = if line.label.is_empty() { (i + 1).to_string() } else { table_cell(&line.label) };
-                    let hits = line.hits.map_or_else(|| "–".to_string(), |n| n.to_string());
+                    let hits = line.hits.map_or_else(|| "–".to_string(), grouped);
                     out.push_str(&format!("| {label} | {} | {hits} |\n", table_cell(&line.query)));
                 }
             }
@@ -841,7 +841,7 @@ impl Review {
                     "\nVersion {} vom {}, importiert: {}.",
                     e.version,
                     local_date(&e.searched_on),
-                    earlier.n_records
+                    grouped(earlier.n_records)
                 ));
                 if let Some(next) = search.versions.iter().find(|x| x.version.previous_version == Some(e.version)) {
                     if !next.version.change_note.is_empty() {
@@ -1521,6 +1521,25 @@ fn decimal(value: f64, digits: usize) -> String {
     }
 }
 
+/// Ganze Zahl mit dem Tausendertrennzeichen der geltenden Sprache: deutsch „1.340“, sonst „1,340“.
+fn grouped(n: impl TryInto<i64>) -> String {
+    let n: i64 = n.try_into().unwrap_or(0);
+    let digits = n.unsigned_abs().to_string();
+    let mark = if i18n::current() == i18n::SOURCE { '.' } else { ',' };
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(mark);
+        }
+        out.push(c);
+    }
+    if n < 0 {
+        format!("-{out}")
+    } else {
+        out
+    }
+}
+
 /// Prozentangabe in der geltenden Sprache: deutsch „71,9 %“, sonst „71.9%“. Die Zahl kommt fertig
 /// formatiert, Dezimalstellen über [`decimal`].
 pub(crate) fn percent(number: impl std::fmt::Display) -> String {
@@ -2018,6 +2037,11 @@ mod tests {
     #[test]
     fn helpers_format_german_text() {
         assert_eq!(decimal(91.25, 1), "91,2");
+        assert_eq!(
+            (grouped(1340), grouped(999), grouped(-5210)),
+            ("1.340".to_string(), "999".to_string(), "-5.210".to_string())
+        );
+        assert_eq!(grouped(1_234_567), "1.234.567");
         assert_eq!(local_date("2026-11-19"), "19.11.2026");
         assert_eq!(code_block("a ``` b"), "````\na ``` b\n````");
         assert_eq!(count(1, "Runde", "Runden"), "1 Runde");
