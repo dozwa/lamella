@@ -21,6 +21,7 @@ const PAGE = 200;
 const DECISION_FILTERS: [string, string][] = [
   ["", t("Alle")],
   ["open", t("Offen")],
+  ["todo", t("Für mich")],
   ["include", "Include"],
   ["maybe", "Maybe"],
   ["exclude", "Exclude"],
@@ -184,6 +185,8 @@ function Screening() {
         setDetail(loaded);
         setProgress(next.progress);
         show(next.record, null);
+        // Wer bei „eine Stimme mit Prüfung“ nur Ausschlüsse prüft, sieht in der Liste zuerst nur diese.
+        if (loaded.stage.decision_rule === "single_verified" && canVote(loaded.role) && next.progress.total < loaded.stage.n_records) setDecision("todo");
       } catch (e) {
         if (!stale) setError(errorText(e));
       }
@@ -331,6 +334,8 @@ function Screening() {
   const locked = new Set(list?.locked ?? []);
   const voters = detail.members.filter((m) => canVote(m.role));
   const mayVote = canVote(detail.role) && !stage.closed;
+  // Bekommt diese Person nicht alles vorgelegt (Prüfung von Ausschlüssen, Teilmengen), gibt es den Filter „Für mich“.
+  const partial = mayVote && progress !== null && progress.total < stage.n_records;
   // Liegt der offene Eintrag in einer Teilmenge, die nicht meine ist, sagt die Seite das vor der Stimme.
   const openRow = list?.items.find((r) => r.id === record?.id);
   const foreignSubset = mayVote && list && list.subsets > 0 && openRow?.subset != null && !list.my_subsets.includes(openRow.subset) ? openRow.subset : null;
@@ -384,7 +389,7 @@ function Screening() {
           <div className="filters">
             <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={t("In Titel und Abstract suchen")} aria-label={t("Suche")} />
             <div className="filter-chips" role="group" aria-label={t("Entscheidung")}>
-              {DECISION_FILTERS.map(([value, label]) => {
+              {DECISION_FILTERS.filter(([value]) => value !== "todo" || partial || decision === "todo").map(([value, label]) => {
                 const off = value === "conflict" && locked.has("conflict");
                 return (
                   <button key={value} className={`chip toggle${decision === value ? " active" : ""}`} aria-pressed={decision === value} disabled={off} title={off ? t("Erst nach dem Entblinden") : undefined} onClick={() => { setDecision(value); setLimit(PAGE); }}>

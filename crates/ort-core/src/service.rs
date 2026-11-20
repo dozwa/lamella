@@ -298,7 +298,8 @@ pub struct StageDetail {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct RecordFilter {
-    /// `open`, `include`, `exclude`, `maybe` (Stimme der Person) oder `conflict`.
+    /// `open`, `include`, `exclude`, `maybe` (Stimme der Person), `conflict` oder `todo` (die Stufe
+    /// will von mir noch eine Stimme, etwa zu prüfende Ausschlüsse).
     pub decision: Option<String>,
     /// Wessen Stimme der Filter meint; ohne Angabe die eigene. Ohne `decision` bleiben die Einträge,
     /// zu denen diese Person abgestimmt hat.
@@ -2030,7 +2031,7 @@ impl Review {
         let me = self.me.actor_id;
         let person = filter.person.unwrap_or(me);
         let wanted = filter.decision.as_deref().filter(|d| !d.is_empty());
-        if !matches!(wanted, None | Some("open" | "include" | "exclude" | "maybe" | "conflict")) {
+        if !matches!(wanted, None | Some("open" | "todo" | "include" | "exclude" | "maybe" | "conflict")) {
             return Err(invalid(tr!("Unbekannter Filter für die Entscheidung.")));
         }
         if blind {
@@ -2091,6 +2092,7 @@ impl Review {
             let matches = match wanted {
                 None => filter.person.is_none_or(|p| vote_of(p).is_some()),
                 Some("open") => vote_of(person).is_none(),
+                Some("todo") => stage.wants_vote_from(&id, &me),
                 Some("conflict") => matches!(status, Some("disagreement" | "needs_clarification")),
                 Some(decision) => vote_of(person) == Some(decision),
             } && filter.votes_min.is_none_or(|n| votes >= n)

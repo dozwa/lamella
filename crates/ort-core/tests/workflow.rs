@@ -328,6 +328,13 @@ fn single_verified_rule_matches_hand_calculation() {
             .map(|row| row.id.to_string())
             .collect();
     assert_eq!(wanted, vec![b.clone(), c.clone()]);
+    // Der Filter „Für mich“ liefert genau diese; die Zahl passt zum Fortschritt.
+    let todo = RecordFilter { decision: Some("todo".into()), ..RecordFilter::default() };
+    let list = t.r2.stage_records(&stage.id, &todo).unwrap();
+    assert_eq!(
+        (list.total, list.items.iter().map(|r| r.id.to_string()).collect::<Vec<_>>()),
+        (2, vec![b.clone(), c.clone()])
+    );
     // Wer prüft, sieht den Ausschluss der ersten Person; bei einem Einschluss gibt es nichts zu prüfen.
     let checked = t.r2.stage_record(&stage.id, &b).unwrap().verifying.unwrap();
     assert_eq!((checked.name.as_str(), checked.decision.as_str()), ("r1", "exclude"));

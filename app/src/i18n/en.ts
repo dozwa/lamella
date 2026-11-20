@@ -1183,4 +1183,5 @@ export const en = {
   "Braucht {n} Person; zieh überzählige über „Zuweisen“ ab.": { one: "Needs {n} person; remove the extra ones under “Assign”.", other: "Needs {n} people; remove the extra ones under “Assign”." },
   "Du hast noch keine Teilmenge. Übernimm unten eine.": "You have no subset yet. Take one below.",
   "Dieser Eintrag liegt in Teilmenge {n}, nicht in deinen. Deine Stimme gilt trotzdem und zählt zu deinem Fortschritt.": "This record is in subset {n}, not in yours. Your vote still counts and is added to your progress.",
+  "Für mich": "For me",
 } satisfies Record<string, Entry>;
