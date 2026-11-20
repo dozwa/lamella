@@ -251,6 +251,28 @@ pub struct StageState {
     pub highlights: BTreeMap<(String, Uuid, Uuid), HighlightInfo>,
     /// Aufteilung in Teilmengen, falls die Leitung die Stufe geteilt hat.
     pub subsets: Option<Subsets>,
+    /// Ergebnisse eines KI-Screenings außerhalb der App, je Vermerk (`entry`). Zählen nie als
+    /// Stimme; schließt die KI einen Eintrag ein, den die erste Stimme ausschließt, braucht er bei
+    /// `single_verified` eine zweite Stimme.
+    pub ai_screenings: BTreeMap<Uuid, AiScreening>,
+}
+
+/// Ein KI-Screening, das außerhalb der App lief und dessen Ergebnis die Leitung eingelesen hat.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AiScreening {
+    pub entry: Uuid,
+    pub model: String,
+    /// Prompt oder seine Version, wie die Leitung sie nennt.
+    pub prompt: String,
+    pub runs: i64,
+    /// Wann ein Eintrag als eingeschlossen gilt: `any`, `majority` oder `all` der Läufe.
+    pub rule: String,
+    pub note: String,
+    pub source: String,
+    /// Ergebnis je Eintrag: `include` oder `exclude`.
+    pub decisions: BTreeMap<String, String>,
+    pub by: Uuid,
+    pub at: String,
 }
 
 /// Eine Markierung im Volltext. Die Lage steht in Zehntausendsteln der Seite (`catalog::HIGHLIGHT_UNITS`).
@@ -326,6 +348,7 @@ impl StageState {
             suggestions: BTreeMap::new(),
             highlights: BTreeMap::new(),
             subsets: Subsets::build(&events),
+            ai_screenings: BTreeMap::new(),
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -360,6 +383,36 @@ impl StageState {
                 }
                 ("RecordFlaggedUndecidable", Some(record)) => *state.flags.entry(record).or_default() += 1,
                 // Innerhalb einer Kette in der Reihenfolge von `seq`: Der spätere Vorschlag ersetzt den früheren.
+                ("AiScreeningRecorded", _) => {
+                    let Some(entry) = e.payload_str("entry").and_then(|v| Uuid::parse_str(v).ok()) else { continue };
+                    let decisions: BTreeMap<String, String> = e
+                        .payload
+                        .get("decisions")
+                        .and_then(Value::as_object)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
+                        .collect();
+                    if decisions.is_empty() {
+                        state.ai_screenings.remove(&entry);
+                        continue;
+                    }
+                    state.ai_screenings.insert(
+                        entry,
+                        AiScreening {
+                            entry,
+                            model: e.payload_str("model").unwrap_or_default().to_string(),
+                            prompt: e.payload_str("prompt").unwrap_or_default().to_string(),
+                            runs: e.payload.get("runs").and_then(Value::as_i64).unwrap_or(1),
+                            rule: e.payload_str("rule").unwrap_or("any").to_string(),
+                            note: e.payload_str("note").unwrap_or_default().to_string(),
+                            source: e.payload_str("source").unwrap_or_default().to_string(),
+                            decisions,
+                            by: e.actor_id,
+                            at: e.occurred_at.clone(),
+                        },
+                    );
+                }
                 ("AiSuggestionReceived", Some(record)) => {
                     let info = SuggestionInfo {
                         id: e.event_id,
@@ -497,10 +550,18 @@ impl StageState {
     /// Bei `single_verified`: ob die erste Stimme zu diesem Eintrag eine zweite braucht; `excluded`
     /// sagt, ob sie ausschließt. Ohne Angabe zur Prüfung braucht jeder Ausschluss eine zweite.
     pub fn needs_second_vote(&self, record_id: &str, excluded: bool) -> bool {
-        match &self.config.verify {
+        let verify = match &self.config.verify {
             Some(v) => v.wants_second(record_id, excluded),
             None => excluded,
-        }
+        };
+        // Ein KI-Screening darf nur hinzufügen: Schließt es ein, was die erste Stimme ausschließt,
+        // entscheidet das nicht die KI, sondern eine zweite Person.
+        verify || (excluded && self.ai_includes(record_id))
+    }
+
+    /// Ob ein KI-Screening außerhalb der App diesen Eintrag einschließt.
+    pub fn ai_includes(&self, record_id: &str) -> bool {
+        self.ai_screenings.values().any(|s| s.decisions.get(record_id).is_some_and(|d| d == "include"))
     }
 
     /// Ob die Stufe nur eine Stichprobe bewertet: zufällig gezogen oder als Liste vorgegeben.

@@ -20,9 +20,9 @@ use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
 use ort_core::search::Search;
 use ort_core::service::{
-    ChainReport, Conflict, DuplicateList, ImportSource, NextRecord, OpenStage, PairDecision, RecordDetail,
-    RecordFilter, RecordList, ReviewDetail, ReviewListItem, SearchView, Snapshot, StageDetail, StageView, Summary,
-    VoteImport,
+    AiScreeningImport, AiScreeningMeta, ChainReport, Conflict, DuplicateList, ImportSource, NextRecord, OpenStage,
+    PairDecision, RecordDetail, RecordFilter, RecordList, ReviewDetail, ReviewListItem, SearchView, Snapshot,
+    StageDetail, StageView, Summary, VoteImport,
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
@@ -586,6 +586,34 @@ pub async fn votes_import(
     open(&state, &review_id)?
         .import_votes(&uuid(&stage_id)?, &name, &String::from_utf8_lossy(&bytes), only.as_deref(), apply)
         .map_err(err)
+}
+
+/// Liest das Ergebnis eines KI-Screenings ein, das außerhalb der App lief; ohne `apply` nur die
+/// Vorschau.
+#[tauri::command]
+pub async fn ai_screening_import(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    path: String,
+    meta: AiScreeningMeta,
+    apply: bool,
+) -> Res<AiScreeningImport> {
+    let bytes = std::fs::read(&path).map_err(err)?;
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    open(&state, &review_id)?
+        .import_ai_screening(&uuid(&stage_id)?, &name, &String::from_utf8_lossy(&bytes), &meta, apply)
+        .map_err(err)
+}
+
+#[tauri::command]
+pub async fn ai_screening_withdraw(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    entry: String,
+) -> Res<()> {
+    open(&state, &review_id)?.withdraw_ai_screening(&uuid(&stage_id)?, &uuid(&entry)?).map_err(err)
 }
 
 #[tauri::command]

@@ -9,7 +9,7 @@ import { formatNumber, formatPercent, t } from "./i18n";
 import { inFolder } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
-import { VoteImportDialog } from "./TakeOver";
+import { AiScreeningDialog, AiScreeningGroup, VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
 export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };
@@ -92,6 +92,7 @@ export function StagePage() {
   // Geschlossen, aber das Gate ist nicht erfüllt: kein Erfolg und kein Fehler.
   const [warning, setWarning] = useState("");
   const [taking, setTaking] = useState(false);
+  const [screening, setScreening] = useState(false);
   // Gewählter Hauptgrund je Eintrag für den Konsens „Exclude“
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
   // Auf dieser Seite geklärte Einträge bleiben bis zum Verlassen an ihrem Platz stehen: Nichts rückt nach,
@@ -238,6 +239,9 @@ export function StagePage() {
         {canVote(role) && !stage.closed && (
           <button onClick={() => setTaking(true)} title={t("Eigene Entscheidungen aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
         )}
+        {manage && !stage.closed && (
+          <button onClick={() => setScreening(true)} title={t("Ergebnis eines KI-Screenings einlesen, das außerhalb der App lief")}><Icon name="spark" size={14} /> {t("KI-Screening")}</button>
+        )}
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
         {manage && !stage.closed && <button onClick={closeStage}><Icon name="lock" size={14} /> {t("Schließen")}</button>}
         {canVote(role) && !stage.closed && (
@@ -255,6 +259,20 @@ export function StagePage() {
           onClose={() => setTaking(false)}
           onDone={async (text) => {
             setTaking(false);
+            setNotice(text);
+            await load();
+          }}
+        />
+      )}
+
+      {screening && (
+        <AiScreeningDialog
+          reviewId={reviewId}
+          stageId={stageId}
+          records={records}
+          onClose={() => setScreening(false)}
+          onDone={async (text) => {
+            setScreening(false);
             setNotice(text);
             await load();
           }}
@@ -286,6 +304,13 @@ export function StagePage() {
           </div>
         </Group>
       )}
+
+      <AiScreeningGroup
+        items={detail.ai_screenings}
+        manage={manage && !stage.closed}
+        records={records}
+        onWithdraw={(entry) => run(() => api.withdrawAiScreening(reviewId, stageId, entry), t("KI-Screening zurückgenommen."))}
+      />
 
       <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} onView={setSubsets} stamp={summary} />
 

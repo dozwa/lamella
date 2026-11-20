@@ -14,7 +14,7 @@ use ort_core::highlights::NewHighlight;
 use ort_core::projection::Verify;
 use ort_core::registration::RegistrationDraft;
 use ort_core::report::{Level, Retrieval};
-use ort_core::service::{ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
+use ort_core::service::{AiScreeningMeta, ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
 use ort_core::subsets::SubsetAssignment;
 use ort_core::workflow::{builtin_template, StationView};
 use ort_core::Review;
@@ -429,7 +429,7 @@ fn a_sample_and_a_verification_set_can_be_given_as_a_list() {
     params.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![] });
     assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))), "leere Prüfmenge");
     let methods = t.owner.report().unwrap().methods;
-    assert!(methods.contains("eine zweite Person bewertete eine vorgegebene Stichprobe von 1 "), "{methods}");
+    assert!(methods.contains("eine zweite Person bewertete eine vorgegebene Stichprobe (1 "), "{methods}");
 }
 
 #[test]
@@ -480,6 +480,73 @@ fn decisions_from_another_program_become_own_votes() {
         methods.contains("aus Dateien anderer Programme übernommen (entschieden vom 2026-11-14 bis 2026-11-15)"),
         "{methods}"
     );
+}
+
+#[test]
+fn an_ai_screening_from_outside_only_adds_records_for_a_second_person() {
+    let t = Team::with_template(Some("free"));
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let ids: Vec<Uuid> = t.owner.records(None, false).unwrap().iter().map(|r| r.id).collect();
+    let stage = open(&t, "screening", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.blind = false;
+        p.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![ids[2].to_string()] });
+    });
+    let (a, b) = (ids[0].to_string(), ids[1].to_string());
+    for record in order(&t, &stage.id) {
+        vote(&t.r1, &stage.id, &record, if record == a || record == b { "exclude" } else { "include" });
+    }
+    send_return(&t.r1, &t.owner);
+    assert_eq!(t.owner.final_decisions(&stage.id).unwrap()[&a].status, "single");
+
+    // Drei Läufe je Eintrag, wie sie ein eigenes Skript schreibt; dazu eine Zeile ohne Treffer.
+    let csv = format!(
+        "record_id,run,overall\n{a},1,include\n{a},2,exclude\n{a},3,exclude\n{b},1,exclude\n{b},2,exclude\n{b},3,exclude\nunbekannt,1,include\n"
+    );
+    let meta = |rule: &str| AiScreeningMeta {
+        model: "Qwen3.8-27B".into(),
+        prompt: "v0.4".into(),
+        rule: rule.into(),
+        note: String::new(),
+    };
+    assert!(matches!(
+        t.r1.import_ai_screening(&stage.id, "llm.csv", &csv, &meta("any"), false),
+        Err(Error::Forbidden(_))
+    ));
+    let strict = t.owner.import_ai_screening(&stage.id, "llm.csv", &csv, &meta("majority"), false).unwrap();
+    assert_eq!((strict.n_records, strict.n_include, strict.runs), (2, 0, 3));
+    let preview = t.owner.import_ai_screening(&stage.id, "llm.csv", &csv, &meta("any"), false).unwrap();
+    assert_eq!((preview.n_include, preview.n_flagged, preview.unmatched.len()), (1, 1, 1));
+    assert!(t.owner.stage_detail(&stage.id).unwrap().ai_screenings.is_empty(), "die Vorschau schreibt nichts");
+    t.owner.import_ai_screening(&stage.id, "llm.csv", &csv, &meta("any"), true).unwrap();
+
+    // Der Ausschluss, den die KI einschließt, braucht jetzt eine zweite Stimme; sonst ändert sich nichts.
+    let finals = t.owner.final_decisions(&stage.id).unwrap();
+    assert_eq!((finals[&a].status, finals[&b].status), ("pending", "single"));
+    let view = &t.owner.stage_detail(&stage.id).unwrap().ai_screenings[0];
+    assert_eq!((view.n_records, view.n_include, view.n_flagged, view.rule.as_str()), (2, 1, 1, "any"));
+    send_package(&t.owner, &t.r2);
+    let offered: Vec<String> = std::iter::from_fn(|| {
+        let next = t.r2.next_record(&stage.id).unwrap().record?;
+        vote(&t.r2, &stage.id, &next.id.to_string(), "include");
+        Some(next.id.to_string())
+    })
+    .collect();
+    assert!(offered.contains(&a) && offered.contains(&ids[2].to_string()) && !offered.contains(&b), "{offered:?}");
+    // Erst wer selbst abgestimmt hat oder prüft, sieht das Ergebnis der KI.
+    assert_eq!(t.r2.stage_record(&stage.id, &a).unwrap().ai_screening[0].decision, "include");
+    assert!(t.r2.stage_record(&stage.id, &b).unwrap().ai_screening.is_empty());
+    assert_eq!(t.r1.stage_record(&stage.id, &a).unwrap().ai_screening.len(), 0, "r1 hat das Paket noch nicht");
+    send_return(&t.r2, &t.owner);
+    assert_eq!(t.owner.final_decisions(&stage.id).unwrap()[&a].status, "disagreement");
+    let members = t.owner.members().unwrap();
+    assert_eq!(members.len(), 4, "die KI ist kein Mitglied");
+    let methods = t.owner.report().unwrap().methods;
+    assert!(
+        methods.contains("Zusätzlich bewertete ein Sprachmodell außerhalb der App (Qwen3.8-27B, Prompt v0.4)"),
+        "{methods}"
+    );
+    assert!(methods.contains("Zu 1 der von ihm eingeschlossenen"), "{methods}");
 }
 
 #[test]

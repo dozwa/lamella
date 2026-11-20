@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 41] = [
+pub static CATALOG: [Spec; 42] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -163,6 +163,15 @@ pub static CATALOG: [Spec; 41] = [
         writer: Writer::Write,
         stage: StageRule::Open,
         check: record_flagged,
+    },
+    Spec {
+        name: "AiScreeningRecorded",
+        label: "KI-Screening außerhalb der App",
+        version: 1,
+        chain: Chain::Stage,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: ai_screening_recorded,
     },
     Spec {
         name: "AiSuggestionReceived",
@@ -1104,6 +1113,31 @@ fn ai_policy_set(p: &Value) -> Check {
 
 // Die Entscheidung heißt hier `suggested` und nicht `decision`: Ein Vorschlag ist keine Stimme, und die
 // Regeln für Ausschlussgründe gelten für ihn nicht.
+/// Regeln, nach denen mehrere Läufe eines KI-Screenings einen Eintrag einschließen.
+pub const AI_SCREENING_RULES: [&str; 3] = ["any", "majority", "all"];
+
+/// Ein KI-Screening außerhalb der App: Modell, Prompt, Läufe, Regel und je Eintrag das Ergebnis.
+/// Ein leeres `decisions` nimmt den Vermerk zurück.
+fn ai_screening_recorded(p: &Value) -> Check {
+    uuid(p, "entry")?;
+    filled(p, "model")?;
+    optional(p, "prompt", is_text)?;
+    integer(p, "runs", 1)?;
+    one_of(p, "rule", &AI_SCREENING_RULES)?;
+    optional(p, "note", is_text)?;
+    optional(p, "source", is_text)?;
+    let decisions = p.get("decisions").and_then(Value::as_object).ok_or_else(|| tr!("Feld „decisions“ fehlt."))?;
+    for (record, decision) in decisions {
+        if Uuid::parse_str(record).is_err() {
+            return Err(tr!("Feld „decisions“: „{}“ ist keine ID eines Eintrags.", record));
+        }
+        if !matches!(decision.as_str(), Some("include" | "exclude")) {
+            return Err(tr!("Feld „decisions“: Ergebnis muss include oder exclude sein."));
+        }
+    }
+    Ok(())
+}
+
 fn ai_suggestion_received(p: &Value) -> Check {
     uuid(p, "record_id")?;
     filled(p, "model")?;
@@ -1417,7 +1451,10 @@ mod tests {
     fn stage_chain_events_are_bound_to_an_open_stage() {
         for s in CATALOG.iter().filter(|s| s.chain == Chain::Stage) {
             assert_eq!(s.stage, StageRule::Open, "{}", s.name);
-            assert_eq!(s.writer, Writer::Write, "{}", s.name);
+            // Das KI-Screening außerhalb der App liest nur die Leitung ein; es ist verblindbar wie
+            // jedes Ergebnis einer Stufe.
+            let writer = if s.name == "AiScreeningRecorded" { Writer::Manage } else { Writer::Write };
+            assert_eq!(s.writer, writer, "{}", s.name);
         }
         assert!(is_blindable("VoteCast"));
         assert_eq!(label("VoteCast"), "Stimme");

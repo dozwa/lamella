@@ -446,6 +446,45 @@ export interface StageDetail {
   members: Member[];
   terms: Record<string, string>;
   ai_allowed: boolean;
+  /** KI-Screenings außerhalb der App; in einer verblindeten Stufe nur die eigenen. */
+  ai_screenings: AiScreeningView[];
+}
+
+/** Ein KI-Screening, das außerhalb der App lief und von der Leitung eingelesen wurde. */
+export interface AiScreeningView {
+  entry: string;
+  model: string;
+  prompt: string;
+  runs: number;
+  rule: "any" | "majority" | "all";
+  note: string;
+  source: string;
+  by: string;
+  at: string;
+  n_records: number;
+  n_include: number;
+  /** Eingeschlossen von der KI, ausgeschlossen von der ersten Stimme: geht an eine zweite Person. */
+  n_flagged: number;
+}
+
+export interface AiScreeningMeta {
+  model: string;
+  prompt: string;
+  rule: "any" | "majority" | "all";
+  note: string;
+}
+
+/** Ergebnis beim Einlesen eines KI-Screenings; ohne `applied` nur die Vorschau. */
+export interface AiScreeningImport {
+  n_rows: number;
+  n_records: number;
+  runs: number;
+  n_include: number;
+  n_flagged: number;
+  not_in_stage: number;
+  unmatched: string[];
+  invalid: string[];
+  applied: boolean;
 }
 
 export interface Vote {
@@ -555,6 +594,8 @@ export interface RecordDetail {
   my_suggestion: Suggestion | null;
   /** Bei „eine Stimme mit Prüfung“: der Ausschluss der ersten Person, den diese Person prüfen soll. */
   verifying: Vote | null;
+  /** Ergebnisse eines KI-Screenings außerhalb der App; erst nach der eigenen Stimme oder beim Prüfen. */
+  ai_screening: { model: string; prompt: string; decision: string }[];
 }
 
 /** Ein KI-Vorschlag zu einem Eintrag, wie er im Log steht. Er ist keine Stimme. */
@@ -1211,6 +1252,10 @@ export const api = {
   resetFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_reset", { reviewId, recordId }),
   importVotes: (reviewId: string, stageId: string, path: string, only: string | null, apply: boolean) =>
     call<VoteImport>("votes_import", { reviewId, stageId, path, only, apply }),
+  importAiScreening: (reviewId: string, stageId: string, path: string, meta: AiScreeningMeta, apply: boolean) =>
+    call<AiScreeningImport>("ai_screening_import", { reviewId, stageId, path, meta, apply }),
+  withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
+    call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */

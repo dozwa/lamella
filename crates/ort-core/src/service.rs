@@ -321,6 +321,8 @@ pub struct StageDetail {
     pub terms: BTreeMap<String, String>,
     /// Ob die Leitung KI-Vorschläge in diesem Review erlaubt.
     pub ai_allowed: bool,
+    /// KI-Screenings außerhalb der App; in einer verblindeten Stufe nur die eigenen.
+    pub ai_screenings: Vec<AiScreeningView>,
 }
 
 /// Filter der Liste auf der Screening-Seite. Leere Felder filtern nicht.
@@ -404,6 +406,64 @@ pub struct RecordDetail {
     pub my_suggestion: Option<SuggestionInfo>,
     /// Bei „eine Stimme mit Prüfung“: der Ausschluss der ersten Person, den diese Person prüfen soll.
     pub verifying: Option<ConflictVote>,
+    /// Ergebnisse eines KI-Screenings außerhalb der App zu diesem Eintrag. Erst sichtbar, wenn die
+    /// eigene Stimme vorliegt oder die Person eine Stimme prüfen soll.
+    pub ai_screening: Vec<AiScreeningResult>,
+}
+
+/// Ergebnis eines KI-Screenings außerhalb der App zu einem Eintrag.
+#[derive(Clone, Debug, Serialize)]
+pub struct AiScreeningResult {
+    pub model: String,
+    pub prompt: String,
+    pub decision: String,
+}
+
+/// Ein KI-Screening außerhalb der App, wie die Stufenseite es zeigt.
+#[derive(Clone, Debug, Serialize)]
+pub struct AiScreeningView {
+    pub entry: Uuid,
+    pub model: String,
+    pub prompt: String,
+    pub runs: i64,
+    pub rule: String,
+    pub note: String,
+    pub source: String,
+    pub by: String,
+    pub at: String,
+    pub n_records: usize,
+    pub n_include: usize,
+    /// Eingeschlossen von der KI, ausgeschlossen von der ersten Stimme: geht an eine zweite Person.
+    pub n_flagged: usize,
+}
+
+/// Was beim Einlesen eines KI-Screenings angegeben wird.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct AiScreeningMeta {
+    pub model: String,
+    #[serde(default)]
+    pub prompt: String,
+    /// `any`, `majority` oder `all`.
+    #[serde(default)]
+    pub rule: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Ergebnis beim Einlesen eines KI-Screenings; ohne `applied` nur die Vorschau.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct AiScreeningImport {
+    pub n_rows: usize,
+    pub n_records: usize,
+    /// Größte Zahl der Läufe je Eintrag.
+    pub runs: i64,
+    pub n_include: usize,
+    /// Eingeschlossen von der KI, ausgeschlossen von der ersten Stimme.
+    pub n_flagged: usize,
+    pub not_in_stage: usize,
+    pub unmatched: Vec<String>,
+    pub invalid: Vec<String>,
+    pub applied: bool,
 }
 
 pub const LIST_LIMIT: usize = 200;
@@ -572,6 +632,14 @@ fn clean_reasons<'a>(primary_reason: Option<&'a str>, reasons: &[String]) -> (Op
         }
     }
     (primary, out)
+}
+
+/// Ob die einzige Stimme zu einem Eintrag ihn ausschließt (Maybe nach der Regel der Stufe).
+fn first_excluded(stage: &StageState, record: &str) -> bool {
+    let votes: Vec<&VoteInfo> = stage.votes.iter().filter(|((r, _), _)| r == record).map(|(_, v)| v).collect();
+    votes.len() == 1
+        && (votes[0].decision == "exclude"
+            || (votes[0].decision == "maybe" && stage.config.maybe_as.as_deref() == Some("exclude")))
 }
 
 fn parse_record_id(record_id: &str) -> Result<Uuid> {
@@ -2265,7 +2333,154 @@ impl Review {
             members: self.members()?,
             terms: template.terms,
             ai_allowed: state.ai_allowed(),
+            ai_screenings: self.ai_screening_views(&stage)?,
         })
+    }
+
+    fn ai_screening_views(&self, stage: &StageState) -> Result<Vec<AiScreeningView>> {
+        let mut out = Vec::new();
+        for s in stage.ai_screenings.values() {
+            if stage.blind_active() && s.by != self.me.actor_id {
+                continue;
+            }
+            let flagged =
+                s.decisions.iter().filter(|(record, d)| *d == "include" && first_excluded(stage, record)).count();
+            out.push(AiScreeningView {
+                entry: s.entry,
+                model: s.model.clone(),
+                prompt: s.prompt.clone(),
+                runs: s.runs,
+                rule: s.rule.clone(),
+                note: s.note.clone(),
+                source: s.source.clone(),
+                by: self.name_of(&s.by)?,
+                at: s.at.clone(),
+                n_records: s.decisions.len(),
+                n_include: s.decisions.values().filter(|d| *d == "include").count(),
+                n_flagged: flagged,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Liest das Ergebnis eines KI-Screenings ein, das außerhalb der App lief, etwa mit einem
+    /// eigenen Sprachmodell auf einem Server. Nur die Leitung; eine Zeile je Eintrag und Lauf.
+    /// Spalten: Kennung wie bei [`matching`] und `decision`, `overall` oder `suggested`
+    /// (include/exclude; maybe zählt als include). Mehrere Zeilen zu einem Eintrag sind Läufe; die
+    /// Regel (`any`, `majority`, `all`) sagt, wann er als eingeschlossen gilt. Das Ergebnis zählt
+    /// nie als Stimme. Ohne `apply` wird nur gezählt.
+    pub fn import_ai_screening(
+        &self,
+        stage_id: &Uuid,
+        filename: &str,
+        text: &str,
+        meta: &AiScreeningMeta,
+        apply: bool,
+    ) -> Result<AiScreeningImport> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.form_id.is_some() {
+            return Err(invalid(tr!("Diese Stufe arbeitet mit einem Formular, nicht mit Stimmen.")));
+        }
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        let rule = if meta.rule.is_empty() { "any" } else { meta.rule.as_str() };
+        if !catalog::AI_SCREENING_RULES.contains(&rule) {
+            return Err(invalid(tr!("Unbekannte Regel für die Läufe.")));
+        }
+        if apply && meta.model.trim().is_empty() {
+            return Err(invalid(tr!("Nenn das Modell, mit dem das Screening lief.")));
+        }
+        let table = matching::read_table(text);
+        if table.rows.is_empty() {
+            return Err(invalid(tr!("Die Datei enthält keine Zeilen.")));
+        }
+        let columns = ["decision", "overall", "suggested"];
+        if !columns.iter().any(|c| table.has(c)) {
+            return Err(invalid(tr!(
+                "Die Datei braucht eine Spalte „decision“ oder „overall“ mit include oder exclude."
+            )));
+        }
+        let assigned: BTreeSet<String> =
+            self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id.to_string()).collect();
+        let matcher = matching::Matcher::new(&self.active_records()?);
+        let mut report = AiScreeningImport { n_rows: table.rows.len(), ..Default::default() };
+        // Je Eintrag: Läufe mit Einschluss, Läufe insgesamt.
+        let mut runs: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        for row in &table.rows {
+            let label = matching::label(&table, row);
+            let Some(id) = matcher.find(&table, row) else {
+                report.unmatched.push(label);
+                continue;
+            };
+            let record = id.to_string();
+            if !assigned.contains(&record) {
+                report.not_in_stage += 1;
+                continue;
+            }
+            let value = table.get(row, &columns).unwrap_or_default().to_lowercase();
+            let include = match value.as_str() {
+                "include" | "included" | "maybe" => true,
+                "exclude" | "excluded" => false,
+                _ => {
+                    report.invalid.push(tr!("{}: Entscheidung „{}“ unbekannt", label, value));
+                    continue;
+                }
+            };
+            let entry = runs.entry(record).or_default();
+            entry.0 += i64::from(include);
+            entry.1 += 1;
+        }
+        let decisions: BTreeMap<String, String> = runs
+            .iter()
+            .map(|(record, (yes, all))| {
+                let include = match rule {
+                    "all" => yes == all,
+                    "majority" => 2 * yes > *all,
+                    _ => *yes > 0,
+                };
+                (record.clone(), if include { "include" } else { "exclude" }.to_string())
+            })
+            .collect();
+        report.n_records = decisions.len();
+        report.runs = runs.values().map(|(_, all)| *all).max().unwrap_or(0);
+        report.n_include = decisions.values().filter(|d| *d == "include").count();
+        report.n_flagged =
+            decisions.iter().filter(|(record, d)| *d == "include" && first_excluded(&stage, record)).count();
+        if apply {
+            if decisions.is_empty() {
+                return Err(invalid(tr!("Keine Zeile passt zu einem Eintrag dieser Stufe.")));
+            }
+            self.append(
+                "AiScreeningRecorded",
+                Some(*stage_id),
+                json!({
+                    "entry": Uuid::new_v4().to_string(), "model": meta.model.trim(), "prompt": meta.prompt.trim(),
+                    "runs": report.runs, "rule": rule, "note": meta.note.trim(), "source": filename,
+                    "decisions": decisions,
+                }),
+            )?;
+            report.applied = true;
+        }
+        Ok(report)
+    }
+
+    /// Nimmt ein eingelesenes KI-Screening zurück.
+    pub fn withdraw_ai_screening(&self, stage_id: &Uuid, entry: &Uuid) -> Result<()> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        let known = stage.ai_screenings.get(entry).ok_or_else(|| not_found(tr!("Vermerk nicht gefunden.")))?;
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        self.append(
+            "AiScreeningRecorded",
+            Some(*stage_id),
+            json!({"entry": entry.to_string(), "model": known.model, "runs": known.runs, "rule": known.rule, "decisions": {}}),
+        )?;
+        Ok(())
     }
 
     /// Nächster Record, zu dem die eigene Stimme gebraucht wird, in der für alle gleichen Reihenfolge.
@@ -2426,7 +2641,30 @@ impl Review {
                 });
             }
         }
-        Ok(RecordDetail { record: self.record_item(&record)?, my_vote, fulltext, my_suggestion, verifying })
+        // Was eine KI außerhalb der App dazu meinte, erst nach der eigenen Stimme oder beim Prüfen.
+        let ai_screening = match my_vote.is_some() || verifying.is_some() {
+            true => stage
+                .ai_screenings
+                .values()
+                .filter(|s| !stage.blind_active() || s.by == me)
+                .filter_map(|s| {
+                    s.decisions.get(&record).map(|d| AiScreeningResult {
+                        model: s.model.clone(),
+                        prompt: s.prompt.clone(),
+                        decision: d.clone(),
+                    })
+                })
+                .collect(),
+            false => Vec::new(),
+        };
+        Ok(RecordDetail {
+            record: self.record_item(&record)?,
+            my_vote,
+            fulltext,
+            my_suggestion,
+            verifying,
+            ai_screening,
+        })
     }
 
     // ------------------------------------------------------------ Auswertung

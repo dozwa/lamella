@@ -500,7 +500,7 @@ export function installMock() {
         return {
           stage: s, role: "owner", progress: { done: doneCount(), total: records.length },
           criteria: old ? { ...criteria, version: 1, previous_version: null } : criteria, newer_criteria: old,
-          criteria_schema: criteriaSchema, members, terms, ai_allowed: aiAllowed,
+          criteria_schema: criteriaSchema, members, terms, ai_allowed: aiAllowed, ai_screenings: [],
         };
       }
       case "stage_next": return { record: nextOpen(), progress: { done: doneCount(), total: records.length } };
@@ -538,6 +538,7 @@ export function installMock() {
           fulltext: a.stageId === "s3" ? fulltextOf("Okafor - 2023 - Smartphone-based behavioural therapy.pdf") : null,
           my_suggestion: suggestions.get(String(a.recordId)) ?? null,
           verifying: null,
+          ai_screening: [],
         };
       }
       case "vote_cast": {

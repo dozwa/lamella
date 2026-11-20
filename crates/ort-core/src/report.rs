@@ -1050,7 +1050,7 @@ impl Review {
                 (1, false) => tr!("Vor der Auswahl bewertete das Team in 1 Runde eine Zufallsstichprobe. "),
                 (n, false) => tr!("Vor der Auswahl bewertete das Team in {} Runden eine Zufallsstichprobe. ", n),
                 (1, true) => tr!(
-                    "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe von {} {}. ",
+                    "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe ({} {}). ",
                     config.n_records,
                     records
                 ),
@@ -1067,12 +1067,12 @@ impl Review {
             "single_verified" if config.verify.as_ref().is_some_and(|v| v.scope == "list") => {
                 let n = config.verify.as_ref().map_or(0, |v| v.records.len());
                 out.push_str(&tr!(
-                    "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe von {} {} ebenfalls. ",
+                    "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe ({} {}) ebenfalls. ",
                     n,
                     records
                 ));
                 limitations.push(tr!(
-                    "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe von {} {}. Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n",
+                    "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe ({} {}). Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n",
                     label,
                     n,
                     records,
@@ -1185,6 +1185,7 @@ impl Review {
         }
 
         out.push_str(&ai_text(data, label, stages, limitations));
+        out.push_str(&ai_screening_text(stages, records));
 
         if let Some(level) = level {
             out.push('\n');
@@ -1221,6 +1222,53 @@ impl Review {
         }
         out
     }
+}
+
+/// Was der Methodentext über ein KI-Screening außerhalb der App sagt: Modell, Prompt, Läufe und
+/// Regel, wie viele Einträge die KI einschloss und wie viele davon eine zweite Person bewertete.
+/// Nichts für eine verblindete Stufe.
+fn ai_screening_text(stages: &[&StageState], records: &str) -> String {
+    let mut out = String::new();
+    for stage in stages.iter().filter(|s| !s.blind_active()) {
+        for s in stage.ai_screenings.values() {
+            let rule = match s.rule.as_str() {
+                "all" => tr!("wenn alle Läufe ihn einschlossen"),
+                "majority" => tr!("wenn die Mehrheit der Läufe ihn einschloss"),
+                _ => tr!("wenn mindestens ein Lauf ihn einschloss"),
+            };
+            let prompt = match s.prompt.is_empty() {
+                true => String::new(),
+                false => tr!(", Prompt {}", s.prompt),
+            };
+            out.push_str(&tr!(
+                "Zusätzlich bewertete ein Sprachmodell außerhalb der App ({}{}) {} {} in {} Läufen; ein Eintrag galt als eingeschlossen, {}. ",
+                s.model,
+                prompt,
+                s.decisions.len(),
+                records,
+                s.runs,
+                rule
+            ));
+            let included: Vec<&String> = s.decisions.iter().filter(|(_, d)| *d == "include").map(|(r, _)| r).collect();
+            // Zweite Stimme zu einem Eintrag, den die KI einschloss und den erste Stimme ausschloss.
+            let checked = included
+                .iter()
+                .filter(|r| {
+                    let votes: Vec<&VoteInfo> =
+                        stage.votes.iter().filter(|((rec, _), _)| rec == **r).map(|(_, v)| v).collect();
+                    votes.len() > 1 || stage.consensus.contains_key(**r)
+                })
+                .count();
+            out.push_str(&tr!(
+                "Es schloss {} {} ein. Das Sprachmodell konnte nur hinzufügen: Schloss es ein, was die erste Stimme ausschloss, entschied eine zweite Person; seine Ergebnisse zählten nie als Stimme. Zu {} der von ihm eingeschlossenen {} liegt eine zweite Stimme oder eine Klärung vor. ",
+                included.len(),
+                records,
+                checked,
+                records
+            ));
+        }
+    }
+    out
 }
 
 /// Wie viele Stimmen einer Runde aus Dateien anderer Programme übernommen wurden, und aus welchem

@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
-import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
+import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -59,6 +59,7 @@ function Screening() {
   const [fulltext, setFulltext] = useState<FullText | null>(null);
   // Bei „eine Stimme mit Prüfung“: der Ausschluss, den diese Person gerade prüft.
   const [verifying, setVerifying] = useState<Vote | null>(null);
+  const [aiScreening, setAiScreening] = useState<RecordDetail["ai_screening"]>([]);
   const [reading, setReading] = useState<"abstract" | "fulltext" | null>(null);
   const [primary, setPrimary] = useState<string | null>(null);
   const [reasons, setReasons] = useState<string[]>([]);
@@ -114,6 +115,7 @@ function Screening() {
     let stale = false;
     setFulltext(null);
     setVerifying(null);
+    setAiScreening([]);
     setSuggestion(null);
     setAi(null);
     if (recordId) {
@@ -121,6 +123,7 @@ function Screening() {
         if (stale) return;
         setFulltext(found.fulltext);
         setVerifying(found.verifying);
+        setAiScreening(found.ai_screening);
         setSuggestion(found.my_suggestion);
       }).catch(() => undefined);
     }
@@ -504,7 +507,9 @@ function Screening() {
                   {verifying && !myVote && (
                     <p className="my-vote verify-hint">
                       <Icon name="eye" size={12} />{" "}
-                      {tx("Du prüfst einen Ausschluss: {name} hat diesen Eintrag ausgeschlossen{reason}. Schließt du ihn auch aus, gilt der Ausschluss; sonst geht der Eintrag in die Klärung.", {
+                      {tx(verifying.decision === "exclude" || verifying.decision === "maybe"
+                        ? "Du prüfst einen Ausschluss: {name} hat diesen Eintrag ausgeschlossen{reason}. Schließt du ihn auch aus, gilt der Ausschluss; sonst geht der Eintrag in die Klärung."
+                        : "Der Eintrag gehört zur Prüfmenge: {name} hat ihn eingeschlossen{reason}. Entscheidest du gleich, gilt das; sonst geht der Eintrag in die Klärung.", {
                         name: <strong>{verifying.name}</strong>,
                         reason: [verifying.primary_reason, ...verifying.reasons].filter(Boolean).length > 0 || verifying.note
                           ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join(" · ")})`
@@ -512,6 +517,15 @@ function Screening() {
                       })}
                     </p>
                   )}
+                  {aiScreening.map((a, i) => (
+                    <p key={i} className="my-vote verify-hint">
+                      <Icon name="spark" size={12} />{" "}
+                      {tx("KI-Screening außerhalb der App ({model}): {decision}. Es zählt nicht als Stimme.", {
+                        model: [a.model, a.prompt].filter(Boolean).join(", "),
+                        decision: <strong>{a.decision === "include" ? t("schließt ein") : t("schließt aus")}</strong>,
+                      })}
+                    </p>
+                  ))}
                   {foreignSubset !== null && (
                     <p className="my-vote verify-hint">
                       <Icon name="people" size={12} />{" "}
