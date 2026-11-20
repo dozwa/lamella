@@ -1170,7 +1170,7 @@ export const en = {
   "nach Autorin oder Autor": "by author",
   "nach Jahr": "by year",
   "nach Titel": "by title",
-  "selbst übernommen": "taken by themselves",
+  "Selbst übernommen von": "Taken by",
   "wird gezogen": "drawn at random",
   "zufällig": "at random",
   "{n} Teilmengen, {rule}. Aufgeteilt von {name} am {date}.": "{n} subsets, {rule}. Split by {name} on {date}.",
@@ -1179,4 +1179,8 @@ export const en = {
   "Jede Person bekommt nur die {units} ihrer Teilmengen vorgelegt.": "Each person is shown only the {units} of their subsets.",
   "Eine Teilmenge braucht {n} Person.": { one: "A subset needs {n} person.", other: "A subset needs {n} people." },
   "Was die Leitung nicht vergeben hat, kann jede Person mit Stimmrecht selbst übernehmen. Regel und Seed stehen im Log und im Methodentext.": "Anyone who may vote can take a subset the lead has not assigned. Rule and seed are in the log and in the methods text.",
+  "{n} überbesetzt": "{n} with too many people",
+  "Braucht {n} Person; zieh überzählige über „Zuweisen“ ab.": { one: "Needs {n} person; remove the extra ones under “Assign”.", other: "Needs {n} people; remove the extra ones under “Assign”." },
+  "Du hast noch keine Teilmenge. Übernimm unten eine.": "You have no subset yet. Take one below.",
+  "Dieser Eintrag liegt in Teilmenge {n}, nicht in deinen. Deine Stimme gilt trotzdem und zählt zu deinem Fortschritt.": "This record is in subset {n}, not in yours. Your vote still counts and is added to your progress.",
 } satisfies Record<string, Entry>;

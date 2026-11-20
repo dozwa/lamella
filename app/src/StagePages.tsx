@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, Conflict, CONFLICT_LABEL, Criteria, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Summary, term } from "./api";
+import { api, canManage, canVote, Conflict, CONFLICT_LABEL, Criteria, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term } from "./api";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { formatNumber, formatPercent, t } from "./i18n";
@@ -82,6 +82,7 @@ export function StagePage() {
   const { reviewId = "", stageId = "" } = useParams();
   const [detail, setDetail] = useState<StageDetail | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [subsets, setSubsets] = useState<Subsets | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -200,6 +201,8 @@ export function StagePage() {
   }
 
   const counts: Record<string, number> = d ? { ...d } : {};
+  // Ist die Stufe geteilt und hat diese Person keine Teilmenge, wird ihr nichts vorgelegt.
+  const withoutSubset = canVote(role) && !stage.closed && subsets?.rule != null && !subsets.subsets.some((s) => s.mine) && summary.progress.total === 0;
 
   return (
     <>
@@ -226,7 +229,7 @@ export function StagePage() {
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
         {manage && !stage.closed && <button onClick={closeStage}><Icon name="lock" size={14} /> {t("Schließen")}</button>}
         {canVote(role) && !stage.closed && (
-          <Link className="button primary" to={`/reviews/${reviewId}/stages/${stageId}/screen`}><Icon name="play" size={14} /> {t("Screenen")}</Link>
+          <Link className={`button${withoutSubset ? "" : " primary"}`} to={`/reviews/${reviewId}/stages/${stageId}/screen`}><Icon name="play" size={14} /> {t("Screenen")}</Link>
         )}
       </PageHeader>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
@@ -234,7 +237,13 @@ export function StagePage() {
       {warning && <Banner kind="warning" onClose={() => setWarning("")}>{warning}</Banner>}
 
       <div className="stats">
-        <Stat label={t("Dein Fortschritt")} value={`${summary.progress.done} / ${summary.progress.total}`} detail={t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })} />
+        <Stat
+          label={t("Dein Fortschritt")}
+          value={`${summary.progress.done} / ${summary.progress.total}`}
+          detail={withoutSubset
+            ? t("Du hast noch keine Teilmenge. Übernimm unten eine.")
+            : t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })}
+        />
         {a && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)} · ${a.percent.n_items} ${records}`} />}
         {a && <Stat label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />}
         {!a && <Stat label={t("Konflikte")} value={<Icon name="lock" size={20} />} detail={t("sichtbar nach dem Entblinden")} />}
@@ -253,7 +262,7 @@ export function StagePage() {
         </Group>
       )}
 
-      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} />
+      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} onView={setSubsets} stamp={summary} />
 
       {summary.reviewers && (
         <Group title={t("Team")} footer={stage.blind_active ? t("Verblindet: Hier steht nur, wie viele Stimmen eingegangen sind. Neue Stimmen kommen über Rückmeldungen herein.") : undefined}>

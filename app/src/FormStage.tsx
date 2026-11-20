@@ -202,7 +202,7 @@ export function FormStagePage() {
         )}
       </div>
 
-      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={sources} onChange={load} />
+      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={sources} onChange={load} stamp={view} />
 
       <Group title={sources} footer={stage.blind_active ? t("Verblindet: Die Tabelle zeigt nur deine eigenen Werte.") : t("Gültige Werte nach dem Abgleich. Rot markierte Felder weichen ab und sind zu klären.")}>
         <div className="form-table-wrap">

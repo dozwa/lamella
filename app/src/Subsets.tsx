@@ -1,7 +1,7 @@
 // Teilmengen einer Stufe: Die Leitung teilt die Einträge auf und gibt jedem Teil Personen; was die
 // Leitung nicht vergeben hat, übernehmen Reviewer selbst. Regeln, Rechte und Grenzen sitzen im Kern.
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 
 import { api, errorText, Subset, SubsetRule, Subsets } from "./api";
@@ -21,8 +21,19 @@ function ruleText(view: Subsets): string {
   return view.rule === "random" ? t("{rule}, Seed {seed}", { rule: label, seed: view.seed ?? "" }) : label;
 }
 
-/** Bereich „Teilmengen“ einer Stufe. `units` ist der Begriff der Vorlage, z. B. „Einträge“ oder „Quellen“. */
-export function SubsetsGroup({ reviewId, stageId, units, onChange }: { reviewId: string; stageId: string; units: string; onChange?: () => void }) {
+/**
+ * Bereich „Teilmengen“ einer Stufe. `units` ist der Begriff der Vorlage, z. B. „Einträge“ oder „Quellen“.
+ * Ändert sich `stamp` (der Stand der Seite, etwa nach dem Schließen), lädt der Bereich neu; `onView` meldet
+ * der Seite den geladenen Stand.
+ */
+export function SubsetsGroup({ reviewId, stageId, units, onChange, onView, stamp }: {
+  reviewId: string;
+  stageId: string;
+  units: string;
+  onChange?: () => void;
+  onView?: (view: Subsets) => void;
+  stamp?: unknown;
+}) {
   const [view, setView] = useState<Subsets | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
@@ -34,21 +45,28 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange }: { reviewId:
   // Teil, dessen Personen die Leitung gerade wählt.
   const [open, setOpen] = useState<number | null>(null);
 
+  const report = useRef(onView);
+  report.current = onView;
+  const show = useCallback((loaded: Subsets) => {
+    setView(loaded);
+    report.current?.(loaded);
+  }, []);
+
   useEffect(() => {
-    api.subsets(reviewId, stageId).then(setView).catch((e) => setError(errorText(e)));
-  }, [reviewId, stageId]);
+    api.subsets(reviewId, stageId).then(show).catch((e) => setError(errorText(e)));
+  }, [reviewId, stageId, stamp, show]);
 
   const run = useCallback(async (action: () => Promise<Subsets>) => {
     setError("");
     try {
-      setView(await action());
+      show(await action());
       onChange?.();
       return true;
     } catch (e) {
       setError(errorText(e));
       return false;
     }
-  }, [onChange]);
+  }, [onChange, show]);
 
   if (!view) return error ? <Banner kind="error">{error}</Banner> : null;
   const split = view.rule !== null;
@@ -59,6 +77,8 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange }: { reviewId:
   const reviewers = view.people.filter((p) => p.role === "reviewer");
   const chosen = picked ?? (reviewers.length > 0 ? reviewers : view.people).map((p) => p.actor_id);
   const understaffed = view.subsets.filter((s) => s.members.length < view.capacity).length;
+  // Übernehmen zwei Personen offline denselben freien Teil, hat er nach dem Zusammenführen zu viele.
+  const overstaffed = view.subsets.filter((s) => s.members.length > view.capacity).length;
 
   async function define() {
     const n = Number(count);
@@ -142,6 +162,7 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange }: { reviewId:
           <p className="subset-summary">
             {t("{n} Teilmengen, {rule}. Aufgeteilt von {name} am {date}.", { n: view.subsets.length, rule: ruleText(view), name: view.defined_by, date: formatDate(view.defined_at) })}
             {understaffed > 0 && <> <Pill tone="yellow">{t("{n} unterbesetzt", { n: understaffed })}</Pill></>}
+            {overstaffed > 0 && <> <Pill tone="red">{t("{n} überbesetzt", { n: overstaffed })}</Pill></>}
           </p>
           <table className="table subset-table">
             <thead>
@@ -161,12 +182,15 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange }: { reviewId:
                   {view.subsets.some((x) => x.first) && <td className="muted">{s.first === s.last ? s.first : `${s.first} – ${s.last}`}</td>}
                   <td>
                     {s.members.length === 0 && <span className="muted">{t("frei")}</span>}
+                    {s.members.length > 0 && !s.assigned && <span className="muted small-text">{t("Selbst übernommen von")} </span>}
                     {s.members.map((m) => (
                       <span key={m.actor_id} className="subset-person">
                         {m.name}{m.done !== null && <span className="muted"> {m.done}/{s.size}</span>}
                       </span>
                     ))}
-                    {s.members.length > 0 && !s.assigned && <span className="muted small-text"> {t("selbst übernommen")}</span>}
+                    {s.members.length > view.capacity && (
+                      <span className="muted small-text"> {tn("Braucht {n} Person; zieh überzählige über „Zuweisen“ ab.", "Braucht {n} Personen; zieh überzählige über „Zuweisen“ ab.", view.capacity)}</span>
+                    )}
                     {open === s.number && (
                       <div className="filter-chips subset-people" role="group" aria-label={t("Personen der Teilmenge {n}", { n: s.number })}>
                         {view.people.map((p) => {

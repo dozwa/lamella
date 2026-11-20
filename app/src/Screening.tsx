@@ -199,12 +199,15 @@ function Screening() {
     const [loaded, next] = await Promise.all([api.records(reviewId, stageId, filter()), api.next(reviewId, stageId, sort)]);
     const rows = loaded.items;
     const at = rows.findIndex((r) => r.id === votedId);
-    const following = at >= 0 ? rows.slice(at + 1).find((r) => r.wants_my_vote) : undefined;
+    // Steht der Filter auf einer fremden Teilmenge, will die Stufe dort keine Stimme von mir; wer sie
+    // trotzdem bewertet, bekommt den nächsten Eintrag dieser Teilmenge ohne eigene Stimme.
+    const foreign = subset !== "" && subset !== "mine" && !loaded.my_subsets.includes(Number(subset));
+    const following = at >= 0 ? rows.slice(at + 1).find((r) => r.wants_my_vote || (foreign && !r.my_decision)) : undefined;
     setList(loaded);
     setProgress(next.progress);
     if (following) await select(following.id);
     else show(next.record, null);
-  }, [reviewId, stageId, filter, sort, select, show]);
+  }, [reviewId, stageId, filter, sort, subset, select, show]);
 
   // Läuft das Speichern noch, gilt eine weitere Taste nicht: Der nächste Eintrag steht noch nicht da, und
   // niemand soll über einen Eintrag abstimmen, den er nicht gesehen hat. Das sagt die Seite aber, statt die
@@ -328,6 +331,9 @@ function Screening() {
   const locked = new Set(list?.locked ?? []);
   const voters = detail.members.filter((m) => canVote(m.role));
   const mayVote = canVote(detail.role) && !stage.closed;
+  // Liegt der offene Eintrag in einer Teilmenge, die nicht meine ist, sagt die Seite das vor der Stimme.
+  const openRow = list?.items.find((r) => r.id === record?.id);
+  const foreignSubset = mayVote && list && list.subsets > 0 && openRow?.subset != null && !list.my_subsets.includes(openRow.subset) ? openRow.subset : null;
   const hasFulltext = fulltext?.status === "retrieved";
   // In Stufen mit Pflichtgrund (Volltext) steht die PDF vorn, sonst der Abstract.
   const showFulltext = hasFulltext && (reading ?? (stage.reason_required ? "fulltext" : "abstract")) === "fulltext";
@@ -499,6 +505,12 @@ function Screening() {
                           ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join(" · ")})`
                           : "",
                       })}
+                    </p>
+                  )}
+                  {foreignSubset !== null && (
+                    <p className="my-vote verify-hint">
+                      <Icon name="people" size={12} />{" "}
+                      {t("Dieser Eintrag liegt in Teilmenge {n}, nicht in deinen. Deine Stimme gilt trotzdem und zählt zu deinem Fortschritt.", { n: foreignSubset })}
                     </p>
                   )}
                   {reasonList.length > 0 && (
