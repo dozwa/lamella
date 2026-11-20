@@ -9,6 +9,7 @@ import { formatNumber, formatPercent, t } from "./i18n";
 import { inFolder } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
+import { RuleChangeDialog, RuleChangesGroup } from "./Rules";
 import { AiScreeningDialog, AiScreeningGroup, ExtendDialog, ExtensionsGroup, VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
@@ -94,6 +95,7 @@ export function StagePage() {
   const [taking, setTaking] = useState(false);
   const [screening, setScreening] = useState(false);
   const [extending, setExtending] = useState(false);
+  const [changing, setChanging] = useState(false);
   // Gewählter Hauptgrund je Eintrag für den Konsens „Exclude“
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
   // Auf dieser Seite geklärte Einträge bleiben bis zum Verlassen an ihrem Platz stehen: Nichts rückt nach,
@@ -245,6 +247,9 @@ export function StagePage() {
         {canVote(role) && !stage.closed && (
           <button onClick={() => setTaking(true)} title={t("Eigene Entscheidungen aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
         )}
+        {manage && !stage.closed && !stage.form_id && (
+          <button onClick={() => setChanging(true)} title={t("Regeln dieser Runde mit Begründung ändern")}><Icon name="gear" size={14} /> {t("Regeln ändern")}</button>
+        )}
         {manage && !stage.closed && stage.decision_rule === "single_verified" && (
           <button onClick={() => setExtending(true)} title={t("Weitere Einträge bekommen eine zweite Stimme")}><Icon name="plus" size={14} /> {t("Prüfmenge erweitern")}</button>
         )}
@@ -274,6 +279,19 @@ export function StagePage() {
         />
       )}
 
+      {changing && (
+        <RuleChangeDialog
+          reviewId={reviewId}
+          stage={stage}
+          members={detail.members}
+          onClose={() => setChanging(false)}
+          onDone={async (text) => {
+            setChanging(false);
+            setNotice(text);
+            await load();
+          }}
+        />
+      )}
       {extending && (
         <ExtendDialog
           reviewId={reviewId}
@@ -326,6 +344,8 @@ export function StagePage() {
           </div>
         </Group>
       )}
+
+      <RuleChangesGroup stage={stage} />
 
       <ExtensionsGroup
         items={detail.extensions}

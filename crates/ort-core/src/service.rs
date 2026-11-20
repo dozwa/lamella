@@ -25,7 +25,7 @@ use crate::fulltext::FullText;
 use crate::import;
 use crate::matching;
 use crate::projection::{
-    string_list, FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify, VoteInfo,
+    string_list, FinalDecision, MaybeMode, ReviewState, Roles, StageState, SuggestionInfo, Verify, VoteInfo,
 };
 use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
@@ -90,6 +90,10 @@ pub struct StageView {
     pub verify: Option<Verify>,
     /// Bei `scope = "list"`: wie die Liste der Einträge entstand.
     pub list_origin: Option<String>,
+    pub ai_second_vote: bool,
+    pub roles: Option<Roles>,
+    /// Änderungen der Regeln seit dem Öffnen, mit Begründung.
+    pub rule_changes: Vec<crate::projection::RuleChange>,
     pub reason_required: bool,
     pub form_id: Option<Uuid>,
     pub form_version: Option<i64>,
@@ -652,6 +656,26 @@ pub struct OpenStage {
     /// KI-Screenings früherer Runden dieser Station für die Einträge der neuen Runde übernehmen.
     #[serde(default)]
     pub carry_ai: bool,
+    /// Ob ein KI-Screening eine zweite Stimme auslöst. Ohne Angabe gilt die Regel der Station.
+    #[serde(default)]
+    pub ai_second_vote: Option<bool>,
+    /// Bei „eine Stimme, zweite Person prüft“: wer die erste Stimme gibt und wer prüft.
+    #[serde(default)]
+    pub roles: Option<Roles>,
+}
+
+/// Änderungen an den Regeln einer offenen Runde; was fehlt, bleibt. `maybe_as` leer = eigene Kategorie,
+/// `roles` mit leerer Liste der Ersten = ohne Rollen.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RuleChanges {
+    pub decision_rule: Option<String>,
+    pub min_reviewers: Option<i64>,
+    pub maybe_as: Option<String>,
+    pub conflict_rule: Option<String>,
+    pub verify: Option<Verify>,
+    pub ai_second_vote: Option<bool>,
+    pub roles: Option<Roles>,
 }
 
 impl Default for OpenStage {
@@ -675,6 +699,8 @@ impl Default for OpenStage {
             record_ids: Vec::new(),
             list_origin: String::new(),
             carry_ai: false,
+            ai_second_vote: None,
+            roles: None,
         }
     }
 }
@@ -984,14 +1010,22 @@ impl Review {
             seed: None,
             source_stage: d.source_stage,
             station: Some(view.key),
-            decision_rule: Some(d.rules.decision_rule.value),
+            decision_rule: Some(d.rules.decision_rule.value.clone()),
             conflict_rule: Some(d.rules.conflict_rule.value),
-            verify: None,
+            verify: (d.rules.decision_rule.value == "single_verified").then(|| Verify {
+                scope: d.rules.verify.value.scope.clone(),
+                percent: d.rules.verify.value.percent,
+                seed: None,
+                records: vec![],
+                origin: String::new(),
+            }),
             reason_required: Some(d.reason_required),
             form_id: None,
             record_ids: Vec::new(),
             list_origin: String::new(),
             carry_ai: false,
+            ai_second_vote: Some(d.rules.ai_second_vote.value),
+            roles: None,
         })
     }
 
@@ -1863,13 +1897,17 @@ impl Review {
                     "Bei „eine Stimme mit Prüfung“ sieht die zweite Person die Ausschlüsse. Die Stufe kann deshalb nicht verblindet sein."
                 )));
             }
+            let default = &rules.verify.value;
             let mut verify = params.verify.clone().unwrap_or(Verify {
-                scope: "all".into(),
-                percent: None,
+                scope: default.scope.clone(),
+                percent: default.percent,
                 seed: None,
                 records: vec![],
                 origin: String::new(),
             });
+            if !rules.verify.editable && (verify.scope != default.scope || verify.percent != default.percent) {
+                return Err(invalid(tr!("Die Regeln legen die Prüfmenge für die Station „{}“ fest.", label)));
+            }
             verify.origin = verify.origin.trim().to_string();
             if verify.scope != "list" {
                 verify.records.clear();
@@ -1906,7 +1944,17 @@ impl Review {
             None
         };
         let criteria = Criteria::from_payload(state.criteria.as_ref());
-        let reason_required = params.reason_required.unwrap_or(station.reason_required);
+        let reason_required = params.reason_required.unwrap_or(rules.reason_required.value);
+        if !rules.reason_required.editable && reason_required != rules.reason_required.value {
+            return Err(invalid(tr!("Die Regeln legen den Hauptgrund für die Station „{}“ fest.", station.label)));
+        }
+        let ai_second_vote = params.ai_second_vote.unwrap_or(rules.ai_second_vote.value);
+        if !rules.ai_second_vote.editable && ai_second_vote != rules.ai_second_vote.value {
+            return Err(invalid(tr!(
+                "Die Regeln legen für die Station „{}“ fest, ob ein KI-Screening eine zweite Stimme auslöst.",
+                station.label
+            )));
+        }
         if station.reason_required && !reason_required {
             return Err(invalid(tr!(
                 "Die Vorlage verlangt in der Station „{}“ für jeden Ausschluss einen Hauptgrund.",
@@ -2057,8 +2105,11 @@ impl Review {
             "source_stage": if params.scope == "from_stage" { source_stage.map(|s| s.to_string()) } else { None },
             "n_records": ids.len(), "record_ids_sha256": self.store.assignment_digest(&stage_id)?,
             "station": key, "round": round, "decision_rule": decision_rule, "conflict_rule": conflict_rule,
-            "verify": verify, "reason_required": reason_required,
+            "verify": verify, "reason_required": reason_required, "ai_second_vote": ai_second_vote,
         });
+        if let Some(roles) = self.checked_roles(&state, params.roles.as_ref(), &decision_rule)? {
+            payload["roles"] = json!(roles);
+        }
         let n_carried = ids.iter().filter(|id| Uuid::parse_str(id).is_ok_and(|id| carried.contains(&id))).count();
         if n_carried > 0 {
             payload["carried"] = json!(n_carried);
@@ -2120,6 +2171,156 @@ impl Review {
             return Err(invalid(tr!("Die Datei enthält keine Zeilen.")));
         }
         Ok(matching::match_table(&table, &self.active_records()?))
+    }
+
+    /// Prüft Rollen einer Runde: nur bei „eine Stimme, zweite Person prüft“, nur Personen mit
+    /// Schreibrecht, mindestens eine erste Person. Ohne Erste: keine Rollen.
+    fn checked_roles(&self, state: &ReviewState, roles: Option<&Roles>, rule: &str) -> Result<Option<Roles>> {
+        let Some(roles) = roles.filter(|r| !r.first.is_empty()) else { return Ok(None) };
+        if rule != "single_verified" {
+            return Err(invalid(tr!("Rollen gibt es nur bei „eine Stimme, zweite Person prüft“.")));
+        }
+        for actor in roles.first.iter().chain(&roles.second) {
+            if !state.role_of(actor).is_some_and(|r| WRITE_ROLES.contains(&r)) {
+                return Err(invalid(tr!("Rollen bekommen nur Mitglieder, die abstimmen dürfen.")));
+            }
+        }
+        if roles.second.is_empty() {
+            return Err(invalid(tr!("Wer prüft? Mindestens eine Person für die zweite Stimme fehlt.")));
+        }
+        Ok(Some(roles.clone()))
+    }
+
+    /// Ändert die Regeln einer offenen Runde mit Begründung (`StageRulesChanged`). Was die Regeln der
+    /// Station fest vorgeben, bleibt fest. Verblindung, Umfang und Hauptgrund-Pflicht ändern sich nicht;
+    /// Dritt-Entscheid nur, solange es keine Klärung gibt.
+    pub fn change_stage_rules(&self, stage_id: &Uuid, changes: &RuleChanges, reason: &str) -> Result<StageView> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if stage.config.form_id.is_some() {
+            return Err(invalid(tr!("Die Regeln einer Formular-Stufe lassen sich nach dem Öffnen nicht ändern.")));
+        }
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Err(invalid(tr!("Warum ändern sich die Regeln? Die Begründung fehlt.")));
+        }
+        let workflow = self.workflow()?;
+        let station = workflow.station_of(&stage);
+        let rules = station.map(|s| workflow.template.rules_for(s));
+        let c = &stage.config;
+        let mut out = serde_json::Map::new();
+        let fixed = |editable: bool, label: String| -> Result<()> {
+            match editable {
+                true => Ok(()),
+                false => Err(invalid(tr!("Die Regeln der Station legen „{}“ fest.", label))),
+            }
+        };
+        let rule = changes.decision_rule.clone().unwrap_or_else(|| c.decision_rule.clone());
+        if let Some(v) = changes.decision_rule.as_ref().filter(|v| **v != c.decision_rule) {
+            if !workflow::DECISION_RULES.contains(&v.as_str()) {
+                return Err(invalid(tr!("Unbekannte Auswahlregel.")));
+            }
+            if v == "single_verified" && c.blind && !stage.unblinded {
+                return Err(invalid(tr!(
+                    "Bei „eine Stimme mit Prüfung“ sieht die zweite Person die Ausschlüsse. Die Stufe kann deshalb nicht verblindet sein."
+                )));
+            }
+            fixed(rules.as_ref().is_none_or(|r| r.decision_rule.editable), tr!("Auswahlregel"))?;
+            out.insert("decision_rule".into(), json!(v));
+        }
+        if let Some(v) = changes.min_reviewers.filter(|v| *v != c.min_reviewers) {
+            if v < 1 {
+                return Err(invalid(tr!("Mindestens eine Stimme je Record ist nötig.")));
+            }
+            fixed(rules.as_ref().is_none_or(|r| r.min_reviewers.editable), tr!("Stimmen je Eintrag"))?;
+            out.insert("min_reviewers".into(), json!(v));
+        }
+        if let Some(v) = &changes.maybe_as {
+            let v = Some(v.as_str()).filter(|v| !v.is_empty());
+            if v != c.maybe_as.as_deref() {
+                if v.is_some_and(|v| !matches!(v, "include" | "exclude")) {
+                    return Err(invalid(tr!("maybe_as muss leer, include oder exclude sein.")));
+                }
+                fixed(rules.as_ref().is_none_or(|r| r.maybe_as.editable), tr!("„Maybe“ zählt als"))?;
+                out.insert("maybe_as".into(), json!(v));
+            }
+        }
+        if let Some(v) = changes.conflict_rule.as_ref().filter(|v| **v != c.conflict_rule) {
+            if !workflow::CONFLICT_RULES.contains(&v.as_str()) {
+                return Err(invalid(tr!("Unbekannte Klärungsregel.")));
+            }
+            if v == "third_person" && !stage.consensus.is_empty() {
+                return Err(conflict(tr!(
+                    "Es gibt schon Klärungen; auf Dritt-Entscheid lässt sich die Runde nicht mehr umstellen."
+                )));
+            }
+            fixed(rules.as_ref().is_none_or(|r| r.conflict_rule.editable), tr!("Klärung"))?;
+            out.insert("conflict_rule".into(), json!(v));
+        }
+        if let Some(mut v) = changes.verify.clone() {
+            if rule != "single_verified" {
+                return Err(invalid(tr!(
+                    "Eine Prüfmenge gibt es nur in Screening-Stufen mit „eine Stimme mit Prüfung“."
+                )));
+            }
+            match v.scope.as_str() {
+                "all" => {
+                    (v.percent, v.seed, v.records) = (None, None, vec![]);
+                }
+                "sample" => {
+                    if !v.percent.is_some_and(|p| (1..=100).contains(&p)) {
+                        return Err(invalid(tr!("Der Anteil der Stichprobe muss zwischen 1 und 100 Prozent liegen.")));
+                    }
+                    v.seed = Some(v.seed.unwrap_or_else(|| rand::thread_rng().gen_range(1..2_147_483_647)));
+                    v.records.clear();
+                }
+                "list" => {
+                    let ids: Vec<Uuid> = v
+                        .records
+                        .iter()
+                        .map(|r| Uuid::parse_str(r).map_err(|_| invalid(tr!("Ungültige ID eines Eintrags."))))
+                        .collect::<Result<_>>()?;
+                    v.records = self.active_ids(&ids)?.into_iter().map(|id| id.to_string()).collect();
+                    if v.records.is_empty() {
+                        return Err(invalid(tr!("Die Liste der zu prüfenden Einträge ist leer.")));
+                    }
+                    (v.percent, v.seed) = (None, None);
+                }
+                _ => {
+                    return Err(invalid(tr!(
+                        "Die Prüfung gilt für alle Ausschlüsse, eine Stichprobe oder eine vorgegebene Liste."
+                    )))
+                }
+            }
+            if c.verify.as_ref() != Some(&v) {
+                fixed(rules.as_ref().is_none_or(|r| r.verify.editable), tr!("Prüfmenge"))?;
+                out.insert("verify".into(), json!(v));
+            }
+        } else if rule == "single_verified" && c.verify.is_none() {
+            out.insert("verify".into(), json!({"scope": "all"}));
+        }
+        if let Some(v) = changes.ai_second_vote.filter(|v| *v != c.ai_second_vote) {
+            fixed(
+                rules.as_ref().is_none_or(|r| r.ai_second_vote.editable),
+                tr!("KI-Screening löst zweite Stimme aus"),
+            )?;
+            out.insert("ai_second_vote".into(), json!(v));
+        }
+        if let Some(r) = &changes.roles {
+            let checked = self.checked_roles(&state, Some(r), &rule)?;
+            if checked != c.roles {
+                out.insert("roles".into(), json!(checked));
+            }
+        }
+        if out.is_empty() {
+            return Err(invalid(tr!("An den Regeln hat sich nichts geändert.")));
+        }
+        self.append("StageRulesChanged", Some(*stage_id), json!({"changes": out, "reason": reason}))?;
+        self.get_stage(stage_id)
     }
 
     /// Prüft eine vorgegebene Liste von Einträgen: Jeder muss im Review sein und darf keine entfernte
@@ -3408,6 +3609,9 @@ pub(crate) fn stage_view(s: &StageState) -> StageView {
         conflict_rule: c.conflict_rule.clone(),
         verify: c.verify.clone(),
         list_origin: c.list_origin.clone(),
+        ai_second_vote: c.ai_second_vote,
+        roles: c.roles.clone(),
+        rule_changes: s.rule_changes.clone(),
         reason_required: c.reason_required,
         form_id: c.form_id,
         form_version: c.form_version,

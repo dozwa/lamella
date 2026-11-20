@@ -11,13 +11,14 @@ use ort_core::event::sha256_hex;
 use ort_core::exchange::{export_return, merge};
 use ort_core::fulltext::Assign;
 use ort_core::highlights::NewHighlight;
-use ort_core::projection::Verify;
+use ort_core::projection::{Roles, Verify};
 use ort_core::registration::RegistrationDraft;
 use ort_core::report::{Level, Retrieval};
-use ort_core::service::{AiScreeningMeta, ExtendSpec, ImportSource, OpenStage, PairDecision, RecordFilter, StageView};
+use ort_core::service::{
+    AiScreeningMeta, ExtendSpec, ImportSource, OpenStage, PairDecision, RecordFilter, RuleChanges, StageView,
+};
 use ort_core::subsets::SubsetAssignment;
-use ort_core::workflow::{builtin_template, StationView};
-use ort_core::workflow::{Rule, RuleOverrides};
+use ort_core::workflow::{builtin_template, Rule, RuleOverrides, StationView, VerifyRule};
 use ort_core::Review;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -833,6 +834,70 @@ fn a_further_round_takes_what_a_closed_round_left_undecided() {
         report.methods
     );
     assert_eq!(report.flow.levels[0].ai_added, 1);
+}
+
+#[test]
+fn roles_and_rule_changes_in_a_running_round() {
+    let t = jbi_team_with_protocol();
+    t.owner.override_gate("pilot_title_abstract", "Pilot in einem anderen Programm").unwrap();
+    // Projekt: Prüfmenge als Anteil der Ausschlüsse (hier 100 %), in Runden nicht änderbar.
+    let mut defaults = t.owner.rules().unwrap().defaults;
+    defaults.verify = Rule { value: VerifyRule { scope: "sample".into(), percent: Some(100) }, editable: false };
+    let mut stations = BTreeMap::new();
+    stations.insert(
+        "title_abstract".to_string(),
+        RuleOverrides {
+            decision_rule: Some(Rule { value: "single_verified".into(), editable: true }),
+            ..Default::default()
+        },
+    );
+    t.owner.set_rules(&defaults, &stations, "Protokoll").unwrap();
+    let d = t.owner.stage_defaults("title_abstract").unwrap();
+    assert_eq!(d.verify.as_ref().map(|v| (v.scope.as_str(), v.percent)), Some(("sample", Some(100))));
+    let mut params = d.clone();
+    params.verify =
+        Some(Verify { scope: "all".into(), percent: None, seed: None, records: vec![], origin: String::new() });
+    assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))), "Prüfmenge ist fest");
+
+    // Rollen: r1 gibt die erste Stimme, r2 prüft; die Leitung bekommt nichts vorgelegt.
+    let (r1, r2) = (t.r1.me().actor_id, t.r2.me().actor_id);
+    let stage = open(&t, "title_abstract", |p| p.roles = Some(Roles { first: vec![r1], second: vec![r2] }));
+    assert_eq!(stage.roles.as_ref().map(|r| r.first.clone()), Some(vec![r1]));
+    assert!(t.r2.next_record(&stage.id).unwrap().record.is_none(), "vor der ersten Stimme hat r2 nichts zu tun");
+    assert!(t.owner.next_record(&stage.id).unwrap().record.is_none());
+    for record in order(&t, &stage.id) {
+        vote(&t.r1, &stage.id, &record, "exclude");
+    }
+    send_return(&t.r1, &t.owner);
+
+    // Nachträglich: Prüfmenge darf nicht, Klärung schon; ohne Begründung nichts.
+    let verify_all = RuleChanges {
+        verify: Some(Verify { scope: "all".into(), percent: None, seed: None, records: vec![], origin: String::new() }),
+        ..Default::default()
+    };
+    assert!(matches!(t.owner.change_stage_rules(&stage.id, &verify_all, "alle prüfen"), Err(Error::Invalid(_))));
+    let third = RuleChanges { conflict_rule: Some("discussion_third".into()), ..Default::default() };
+    assert!(matches!(t.owner.change_stage_rules(&stage.id, &third, " "), Err(Error::Invalid(_))));
+    assert!(matches!(t.r1.change_stage_rules(&stage.id, &third, "Grund"), Err(Error::Forbidden(_))));
+    let changed = t.owner.change_stage_rules(&stage.id, &third, "Protokoll: sonst Reviewer 3").unwrap();
+    assert_eq!((changed.conflict_rule.as_str(), changed.rule_changes.len()), ("discussion_third", 1));
+    assert!(matches!(t.owner.change_stage_rules(&stage.id, &third, "noch mal"), Err(Error::Invalid(_))));
+    // Rollen tauschen: Ab jetzt prüft die Leitung statt r2.
+    let owner = t.owner.me().actor_id;
+    let swap = RuleChanges { roles: Some(Roles { first: vec![r1], second: vec![owner] }), ..Default::default() };
+    let swapped = t.owner.change_stage_rules(&stage.id, &swap, "r2 fällt aus").unwrap();
+    assert_eq!(swapped.roles.map(|r| r.second), Some(vec![owner]));
+    assert!(t.owner.next_record(&stage.id).unwrap().record.is_some(), "jetzt prüft die Leitung");
+    let methods = t.owner.report().unwrap().methods;
+    assert!(
+        methods
+            .contains("Die erste Stimme gaben festgelegte Personen (1), die zweite andere festgelegte Personen (1)."),
+        "{methods}"
+    );
+    assert!(
+        methods.contains("wurden die Regeln der laufenden Runde geändert (Klärung): Protokoll: sonst Reviewer 3."),
+        "{methods}"
+    );
 }
 
 #[test]

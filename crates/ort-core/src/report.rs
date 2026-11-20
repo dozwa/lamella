@@ -1176,6 +1176,27 @@ impl Review {
                 "Jeder Ausschluss trägt genau einen Hauptgrund aus den Ausschlusskriterien. Nannten die Stimmen verschiedene Gründe und gab es keine Klärung, zählt der Grund, der in den Kriterien zuerst steht. "
             ));
         }
+        if let Some(roles) = config.roles.as_ref().filter(|_| config.decision_rule == "single_verified") {
+            out.push_str(&tr!(
+                "Die erste Stimme gaben festgelegte Personen ({}), die zweite andere festgelegte Personen ({}). ",
+                roles.first.len(),
+                roles.second.len()
+            ));
+        }
+        if !config.ai_second_vote && stages.iter().any(|s| !s.ai_screenings.is_empty()) {
+            out.push_str(&tr!("Ein KI-Screening löste in dieser Runde keine zweite Stimme aus. "));
+        }
+        for stage in stages {
+            for change in &stage.rule_changes {
+                let fields: Vec<String> = change.fields.iter().map(|f| rule_label(f)).collect();
+                out.push_str(&tr!(
+                    "Am {} wurden die Regeln der laufenden Runde geändert ({}): {}. ",
+                    change.at.chars().take(10).collect::<String>(),
+                    fields.join(", "),
+                    change.reason.trim_end_matches('.')
+                ));
+            }
+        }
         if let Some(version) = config.criteria_version.as_deref().filter(|v| !v.is_empty()) {
             out.push_str(&tr!("Es galten die Kriterien in Version {}. ", version));
         }
@@ -1259,6 +1280,20 @@ impl Review {
             }
         }
         out
+    }
+}
+
+/// Name einer Regel im Methodentext.
+fn rule_label(field: &str) -> String {
+    match field {
+        "decision_rule" => tr!("Auswahlregel"),
+        "min_reviewers" => tr!("Stimmen je Eintrag"),
+        "maybe_as" => tr!("Maybe-Regel"),
+        "conflict_rule" => tr!("Klärung"),
+        "verify" => tr!("Prüfmenge"),
+        "ai_second_vote" => tr!("zweite Stimme nach KI-Screening"),
+        "roles" => tr!("Rollen"),
+        other => other.to_string(),
     }
 }
 

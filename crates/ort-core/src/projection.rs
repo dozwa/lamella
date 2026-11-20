@@ -150,6 +150,10 @@ pub struct StageConfig {
     pub list_origin: Option<String>,
     /// Einträge, die eine frühere, geschlossene Runde ohne Entscheidung ließ.
     pub carried: i64,
+    /// Ob ein KI-Screening eine zweite Stimme auslöst (ältere Stufen: ja).
+    pub ai_second_vote: bool,
+    /// Bei `single_verified`: wer die erste Stimme gibt und wer prüft. Ohne Angabe jede Person beides.
+    pub roles: Option<Roles>,
     /// Jeder Ausschluss braucht genau einen Hauptgrund aus den Kriterien der Stufe.
     pub reason_required: bool,
     /// Formular einer Formular-Stufe; Screening-Stufen haben keines.
@@ -163,6 +167,24 @@ impl StageConfig {
     pub fn is_sample(&self) -> bool {
         matches!(self.scope.as_deref(), Some("sample" | "list"))
     }
+}
+
+/// Rollen in einer Runde mit „eine Stimme, zweite Person prüft“.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Roles {
+    /// Geben die erste Stimme zu jedem Eintrag.
+    pub first: Vec<Uuid>,
+    /// Geben die zweite Stimme, wo die Prüfmenge oder ein KI-Screening sie verlangt.
+    pub second: Vec<Uuid>,
+}
+
+/// Eine Änderung der Regeln einer offenen Runde, mit Begründung.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RuleChange {
+    pub fields: Vec<String>,
+    pub reason: String,
+    pub by: Uuid,
+    pub at: String,
 }
 
 /// Zweite Stimme für Ausschlüsse bei der Regel `single_verified`.
@@ -275,6 +297,8 @@ pub struct StageState {
     pub ai_screenings: BTreeMap<Uuid, AiScreening>,
     /// Zurückgenommene KI-Screenings mit ihrem letzten Stand, damit sie sich wiederherstellen lassen.
     pub ai_withdrawn: BTreeMap<Uuid, AiScreening>,
+    /// Änderungen der Regeln, seit die Runde geöffnet wurde; `config` zeigt den Stand danach.
+    pub rule_changes: Vec<RuleChange>,
     /// Erweiterungen der Prüfmenge bei `single_verified`, je Vermerk (`extension`). Jeder Eintrag
     /// darin braucht eine zweite Stimme, gleich wie die erste entschied.
     pub extensions: BTreeMap<Uuid, Extension>,
@@ -378,6 +402,8 @@ impl StageState {
             verify: p.get("verify").and_then(|v| serde_json::from_value(v.clone()).ok()),
             list_origin: s("list_origin"),
             carried: i("carried").unwrap_or(0),
+            ai_second_vote: p.get("ai_second_vote").and_then(Value::as_bool).unwrap_or(true),
+            roles: p.get("roles").and_then(|v| serde_json::from_value(v.clone()).ok()),
             reason_required: p.get("reason_required").and_then(Value::as_bool).unwrap_or(false),
             form_id: s("form_id").and_then(|id| Uuid::parse_str(&id).ok()),
             form_version: i("form_version"),
@@ -394,6 +420,7 @@ impl StageState {
             subsets: Subsets::build(&events),
             ai_screenings: BTreeMap::new(),
             ai_withdrawn: BTreeMap::new(),
+            rule_changes: Vec::new(),
             extensions: BTreeMap::new(),
         };
         for e in events {
@@ -430,6 +457,30 @@ impl StageState {
                 }
                 ("RecordFlaggedUndecidable", Some(record)) => *state.flags.entry(record).or_default() += 1,
                 // Innerhalb einer Kette in der Reihenfolge von `seq`: Der spätere Vorschlag ersetzt den früheren.
+                ("StageRulesChanged", _) => {
+                    let changes = e.payload.get("changes").cloned().unwrap_or_default();
+                    let c = &mut state.config;
+                    let mut fields = Vec::new();
+                    for (key, value) in changes.as_object().into_iter().flatten() {
+                        match key.as_str() {
+                            "decision_rule" => value.as_str().into_iter().for_each(|v| c.decision_rule = v.to_string()),
+                            "conflict_rule" => value.as_str().into_iter().for_each(|v| c.conflict_rule = v.to_string()),
+                            "min_reviewers" => value.as_i64().into_iter().for_each(|v| c.min_reviewers = v),
+                            "maybe_as" => c.maybe_as = value.as_str().map(str::to_string),
+                            "verify" => c.verify = serde_json::from_value(value.clone()).ok(),
+                            "ai_second_vote" => value.as_bool().into_iter().for_each(|v| c.ai_second_vote = v),
+                            "roles" => c.roles = serde_json::from_value(value.clone()).ok(),
+                            _ => continue,
+                        }
+                        fields.push(key.clone());
+                    }
+                    state.rule_changes.push(RuleChange {
+                        fields,
+                        reason: e.payload_str("reason").unwrap_or_default().to_string(),
+                        by: e.actor_id,
+                        at: e.occurred_at.clone(),
+                    });
+                }
                 ("VerificationExtended", _) => {
                     let Some(id) = e.payload_str("extension").and_then(|v| Uuid::parse_str(v).ok()) else { continue };
                     let records: BTreeSet<String> = string_list(e.payload.get("records")).into_iter().collect();
@@ -631,7 +682,7 @@ impl StageState {
         } || self.extended(record_id);
         // Ein KI-Screening darf nur hinzufügen: Schließt es ein, was die erste Stimme ausschließt,
         // entscheidet das nicht die KI, sondern eine zweite Person.
-        verify || (excluded && self.ai_includes(record_id))
+        verify || (excluded && self.config.ai_second_vote && self.ai_includes(record_id))
     }
 
     /// Ob der Eintrag nur wegen eines KI-Screenings eine zweite Stimme bekam und die zweite Person ihn
@@ -645,7 +696,8 @@ impl StageState {
     /// Ob der Eintrag nur wegen eines KI-Screenings eine zweite Stimme braucht oder bekam: Die KI
     /// schließt ihn ein, die Prüfmenge verlangte keine zweite Stimme, und die erste Stimme schließt aus.
     pub fn ai_triggered(&self, record_id: &str) -> bool {
-        if self.config.decision_rule != "single_verified" || !self.ai_includes(record_id) {
+        if self.config.decision_rule != "single_verified" || !self.config.ai_second_vote || !self.ai_includes(record_id)
+        {
             return false;
         }
         let covered =
@@ -654,11 +706,13 @@ impl StageState {
     }
 
     /// Stimmen zu einem Eintrag in der Reihenfolge, in der entschieden wurde.
+    /// Mit Rollen kommt die Stimme der ersten Person zuerst, gleich wann sie abgegeben wurde.
     pub fn ordered_votes(&self, record_id: &str) -> Vec<&VoteInfo> {
-        let mut votes: Vec<&VoteInfo> =
-            self.votes.iter().filter(|((r, _), _)| r == record_id).map(|(_, v)| v).collect();
-        votes.sort_by_key(|v| v.order_key());
-        votes
+        let mut votes: Vec<(&Uuid, &VoteInfo)> =
+            self.votes.iter().filter(|((r, _), _)| r == record_id).map(|((_, a), v)| (a, v)).collect();
+        let first = |a: &Uuid| self.config.roles.as_ref().is_some_and(|r| r.first.contains(a));
+        votes.sort_by_key(|(a, v)| (!first(a), v.order_key()));
+        votes.into_iter().map(|(_, v)| v).collect()
     }
 
     /// Entscheidung einer Stimme nach der Maybe-Regel der Stufe.
@@ -701,6 +755,18 @@ impl StageState {
             self.votes.iter().filter(|((r, _), _)| r == record_id).map(|((_, a), v)| (a, v)).collect();
         if votes.iter().any(|(a, _)| *a == actor) {
             return false;
+        }
+        // Mit Rollen: Die erste Stimme kommt von den Ersten, die zweite von den Prüfenden.
+        if let (Some(roles), "single_verified") = (&self.config.roles, self.config.decision_rule.as_str()) {
+            let first = votes.iter().find(|(a, _)| roles.first.contains(a)).map(|(_, v)| *v);
+            return match first {
+                None => roles.first.contains(actor),
+                Some(v) => {
+                    roles.second.contains(actor)
+                        && votes.len() == 1
+                        && self.needs_second_vote(record_id, self.mapped(v) == "exclude")
+                }
+            };
         }
         let mapped = |v: &VoteInfo| match (&self.config.maybe_as, v.decision.as_str()) {
             (Some(to), "maybe") => to.clone(),

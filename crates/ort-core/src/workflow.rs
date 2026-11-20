@@ -70,6 +70,36 @@ pub struct Rules {
     pub maybe_as: Rule<Option<String>>,
     pub conflict_rule: Rule<String>,
     pub blind: Rule<bool>,
+    /// Bei „eine Stimme, zweite Person prüft“: welche Ausschlüsse eine zweite Stimme brauchen.
+    #[serde(default = "default_verify")]
+    pub verify: Rule<VerifyRule>,
+    /// Jeder Ausschluss braucht einen Hauptgrund. Eine Station, die das verlangt, behält es.
+    #[serde(default = "default_off")]
+    pub reason_required: Rule<bool>,
+    /// Schließt ein KI-Screening außerhalb der App ein, was die erste Stimme ausschloss, braucht der
+    /// Eintrag eine zweite Stimme.
+    #[serde(default = "default_on")]
+    pub ai_second_vote: Rule<bool>,
+}
+
+/// Vorgabe für die Prüfmenge: alle Ausschlüsse oder ein Anteil davon. Eine Liste gibt es nur je Runde.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VerifyRule {
+    pub scope: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<i64>,
+}
+
+fn default_verify() -> Rule<VerifyRule> {
+    Rule { value: VerifyRule { scope: "all".into(), percent: None }, editable: true }
+}
+
+fn default_off() -> Rule<bool> {
+    Rule { value: false, editable: true }
+}
+
+fn default_on() -> Rule<bool> {
+    Rule { value: true, editable: true }
 }
 
 /// Abweichungen einer Station von den Regeln der Vorlage.
@@ -85,6 +115,12 @@ pub struct RuleOverrides {
     pub conflict_rule: Option<Rule<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blind: Option<Rule<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verify: Option<Rule<VerifyRule>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_required: Option<Rule<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_second_vote: Option<Rule<bool>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -187,6 +223,14 @@ fn check_rules(
     Ok(())
 }
 
+fn check_verify(v: &VerifyRule) -> Check {
+    match (v.scope.as_str(), v.percent) {
+        ("all", _) => Ok(()),
+        ("sample", Some(p)) if (1..=100).contains(&p) => Ok(()),
+        _ => Err(tr!("Die Prüfmenge ist „alle Ausschlüsse“ oder ein Anteil zwischen 1 und 100 Prozent.")),
+    }
+}
+
 impl Template {
     /// Liest eine Vorlage und prüft, dass diese App-Version jeden Teil versteht.
     pub fn parse(value: &Value) -> std::result::Result<Template, String> {
@@ -207,6 +251,12 @@ impl Template {
             r.maybe_as.value.as_deref(),
             Some(&r.conflict_rule.value),
         )?;
+        check_verify(&r.verify.value)?;
+        for station in &self.stations {
+            if let Some(v) = station.rules.as_ref().and_then(|o| o.verify.as_ref()) {
+                check_verify(&v.value)?;
+            }
+        }
         if self.stations.is_empty() {
             return Err(tr!("Die Vorlage hat keine Stationen."));
         }
@@ -307,6 +357,19 @@ impl Template {
             if let Some(r) = &o.blind {
                 rules.blind = r.clone();
             }
+            if let Some(r) = &o.verify {
+                rules.verify = r.clone();
+            }
+            if let Some(r) = &o.reason_required {
+                rules.reason_required = r.clone();
+            }
+            if let Some(r) = &o.ai_second_vote {
+                rules.ai_second_vote = r.clone();
+            }
+        }
+        // Verlangt die Station selbst einen Hauptgrund, bleibt es dabei.
+        if station.reason_required {
+            rules.reason_required = Rule { value: true, editable: false };
         }
         rules
     }
@@ -869,7 +932,7 @@ impl Workflow {
                     sample_size: input.and_then(|i| i.sample_size),
                     source_stage,
                     rules: self.template.rules_for(station),
-                    reason_required: station.reason_required,
+                    reason_required: self.template.rules_for(station).reason_required.value,
                 }
             });
             out.push(StationView {

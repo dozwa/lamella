@@ -1152,3 +1152,5 @@ button.small { height: 26px; padding: 0 10px; }
 .link-button { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 .lead-decision { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .lead-decision input { min-width: 220px; }
+.roles-picker { display: flex; gap: 24px; flex-wrap: wrap; }
+.roles-picker > div { display: flex; flex-direction: column; gap: 4px; }

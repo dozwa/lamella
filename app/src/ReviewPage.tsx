@@ -6,6 +6,7 @@ import {
   api,
   BUNDLE_FILTER,
   RecordMatch,
+  Roles,
   TABLE_FILTER,
   canManage,
   canVote,
@@ -37,7 +38,7 @@ import { capital, formatNumber, t, tn, tx } from "./i18n";
 import { folder, inFolder } from "./settings";
 import { ProjectSettingsTab } from "./SettingsPage";
 import { RegistrationTab } from "./Registration";
-import { RulesGroup } from "./Rules";
+import { RolesPicker, RulesGroup } from "./Rules";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
@@ -398,12 +399,14 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [blind, setBlind] = useState(rules.blind.value);
   const [minReviewers, setMinReviewers] = useState(rules.min_reviewers.value);
   const [maybeAs, setMaybeAs] = useState(rules.maybe_as.value ?? "");
-  const [verifyScope, setVerifyScope] = useState<"all" | "sample" | "list">("all");
+  const [verifyScope, setVerifyScope] = useState<"all" | "sample" | "list">(rules.verify?.value.scope ?? "all");
+  const [aiSecondVote, setAiSecondVote] = useState(rules.ai_second_vote?.value ?? true);
+  const [roles, setRoles] = useState<Roles>({ first: [], second: [] });
   const [listed, setListed] = useState<RecordMatch | null>(null);
   const [verifyListed, setVerifyListed] = useState<RecordMatch | null>(null);
   const [listOrigin, setListOrigin] = useState("");
   const [verifyOrigin, setVerifyOrigin] = useState("");
-  const [verifyPercent, setVerifyPercent] = useState(20);
+  const [verifyPercent, setVerifyPercent] = useState(rules.verify?.value.percent ?? 20);
   const [reasonRequired, setReasonRequired] = useState(defaults.reason_required);
   // Eine weitere Runde kann das KI-Screening der früheren Runden mitnehmen.
   const [carryAi, setCarryAi] = useState(true);
@@ -435,6 +438,8 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
         : null,
       reason_required: reasonRequired,
       carry_ai: !isForm && defaults.round > 1 && carryAi,
+      ai_second_vote: aiSecondVote,
+      roles: single && !isForm && roles.first.length > 0 ? roles : null,
     });
   }
 
@@ -510,7 +515,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
               <small>{t("Die zweite Person sieht die Ausschlüsse; die Stufe ist nicht verblindet")}</small>
             </label>
             <span className="inline-actions">
-              <select id="stage-verify" value={verifyScope} onChange={(e) => setVerifyScope(e.target.value as "all" | "sample" | "list")}>
+              <select id="stage-verify" value={verifyScope} onChange={(e) => setVerifyScope(e.target.value as "all" | "sample" | "list")} disabled={rules.verify && !rules.verify.editable}>
                 <option value="all">{t("alle Ausschlüsse")}</option>
                 <option value="sample">{t("eine Stichprobe der Ausschlüsse")}</option>
                 <option value="list">{t("eine vorgegebene Liste, gleich wie entschieden")}</option>
@@ -531,6 +536,20 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
               <ListPicker review={review} value={verifyListed} onChange={setVerifyListed} />
             </Row>
           )}
+          <Row>
+            <label>
+              {t("Rollen")}
+              <small>{t("Ohne Auswahl bei „Erste Stimme“ gibt jede Person die erste oder zweite Stimme")}</small>
+            </label>
+            <RolesPicker members={review.members} value={roles} onChange={setRoles} />
+          </Row>
+          <Row>
+            <label htmlFor="stage-ai-second">
+              {t("KI-Screening löst zweite Stimme aus")}
+              <small>{t("Schließt ein KI-Screening ein, was die erste Stimme ausschloss, prüft eine zweite Person")}</small>
+            </label>
+            <input id="stage-ai-second" type="checkbox" className="switch" checked={aiSecondVote} onChange={(e) => setAiSecondVote(e.target.checked)} disabled={rules.ai_second_vote && !rules.ai_second_vote.editable} />
+          </Row>
           {verifyScope === "list" && (
             <Row>
               <label htmlFor="stage-verify-origin">
@@ -582,7 +601,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
                 : hasReasons ? t("genau ein Kürzel aus den Ausschlusskriterien") : t("dafür fehlen Ausschlusskriterien mit Kürzel")}
             </small>
           </label>
-          <input id="stage-reason" type="checkbox" className="switch" checked={reasonRequired} onChange={(e) => setReasonRequired(e.target.checked)} disabled={defaults.reason_required} />
+          <input id="stage-reason" type="checkbox" className="switch" checked={reasonRequired} onChange={(e) => setReasonRequired(e.target.checked)} disabled={rules.reason_required ? !rules.reason_required.editable : defaults.reason_required} />
         </Row>}
         {!isForm && defaults.round > 1 && (
           <Row>

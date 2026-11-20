@@ -80,6 +80,9 @@ export interface Stage {
   decision_rule: string;
   conflict_rule: string;
   verify: Verify | null;
+  ai_second_vote: boolean;
+  roles: Roles | null;
+  rule_changes: RuleChange[];
   /** Bei `scope = "list"`: wie die Liste der Einträge entstand. */
   list_origin?: string | null;
   reason_required: boolean;
@@ -134,6 +137,40 @@ export interface Rules {
   maybe_as: Rule<string | null>;
   conflict_rule: Rule<string>;
   blind: Rule<boolean>;
+  /** Vorgabe für die Prüfmenge bei „eine Stimme, zweite Person prüft“. */
+  verify: Rule<VerifyRule>;
+  reason_required: Rule<boolean>;
+  /** Ob ein KI-Screening eine zweite Stimme auslöst. */
+  ai_second_vote: Rule<boolean>;
+}
+
+export interface VerifyRule {
+  scope: "all" | "sample";
+  percent?: number | null;
+}
+
+/** Wer in einer Runde die erste Stimme gibt und wer prüft. */
+export interface Roles {
+  first: string[];
+  second: string[];
+}
+
+/** Änderungen an den Regeln einer offenen Runde; was fehlt, bleibt. */
+export interface RuleChanges {
+  decision_rule?: string;
+  min_reviewers?: number;
+  maybe_as?: string;
+  conflict_rule?: string;
+  verify?: Verify;
+  ai_second_vote?: boolean;
+  roles?: Roles;
+}
+
+export interface RuleChange {
+  fields: string[];
+  reason: string;
+  by: string;
+  at: string;
 }
 
 /** Abweichungen einer Station von den Regeln des Projekts; fehlt ein Feld, gilt das Projekt. */
@@ -916,6 +953,8 @@ export interface StageParams {
   list_origin?: string;
   /** KI-Screenings früherer Runden dieser Station übernehmen. */
   carry_ai?: boolean;
+  ai_second_vote?: boolean | null;
+  roles?: Roles | null;
 }
 
 export const RULE_LABEL: Record<string, string> = {
@@ -1324,6 +1363,8 @@ export const api = {
     call<ExtensionPreview>("verification_extend", { reviewId, stageId, spec, apply }),
   withdrawExtension: (reviewId: string, stageId: string, extension: string) =>
     call<void>("verification_withdraw", { reviewId, stageId, extension }),
+  changeStageRules: (reviewId: string, stageId: string, changes: RuleChanges, reason: string) =>
+    call<Stage>("stage_rules_change", { reviewId, stageId, changes, reason }),
   rules: (reviewId: string) => call<RulesView>("rules_get", { reviewId }),
   setRules: (reviewId: string, defaults: Rules, stations: Record<string, RuleOverrides>, changeNote: string) =>
     call<number>("rules_set", { reviewId, defaults, stations, changeNote }),

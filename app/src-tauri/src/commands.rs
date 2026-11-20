@@ -22,7 +22,7 @@ use ort_core::search::Search;
 use ort_core::service::{
     AiScreeningImport, AiScreeningMeta, ChainReport, Conflict, DuplicateList, ExtendSpec, ExtensionPreview,
     ImportSource, NextRecord, OpenStage, PairDecision, RecordDetail, RecordFilter, RecordList, ReviewDetail,
-    ReviewListItem, RulesView, SearchView, Snapshot, StageDetail, StageView, Summary, VoteImport,
+    ReviewListItem, RuleChanges, RulesView, SearchView, Snapshot, StageDetail, StageView, Summary, VoteImport,
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
@@ -676,6 +676,18 @@ pub async fn votes_carry(
     apply: bool,
 ) -> Res<VoteImport> {
     open(&state, &review_id)?.carry_votes(&uuid(&stage_id)?, &uuid(&from_stage)?, apply).map_err(err)
+}
+
+/// Ändert die Regeln einer offenen Runde mit Begründung.
+#[tauri::command]
+pub async fn stage_rules_change(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    changes: RuleChanges,
+    reason: String,
+) -> Res<StageView> {
+    open(&state, &review_id)?.change_stage_rules(&uuid(&stage_id)?, &changes, &reason).map_err(err)
 }
 
 #[tauri::command]

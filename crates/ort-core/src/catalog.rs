@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 43] = [
+pub static CATALOG: [Spec; 44] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -163,6 +163,15 @@ pub static CATALOG: [Spec; 43] = [
         writer: Writer::Write,
         stage: StageRule::Open,
         check: record_flagged,
+    },
+    Spec {
+        name: "StageRulesChanged",
+        label: "Regeln der Runde geändert",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: stage_rules_changed,
     },
     Spec {
         name: "VerificationExtended",
@@ -985,6 +994,10 @@ fn stage_instance_opened(p: &Value) -> Check {
     optional(p, "form_version", |p, key| integer(p, key, 1))?;
     optional(p, "list_origin", is_text)?;
     optional(p, "carried", |p, key| integer(p, key, 1))?;
+    optional(p, "ai_second_vote", |p, key| match p[key].is_boolean() {
+        true => Ok(()),
+        false => Err(tr!("Feld „{}“ ist kein Wahrheitswert.", key)),
+    })?;
     optional(p, "verify", |p, key| {
         let v = &p[key];
         optional(v, "origin", is_text).map_err(|e| tr!("Feld „{}“: {}", key, e))?;
@@ -1125,6 +1138,29 @@ fn ai_policy_set(p: &Value) -> Check {
 
 // Die Entscheidung heißt hier `suggested` und nicht `decision`: Ein Vorschlag ist keine Stimme, und die
 // Regeln für Ausschlussgründe gelten für ihn nicht.
+/// Felder, die sich in einer offenen Runde ändern lassen.
+pub const CHANGEABLE_RULES: [&str; 7] =
+    ["decision_rule", "min_reviewers", "maybe_as", "conflict_rule", "verify", "ai_second_vote", "roles"];
+
+/// Änderung der Regeln einer offenen Runde: die geänderten Felder und eine Begründung.
+fn stage_rules_changed(p: &Value) -> Check {
+    filled(p, "reason")?;
+    let changes = p.get("changes").and_then(Value::as_object).ok_or_else(|| tr!("Feld „changes“ fehlt."))?;
+    if changes.is_empty() || changes.keys().any(|k| !CHANGEABLE_RULES.contains(&k.as_str())) {
+        return Err(tr!("Feld „changes“ nennt keine oder eine unbekannte Regel."));
+    }
+    if let Some(v) = changes.get("decision_rule") {
+        one_of(&json!({"v": v}), "v", &DECISION_RULES)?;
+    }
+    if let Some(v) = changes.get("conflict_rule") {
+        one_of(&json!({"v": v}), "v", &CONFLICT_RULES)?;
+    }
+    if let Some(v) = changes.get("min_reviewers") {
+        integer(&json!({"v": v}), "v", 1)?;
+    }
+    Ok(())
+}
+
 /// Woher die Einträge einer Erweiterung der Prüfmenge kommen.
 pub const EXTENSION_SOURCES: [&str; 3] = ["random", "list", "all"];
 
