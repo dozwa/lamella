@@ -446,16 +446,26 @@ export function FormEntryPage() {
     setAi({ step: "loading", recordId });
     const id = requestId();
     aiRequest.current = id;
+    const failed = (e: unknown, file: boolean) => {
+      if (shown.current === recordId && aiRequest.current === id) setAi((now) => (now ? { step: "error", recordId, text: errorText(e), file } : now));
+    };
+    // Erst die Datei: Was an ihr scheitert, behebt kein zweiter Versuch und keine Einstellung der KI.
+    let pages: string[];
     try {
-      const pages = await pdfPages(await api.readFulltext(reviewId, fulltext));
-      if (aiRequest.current !== id) return;
+      pages = await pdfPages(await api.readFulltext(reviewId, fulltext));
+    } catch (e) {
+      return failed(e, true);
+    }
+    if (aiRequest.current !== id) return;
+    if (!pages.join("").trim()) return failed(t("Aus diesem Volltext lässt sich kein Text lesen. Vermutlich ist es ein Scan ohne Textebene."), true);
+    try {
       const suggestion = await api.aiExtract(reviewId, stageId, recordId, fulltext, pages, id);
       // Abgebrochen: Die Antwort ist verworfen und steht nicht im Log.
       if (shown.current !== recordId || aiRequest.current !== id) return;
       setAi((now) => (now ? { step: "done", recordId, suggestion } : now));
       await load();
     } catch (e) {
-      if (shown.current === recordId && aiRequest.current === id) setAi((now) => (now ? { step: "error", recordId, text: errorText(e) } : now));
+      failed(e, false);
     }
   }
 

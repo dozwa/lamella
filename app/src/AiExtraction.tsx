@@ -13,7 +13,8 @@ import { Banner, Icon, Modal, Pill } from "./ui";
 /** Was der Dialog gerade zeigt. */
 export type ExtractionState =
   | { step: "loading"; recordId: string }
-  | { step: "error"; recordId: string; text: string }
+  /** `file`: Die Datei ließ sich nicht lesen oder hat keinen Text; an die KI ging nichts. */
+  | { step: "error"; recordId: string; text: string; file: boolean }
   | { step: "done"; recordId: string; suggestion: Extraction };
 
 const same = (a: FormValue | undefined, b: FormValue) => JSON.stringify(a ?? null) === JSON.stringify(b);
@@ -49,14 +50,21 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
     );
   }
   if (state.step === "error" || !suggestion) {
+    const file = state.step === "error" && state.file;
     return (
       <Modal
         title={t("KI-Vorschlag zur Extraktion")}
         onClose={onClose}
-        footer={<><button onClick={onClose}>{t("Schließen")}</button><button className="primary" onClick={onRetry}>{t("Erneut versuchen")}</button></>}
+        footer={file
+          ? <button className="primary" onClick={onClose}>{t("Schließen")}</button>
+          : <><button onClick={onClose}>{t("Schließen")}</button><button className="primary" onClick={onRetry}>{t("Erneut versuchen")}</button></>}
       >
         <Banner kind="error"><span className="ai-error">{state.step === "error" ? state.text : ""}</span></Banner>
-        <p className="muted">{t("Es wurde nichts vermerkt. Adresse, Modell und Schlüssel stehen in den Einstellungen unter „KI-Unterstützung“.")}</p>
+        <p className="muted">
+          {file
+            ? t("An die KI ging nichts, und es wurde nichts vermerkt. Ordne im Reiter „Volltexte“ eine lesbare Datei zu; die Werte lassen sich auch ohne KI eintragen.")
+            : t("Es wurde nichts vermerkt. Adresse, Modell und Schlüssel stehen in den Einstellungen unter „KI-Unterstützung“.")}
+        </p>
       </Modal>
     );
   }

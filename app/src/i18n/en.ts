@@ -941,6 +941,8 @@ export const en = {
   "{model} liest den Eintrag …": "{model} is reading the record …",
   "Erneut versuchen": "Try again",
   "Es wurde nichts vermerkt. Adresse, Modell und Schlüssel stehen in den Einstellungen unter „KI-Unterstützung“.": "Nothing was recorded. Address, model and key are in the settings under “AI support”.",
+  "Aus diesem Volltext lässt sich kein Text lesen. Vermutlich ist es ein Scan ohne Textebene.": "No text can be read from this full text. It is probably a scan without a text layer.",
+  "An die KI ging nichts, und es wurde nichts vermerkt. Ordne im Reiter „Volltexte“ eine lesbare Datei zu; die Werte lassen sich auch ohne KI eintragen.": "Nothing was sent to the AI and nothing was recorded. Assign a readable file in the “Full texts” tab; the values can also be entered without AI.",
   "Ablehnen": "Decline",
   "Übernehmen": "Accept",
   "Die KI hat keine Begründung genannt.": "The AI gave no rationale.",
