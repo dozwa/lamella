@@ -386,6 +386,14 @@ pub struct ZoteroConfirm {
     pub file: Option<PathBuf>,
 }
 
+/// Ergebnis einer Bestätigung: Zahl der zugeordneten Volltexte und die Einträge, deren PDF auf diesem
+/// Rechner nicht lesbar war.
+#[derive(Clone, Debug, Serialize)]
+pub struct ZoteroConfirmed {
+    pub assigned: usize,
+    pub missing: Vec<Uuid>,
+}
+
 /// Ordnet Einträge Zotero-Einträgen zu: gleiche DOI, sonst gleicher Titel (ab 95 %) bei passendem Jahr.
 pub fn match_zotero(records: &[RecordRow], items: &[ZoteroItem]) -> Vec<ZoteroSuggestion> {
     let by_doi: BTreeMap<String, &ZoteroItem> =
@@ -714,8 +722,10 @@ impl Review {
     }
 
     /// Hält bestätigte Zuordnungen zu Zotero fest. Einträge mit PDF gelten damit als beschafft; die
-    /// übrigen bleiben offen, sind aber dem Zotero-Eintrag zugeordnet. Gibt die Zahl der Volltexte zurück.
-    pub fn confirm_zotero(&self, list: &[ZoteroConfirm]) -> Result<usize> {
+    /// übrigen bleiben offen, sind aber dem Zotero-Eintrag zugeordnet. Liegt eine PDF nicht auf diesem
+    /// Rechner (in Zotero vorhanden, aber nicht heruntergeladen), bleibt auch dieser Eintrag offen und
+    /// steht in `missing`; die übrigen werden trotzdem zugeordnet.
+    pub fn confirm_zotero(&self, list: &[ZoteroConfirm]) -> Result<ZoteroConfirmed> {
         require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
         if list.is_empty() {
             return Err(invalid(tr!("Keine Zuordnung gewählt.")));
@@ -724,15 +734,16 @@ impl Review {
             return Err(invalid(tr!("Es ist keine Zotero-Bibliothek verknüpft.")));
         }
         let mut payloads = Vec::new();
+        let mut missing = Vec::new();
         for item in list {
             self.require_record(&item.record_id)?;
-            if let (Some(key), Some(file)) = (&item.attachment_key, &item.file) {
-                let (sha256, size) = hash_file(file)
-                    .map_err(|_| not_found(tr!("Die Datei aus Zotero ist nicht lesbar: {}", file.display())))?;
-                payloads.push(json!({
+            let Some(key) = &item.attachment_key else { continue };
+            match item.file.as_deref().map(hash_file) {
+                Some(Ok((sha256, size))) => payloads.push(json!({
                     "record_id": item.record_id.to_string(), "status": "retrieved", "origin": "zotero",
                     "zotero_key": key, "sha256": sha256, "size": size,
-                }));
+                })),
+                _ => missing.push(item.record_id),
             }
         }
         let tx = self.store.conn().unchecked_transaction()?;
@@ -741,12 +752,12 @@ impl Review {
                 chunk.iter().map(|i| json!({"record_id": i.record_id.to_string(), "item_key": i.item_key})).collect();
             self.append("ZoteroItemMapped", None, json!({ "items": items }))?;
         }
-        let n = payloads.len();
+        let assigned = payloads.len();
         for payload in payloads {
             self.append("FullTextStatusSet", None, payload)?;
         }
         tx.commit()?;
-        Ok(n)
+        Ok(ZoteroConfirmed { assigned, missing })
     }
 
     /// Stand des Volltexts zu einem Eintrag.

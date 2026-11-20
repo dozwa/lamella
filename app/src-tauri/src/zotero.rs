@@ -31,11 +31,16 @@ pub struct Library {
 }
 
 fn get(path: &str) -> Result<String, String> {
+    get_known(path)?.ok_or_else(|| tr!("Zotero kennt diese Bibliothek, Collection oder Datei nicht (mehr)."))
+}
+
+/// Wie `get`, aber ohne Fehler, wenn Zotero die Adresse nicht kennt (404).
+fn get_known(path: &str) -> Result<Option<String>, String> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).redirects(0).build();
     match agent.get(&format!("{BASE}{path}")).set("Zotero-API-Version", "3").call() {
-        Ok(response) => response.into_string().map_err(|e| tr!("Antwort von Zotero nicht lesbar: {}", e)),
+        Ok(response) => response.into_string().map(Some).map_err(|e| tr!("Antwort von Zotero nicht lesbar: {}", e)),
         Err(ureq::Error::Status(403, _)) => Err(tr!("In Zotero ist die lokale Schnittstelle ausgeschaltet. Schalte sie in den Zotero-Einstellungen unter „Erweitert“ ein: „Anderen Anwendungen auf diesem Computer erlauben, mit Zotero zu kommunizieren“.")),
-        Err(ureq::Error::Status(404, _)) => Err(tr!("Zotero kennt diese Bibliothek, Collection oder Datei nicht (mehr).")),
+        Err(ureq::Error::Status(404, _)) => Ok(None),
         Err(ureq::Error::Status(code, _)) => Err(tr!("Zotero meldet einen Fehler ({}).", code)),
         Err(ureq::Error::Transport(_)) => Err(tr!("Zotero antwortet nicht. Starte Zotero (ab Version 7) auf diesem Rechner und versuche es erneut.")),
     }
@@ -174,12 +179,18 @@ pub fn path_from_file_url(url: &str) -> Option<PathBuf> {
 
 /// Pfad eines Anhangs auf diesem Rechner, wie Zotero ihn meldet.
 pub fn file_path(link: &ZoteroLink, attachment_key: &str) -> Result<PathBuf, String> {
+    local_file(link, attachment_key)?.ok_or_else(|| tr!("Zotero hat für diesen Anhang keine lokale Datei."))
+}
+
+/// Wie `file_path`, aber `None`, wenn Zotero zu dem Anhang keine lokale Datei nennt. Ein Fehler ist nur,
+/// was alle Anhänge träfe (Zotero läuft nicht, Schnittstelle aus).
+pub fn local_file(link: &ZoteroLink, attachment_key: &str) -> Result<Option<PathBuf>, String> {
     if !ort_core::catalog::is_zotero_key(attachment_key) {
         return Err(tr!("Ungültiger Zotero-Schlüssel."));
     }
     let prefix = prefix(&link.library_type, link.library_id);
-    let url = get(&format!("{prefix}/items/{attachment_key}/file/view/url"))?;
-    path_from_file_url(&url).ok_or_else(|| tr!("Zotero hat für diesen Anhang keine lokale Datei."))
+    let url = get_known(&format!("{prefix}/items/{attachment_key}/file/view/url"))?;
+    Ok(url.as_deref().and_then(path_from_file_url))
 }
 
 #[cfg(test)]

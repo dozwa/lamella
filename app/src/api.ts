@@ -608,6 +608,12 @@ export interface FileSuggestion {
   similarity: number;
 }
 
+/** Ergebnis einer Bestätigung: zugeordnete Volltexte und Einträge, deren PDF hier nicht lesbar war. */
+export interface ZoteroConfirmed {
+  assigned: number;
+  missing: string[];
+}
+
 export interface ZoteroSuggestion {
   record_id: string;
   title: string;
@@ -1124,7 +1130,7 @@ export const api = {
   linkZotero: (reviewId: string, link: ZoteroLink) => call<void>("zotero_link", { reviewId, link }),
   zoteroSuggestions: (reviewId: string) => call<ZoteroSuggestion[]>("zotero_suggestions", { reviewId }),
   confirmZotero: (reviewId: string, list: { record_id: string; item_key: string; attachment_key: string | null }[]) =>
-    call<number>("zotero_confirm", { reviewId, list }),
+    call<ZoteroConfirmed>("zotero_confirm", { reviewId, list }),
 
   openStage: (reviewId: string, params: StageParams) => call<Stage>("stage_open", { reviewId, params }),
   stage: (reviewId: string, stageId: string) => call<StageDetail>("stage_detail", { reviewId, stageId }),

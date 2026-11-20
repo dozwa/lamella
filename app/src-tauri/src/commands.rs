@@ -8,7 +8,8 @@ use ort_core::exchange::{self, Bundle, MergeReport};
 use ort_core::extraction::ExtractionInfo;
 use ort_core::forms::{Form, FormEntryView, FormStageView, FormsView, Frequency};
 use ort_core::fulltext::{
-    Assign, FileProblem, FullTextOverview, Location, Suggestion, ZoteroConfirm, ZoteroLink, ZoteroSuggestion,
+    Assign, FileProblem, FullTextOverview, Location, Suggestion, ZoteroConfirm, ZoteroConfirmed, ZoteroLink,
+    ZoteroSuggestion,
 };
 use ort_core::guidance::{self, Guideline};
 use ort_core::highlights::{Highlight, NewHighlight};
@@ -418,14 +419,19 @@ pub async fn zotero_suggestions(state: State<'_, AppState>, review_id: String) -
 }
 
 /// Bestätigt Zuordnungen. Den Pfad der PDF fragt die App bei Zotero ab; die Oberfläche nennt nur Schlüssel.
+/// Fehlt eine PDF auf diesem Rechner, bleibt nur dieser Eintrag offen.
 #[tauri::command]
-pub async fn zotero_confirm(state: State<'_, AppState>, review_id: String, list: Vec<ZoteroConfirm>) -> Res<usize> {
+pub async fn zotero_confirm(
+    state: State<'_, AppState>,
+    review_id: String,
+    list: Vec<ZoteroConfirm>,
+) -> Res<ZoteroConfirmed> {
     let review = open(&state, &review_id)?;
     let link = linked_zotero(&review)?;
     let mut confirmed = Vec::new();
     for mut item in list {
         item.file = match &item.attachment_key {
-            Some(key) => Some(zotero::file_path(&link, key)?),
+            Some(key) => zotero::local_file(&link, key)?,
             None => None,
         };
         confirmed.push(item);

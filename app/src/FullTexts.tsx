@@ -161,8 +161,16 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
   const confirmZotero = (chosen: ZoteroSuggestion[]) => {
     setZotero(null);
     return run(async () => {
-      const n = await api.confirmZotero(review.id, chosen.map((s) => ({ record_id: s.record_id, item_key: s.item_key, attachment_key: s.attachment_key })));
-      return t("{n} Einträge Zotero zugeordnet, {pdf} davon mit PDF.", { n: chosen.length, pdf: n });
+      const done = await api.confirmZotero(review.id, chosen.map((s) => ({ record_id: s.record_id, item_key: s.item_key, attachment_key: s.attachment_key })));
+      const text = t("{n} Einträge Zotero zugeordnet, {pdf} davon mit PDF.", { n: chosen.length, pdf: done.assigned });
+      if (done.missing.length === 0) return text;
+      // Die PDF ist in Zotero bekannt, liegt aber nicht auf diesem Rechner: mit Titel nennen, der Rest ist zugeordnet.
+      const titles = chosen.filter((s) => done.missing.includes(s.record_id)).map((s) => `„${s.title}“`);
+      return text + " " + tn(
+        "Bei {n} Eintrag liegt die PDF nicht auf diesem Rechner; er bleibt offen. Lade sie in Zotero herunter und suche erneut: {titles}",
+        "Bei {n} Einträgen liegt die PDF nicht auf diesem Rechner; sie bleiben offen. Lade sie in Zotero herunter und suche erneut: {titles}",
+        done.missing.length, { titles: titles.join("; ") },
+      );
     });
   };
   const linkZotero = () => {

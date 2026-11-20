@@ -664,7 +664,7 @@ export function installMock() {
         list.forEach((item) => Object.assign(ftRowOf(item.record_id) ?? {}, item.attachment_key
           ? { fulltext: { ...fulltextOf(""), origin: "zotero", zotero_key: item.attachment_key }, zotero_item: item.item_key }
           : { zotero_item: item.item_key }));
-        return list.filter((item) => item.attachment_key).length;
+        return { assigned: list.filter((item) => item.attachment_key).length, missing: [] };
       }
       case "chain_verify": return { n_events: 214, n_bad: 0, problems: [], ok: true };
       case "plugin:dialog|open": case "plugin:dialog|save": return null;

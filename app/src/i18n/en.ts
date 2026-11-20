@@ -857,6 +857,10 @@ export const en = {
   "{n} unvollständig": "{n} incomplete",
   "{n} verblindet": "{n} blinded",
   "{n} Versionen anzeigen": "Show {n} versions",
+  "Bei {n} Eintrag liegt die PDF nicht auf diesem Rechner; er bleibt offen. Lade sie in Zotero herunter und suche erneut: {titles}": {
+    one: "For {n} record the PDF is not on this computer; it stays open. Download it in Zotero and search again: {titles}",
+    other: "For {n} records the PDF is not on this computer; they stay open. Download them in Zotero and search again: {titles}",
+  },
   "{n} Volltext zugeordnet.": { one: "{n} full text assigned.", other: "{n} full texts assigned." },
   "{n} von {total} entschieden": "{n} of {total} decided",
   "{n} Vorschlag": { one: "{n} suggestion", other: "{n} suggestions" },

@@ -7,9 +7,10 @@ use ort_core::error::Error;
 use ort_core::exchange::{
     create_from_package, export_package, export_return, identity_file, merge, read_identity_file, Bundle,
 };
-use ort_core::fulltext::ZoteroLink;
+use ort_core::fulltext::{ZoteroConfirm, ZoteroLink};
 use ort_core::Review;
 use serde_json::json;
+use uuid::Uuid;
 
 /// Team mit offener, verblindeter Stufe; r1 hat zwei Records bewertet.
 fn screened() -> (Team, uuid::Uuid) {
@@ -324,6 +325,29 @@ fn fulltext_status_needs_write_rights_and_zotero_links_need_the_lead() {
     assert!(matches!(t.viewer.set_fulltext_unavailable(&record, "x"), Err(Error::Forbidden(_))));
     assert!(matches!(t.r1.link_zotero(&zotero), Err(Error::Forbidden(_))));
     assert!(matches!(t.r1.confirm_zotero(&[]), Err(Error::Forbidden(_))));
+
+    // Eine PDF, die auf diesem Rechner fehlt, hält die übrigen Zuordnungen nicht auf.
+    let others: Vec<Uuid> = t.owner.records(None, false).unwrap()[1..3].iter().map(|r| r.id).collect();
+    let pdf = t.dir.path().join("da.pdf");
+    std::fs::write(&pdf, b"%PDF-1.4 Test").unwrap();
+    let confirm = |record: Uuid, item: &str, key: &str, file: std::path::PathBuf| ZoteroConfirm {
+        record_id: record,
+        item_key: item.into(),
+        attachment_key: Some(key.into()),
+        file: Some(file),
+    };
+    let list = [
+        confirm(others[0], "ITEM2345", "PDFA2345", pdf),
+        confirm(others[1], "ITEM2346", "PDFA2346", t.dir.path().join("nicht-geladen.pdf")),
+    ];
+    let done = t.owner.confirm_zotero(&list).unwrap();
+    assert_eq!((done.assigned, done.missing.as_slice()), (1, &others[1..]));
+    let state_of = |id: &Uuid| t.owner.fulltext_of(id).unwrap().map(|f| f.status);
+    assert_eq!(state_of(&others[0]).as_deref(), Some("retrieved"));
+    assert_eq!(state_of(&others[1]), None, "bleibt offen");
+    let events = t.owner.events().unwrap();
+    let mapped_now = events.iter().rfind(|e| e.event_type == "ZoteroItemMapped").unwrap();
+    assert_eq!(mapped_now.payload["items"].as_array().unwrap().len(), 2, "dem Zotero-Eintrag sind beide zugeordnet");
 
     // Falsche Rolle an der App vorbei, und ein Pfad, der aus dem Ordner herausführt.
     let forged = [
