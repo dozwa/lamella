@@ -96,6 +96,21 @@ export interface Verify {
   records?: string[];
 }
 
+/** Ergebnis einer Übernahme von Entscheidungen aus einer Datei; ohne `applied` nur die Vorschau. */
+export interface VoteImport {
+  n_rows: number;
+  filter_values: string[];
+  only: string | null;
+  cast: number;
+  revised: number;
+  unchanged: number;
+  repeated: number;
+  not_in_stage: number;
+  unmatched: string[];
+  invalid: string[];
+  applied: boolean;
+}
+
 /** Zeilen einer Datei, den Einträgen des Reviews zugeordnet. */
 export interface RecordMatch {
   ids: string[];
@@ -1194,6 +1209,8 @@ export const api = {
   fulltextUnavailable: (reviewId: string, recordId: string, reason: string) =>
     call<void>("fulltext_unavailable", { reviewId, recordId, reason }),
   resetFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_reset", { reviewId, recordId }),
+  importVotes: (reviewId: string, stageId: string, path: string, only: string | null, apply: boolean) =>
+    call<VoteImport>("votes_import", { reviewId, stageId, path, only, apply }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */

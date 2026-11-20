@@ -1020,7 +1020,13 @@ fn vote(p: &Value) -> Check {
     one_of(p, "decision", &["include", "exclude", "maybe"])?;
     optional(p, "primary_reason", filled)?;
     optional(p, "reasons", text_list)?;
-    optional(p, "note", is_text)
+    optional(p, "note", is_text)?;
+    // Aus einem anderen Programm übernommen: Tag der Entscheidung und Name der Datei.
+    optional(p, "decided_on", |p, key| match p[key].as_str().is_some_and(is_date) {
+        true => Ok(()),
+        false => Err(tr!("Feld „{}“ ist kein Datum der Form JJJJ-MM-TT.", key)),
+    })?;
+    optional(p, "imported_from", filled)
 }
 
 fn record_flagged(p: &Value) -> Check {

@@ -24,7 +24,9 @@ use crate::forms::PILOT_PER_TYPE;
 use crate::fulltext::FullText;
 use crate::import;
 use crate::matching;
-use crate::projection::{FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify, VoteInfo};
+use crate::projection::{
+    string_list, FinalDecision, MaybeMode, ReviewState, StageState, SuggestionInfo, Verify, VoteInfo,
+};
 use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
 use crate::store::{AssignmentRow, BatchRow, RecordKey, RecordRow, Store};
@@ -148,6 +150,30 @@ pub struct ImportSource {
     /// Ohne Angabe die neueste Version der Suche.
     #[serde(default)]
     pub search_version: Option<i64>,
+}
+
+/// Ergebnis einer Übernahme von Entscheidungen aus einer Datei (`Review::import_votes`).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct VoteImport {
+    pub n_rows: usize,
+    /// Werte der Spalte `stage`, falls die Datei mehrere Stufen enthält.
+    pub filter_values: Vec<String>,
+    pub only: Option<String>,
+    /// Neue Stimmen.
+    pub cast: usize,
+    /// Geänderte eigene Stimmen.
+    pub revised: usize,
+    /// Schon so abgegeben; bleiben unberührt.
+    pub unchanged: usize,
+    /// Weitere Zeilen zu einem Eintrag, der schon eine Zeile hatte; die letzte gilt.
+    pub repeated: usize,
+    /// Zeilen zu Einträgen, die nicht in dieser Stufe sind.
+    pub not_in_stage: usize,
+    pub unmatched: Vec<String>,
+    /// Zeilen, die nicht gelten können, mit Grund.
+    pub invalid: Vec<String>,
+    /// Ob die Stimmen geschrieben wurden oder nur gezählt.
+    pub applied: bool,
 }
 
 /// Was ein `RecordsImported` über seinen Import sagt.
@@ -1981,6 +2007,156 @@ impl Review {
         Ok(())
     }
 
+    /// Übernimmt die eigenen Entscheidungen aus der Datei eines anderen Programms, etwa Rayyan oder
+    /// Covidence, als eigene Stimmen. Jede Person liest nur ihre eigene Datei ein: Die Stimmen
+    /// tragen ihre Signatur, dazu den Tag der Entscheidung (`decided_on`) und den Dateinamen.
+    ///
+    /// Spalten: Kennung wie bei [`matching`], `decision` (include, exclude, maybe; auch Included,
+    /// Excluded, Maybe), `exclusion_reason` oder `reasons` (Kürzel, durch Semikolon getrennt; das
+    /// erste ist der Hauptgrund), `note`, `decided_on` oder `date`. Hat die Datei eine Spalte
+    /// `stage` mit mehreren Werten, gilt nur `only`. Ohne `apply` wird nur gezählt.
+    pub fn import_votes(
+        &self,
+        stage_id: &Uuid,
+        filename: &str,
+        text: &str,
+        only: Option<&str>,
+        apply: bool,
+    ) -> Result<VoteImport> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &WRITE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.form_id.is_some() {
+            return Err(invalid(tr!("Diese Stufe arbeitet mit einem Formular, nicht mit Stimmen.")));
+        }
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        let table = matching::read_table(text);
+        if table.rows.is_empty() {
+            return Err(invalid(tr!("Die Datei enthält keine Zeilen.")));
+        }
+        if !table.has("decision") {
+            return Err(invalid(tr!("Die Datei braucht eine Spalte „decision“ mit include, exclude oder maybe.")));
+        }
+        let mut report = VoteImport {
+            n_rows: table.rows.len(),
+            filter_values: table.values("stage"),
+            only: only.map(str::to_string),
+            ..Default::default()
+        };
+        if report.filter_values.len() > 1 && only.is_none_or(|o| !report.filter_values.iter().any(|v| v == o)) {
+            if apply {
+                return Err(invalid(tr!("Die Datei enthält mehrere Stufen. Wähle, welche Zeilen gelten.")));
+            }
+            return Ok(report);
+        }
+        let criteria = stage_criteria(&state, &stage);
+        let assigned: BTreeSet<Uuid> =
+            self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id).collect();
+        let matcher = matching::Matcher::new(&self.active_records()?);
+        let mine = self.my_votes(&stage);
+        let mine_full: BTreeMap<String, VoteInfo> = stage
+            .votes
+            .iter()
+            .filter(|((_, a), _)| *a == self.me.actor_id)
+            .map(|((r, _), v)| (r.clone(), v.clone()))
+            .collect();
+        // Je Eintrag gilt die letzte Zeile der Datei.
+        let mut planned: BTreeMap<String, Value> = BTreeMap::new();
+        for row in &table.rows {
+            if report.filter_values.len() > 1 && table.get(row, &["stage"]) != only {
+                continue;
+            }
+            let label = matching::label(&table, row);
+            let Some(id) = matcher.find(&table, row) else {
+                report.unmatched.push(label);
+                continue;
+            };
+            if !assigned.contains(&id) {
+                report.not_in_stage += 1;
+                continue;
+            }
+            let raw = table.get(row, &["decision"]).unwrap_or_default().to_lowercase();
+            let decision = match raw.as_str() {
+                "include" | "included" | "einschluss" | "ein" | "yes" => "include",
+                "exclude" | "excluded" | "ausschluss" | "aus" | "no" => "exclude",
+                "maybe" | "unsure" | "vielleicht" => "maybe",
+                _ => {
+                    report.invalid.push(tr!("{}: Entscheidung „{}“ unbekannt", label, raw));
+                    continue;
+                }
+            };
+            let codes: Vec<String> = match decision {
+                "exclude" => table
+                    .get(row, &["exclusion_reason", "reasons", "reason"])
+                    .unwrap_or_default()
+                    .split([';', ',', '|'])
+                    .map(|c| c.trim().to_string())
+                    .filter(|c| !c.is_empty())
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let (primary, reasons) = clean_reasons(codes.first().map(String::as_str), &codes);
+            if let Err(e) = check_reasons(&criteria, stage.config.reason_required, decision, primary, &reasons) {
+                report.invalid.push(format!("{label}: {e}"));
+                continue;
+            }
+            let decided_on = table.get(row, &["decided_on", "date"]).map(|d| d.chars().take(10).collect::<String>());
+            if decided_on.as_deref().is_some_and(|d| !catalog::is_date(d)) {
+                report.invalid.push(tr!(
+                    "{}: Datum „{}“ ist nicht in der Form JJJJ-MM-TT",
+                    label,
+                    decided_on.unwrap_or_default()
+                ));
+                continue;
+            }
+            let record = id.to_string();
+            if planned.contains_key(&record) {
+                report.repeated += 1;
+            }
+            let mut payload = json!({
+                "record_id": record, "decision": decision, "reasons": reasons,
+                "note": table.get(row, &["note", "comment"]).unwrap_or_default(),
+                "imported_from": filename,
+            });
+            if let Some(code) = primary {
+                payload["primary_reason"] = json!(code);
+            }
+            if let Some(day) = decided_on {
+                payload["decided_on"] = json!(day);
+            }
+            planned.insert(record, payload);
+        }
+        for (record, mut payload) in planned {
+            let same = mine_full.get(&record).is_some_and(|v| {
+                v.decision == payload["decision"]
+                    && v.reasons == string_list(payload.get("reasons"))
+                    && v.note == payload["note"].as_str().unwrap_or_default()
+            });
+            if same {
+                report.unchanged += 1;
+                continue;
+            }
+            let event_type = match mine.get(&record) {
+                Some(previous) => {
+                    payload["previous"] = json!(previous);
+                    report.revised += 1;
+                    "VoteRevised"
+                }
+                None => {
+                    report.cast += 1;
+                    "VoteCast"
+                }
+            };
+            if apply {
+                self.append(event_type, Some(*stage_id), payload)?;
+            }
+        }
+        report.applied = apply;
+        Ok(report)
+    }
+
     pub fn flag_undecidable(&self, stage_id: &Uuid, record_id: &str, note: &str) -> Result<()> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &WRITE_ROLES)?;
@@ -2420,6 +2596,7 @@ impl Review {
                         Some(json!({
                             "actor_id": actor, "name": name, "decision": v.decision,
                             "primary_reason": v.primary_reason, "reasons": v.reasons, "note": v.note,
+                            "decided_on": v.decided_on, "imported_from": v.imported_from,
                         }))
                     })
                     .collect();

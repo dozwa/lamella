@@ -433,6 +433,56 @@ fn a_sample_and_a_verification_set_can_be_given_as_a_list() {
 }
 
 #[test]
+fn decisions_from_another_program_become_own_votes() {
+    let t = Team::with_template(Some("free"));
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = open(&t, "screening", |p| p.blind = false);
+    let records = t.owner.records(None, false).unwrap();
+    let (a, b) = (&records[0], &records[1]);
+    let quote = |v: &str| format!("\"{}\"", v.replace('"', "\"\""));
+    // Wie die Dateien aus Rayyan: eine Zeile je Entscheidung, Pilot und Hauptstufe gemischt.
+    let csv = format!(
+        "title,year,stage,decision,exclusion_reason,note,decided_on\n\
+         {ta},{ya},pilot,include,,,2026-11-12\n\
+         {ta},{ya},ta,exclude,E1;E2,\"zu breit, kein Bezug\",2026-11-14\n\
+         {tb},{yb},ta,Included,,,2026-11-15\n\
+         Gibt es nicht im Review,2020,ta,exclude,,,2026-11-15\n\
+         {tb},{yb},ta,exclude,E9,,2026-11-16\n",
+        ta = quote(&a.title),
+        ya = a.year.unwrap_or_default(),
+        tb = quote(&b.title),
+        yb = b.year.unwrap_or_default(),
+    );
+    let first = t.r1.import_votes(&stage.id, "rayyan_R1.csv", &csv, None, false).unwrap();
+    assert_eq!(first.filter_values, ["pilot", "ta"]);
+    assert_eq!(first.cast, 0, "erst wählen, welche Zeilen gelten");
+    assert!(matches!(t.r1.import_votes(&stage.id, "rayyan_R1.csv", &csv, None, true), Err(Error::Invalid(_))));
+
+    let preview = t.r1.import_votes(&stage.id, "rayyan_R1.csv", &csv, Some("ta"), false).unwrap();
+    assert_eq!((preview.cast, preview.unmatched.len(), preview.invalid.len()), (2, 1, 1), "{preview:?}");
+    assert!(t.r1.my_stage_votes(&stage.id).unwrap().is_empty(), "die Vorschau schreibt nichts");
+    let done = t.r1.import_votes(&stage.id, "rayyan_R1.csv", &csv, Some("ta"), true).unwrap();
+    assert!(done.applied);
+    let mine = t.r1.my_stage_votes(&stage.id).unwrap();
+    assert_eq!((mine[&a.id.to_string()].as_str(), mine[&b.id.to_string()].as_str()), ("exclude", "include"));
+    let again = t.r1.import_votes(&stage.id, "rayyan_R1.csv", &csv, Some("ta"), true).unwrap();
+    assert_eq!((again.cast, again.revised, again.unchanged), (0, 0, 2), "zweimal einlesen ändert nichts");
+
+    // Die Stimmen gehören der Person, die sie eingelesen hat, und kommen wie jede Stimme an.
+    send_return(&t.r1, &t.owner);
+    let export: Value = serde_json::from_str(&t.owner.stage_file(&stage.id, "json").unwrap()).unwrap();
+    let row = export["records"].as_array().unwrap().iter().find(|r| r["record_id"] == a.id.to_string()).unwrap();
+    let vote = &row["votes"].as_array().unwrap()[0];
+    assert_eq!((vote["decided_on"].as_str(), vote["primary_reason"].as_str()), (Some("2026-11-14"), Some("E1")));
+    assert_eq!(vote["note"], "zu breit, kein Bezug");
+    let methods = t.owner.report().unwrap().methods;
+    assert!(
+        methods.contains("aus Dateien anderer Programme übernommen (entschieden vom 2026-11-14 bis 2026-11-15)"),
+        "{methods}"
+    );
+}
+
+#[test]
 fn third_person_rule_keeps_voters_from_recording_consensus() {
     let t = Team::with_template(Some("free"));
     let stage = open(&t, "screening", |p| {

@@ -995,5 +995,14 @@
   "Vor der Auswahl bewertete das Team in {} Runden vorgegebene Stichproben. ": "Before the selection, the team screened given samples in {} rounds. ",
   "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe von {} {} ebenfalls. ": "One person screened each record; a second person also screened a given sample of {} {}. ",
   "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe von {} {}. Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n": "- In “{}”, only one person screened each record; a second screened a given sample of {} {}. This departs from two independent votes per record; some eligible {} may therefore be missing.\n",
-  "Die Datei enthält keine Zeilen.": "The file contains no rows."
+  "Die Datei enthält keine Zeilen.": "The file contains no rows.",
+  "Die Datei braucht eine Spalte „decision“ mit include, exclude oder maybe.": "The file needs a column “decision” with include, exclude or maybe.",
+  "Die Datei enthält mehrere Stufen. Wähle, welche Zeilen gelten.": "The file contains several stages. Choose which rows apply.",
+  "{}: Entscheidung „{}“ unbekannt": "{}: decision “{}” unknown",
+  "{}: Datum „{}“ ist nicht in der Form JJJJ-MM-TT": "{}: date “{}” is not of the form YYYY-MM-DD",
+  "1 Stimme wurde aus der Datei eines anderen Programms übernommen": "1 vote was taken over from a file of another program",
+  "{} Stimmen von 1 Person wurden aus Dateien anderer Programme übernommen": "{} votes of 1 person were taken over from files of other programs",
+  "{} Stimmen von {} Personen wurden aus Dateien anderer Programme übernommen": "{} votes of {} people were taken over from files of other programs",
+  " (entschieden am {})": " (decided on {})",
+  " (entschieden vom {} bis {})": " (decided from {} to {})"
 }

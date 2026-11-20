@@ -60,6 +60,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::fulltext_reset,
         commands::fulltext_verify,
         commands::records_match,
+        commands::votes_import,
         commands::fulltext_read,
         commands::fulltext_open_external,
         commands::zotero_libraries,

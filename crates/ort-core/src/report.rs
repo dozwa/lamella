@@ -20,7 +20,7 @@ use crate::criteria::Criteria;
 use crate::error::{invalid, Result};
 use crate::forms::{Field, StageSummary};
 use crate::i18n;
-use crate::projection::{MaybeMode, ReviewState, StageState};
+use crate::projection::{MaybeMode, ReviewState, StageState, VoteInfo};
 use crate::protocol::{self, Checklist, Evidence, Protocol};
 use crate::service::{csv_field, require, stage_criteria, Review, SourceCount, BOOTSTRAP_N, BOOTSTRAP_SEED, ROLES};
 use crate::sources::{self, TypeCount, Unit as SourceUnit};
@@ -1171,6 +1171,7 @@ impl Review {
             let people: BTreeSet<Uuid> = stage.votes.keys().map(|(_, actor)| *actor).collect();
             out.push_str(&people_text(people.len() as i64));
             out.push_str(&agreement_text(stage, records));
+            out.push_str(&imported_text(stage));
             if !stage.consensus.is_empty() {
                 out.push_str(&match stage.consensus.len() {
                     1 => tr!("Über 1 Eintrag wurde in der Klärung entschieden. "),
@@ -1220,6 +1221,30 @@ impl Review {
         }
         out
     }
+}
+
+/// Wie viele Stimmen einer Runde aus Dateien anderer Programme übernommen wurden, und aus welchem
+/// Zeitraum die Entscheidungen stammen. Ohne übernommene Stimmen steht nichts da.
+fn imported_text(stage: &StageState) -> String {
+    let imported: Vec<&VoteInfo> = stage.votes.values().filter(|v| v.imported_from.is_some()).collect();
+    if imported.is_empty() {
+        return String::new();
+    }
+    let people: BTreeSet<Uuid> =
+        stage.votes.iter().filter(|(_, v)| v.imported_from.is_some()).map(|((_, a), _)| *a).collect();
+    let days: BTreeSet<&str> = imported.iter().filter_map(|v| v.decided_on.as_deref()).collect();
+    let mut out = match (imported.len(), people.len()) {
+        (1, _) => tr!("1 Stimme wurde aus der Datei eines anderen Programms übernommen"),
+        (n, 1) => tr!("{} Stimmen von 1 Person wurden aus Dateien anderer Programme übernommen", n),
+        (n, p) => tr!("{} Stimmen von {} Personen wurden aus Dateien anderer Programme übernommen", n, p),
+    };
+    match (days.first(), days.last()) {
+        (Some(first), Some(last)) if first == last => out.push_str(&tr!(" (entschieden am {})", first)),
+        (Some(first), Some(last)) => out.push_str(&tr!(" (entschieden vom {} bis {})", first, last)),
+        _ => {}
+    }
+    out.push_str(". ");
+    out
 }
 
 /// Was der Methodentext über die Aufteilung in Teilmengen sagt: Regel, Zahl der Teile, Seed und wie

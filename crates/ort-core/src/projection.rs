@@ -206,6 +206,10 @@ pub struct VoteInfo {
     pub reasons: Vec<String>,
     pub note: String,
     pub seq: i64,
+    /// Tag der Entscheidung, wenn sie aus einem anderen Programm übernommen wurde.
+    pub decided_on: Option<String>,
+    /// Datei, aus der die Stimme übernommen wurde.
+    pub imported_from: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -335,6 +339,8 @@ impl StageState {
                         reasons: string_list(e.payload.get("reasons")),
                         note: e.payload_str("note").unwrap_or_default().to_string(),
                         seq: e.seq,
+                        decided_on: e.payload_str("decided_on").map(str::to_string),
+                        imported_from: e.payload_str("imported_from").map(str::to_string),
                     };
                     let key = (record, e.actor_id);
                     if state.votes.get(&key).is_none_or(|old| old.seq < info.seq) {

@@ -22,6 +22,7 @@ use ort_core::search::Search;
 use ort_core::service::{
     ChainReport, Conflict, DuplicateList, ImportSource, NextRecord, OpenStage, PairDecision, RecordDetail,
     RecordFilter, RecordList, ReviewDetail, ReviewListItem, SearchView, Snapshot, StageDetail, StageView, Summary,
+    VoteImport,
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
@@ -567,6 +568,24 @@ pub async fn stage_record(
     record_id: String,
 ) -> Res<RecordDetail> {
     open(&state, &review_id)?.stage_record(&uuid(&stage_id)?, &record_id).map_err(err)
+}
+
+/// Übernimmt die eigenen Entscheidungen aus der Datei eines anderen Programms; ohne `apply` nur
+/// die Vorschau.
+#[tauri::command]
+pub async fn votes_import(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    path: String,
+    only: Option<String>,
+    apply: bool,
+) -> Res<VoteImport> {
+    let bytes = std::fs::read(&path).map_err(err)?;
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    open(&state, &review_id)?
+        .import_votes(&uuid(&stage_id)?, &name, &String::from_utf8_lossy(&bytes), only.as_deref(), apply)
+        .map_err(err)
 }
 
 #[tauri::command]

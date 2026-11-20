@@ -9,6 +9,7 @@ import { formatNumber, formatPercent, t } from "./i18n";
 import { inFolder } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
+import { VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
 export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };
@@ -90,6 +91,7 @@ export function StagePage() {
   const [notice, setNotice] = useState("");
   // Geschlossen, aber das Gate ist nicht erfüllt: kein Erfolg und kein Fehler.
   const [warning, setWarning] = useState("");
+  const [taking, setTaking] = useState(false);
   // Gewählter Hauptgrund je Eintrag für den Konsens „Exclude“
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
   // Auf dieser Seite geklärte Einträge bleiben bis zum Verlassen an ihrem Platz stehen: Nichts rückt nach,
@@ -165,7 +167,7 @@ export function StagePage() {
       setError(t("Die Stufe ist noch verblindet. Entblinde sie zuerst und kläre, was offen ist; danach lässt sie sich schließen."));
       return;
     }
-    if (conflicts.length > 0 && stage.scope !== "sample") {
+    if (conflicts.length > 0 && stage.scope !== "sample" && stage.scope !== "list") {
       setError(t("Offene Konflikte: {n}. Kläre sie zuerst; danach lässt sich die Stufe schließen.", { n: conflicts.length }));
       return;
     }
@@ -218,7 +220,11 @@ export function StagePage() {
             <span>{formatNumber(stage.n_records)} {records}</span>
             <span>{RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
             {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Stimmen", { n: stage.min_reviewers })}</span>}
-            {stage.verify && <span>{stage.verify.scope === "sample" ? t("Prüfung von {percent} % der Ausschlüsse, Seed {seed}", { percent: stage.verify.percent ?? "", seed: stage.verify.seed ?? "" }) : t("Prüfung aller Ausschlüsse")}</span>}
+            {stage.verify && <span>{stage.verify.scope === "sample"
+              ? t("Prüfung von {percent} % der Ausschlüsse, Seed {seed}", { percent: stage.verify.percent ?? "", seed: stage.verify.seed ?? "" })
+              : stage.verify.scope === "list"
+                ? t("Prüfung einer vorgegebenen Liste von {n} {records}", { n: formatNumber(stage.verify.records?.length ?? 0), records })
+                : t("Prüfung aller Ausschlüsse")}</span>}
             {stage.conflict_rule !== "discussion" && <span>{t("Klärung: {rule}", { rule: CONFLICT_LABEL[stage.conflict_rule] ?? stage.conflict_rule })}</span>}
             {stage.seed !== null && <span>{t("Stichprobe, Seed {seed}", { seed: stage.seed })}</span>}
             {stage.reason_required && <span>{t("Ausschluss nur mit Hauptgrund")}</span>}
@@ -229,6 +235,9 @@ export function StagePage() {
       >
         {!stage.blind_active && <button onClick={() => exportFile("csv")} title={t("Entscheidung und Stimmen je Eintrag als Tabelle")}><Icon name="csv" size={14} /> CSV</button>}
         {!stage.blind_active && <button onClick={() => exportFile("json")} title={t("Wie die CSV, dazu Gründe, Notizen und Klärung")}><Icon name="csv" size={14} /> JSON</button>}
+        {canVote(role) && !stage.closed && (
+          <button onClick={() => setTaking(true)} title={t("Eigene Entscheidungen aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
+        )}
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
         {manage && !stage.closed && <button onClick={closeStage}><Icon name="lock" size={14} /> {t("Schließen")}</button>}
         {canVote(role) && !stage.closed && (
@@ -238,6 +247,19 @@ export function StagePage() {
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
       {warning && <Banner kind="warning" onClose={() => setWarning("")}>{warning}</Banner>}
+      {taking && (
+        <VoteImportDialog
+          reviewId={reviewId}
+          stageId={stageId}
+          records={records}
+          onClose={() => setTaking(false)}
+          onDone={async (text) => {
+            setTaking(false);
+            setNotice(text);
+            await load();
+          }}
+        />
+      )}
 
       <div className="stats">
         <Stat
