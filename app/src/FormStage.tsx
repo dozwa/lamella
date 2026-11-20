@@ -108,6 +108,8 @@ export function FormStagePage() {
   const mineOpen = rows.find((r) => r.mine !== "completed" && r.mine !== "locked" && r.mine !== "other");
   // In einer geteilten Stufe zählt der eigene Fortschritt nur über die eigenen Teilmengen.
   const mineTotal = rows.filter((r) => r.mine !== "other").length;
+  // Bei einfacher Extraktion mit Prüfung prüft man oft nur, was andere extrahiert haben.
+  const verifying = stage.decision_rule === "single_verified" && rows.some((r) => r.mine === "to_verify");
   // Wer selbst nichts extrahiert hat, während zu jeder Quelle genug andere fertig sind, klärt nur noch:
   // Die Seite zeigt dann keinen eigenen Fortschritt und führt zu den Abweichungen statt zum Extrahieren.
   const watching = !stage.blind_active && rows.length > 0 && rows.every((r) => (r.mine === "open" || r.mine === "other") && r.status !== null && r.status !== "open");
@@ -171,7 +173,7 @@ export function FormStagePage() {
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
         {manage && !stage.closed && <button onClick={closeStage}><Icon name="lock" size={14} /> {t("Schließen")}</button>}
         {canVote(view.role) && !stage.closed && mineOpen && !watching && (
-          <button className="primary" onClick={() => navigate(entry(mineOpen.record_id))}><Icon name="play" size={14} /> {t("Extrahieren")}</button>
+          <button className="primary" onClick={() => navigate(entry(mineOpen.record_id))}><Icon name="play" size={14} /> {mineOpen.mine === "to_verify" ? t("Prüfen") : t("Extrahieren")}</button>
         )}
         {canVote(view.role) && !stage.closed && watching && firstConflict && (
           <button className="primary" onClick={() => navigate(entry(firstConflict.record_id))}><Icon name="play" size={14} /> {t("Abweichungen klären")}</button>
@@ -188,7 +190,7 @@ export function FormStagePage() {
       <div className="stats">
         {watching
           ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben extrahiert; du klärst Abweichungen")} />
-          : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${mineTotal}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : t("fertig gemeldet")} />}
+          : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${mineTotal}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : verifying ? t("fertig gemeldet oder geprüft") : t("fertig gemeldet")} />}
         {counts ? (
           <>
             <Stat label={t("Abgeglichen")} value={`${counts.done} / ${rows.length}`} detail={[counts.open && t("{n} offen", { n: counts.open }), counts.extracted && t("{n} zu prüfen", { n: counts.extracted }), counts.incomplete && t("{n} unvollständig", { n: counts.incomplete })].filter(Boolean).join(" · ") || t("alle fertig")} />
@@ -492,7 +494,9 @@ export function FormEntryPage() {
       await api.completeEntry(reviewId, stageId, recordId, seconds);
       if (entry!.next_open) navigate(`${base}/${entry!.next_open}`);
       else {
-        setNotice(t("Fertig gemeldet. Das war die letzte offene {source}; speichere im Review unter „Austausch“ eine Rückmeldung.", { source }));
+        setNotice(mode === "verify"
+          ? t("Prüfung abgeschlossen. Das war die letzte offene {source}; speichere im Review unter „Austausch“ eine Rückmeldung.", { source })
+          : t("Fertig gemeldet. Das war die letzte offene {source}; speichere im Review unter „Austausch“ eine Rückmeldung.", { source }));
         await load();
       }
     } catch (e) {
