@@ -313,12 +313,13 @@ function AiRows({ value, onChange, onError }: { value: Ai; onChange: (next: Ai) 
       <TextSetting label={t("Adresse")} hint={t("Bis vor den Pfad, etwa http://localhost:11434/v1 für Ollama.")} value={value.url} placeholder="http://localhost:11434/v1" mono onSave={(url) => set({ url })} />
       <TextSetting label={t("Modell")} hint={t("Name, wie ihn die API erwartet.")} value={value.model} placeholder="llama3.1" mono onSave={(model) => set({ model })} />
       <ApiKeySetting onError={onError} />
-      <Switch label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Jahr, Zeitschrift und DOI. Ausgeschaltet urteilt die KI nur nach Titel, Abstract und Schlagwörtern.")} checked={value.publication} onChange={(publication) => set({ publication })} />
-      <PromptSetting label={t("Prompt fürs Screening")} value={value.prompt} onSave={(prompt) => set({ prompt })} onError={onError} />
-      <PromptSetting label={t("Prompt für die Extraktion")} kind="extraction" value={value.extraction_prompt} onSave={(extraction_prompt) => set({ extraction_prompt })} onError={onError} />
+      {/* Die Probe steht bei Adresse, Modell und Schlüssel, die sie prüft. */}
       <Setting label={t("Verbindung")} hint={test && test !== "running" ? <span className={test.ok ? "test-ok" : "test-failed"}>{test.text}</span> : t("Schickt eine kurze Probe mit den Werten oben.")}>
         <button className="small" disabled={test === "running" || !value.enabled} onClick={runTest}>{test === "running" ? t("Probe läuft …") : t("Verbindung testen")}</button>
       </Setting>
+      <Switch label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Jahr, Zeitschrift und DOI. Ausgeschaltet urteilt die KI nur nach Titel, Abstract und Schlagwörtern.")} checked={value.publication} onChange={(publication) => set({ publication })} />
+      <PromptSetting label={t("Prompt fürs Screening")} value={value.prompt} onSave={(prompt) => set({ prompt })} onError={onError} />
+      <PromptSetting label={t("Prompt für die Extraktion")} kind="extraction" value={value.extraction_prompt} onSave={(extraction_prompt) => set({ extraction_prompt })} onError={onError} />
       <Switch label={t("Erweitert")} hint={t("Für APIs, die vom Muster abweichen.")} checked={advanced} onChange={setAdvanced} />
       {advanced && (
         <>

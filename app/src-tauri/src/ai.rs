@@ -22,6 +22,18 @@ pub fn excerpt(text: &str, max: usize) -> String {
     }
 }
 
+/// Was eine API zu einem Fehler sagt: die Meldung aus der üblichen JSON-Antwort
+/// (`{"error": {"message": …}}`, `{"error": "…"}` oder `{"message": …}`), sonst der Anfang des Textes.
+pub fn problem(response: &str) -> String {
+    let value: Option<Value> = serde_json::from_str(response).ok();
+    let message = value.as_ref().and_then(|v| {
+        ["/error/message", "/error", "/message", "/detail"]
+            .iter()
+            .find_map(|path| v.pointer(path).and_then(Value::as_str))
+    });
+    excerpt(message.unwrap_or(response), 300)
+}
+
 /// Der Körper der Anfrage: Modell und Nachrichten, dazu die Felder aus den Einstellungen. Diese ersetzen
 /// gleichnamige, damit sich die Anfrage an eine abweichende API anpassen lässt.
 pub fn body(access: &Ai, messages: &[Message]) -> Value {
@@ -65,10 +77,10 @@ pub fn complete(access: &Ai, key: Option<&str>, messages: &[Message]) -> Result<
         }
         Err(ureq::Error::Status(404, response)) => Err(tr!(
             "Die KI kennt die Adresse oder das Modell nicht (404). Prüfe Adresse, Pfad und Modell in den Einstellungen. {}",
-            excerpt(&response.into_string().unwrap_or_default(), 300)
+            problem(&response.into_string().unwrap_or_default())
         )),
         Err(ureq::Error::Status(code, response)) => {
-            Err(tr!("Die KI meldet einen Fehler ({}): {}", code, excerpt(&response.into_string().unwrap_or_default(), 300)))
+            Err(tr!("Die KI meldet einen Fehler ({}): {}", code, problem(&response.into_string().unwrap_or_default())))
         }
         Err(ureq::Error::Transport(e)) => Err(tr!("Die KI antwortet nicht: {}", e)),
     }
@@ -102,6 +114,14 @@ mod tests {
         assert_eq!((changed["model"].as_str(), changed["temperature"].as_i64()), (Some("anders"), Some(0)));
         assert_eq!(changed["options"]["num_ctx"], 8192);
         assert_eq!(answer(&other, r#"{"message": {"content": "Ja"}}"#).unwrap(), "Ja");
+
+        // Fehlermeldungen: der Text der API statt ihrer rohen Antwort.
+        assert_eq!(
+            problem(r#"{"error": {"message": "The model `x` does not exist", "type": "invalid_request_error"}}"#),
+            "The model `x` does not exist"
+        );
+        assert_eq!(problem(r#"{"error": "model not found"}"#), "model not found");
+        assert_eq!(problem("<html>502</html>"), "<html>502</html>");
 
         assert_eq!(excerpt("  kurz ", 10), "kurz");
         assert_eq!(excerpt("äöüß", 2), "äö …");

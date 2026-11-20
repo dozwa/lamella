@@ -46,6 +46,7 @@ export const en = {
   "Als Markdown speichern": "Save as Markdown",
   "Als nicht beschaffbar vermerkt.": "Recorded as not retrievable.",
   "als nicht entscheidbar markiert": "flagged as undecidable",
+  "Als Nächstes steht „{station}“ an. Dazu sagt die Leitlinie:": "Next up is “{station}”. The guideline says:",
   "Als Nächstes: {station}": "Next: {station}",
   "Als Nächstes: {station} – Stufe öffnen": "Next: {station} – open the stage",
   "Als Nächstes: {station} – offen: {checks}": "Next: {station} – open: {checks}",

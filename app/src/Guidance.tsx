@@ -50,12 +50,16 @@ function HelpPanel({ reviewId, area, station, context, onClose }: {
   context: string;
   onClose: () => void;
 }) {
-  const [data, setData] = useState<{ guidelines: Guideline[]; templateKey: string; templateName: string } | null>(null);
+  const [data, setData] = useState<{ guidelines: Guideline[]; templateKey: string; templateName: string; next: { key: string; label: string } | null } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     Promise.all([loadGuidelines(), api.review(reviewId)])
-      .then(([guidelines, review]) => setData({ guidelines, templateKey: review.workflow.template_key, templateName: review.workflow.template_name }))
+      .then(([guidelines, review]) => {
+        // Im Reiter „Ablauf“ gibt es keinen eigenen Schritt: Dort gilt die Hilfe der Station, die als Nächstes ansteht.
+        const next = review.workflow.stations.find((s) => s.available && s.state !== "done" && s.state !== "locked");
+        setData({ guidelines, templateKey: review.workflow.template_key, templateName: review.workflow.template_name, next: next ? { key: next.key, label: next.label } : null });
+      })
       .catch((e) => setError(errorText(e)));
   }, [reviewId]);
   useEffect(() => {
@@ -65,7 +69,8 @@ function HelpPanel({ reviewId, area, station, context, onClose }: {
   }, [onClose]);
 
   const guideline = data?.guidelines.find((g) => g.key === data.templateKey);
-  const entries = guideline ? matching(guideline, station, area) : [];
+  const upcoming = area === "overview" && !station ? data?.next ?? null : null;
+  const entries = guideline ? matching(guideline, upcoming?.key ?? station, area) : [];
   const wiki = `/reviews/${reviewId}?tab=guidance`;
 
   return (
@@ -85,6 +90,7 @@ function HelpPanel({ reviewId, area, station, context, onClose }: {
               {t("Der Ablauf „{name}“ folgt keiner hinterlegten Leitlinie. Die Leitlinien der anderen Review-Arten stehen im Bereich „Leitlinie“.", { name: data.templateName })}
             </p>
           )}
+          {guideline && upcoming && entries.length > 0 && <p className="muted">{t("Als Nächstes steht „{station}“ an. Dazu sagt die Leitlinie:", { station: upcoming.label })}</p>}
           {guideline && entries.length === 0 && <p className="muted">{t("Zu diesem Schritt nennt die Leitlinie nichts Eigenes.")}</p>}
           {guideline && entries.map((e) => <EntryCard key={e.id} guideline={guideline} entry={e} />)}
         </div>
