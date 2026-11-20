@@ -75,8 +75,17 @@ function Suggestions<T extends { record_id: string }>({ items, describe, onConfi
   if (items.length === 0) {
     return <p className="muted ft-none">{t("Nichts gefunden, das zu einem offenen Eintrag passt.")} <button className="link" onClick={onDismiss}>{t("Schließen")}</button></p>;
   }
+  const confirm = (
+    <div className="ft-confirm">
+      <span className="muted">{t("Unsichere Vorschläge sind nicht angehakt. Nichts gilt, bevor du bestätigst.")}</span>
+      <button onClick={onDismiss}>{t("Verwerfen")}</button>
+      <button className="primary" disabled={chosen.length === 0} onClick={() => onConfirm(chosen)}>{t("{n} bestätigen", { n: chosen.length })}</button>
+    </div>
+  );
   return (
     <div className="ft-suggestions">
+      {/* Bei einer langen Liste steht die Bestätigung auch oben, damit niemand erst ans Ende scrollen muss. */}
+      {items.length > 8 && confirm}
       {items.map((item) => {
         const d = describe(item);
         return (
@@ -91,11 +100,7 @@ function Suggestions<T extends { record_id: string }>({ items, describe, onConfi
           </label>
         );
       })}
-      <div className="ft-confirm">
-        <span className="muted">{t("Unsichere Vorschläge sind nicht angehakt. Nichts gilt, bevor du bestätigst.")}</span>
-        <button onClick={onDismiss}>{t("Verwerfen")}</button>
-        <button className="primary" disabled={chosen.length === 0} onClick={() => onConfirm(chosen)}>{t("{n} bestätigen", { n: chosen.length })}</button>
-      </div>
+      {confirm}
     </div>
   );
 }
@@ -115,6 +120,9 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
   const [zotero, setZotero] = useState<ZoteroSuggestion[] | null>(null);
   const [busy, setBusy] = useState("");
   const [reasonFor, setReasonFor] = useState("");
+  // Sammelvermerk „nicht beschaffbar“ für alle angezeigten offenen Einträge
+  const [bulk, setBulk] = useState(false);
+  const [bulkReason, setBulkReason] = useState("");
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<FullTextRow | null>(null);
 
@@ -181,6 +189,13 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
     return run(() => api.linkZotero(review.id, {
       library_type: lib.library_type, library_id: lib.library_id, collection_key: col?.key ?? null, name: col ? `${lib.name} › ${col.name}` : lib.name,
     }), t("Zotero verknüpft."));
+  };
+  const saveBulk = () => {
+    const targets = rows.filter((row) => !row.fulltext);
+    setBulk(false);
+    return run(async () => {
+      for (const row of targets) await api.fulltextUnavailable(review.id, row.record_id, bulkReason);
+    }, tn("{n} Eintrag als nicht beschaffbar vermerkt.", "{n} Einträge als nicht beschaffbar vermerkt.", targets.length));
   };
   const saveReason = (row: FullTextRow) => {
     const text = reason;
@@ -267,6 +282,20 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
             ]}
           />
         </div>
+        {write && filter === "open" && rows.length > 1 && (
+          bulk ? (
+            <form className="ft-reason ft-bulk" onSubmit={(e) => { e.preventDefault(); saveBulk(); }}>
+              <input autoFocus value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} placeholder={t("Grund für alle {n} angezeigten Einträge", { n: rows.length })} aria-label={t("Grund")} required />
+              <button type="button" onClick={() => setBulk(false)}>{t("Abbrechen")}</button>
+              <button className="primary" type="submit">{t("{n} vermerken", { n: rows.length })}</button>
+            </form>
+          ) : (
+            <p className="ft-bulk">
+              <button className="small" onClick={() => { setBulk(true); setBulkReason(""); }}>{t("Alle {n} angezeigten als nicht beschaffbar vermerken …", { n: rows.length })}</button>
+              <span className="muted">{t("Mit dem Suchfeld oben lässt sich die Liste vorher eingrenzen.")}</span>
+            </p>
+          )
+        )}
         {data.rows.length === 0 && (
           <Empty icon="file" title={t("Noch nichts zu beschaffen")}>{t("Sobald Titel und Abstract entblindet oder abgeschlossen sind, stehen hier die eingeschlossenen Einträge.")}</Empty>
         )}

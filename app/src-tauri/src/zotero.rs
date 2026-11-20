@@ -62,16 +62,35 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
 }
 
 fn collections(prefix: &str) -> Result<Vec<Collection>, String> {
-    let list = get_json(&format!("{prefix}/collections"))?;
-    let mut out: Vec<Collection> = list
+    Ok(collection_paths(&get_json(&format!("{prefix}/collections"))?))
+}
+
+/// Sammlungen mit ihrem Pfad als Namen („Eltern › Kind“), nach Pfad sortiert, damit Untersammlungen
+/// unter ihrer Sammlung stehen.
+fn collection_paths(list: &Value) -> Vec<Collection> {
+    let all: Vec<(&str, &str, &str)> = list
         .as_array()
         .into_iter()
         .flatten()
-        .map(|c| Collection { key: text(c, "key").to_string(), name: text(&c["data"], "name").to_string() })
-        .filter(|c| !c.key.is_empty())
+        .map(|c| (text(c, "key"), text(&c["data"], "name"), text(&c["data"], "parentCollection")))
+        .filter(|(key, _, _)| !key.is_empty())
         .collect();
+    let path = |key: &str| {
+        let mut names = Vec::new();
+        let mut at = key;
+        // Die Tiefe ist begrenzt, falls die Daten einen Kreis enthalten.
+        for _ in 0..20 {
+            let Some((_, name, parent)) = all.iter().find(|(k, _, _)| *k == at) else { break };
+            names.push(*name);
+            at = parent;
+        }
+        names.reverse();
+        names.join(" › ")
+    };
+    let mut out: Vec<Collection> =
+        all.iter().map(|(key, _, _)| Collection { key: key.to_string(), name: path(key) }).collect();
     out.sort_by_key(|c| c.name.to_lowercase());
-    Ok(out)
+    out
 }
 
 /// Eigene Bibliothek und Gruppenbibliotheken mit ihren Collections.
@@ -197,6 +216,18 @@ pub fn local_file(link: &ZoteroLink, attachment_key: &str) -> Result<Option<Path
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn subcollections_carry_the_path_of_their_parents() {
+        let list = json!([
+            {"key": "CCCCCCC3", "data": {"name": "Zweite", "parentCollection": false}},
+            {"key": "CCCCCCC2", "data": {"name": "Kind", "parentCollection": "CCCCCCC1"}},
+            {"key": "CCCCCCC1", "data": {"name": "Antrag", "parentCollection": false}},
+            {"key": "CCCCCCC4", "data": {"name": "Enkel", "parentCollection": "CCCCCCC2"}},
+        ]);
+        let names: Vec<String> = collection_paths(&list).into_iter().map(|c| c.name).collect();
+        assert_eq!(names, ["Antrag", "Antrag › Kind", "Antrag › Kind › Enkel", "Zweite"]);
+    }
 
     #[test]
     fn items_get_their_pdf_and_notes_are_left_out() {
