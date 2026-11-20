@@ -1122,6 +1122,8 @@ export const api = {
   identity: () => call<Person | null>("identity_get"),
   createIdentity: (name: string) => call<Person>("identity_create", { name }),
   exportIdentity: (path: string) => call<void>("identity_export", { path }),
+  /** Name aus einer Identitätsdatei, ohne sie einzulesen. */
+  peekIdentity: (path: string) => call<Person>("identity_peek", { path }),
 
   reviews: () => call<ReviewListItem[]>("reviews_list"),
   templates: () => call<TemplateInfo[]>("templates_list"),

@@ -778,7 +778,7 @@ export const en = {
   "Was sagt die Leitlinie zu diesem Schritt?": "What does the guideline say about this step?",
   "weicht ab": "differs",
   "Weiter": "Next",
-  "Weitere": "Other",
+  "Weitere Kriterien": "Other criteria",
   "Weitere laden": "Load more",
   "Weiterer Eintrag dieser {source}": "Another record of this {source}",
   "wer geprüft hat (Rolle, kein Name nötig), womit und mit welchem Ergebnis, z. B. „Bibliothekarin, PRESS: ohne Befund“": "who reviewed it (role, no name needed), with what and with which result, e.g. “librarian, PRESS: no findings”",

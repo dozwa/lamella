@@ -180,6 +180,13 @@ pub async fn identity_create(state: State<'_, AppState>, name: String) -> Res<Pu
     Ok(public)
 }
 
+/// Name und Kennung aus einer Identitätsdatei, etwa um sie vor dem Anlegen eines Reviews zu zeigen.
+#[tauri::command]
+pub async fn identity_peek(path: String) -> Res<PublicIdentity> {
+    let text = std::fs::read_to_string(&path).map_err(err)?;
+    exchange::read_identity_file(&text).map_err(err)
+}
+
 #[tauri::command]
 pub async fn identity_export(state: State<'_, AppState>, path: String) -> Res<()> {
     let text = exchange::identity_file(&me(&state)?.public()).map_err(err)?;

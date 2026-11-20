@@ -15,13 +15,15 @@ export function CriteriaView({ criteria, schema }: { criteria: Criteria; schema:
   const known = new Set(schema.map((s) => s.key));
   const groups = [
     ...schema.map((s) => ({ label: s.label, items: criteria.items.filter((c) => c.element === s.key) })),
-    { label: schema.length ? t("Weitere") : "", items: criteria.items.filter((c) => !known.has(c.element)) },
+    { label: t("Weitere Kriterien"), items: criteria.items.filter((c) => !known.has(c.element)), rest: true },
   ].filter((g) => g.items.length > 0);
+  // Ohne zugeordnete Kriterien braucht der Rest keine eigene Überschrift.
+  const plain = groups.every((g) => "rest" in g);
   return (
     <div className="criteria-view">
       {groups.map((g) => (
         <section key={g.label}>
-          {g.label && <h3>{g.label}</h3>}
+          {g.label && !plain && <h3>{g.label}</h3>}
           <ul>
             {g.items.map((c, i) => (
               <li key={c.code || i}>

@@ -29,7 +29,8 @@ export function NewReviewPage() {
   const [title, setTitle] = useState("");
   const [template, setTemplate] = useState("");
   const [files, setFiles] = useState<{ path: string; source: string }[]>([]);
-  const [people, setPeople] = useState<{ path: string; role: string }[]>([]);
+  // `name` aus der Identitätsdatei; leer, solange sie nicht gelesen ist oder sich nicht lesen ließ.
+  const [people, setPeople] = useState<{ path: string; role: string; name: string; problem?: string }[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -51,7 +52,14 @@ export function NewReviewPage() {
   async function addPeople() {
     const picked = await open({ multiple: true, directory: false, filters: [{ name: t("Identitätsdatei"), extensions: ["ortid"] }] });
     const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
-    setPeople((current) => [...current, ...paths.filter((p) => !current.some((f) => f.path === p)).map((path) => ({ path, role: "reviewer" }))]);
+    const read = await Promise.all(paths.map(async (path) => {
+      try {
+        return { path, role: "reviewer", name: (await api.peekIdentity(path)).name };
+      } catch (e) {
+        return { path, role: "reviewer", name: "", problem: errorText(e) };
+      }
+    }));
+    setPeople((current) => [...current, ...read.filter((p) => !current.some((f) => f.path === p.path))]);
   }
 
   /** Legt das Review an und holt danach Treffer und Team nach. Was dabei scheitert, lässt sich im Review wiederholen. */
@@ -159,7 +167,11 @@ export function NewReviewPage() {
             <Row key={p.path}>
               <span className="person">
                 <span className="file-icon"><Icon name="key" /></span>
-                <span>{fileName(p.path)}</span>
+                <span>
+                  {p.name || fileName(p.path)}
+                  {p.name && <small className="muted"> {fileName(p.path)}</small>}
+                  {p.problem && <small className="error-text"> {p.problem}</small>}
+                </span>
               </span>
               <span className="inline-actions">
                 <select value={p.role} onChange={(e) => setPeople(people.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))} aria-label={t("Rolle für {file}", { file: fileName(p.path) })}>

@@ -37,6 +37,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::identity_get,
         commands::identity_create,
         commands::identity_export,
+        commands::identity_peek,
         commands::reviews_list,
         commands::templates_list,
         commands::review_create,
