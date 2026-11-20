@@ -1209,7 +1209,7 @@ export const en = {
   "Liest deine eigenen Entscheidungen aus einer Tabelle eines anderen Programms, etwa Rayyan oder Covidence. Sie werden zu deinen Stimmen in dieser Stufe, mit dem Tag der Entscheidung aus der Datei. Lies nur deine eigene Datei ein: Die Stimmen tragen deine Signatur.": "Reads your own decisions from a table of another program, such as Rayyan or Covidence. They become your votes in this stage, with the date of the decision from the file. Read in only your own file: the votes carry your signature.",
   "Nicht übernommen ({n}): {list}": "Not taken over ({n}): {list}",
   "Ohne Treffer ({n}): {list}": "Not matched ({n}): {list}",
-  "Prüfung einer vorgegebenen Liste von {n} {records}": "Verification of a given list of {n} {records}",
+  "Prüfmenge: vorgegebene Liste ({n} {records})": "Verification set: given list ({n} {records})",
   "Spalten: Kennung, DOI, PMID oder Titel mit Jahr; decision (include, exclude, maybe); dazu wahlweise exclusion_reason (Kürzel, durch Semikolon getrennt), note und decided_on (JJJJ-MM-TT).": "Columns: ID, DOI, PMID or title with year; decision (include, exclude, maybe); optionally exclusion_reason (codes separated by semicolons), note and decided_on (YYYY-MM-DD).",
   "{n} Stimme ist schon so abgegeben": { one: "{n} vote is already cast this way", other: "{n} votes are already cast this way" },
   "{n} Stimmen übernommen, {m} geändert, {k} schon so abgegeben.": "{n} votes taken over, {m} changed, {k} already cast this way.",
@@ -1241,4 +1241,7 @@ export const en = {
   "KI-Screening außerhalb der App ({model}): {decision}. Es zählt nicht als Stimme.": "AI screening outside the app ({model}): {decision}. It does not count as a vote.",
   "schließt ein": "includes",
   "schließt aus": "excludes",
+  "Wie gezogen": "How drawn",
+  "Steht im Methodentext, z. B. „mit sample.py, Seed 20261111“": "Appears in the methods text, e.g. “with sample.py, seed 20261111”",
+  "Steht im Methodentext, z. B. „mit der Stichprobenfunktion von Rayyan, ohne Seed“": "Appears in the methods text, e.g. “with Rayyan’s sampling function, without seed”",
 } satisfies Record<string, Entry>;

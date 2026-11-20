@@ -991,10 +991,7 @@
   "Die Prüfung gilt für alle Ausschlüsse, eine Stichprobe oder eine vorgegebene Liste.": "Verification covers all exclusions, a sample or a given list.",
   "Die Liste der Einträge für diese Stufe ist leer.": "The list of records for this stage is empty.",
   "{} Einträge der Liste sind nicht im Review oder als Dublette entfernt.": "{} records of the list are not in the review or were removed as duplicates.",
-  "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe ({} {}). ": "Before the selection, the team screened a given sample ({} {}) in 1 round. ",
   "Vor der Auswahl bewertete das Team in {} Runden vorgegebene Stichproben. ": "Before the selection, the team screened given samples in {} rounds. ",
-  "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe ({} {}) ebenfalls. ": "One person screened each record; a second person also screened a given sample ({} {}). ",
-  "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe ({} {}). Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n": "- In “{}”, only one person screened each record; a second screened a given sample ({} {}). This departs from two independent votes per record; some eligible {} may therefore be missing.\n",
   "Die Datei enthält keine Zeilen.": "The file contains no rows.",
   "Die Datei braucht eine Spalte „decision“ mit include, exclude oder maybe.": "The file needs a column “decision” with include, exclude or maybe.",
   "Die Datei enthält mehrere Stufen. Wähle, welche Zeilen gelten.": "The file contains several stages. Choose which rows apply.",
@@ -1018,5 +1015,9 @@
   "wenn mindestens ein Lauf ihn einschloss": "if at least one run included it",
   ", Prompt {}": ", prompt {}",
   "Zusätzlich bewertete ein Sprachmodell außerhalb der App ({}{}) {} {} in {} Läufen; ein Eintrag galt als eingeschlossen, {}. ": "In addition, a language model outside the app ({}{}) screened {} {} in {} runs; a record counted as included {}. ",
-  "Es schloss {} {} ein. Das Sprachmodell konnte nur hinzufügen: Schloss es ein, was die erste Stimme ausschloss, entschied eine zweite Person; seine Ergebnisse zählten nie als Stimme. Zu {} der von ihm eingeschlossenen {} liegt eine zweite Stimme oder eine Klärung vor. ": "It included {} {}. The language model could only add: where it included what the first vote excluded, a second person decided; its results never counted as a vote. For {} of the {} it included there is a second vote or a resolution. "
+  "Es schloss {} {} ein. Das Sprachmodell konnte nur hinzufügen: Schloss es ein, was die erste Stimme ausschloss, entschied eine zweite Person; seine Ergebnisse zählten nie als Stimme. Zu {} der von ihm eingeschlossenen {} liegt eine zweite Stimme oder eine Klärung vor. ": "It included {} {}. The language model could only add: where it included what the first vote excluded, a second person decided; its results never counted as a vote. For {} of the {} it included there is a second vote or a resolution. ",
+  "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe ({}). ": "Before the selection, the team screened a given sample ({}) in 1 round. ",
+  "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe ({}) ebenfalls. ": "One person screened each record; a second person also screened a given sample ({}). ",
+  "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe ({}). Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n": "- In “{}”, only one person screened each record; a second screened a given sample ({}). This departs from two independent votes per record; some eligible {} may therefore be missing.\n",
+  "Außerhalb der Prüfmenge liegen weitere zweite Stimmen vor ({}); sie zählen wie jede Stimme. ": "Outside the verification set there are further second votes ({}); they count like any vote. "
 }

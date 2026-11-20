@@ -1050,9 +1050,8 @@ impl Review {
                 (1, false) => tr!("Vor der Auswahl bewertete das Team in 1 Runde eine Zufallsstichprobe. "),
                 (n, false) => tr!("Vor der Auswahl bewertete das Team in {} Runden eine Zufallsstichprobe. ", n),
                 (1, true) => tr!(
-                    "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe ({} {}). ",
-                    config.n_records,
-                    records
+                    "Vor der Auswahl bewertete das Team in 1 Runde eine vorgegebene Stichprobe ({}). ",
+                    listed_size(config.n_records, config.list_origin.as_deref(), &data.flow.record_term, records)
                 ),
                 (n, true) => tr!("Vor der Auswahl bewertete das Team in {} Runden vorgegebene Stichproben. ", n),
             });
@@ -1065,17 +1064,16 @@ impl Review {
         let sources = &data.flow.sources_term;
         match config.decision_rule.as_str() {
             "single_verified" if config.verify.as_ref().is_some_and(|v| v.scope == "list") => {
-                let n = config.verify.as_ref().map_or(0, |v| v.records.len());
+                let n = config.verify.as_ref().map_or(0, |v| v.records.len()) as i64;
+                let origin = config.verify.as_ref().map(|v| v.origin.as_str());
                 out.push_str(&tr!(
-                    "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe ({} {}) ebenfalls. ",
-                    n,
-                    records
+                    "Eine Person bewertete jeden Eintrag; eine zweite Person bewertete eine vorgegebene Stichprobe ({}) ebenfalls. ",
+                    listed_size(n, origin, &data.flow.record_term, records)
                 ));
                 limitations.push(tr!(
-                    "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe ({} {}). Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n",
+                    "- In „{}“ bewertete nur eine Person jeden Eintrag; eine zweite bewertete eine vorgegebene Stichprobe ({}). Das weicht von zwei unabhängigen Stimmen je Eintrag ab; einzelne passende {} können dadurch fehlen.\n",
                     label,
-                    n,
-                    records,
+                    count(n, &data.flow.record_term, records),
                     sources
                 ));
             }
@@ -1172,6 +1170,7 @@ impl Review {
             out.push_str(&people_text(people.len() as i64));
             out.push_str(&agreement_text(stage, records));
             out.push_str(&imported_text(stage));
+            out.push_str(&extra_votes_text(stage, &data.flow.record_term, records));
             if !stage.consensus.is_empty() {
                 out.push_str(&match stage.consensus.len() {
                     1 => tr!("Über 1 Eintrag wurde in der Klärung entschieden. "),
@@ -1269,6 +1268,41 @@ fn ai_screening_text(stages: &[&StageState], records: &str) -> String {
         }
     }
     out
+}
+
+/// Bei „eine Stimme mit Prüfung“: zu wie vielen Einträgen eine zweite Stimme vorliegt, obwohl
+/// weder die Prüfmenge noch ein KI-Screening sie verlangte, etwa weil die zweite Person aus Versehen
+/// auch außerhalb ihrer Stichprobe bewertet hat. Diese Stimmen zählen wie jede andere.
+fn extra_votes_text(stage: &StageState, one: &str, records: &str) -> String {
+    if stage.config.decision_rule != "single_verified" {
+        return String::new();
+    }
+    let mut by_record: BTreeMap<&str, Vec<&VoteInfo>> = BTreeMap::new();
+    for ((record, _), vote) in &stage.votes {
+        by_record.entry(record.as_str()).or_default().push(vote);
+    }
+    let excluded = |v: &VoteInfo| {
+        v.decision == "exclude" || (v.decision == "maybe" && stage.config.maybe_as.as_deref() == Some("exclude"))
+    };
+    // Gezählt wird jede zweite Stimme, die die Prüfmenge nicht verlangte; auch solche, zu denen ein
+    // KI-Screening Anlass gab, denn welche Stimme die erste war, steht in keiner Reihenfolge fest.
+    let extra = by_record
+        .iter()
+        .filter(|(record, votes)| {
+            let wanted = match &stage.config.verify {
+                Some(v) => v.wants_second(record, votes.iter().any(|v| excluded(v))),
+                None => votes.iter().any(|v| excluded(v)),
+            };
+            votes.len() > 1 && !wanted
+        })
+        .count() as i64;
+    match extra {
+        0 => String::new(),
+        n => tr!(
+            "Außerhalb der Prüfmenge liegen weitere zweite Stimmen vor ({}); sie zählen wie jede Stimme. ",
+            count(n, one, records)
+        ),
+    }
 }
 
 /// Wie viele Stimmen einer Runde aus Dateien anderer Programme übernommen wurden, und aus welchem
@@ -1612,6 +1646,14 @@ fn agreement_text(stage: &StageState, records: &str) -> String {
 }
 
 // ---------------------------------------------------------------- Texthelfer
+
+/// Größe einer vorgegebenen Liste, dazu wie sie entstand, falls angegeben: „271 Einträge; mit …“.
+fn listed_size(n: i64, origin: Option<&str>, one: &str, many: &str) -> String {
+    match origin.map(str::trim).filter(|o| !o.is_empty()) {
+        Some(origin) => format!("{}; {origin}", count(n, one, many)),
+        None => count(n, one, many),
+    }
+}
 
 fn count(n: i64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })

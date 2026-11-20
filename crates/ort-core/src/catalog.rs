@@ -974,8 +974,10 @@ fn stage_instance_opened(p: &Value) -> Check {
     })?;
     optional(p, "form_id", uuid)?;
     optional(p, "form_version", |p, key| integer(p, key, 1))?;
+    optional(p, "list_origin", is_text)?;
     optional(p, "verify", |p, key| {
         let v = &p[key];
+        optional(v, "origin", is_text).map_err(|e| tr!("Feld „{}“: {}", key, e))?;
         one_of(v, "scope", &["all", "sample", "list"]).map_err(|e| tr!("Feld „{}“: {}", key, e))?;
         if v["scope"] == "list" {
             let ok = v.get("records").and_then(Value::as_array).is_some_and(|items| {

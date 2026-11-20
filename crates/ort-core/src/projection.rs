@@ -146,6 +146,8 @@ pub struct StageConfig {
     pub decision_rule: String,
     pub conflict_rule: String,
     pub verify: Option<Verify>,
+    /// Bei `scope = "list"`: wie die Liste der Einträge entstand.
+    pub list_origin: Option<String>,
     /// Jeder Ausschluss braucht genau einen Hauptgrund aus den Kriterien der Stufe.
     pub reason_required: bool,
     /// Formular einer Formular-Stufe; Screening-Stufen haben keines.
@@ -173,6 +175,9 @@ pub struct Verify {
     /// Bei `list`: die vorgegebene Prüfmenge, etwa eine anderswo gezogene Stichprobe.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<String>,
+    /// Bei `list`: wie die Liste entstand, etwa „mit der Stichprobenfunktion von Rayyan, ohne Seed“.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin: String,
 }
 
 impl Verify {
@@ -334,6 +339,7 @@ impl StageState {
             decision_rule: s("decision_rule").unwrap_or_else(|| "unanimous".into()),
             conflict_rule: s("conflict_rule").unwrap_or_else(|| "discussion".into()),
             verify: p.get("verify").and_then(|v| serde_json::from_value(v.clone()).ok()),
+            list_origin: s("list_origin"),
             reason_required: p.get("reason_required").and_then(Value::as_bool).unwrap_or(false),
             form_id: s("form_id").and_then(|id| Uuid::parse_str(&id).ok()),
             form_version: i("form_version"),

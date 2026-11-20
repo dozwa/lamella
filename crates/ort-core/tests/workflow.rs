@@ -303,7 +303,10 @@ fn single_verified_rule_matches_hand_calculation() {
     assert!(t.owner.open_stage(&blind).unwrap_err().to_string().contains("nicht verblindet"));
 
     let stage = open(&t, "screening", |p| p.decision_rule = Some("single_verified".into()));
-    assert_eq!(stage.verify, Some(Verify { scope: "all".into(), percent: None, seed: None, records: vec![] }));
+    assert_eq!(
+        stage.verify,
+        Some(Verify { scope: "all".into(), percent: None, seed: None, records: vec![], origin: String::new() })
+    );
     let [a, b, c, d]: [String; 4] = order(&t, &stage.id).try_into().unwrap();
     for (record, decision) in [(&a, "include"), (&b, "exclude"), (&c, "exclude"), (&d, "maybe")] {
         vote(&t.r1, &stage.id, record, decision);
@@ -354,7 +357,13 @@ fn verification_sample_can_be_recomputed_from_seed_and_id() {
     let t = Team::with_template(Some("free"));
     let stage = open(&t, "screening", |p| {
         p.decision_rule = Some("single_verified".into());
-        p.verify = Some(Verify { scope: "sample".into(), percent: Some(50), seed: Some(11), records: vec![] });
+        p.verify = Some(Verify {
+            scope: "sample".into(),
+            percent: Some(50),
+            seed: Some(11),
+            records: vec![],
+            origin: String::new(),
+        });
     });
     let verify = stage.verify.clone().unwrap();
     // Nachrechnen ohne die App: SHA-256 über „Seed:ID“, erste acht Hex-Stellen, Rest bei Teilung durch 100.
@@ -379,9 +388,11 @@ fn verification_sample_can_be_recomputed_from_seed_and_id() {
     // Ohne Seed würfelt die App einen und schreibt ihn in die Stufe; ohne Anteil geht es nicht.
     let mut params = t.owner.stage_defaults("screening").unwrap();
     params.decision_rule = Some("single_verified".into());
-    params.verify = Some(Verify { scope: "sample".into(), percent: Some(20), seed: None, records: vec![] });
+    params.verify =
+        Some(Verify { scope: "sample".into(), percent: Some(20), seed: None, records: vec![], origin: String::new() });
     assert!(t.owner.open_stage(&params).unwrap().verify.unwrap().seed.is_some());
-    params.verify = Some(Verify { scope: "sample".into(), percent: None, seed: None, records: vec![] });
+    params.verify =
+        Some(Verify { scope: "sample".into(), percent: None, seed: None, records: vec![], origin: String::new() });
     assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))));
 }
 
@@ -394,6 +405,7 @@ fn a_sample_and_a_verification_set_can_be_given_as_a_list() {
         p.name = "Pilot".into();
         p.scope = "list".into();
         p.record_ids = vec![ids[2], ids[0], ids[2]];
+        p.list_origin = "mit sample.py, Seed 20261111".into();
     });
     assert_eq!((pilot.scope.as_deref(), pilot.n_records, pilot.seed), (Some("list"), 2, None));
     let listed: BTreeSet<String> = order(&t, &pilot.id).into_iter().collect();
@@ -410,7 +422,13 @@ fn a_sample_and_a_verification_set_can_be_given_as_a_list() {
     let stage = open(&t, "screening", |p| {
         p.decision_rule = Some("single_verified".into());
         p.blind = false;
-        p.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![ids[0].to_string()] });
+        p.verify = Some(Verify {
+            scope: "list".into(),
+            percent: None,
+            seed: None,
+            records: vec![ids[0].to_string()],
+            origin: " mit der Stichprobenfunktion von Rayyan, ohne Seed ".into(),
+        });
     });
     let (a, b) = (ids[0].to_string(), ids[1].to_string());
     for record in order(&t, &stage.id) {
@@ -426,10 +444,19 @@ fn a_sample_and_a_verification_set_can_be_given_as_a_list() {
     let mut params = t.owner.stage_defaults("screening").unwrap();
     params.decision_rule = Some("single_verified".into());
     params.blind = false;
-    params.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![] });
+    params.verify =
+        Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![], origin: String::new() });
     assert!(matches!(t.owner.open_stage(&params), Err(Error::Invalid(_))), "leere Prüfmenge");
+    // Aus Versehen auch außerhalb der Prüfmenge bewertet: Die Stimme gilt und wird benannt.
+    vote(&t.r2, &stage.id, &b, "exclude");
+    send_return(&t.r2, &t.owner);
     let methods = t.owner.report().unwrap().methods;
-    assert!(methods.contains("eine zweite Person bewertete eine vorgegebene Stichprobe (1 "), "{methods}");
+    assert!(
+        methods.contains("eine zweite Person bewertete eine vorgegebene Stichprobe (1 Eintrag; mit der Stichprobenfunktion von Rayyan, ohne Seed) ebenfalls"),
+        "{methods}"
+    );
+    assert!(methods.contains("Außerhalb der Prüfmenge liegen weitere zweite Stimmen vor (1 Eintrag)"), "{methods}");
+    assert!(methods.contains("vorgegebene Stichprobe (2 Einträge; mit sample.py, Seed 20261111)"), "{methods}");
 }
 
 #[test]
@@ -490,7 +517,13 @@ fn an_ai_screening_from_outside_only_adds_records_for_a_second_person() {
     let stage = open(&t, "screening", |p| {
         p.decision_rule = Some("single_verified".into());
         p.blind = false;
-        p.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records: vec![ids[2].to_string()] });
+        p.verify = Some(Verify {
+            scope: "list".into(),
+            percent: None,
+            seed: None,
+            records: vec![ids[2].to_string()],
+            origin: String::new(),
+        });
     });
     let (a, b) = (ids[0].to_string(), ids[1].to_string());
     for record in order(&t, &stage.id) {
@@ -1280,7 +1313,13 @@ fn abbreviated_selection_is_named_as_a_limitation() {
         p.blind = false;
         p.min_reviewers = 1;
         p.decision_rule = Some("single_verified".into());
-        p.verify = Some(Verify { scope: "sample".into(), percent: Some(20), seed: Some(7), records: vec![] });
+        p.verify = Some(Verify {
+            scope: "sample".into(),
+            percent: Some(20),
+            seed: Some(7),
+            records: vec![],
+            origin: String::new(),
+        });
     });
     let report = t.owner.report().unwrap();
     assert_eq!(report.problems, Vec::<String>::new());

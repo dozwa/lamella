@@ -80,6 +80,8 @@ export interface Stage {
   decision_rule: string;
   conflict_rule: string;
   verify: Verify | null;
+  /** Bei `scope = "list"`: wie die Liste der Einträge entstand. */
+  list_origin?: string | null;
   reason_required: boolean;
   criteria_version: string | null;
   /** Formular einer Formular-Stufe; Screening-Stufen haben keines. */
@@ -94,6 +96,8 @@ export interface Verify {
   seed?: number | null;
   /** Bei `list`: die vorgegebene Prüfmenge. */
   records?: string[];
+  /** Bei `list`: wie die Liste entstand. */
+  origin?: string;
 }
 
 /** Ergebnis einer Übernahme von Entscheidungen aus einer Datei; ohne `applied` nur die Vorschau. */
@@ -857,6 +861,8 @@ export interface StageParams {
   form_id?: string | null;
   /** Bei `scope = "list"`: die vorgegebenen Einträge. */
   record_ids?: string[];
+  /** Bei `scope = "list"`: wie die Liste entstand. */
+  list_origin?: string;
 }
 
 export const RULE_LABEL: Record<string, string> = {

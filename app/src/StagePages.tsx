@@ -224,7 +224,7 @@ export function StagePage() {
             {stage.verify && <span>{stage.verify.scope === "sample"
               ? t("Prüfung von {percent} % der Ausschlüsse, Seed {seed}", { percent: stage.verify.percent ?? "", seed: stage.verify.seed ?? "" })
               : stage.verify.scope === "list"
-                ? t("Prüfung einer vorgegebenen Liste von {n} {records}", { n: formatNumber(stage.verify.records?.length ?? 0), records })
+                ? t("Prüfmenge: vorgegebene Liste ({n} {records})", { n: formatNumber(stage.verify.records?.length ?? 0), records }) + (stage.verify.origin ? `, ${stage.verify.origin}` : "")
                 : t("Prüfung aller Ausschlüsse")}</span>}
             {stage.conflict_rule !== "discussion" && <span>{t("Klärung: {rule}", { rule: CONFLICT_LABEL[stage.conflict_rule] ?? stage.conflict_rule })}</span>}
             {stage.seed !== null && <span>{t("Stichprobe, Seed {seed}", { seed: stage.seed })}</span>}

@@ -86,6 +86,8 @@ pub struct StageView {
     pub decision_rule: String,
     pub conflict_rule: String,
     pub verify: Option<Verify>,
+    /// Bei `scope = "list"`: wie die Liste der Einträge entstand.
+    pub list_origin: Option<String>,
     pub reason_required: bool,
     pub form_id: Option<Uuid>,
     pub form_version: Option<i64>,
@@ -570,6 +572,9 @@ pub struct OpenStage {
     /// Bei `scope = "list"`: die vorgegebenen Einträge, etwa ein anderswo gezogener Pilot.
     #[serde(default)]
     pub record_ids: Vec<Uuid>,
+    /// Bei `scope = "list"`: wie die Liste entstand; steht im Methodentext.
+    #[serde(default)]
+    pub list_origin: String,
 }
 
 impl Default for OpenStage {
@@ -591,6 +596,7 @@ impl Default for OpenStage {
             reason_required: None,
             form_id: None,
             record_ids: Vec::new(),
+            list_origin: String::new(),
         }
     }
 }
@@ -901,6 +907,7 @@ impl Review {
             reason_required: Some(d.reason_required),
             form_id: None,
             record_ids: Vec::new(),
+            list_origin: String::new(),
         })
     }
 
@@ -1718,9 +1725,12 @@ impl Review {
                 percent: None,
                 seed: None,
                 records: vec![],
+                origin: String::new(),
             });
+            verify.origin = verify.origin.trim().to_string();
             if verify.scope != "list" {
                 verify.records.clear();
+                verify.origin.clear();
             }
             match verify.scope.as_str() {
                 "all" => (verify.percent, verify.seed) = (None, None),
@@ -1882,6 +1892,9 @@ impl Review {
             "station": key, "round": round, "decision_rule": decision_rule, "conflict_rule": conflict_rule,
             "verify": verify, "reason_required": reason_required,
         });
+        if params.scope == "list" && !params.list_origin.trim().is_empty() {
+            payload["list_origin"] = json!(params.list_origin.trim());
+        }
         if let Some(form) = &form {
             payload["form_id"] = json!(form.id);
             payload["form_version"] = json!(form.current().version);
@@ -2970,6 +2983,7 @@ pub(crate) fn stage_view(s: &StageState) -> StageView {
         decision_rule: c.decision_rule.clone(),
         conflict_rule: c.conflict_rule.clone(),
         verify: c.verify.clone(),
+        list_origin: c.list_origin.clone(),
         reason_required: c.reason_required,
         form_id: c.form_id,
         form_version: c.form_version,

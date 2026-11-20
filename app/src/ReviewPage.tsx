@@ -399,6 +399,8 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [verifyScope, setVerifyScope] = useState<"all" | "sample" | "list">("all");
   const [listed, setListed] = useState<RecordMatch | null>(null);
   const [verifyListed, setVerifyListed] = useState<RecordMatch | null>(null);
+  const [listOrigin, setListOrigin] = useState("");
+  const [verifyOrigin, setVerifyOrigin] = useState("");
   const [verifyPercent, setVerifyPercent] = useState(20);
   const [reasonRequired, setReasonRequired] = useState(defaults.reason_required);
   const hasReasons = reasonsOf(review.criteria).length > 0;
@@ -418,13 +420,14 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       kind: station.key,
       sample_size: scope === "sample" ? sampleSize : null,
       record_ids: scope === "list" ? listed?.ids ?? [] : [],
+      list_origin: scope === "list" ? listOrigin : "",
       seed: null,
       source_stage: scope === "from_stage" ? sourceStage || null : null,
       station: station.key,
       decision_rule: decisionRule,
       conflict_rule: conflictRule,
       verify: single && !isForm
-        ? { scope: verifyScope, percent: verifyScope === "sample" ? verifyPercent : null, records: verifyScope === "list" ? verifyListed?.ids ?? [] : [] }
+        ? { scope: verifyScope, percent: verifyScope === "sample" ? verifyPercent : null, records: verifyScope === "list" ? verifyListed?.ids ?? [] : [], origin: verifyScope === "list" ? verifyOrigin : "" }
         : null,
       reason_required: reasonRequired,
     });
@@ -454,6 +457,15 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
               <small>{t("Tabelle mit Kennung, DOI, PMID oder Titel und Jahr, oder eine Kennung je Zeile")}</small>
             </label>
             <ListPicker review={review} value={listed} onChange={setListed} />
+          </Row>
+        )}
+        {scope === "list" && (
+          <Row>
+            <label htmlFor="stage-list-origin">
+              {t("Wie gezogen")}
+              <small>{t("Steht im Methodentext, z. B. „mit sample.py, Seed 20261111“")}</small>
+            </label>
+            <input id="stage-list-origin" value={listOrigin} onChange={(e) => setListOrigin(e.target.value)} />
           </Row>
         )}
         {scope === "sample" && (
@@ -512,6 +524,15 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
                 <small>{t("Die zweite Person bewertet jeden Eintrag der Liste")}</small>
               </label>
               <ListPicker review={review} value={verifyListed} onChange={setVerifyListed} />
+            </Row>
+          )}
+          {verifyScope === "list" && (
+            <Row>
+              <label htmlFor="stage-verify-origin">
+                {t("Wie gezogen")}
+                <small>{t("Steht im Methodentext, z. B. „mit der Stichprobenfunktion von Rayyan, ohne Seed“")}</small>
+              </label>
+              <input id="stage-verify-origin" value={verifyOrigin} onChange={(e) => setVerifyOrigin(e.target.value)} />
             </Row>
           )}</>
         ) : (
