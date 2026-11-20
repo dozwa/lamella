@@ -531,6 +531,8 @@ pub struct Facts {
     pub fulltext_unavailable: i64,
     /// Suchen und Importe mit der Herkunft „Zitationssuche“.
     pub n_citation_searches: i64,
+    /// Davon festgehaltene Suchen mit mehr als 0 gemeldeten Treffern, zu deren neuester Version noch kein Import vorliegt.
+    pub n_citation_unimported: i64,
     /// Einträge ohne Dubletten, die in einer Station mit allen Einträgen noch keiner Runde zugeteilt sind.
     pub unassigned_records: i64,
     /// Eingeschlossene Quellen nach dem Bündeln und wie viele davon noch keine Quellenart haben.
@@ -686,11 +688,13 @@ impl Workflow {
             ),
             "citation_search_documented" => (
                 tr!("Zitationssuche festgehalten"),
-                facts.n_citation_searches > 0,
-                match facts.n_citation_searches {
-                    0 => tr!("noch keine Suche und kein Import mit dieser Herkunft"),
-                    1 => tr!("1 Suche oder Import"),
-                    n => tr!("{} Suchen oder Importe", n),
+                facts.n_citation_searches > 0 && facts.n_citation_unimported == 0,
+                match (facts.n_citation_searches, facts.n_citation_unimported) {
+                    (0, _) => tr!("noch keine Suche und kein Import mit dieser Herkunft"),
+                    (_, 1) => tr!("Treffer einer Suche noch nicht eingelesen"),
+                    (_, n) if n > 1 => tr!("Treffer von {} Suchen noch nicht eingelesen", n),
+                    (1, _) => tr!("1 Suche oder Import"),
+                    (n, _) => tr!("{} Suchen oder Importe", n),
                 },
             ),
             "all_records_assigned" => (

@@ -981,5 +981,7 @@
   "Du hast die Teilmenge {} schon übernommen.": "You have already taken subset {}.",
   "Du hast die Teilmenge {} nicht übernommen.": "You have not taken subset {}.",
   "Die Teilmenge {} ist schon voll besetzt.": "Subset {} already has all the people it needs.",
-  "Du hast in der Teilmenge {} schon gearbeitet. Abgeben kann sie jetzt nur noch die Leitung, indem sie sie jemandem zuweist.": "You have already worked in subset {}. Only the lead can take it from you now, by assigning it to someone."
+  "Du hast in der Teilmenge {} schon gearbeitet. Abgeben kann sie jetzt nur noch die Leitung, indem sie sie jemandem zuweist.": "You have already worked in subset {}. Only the lead can take it from you now, by assigning it to someone.",
+  "Treffer einer Suche noch nicht eingelesen": "hits of one search not imported yet",
+  "Treffer von {} Suchen noch nicht eingelesen": "hits of {} searches not imported yet"
 }

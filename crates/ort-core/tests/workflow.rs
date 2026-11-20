@@ -1168,9 +1168,20 @@ fn citation_search_runs_as_a_further_round_and_bundles_count_once() {
     assert_eq!(check("citation_search", "citation_search_documented").passed, Some(false));
 
     // Die Zitationssuche wird wie jede Suche festgehalten; ihr Import bringt zwei neue Einträge.
-    let found =
-        search("Zitationssuche", json!({"origin": "citation", "platform": "", "query": "Literaturverzeichnisse"}));
+    let found = search(
+        "Zitationssuche",
+        json!({"origin": "citation", "platform": "", "query": "Literaturverzeichnisse", "hits": 3}),
+    );
     let made = t.owner.publish_search(&found).unwrap();
+    let pending = check("citation_search", "citation_search_documented");
+    assert_eq!(
+        (pending.passed, pending.detail.as_str()),
+        (Some(false), "Treffer einer Suche noch nicht eingelesen"),
+        "festgehalten, aber noch nichts eingelesen"
+    );
+    // Eine Suche ohne Treffer braucht keinen Import.
+    t.owner.publish_search(&search("Vorwärtssuche", json!({"origin": "citation", "hits": 0}))).unwrap();
+    assert_eq!(check("citation_search", "citation_search_documented").passed, Some(false));
     let from = ImportSource { search_id: Some(made.id), ..ImportSource::default() };
     let batch = t.owner.import_file_with("zitationen.ris", CITATIONS, &from).unwrap();
     assert_eq!((batch.n_records, batch.n_duplicates), (3, 1), "{}", batch.error);

@@ -675,14 +675,27 @@ impl Review {
             false => 0,
         };
         let asks = |check: &str| workflow.template.stations.iter().any(|s| s.gate.iter().any(|g| g.check == check));
-        let n_citation_searches = match asks("citation_search_documented") {
+        let (n_citation_searches, n_citation_unimported) = match asks("citation_search_documented") {
             true => {
                 let searches = self.search_state()?;
-                let named = searches.list.iter().filter(|s| s.versions.last().is_some_and(|v| v.origin == "citation"));
-                let loose = self.import_events()?.into_iter().filter(|e| e.origin == "citation" && e.search.is_none());
-                (named.count() + loose.count()) as i64
+                let imports = self.import_events()?;
+                let named: Vec<_> = searches
+                    .list
+                    .iter()
+                    .filter_map(|s| s.versions.last().filter(|v| v.origin == "citation").map(|v| (s.id, v)))
+                    .collect();
+                // Eine Suche mit gemeldeten Treffern ist erst erledigt, wenn ihre Treffer eingelesen sind.
+                let unimported = named
+                    .iter()
+                    .filter(|(id, v)| {
+                        v.hits.is_some_and(|hits| hits > 0)
+                            && !imports.iter().any(|i| i.search == Some((*id, v.version)))
+                    })
+                    .count();
+                let loose = imports.iter().filter(|e| e.origin == "citation" && e.search.is_none()).count();
+                ((named.len() + loose) as i64, unimported as i64)
             }
-            false => 0,
+            false => (0, 0),
         };
         let unassigned_records = match asks("all_records_assigned") {
             true => self.unassigned(workflow, stages, &resolutions)?,
@@ -706,6 +719,7 @@ impl Review {
             sources_without_round,
             forms_confirmed: self.form_defs()?.confirmed_purposes(),
             n_citation_searches,
+            n_citation_unimported,
             unassigned_records,
             n_sources,
             sources_without_type,
