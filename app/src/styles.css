@@ -1152,8 +1152,11 @@ button.small { height: 26px; padding: 0 10px; }
 .link-button { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 .lead-decision { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .lead-decision input { min-width: 220px; }
-.roles-picker { display: flex; gap: 24px; flex-wrap: wrap; }
+.roles-picker { display: flex; gap: 32px; flex-wrap: wrap; }
 .roles-picker > div { display: flex; flex-direction: column; gap: 4px; }
+.roles-picker label { white-space: nowrap; }
+/* Kästchen bleiben klein, auch in Formularzeilen, die Eingabefeldern eine Breite geben. */
+.row input[type=checkbox]:not(.switch), .rule-editable input[type=checkbox] { width: auto; height: auto; margin: 0; flex: none; }
 .pill-open { font-size: 12px; color: var(--c-may); white-space: nowrap; margin-right: 8px; }
 
 /* Hinweise zum Eintrag (Prüfung, KI-Screening, Teilmenge, Entscheid der Leitung) stehen über dem

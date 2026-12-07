@@ -536,7 +536,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
               <ListPicker review={review} value={verifyListed} onChange={setVerifyListed} />
             </Row>
           )}
-          <Row>
+          <Row className="stacked">
             <label>
               {t("Rollen")}
               <small>{t("Ohne Auswahl bei „Erste Stimme“ gibt jede Person die erste oder zweite Stimme")}</small>
