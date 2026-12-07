@@ -57,6 +57,5 @@ geschätzt: **klein** (bis etwa ein Tag), **mittel** (einige Tage), **groß** (e
 | klein | Abgrenzung von bestehenden Tools |
 | klein | User Stories schreiben |
 | klein | User Journey beschreiben |
-| mittel | Demo-Projekte auf Englisch anlegen |
 | groß | Anleitungsvideos |
 | groß | Werbevideo |

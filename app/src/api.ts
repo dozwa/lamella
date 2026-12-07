@@ -1287,6 +1287,12 @@ export function showValue(value: FormValue | undefined): string {
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist";
 
+export interface Demo {
+  key: string;
+  title: string;
+  description: string;
+}
+
 export const api = {
   identity: () => call<Person | null>("identity_get"),
   createIdentity: (name: string) => call<Person>("identity_create", { name }),
@@ -1300,6 +1306,10 @@ export const api = {
 
   reviews: () => call<ReviewListItem[]>("reviews_list"),
   templates: () => call<TemplateInfo[]>("templates_list"),
+  /** Beispiel-Reviews, die die App anlegen kann. */
+  demos: () => call<Demo[]>("demo_list"),
+  /** Legt die gewählten Beispiele an und gibt die IDs der Reviews zurück. */
+  createDemos: (keys: string[]) => call<string[]>("demo_create", { keys }),
   createReview: (title: string, template: string | null) => call<ReviewListItem>("review_create", { title, template }),
   review: (reviewId: string) => call<ReviewDetail>("review_detail", { reviewId }),
   addMember: (reviewId: string, path: string, role: string) => call<string>("member_add", { reviewId, path, role }),

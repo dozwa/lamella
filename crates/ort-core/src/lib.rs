@@ -21,6 +21,7 @@ pub mod ai;
 pub mod canonical;
 pub mod catalog;
 pub mod criteria;
+pub mod demo;
 pub mod duplicates;
 pub mod error;
 pub mod event;

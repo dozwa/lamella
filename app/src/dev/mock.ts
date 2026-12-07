@@ -445,6 +445,12 @@ export function installMock() {
       case "identity_pending": return locked ? me : null;
       case "identity_unlock": locked = false; return identity;
       case "templates_list": return templates;
+      case "demo_list": return [
+        { key: "setup", title: "Beispiel: Bewegungsprogramme bei Rückenschmerz", description: "Frisch eingerichtet: Kriterien, zwei Suchen und der Import stehen, mögliche Dubletten warten auf eine Entscheidung." },
+        { key: "screening", title: "Beispiel: Digitale Interventionen bei Migräne", description: "Screening läuft: Der Pilot ist abgeschlossen, die Runde Titel/Abstract ist teils bearbeitet." },
+        { key: "team", title: "Beispiel: Zum gemeinsamen Ausprobieren: Schlaf-Apps", description: "Zum Zusammenarbeiten: Die Runde Titel/Abstract ist offen und verblindet." },
+      ];
+      case "demo_create": return wait(["r1"], 800);
       case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "" };
       case "stage_gate": return a.stageId === "s2" ? { passed: false, checks: [
         { check: "all_decided", passed: false, numerator: 24, denominator: 38 },

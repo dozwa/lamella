@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { api, BUNDLE_FILTER, canVote, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
+import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
 import { FeedbackButton } from "./Feedback";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t } from "./i18n";
@@ -13,8 +13,8 @@ import { ScreeningPage } from "./Screening";
 import { folder, inFolder } from "./settings";
 import { SettingsPage } from "./SettingsPage";
 import { StagePage } from "./StagePages";
-import { inFlowOrder, isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext } from "./shared";
-import { Avatar, Banner, Icon } from "./ui";
+import { inFlowOrder, isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext, useRefreshSidebar } from "./shared";
+import { Avatar, Banner, Icon, Modal } from "./ui";
 
 /** Aktionen, die von überall erreichbar sind. */
 function useGlobalActions(me: Person, onDone: (message: string, reviewId?: string) => void, onError: (e: string) => void) {
@@ -226,7 +226,71 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
   );
 }
 
+/** Auswahl der Beispiel-Reviews, die die App für die eigene Person anlegt. */
+function Examples({ onClose }: { onClose: () => void }) {
+  const refresh = useRefreshSidebar();
+  const [demos, setDemos] = useState<Demo[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.demos().then((list) => {
+      setDemos(list);
+      setChosen(list.map((d) => d.key));
+    }).catch((e) => setError(errorText(e)));
+  }, []);
+
+  async function create() {
+    if (busy || chosen.length === 0) return;
+    setError("");
+    setBusy(true);
+    try {
+      // In der Reihenfolge der Liste, nicht der des Anklickens.
+      await api.createDemos(demos.map((d) => d.key).filter((key) => chosen.includes(key)));
+      refresh();
+      onClose();
+    } catch (e) {
+      refresh();
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  const toggle = (key: string) => setChosen((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]));
+  return (
+    <Modal
+      title={t("Beispiel-Reviews anlegen")}
+      onClose={busy ? () => undefined : onClose}
+      onEnter={create}
+      footer={
+        <>
+          <button onClick={onClose} disabled={busy}>{t("Abbrechen")}</button>
+          <button className="primary" onClick={create} disabled={busy || chosen.length === 0}>
+            {busy ? t("Wird angelegt …") : t("Anlegen")}
+          </button>
+        </>
+      }
+    >
+      <p className="hint">{t("Die Beispiele entstehen auf diesem Rechner, mit dir als Leitung und erfundenen Teammitgliedern. Die Einträge sind erfunden. Das Anlegen dauert einige Sekunden.")}</p>
+      <div className="examples">
+        {demos.map((demo) => (
+          <label key={demo.key} className="example">
+            <input type="checkbox" checked={chosen.includes(demo.key)} onChange={() => toggle(demo.key)} disabled={busy} />
+            <span>
+              <strong>{demo.title}</strong>
+              <small>{demo.description}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      {error && <Banner kind="error">{error}</Banner>}
+    </Modal>
+  );
+}
+
 function Home({ me, onImport, onIdentity }: { me: Person; onImport: () => void; onIdentity: () => void }) {
+  const [examples, setExamples] = useState(false);
   const steps = [
     [t("Identität teilen"), t("Jede Person schickt ihre Identitätsdatei an die Leitung.")],
     [t("Review anlegen"), t("Die Leitung wählt den Review-Typ, importiert die Treffer und öffnet eine Stufe.")],
@@ -259,7 +323,16 @@ function Home({ me, onImport, onIdentity }: { me: Person; onImport: () => void; 
             <button className="primary" onClick={onImport}>{t("Paket einlesen")}</button>
           </div>
         </div>
+        <div className="action-card">
+          <div className="action-icon"><Icon name="book" size={20} /></div>
+          <h2>{t("Erst einmal ausprobieren")}</h2>
+          <p>{t("Beispiel-Reviews in verschiedenen Ständen, vom frisch eingerichteten bis zum fertigen Bericht, und eines zum Zusammenarbeiten.")}</p>
+          <div className="inline-actions">
+            <button onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
+          </div>
+        </div>
       </div>
+      {examples && <Examples onClose={() => setExamples(false)} />}
       <h2 className="section-title">{t("So funktioniert’s")}</h2>
       <ol className="steps">
         {steps.map(([title, text], i) => (

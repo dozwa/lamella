@@ -332,6 +332,12 @@ main { max-width: 900px; margin: 0 auto; padding: 44px 36px 64px; }
 .field input { height: 36px; font-size: 14px; padding: 0 12px; border-radius: 9px; }
 .setup .hint { text-align: left; }
 
+.examples { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.example { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.example input { margin-top: 3px; flex: none; }
+.example span { display: flex; flex-direction: column; gap: 2px; }
+.example small { color: var(--ink-2); line-height: 1.45; }
+
 .home .hero { margin-bottom: 24px; }
 .home .hero h1 { font-size: 28px; font-weight: 700; }
 .home .hero .subtitle { font-size: 14px; }

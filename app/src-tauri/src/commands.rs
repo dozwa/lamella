@@ -253,6 +253,29 @@ pub async fn review_create(state: State<'_, AppState>, title: String, template: 
     Ok(item)
 }
 
+/// Die Beispiel-Reviews, die die App anlegen kann, in der Sprache der Oberfläche.
+#[tauri::command]
+pub async fn demo_list() -> Res<Vec<ort_core::demo::Demo>> {
+    Ok(ort_core::demo::list(i18n::current()))
+}
+
+/// Legt die gewählten Beispiel-Reviews an; die eigene Person leitet sie. Erzeugte Volltexte liegen im
+/// Datenordner unter `beispiele/<review_id>/volltexte`.
+#[tauri::command]
+pub async fn demo_create(state: State<'_, AppState>, keys: Vec<String>) -> Res<Vec<String>> {
+    let me = me(&state)?;
+    let (reviews, files) = (state.data_dir.join("reviews"), state.data_dir.join("beispiele"));
+    let lang = i18n::current();
+    // Ein weit fortgeschrittenes Beispiel braucht einige Sekunden.
+    tauri::async_runtime::spawn_blocking(move || {
+        keys.iter()
+            .map(|key| ort_core::demo::create(&reviews, &files, &me, key, lang).map(|id| id.to_string()).map_err(err))
+            .collect()
+    })
+    .await
+    .map_err(err)?
+}
+
 #[tauri::command]
 pub async fn review_detail(state: State<'_, AppState>, review_id: String) -> Res<ReviewDetail> {
     open(&state, &review_id)?.detail().map_err(err)

@@ -133,6 +133,15 @@ npm run tauri dev                            # App mit Neuladen bei Änderungen
 npm run tauri build -- --bundles app         # target/release/bundle/macos/Open Review Tool.app
 ```
 
+Beispiel-Reviews in verschiedenen Ständen legt die App selbst an (Startseite, „Beispiele anlegen …“): frisch
+eingerichtet, Screening läuft, Volltext und Extraktion, abgeschlossen mit Bericht, dazu eines zum Zusammenarbeiten.
+Dieselben Beispiele mit eigener Identität in einem leeren Datenordner, ohne den Schlüsselbund:
+
+```bash
+cargo run -p ort-core --example demo_data -- /tmp/ort-demo "Dein Name" [de|en]
+cd app && ORT_DATA_DIR=/tmp/ort-demo ORT_KEY_STORE=file npm run tauri dev
+```
+
 Eine zweite Person auf demselben Mac, z. B. zum Ausprobieren des Austauschs:
 
 ```bash
