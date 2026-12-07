@@ -44,6 +44,53 @@ function useGlobalActions(me: Person, onDone: (message: string, reviewId?: strin
   return { importBundle, exportIdentity };
 }
 
+/** Erklärt, wo der Schlüssel liegt und warum macOS nach einem Update nach dem Passwort fragt. */
+function KeyNotes({ first }: { first: string }) {
+  return (
+    <>
+      <p className="hint">
+        <Icon name="key" size={14} />
+        <span>{first} {t("Er liegt im Schlüsselbund dieses Macs unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")}</span>
+      </p>
+      <p className="hint">
+        <Icon name="lock" size={14} />
+        <span>{t("Nach einem Update der App fragt macOS nach dem Passwort deines Schlüsselbunds (in der Regel dein Anmeldepasswort), bevor die App den Schlüssel wieder lesen darf. Mit „Immer erlauben“ bleibt es bis zum nächsten Update bei dieser einen Abfrage.")}</span>
+      </p>
+    </>
+  );
+}
+
+/** Nach einem Update: erst erklären, dann den Schlüssel lesen, damit die Abfrage von macOS nicht überrascht. */
+function Unlock({ person, onDone }: { person: Person; onDone: (me: Person) => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function unlock() {
+    setError("");
+    setBusy(true);
+    try {
+      onDone(await api.unlockIdentity());
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="setup" data-tauri-drag-region>
+      <div className="setup-card">
+        <img className="setup-logo" src="/logo.svg" alt="" />
+        <h1>Open Review Tool</h1>
+        <p className="subtitle">{t("Hallo {name}. Die App braucht deinen Schlüssel aus dem Schlüsselbund.", { name: person.name })}</p>
+        <KeyNotes first={t("Mit diesem Schlüssel signiert die App jede deiner Entscheidungen.")} />
+        {error && <Banner kind="error">{error}</Banner>}
+        <button className="primary large" onClick={unlock} disabled={busy} autoFocus>{t("Schlüssel lesen")}</button>
+      </div>
+    </div>
+  );
+}
+
 function Setup({ onDone }: { onDone: (me: Person) => void }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -68,9 +115,7 @@ function Setup({ onDone }: { onDone: (me: Person) => void }) {
           <span>{t("Wie heißt du?")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Vor- und Nachname")} autoFocus required />
         </label>
-        <p className="hint">
-          <Icon name="key" size={14} /> {t("Die App erzeugt einen Schlüssel, mit dem sie jede deiner Entscheidungen signiert. Er bleibt im Schlüsselbund dieses Macs.")}
-        </p>
+        <KeyNotes first={t("Die App erzeugt einen Schlüssel, mit dem sie jede deiner Entscheidungen signiert.")} />
         {error && <Banner kind="error">{error}</Banner>}
         <button className="primary large" type="submit">{t("Los geht’s")}</button>
       </form>
@@ -321,14 +366,21 @@ function Shell({ me }: { me: Person }) {
 
 function App() {
   const [me, setMe] = useState<Person | null | undefined>(undefined);
+  const [pending, setPending] = useState<Person | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.identity().then(setMe).catch((e) => setError(errorText(e)));
+    (async () => {
+      const found = await api.identity();
+      // Gibt es die Identität schon, ist nur ihr Schlüssel noch nicht gelesen.
+      if (!found) setPending(await api.pendingIdentity());
+      setMe(found);
+    })().catch((e) => setError(errorText(e)));
   }, []);
 
   if (error) return <div className="setup"><Banner kind="error">{error}</Banner></div>;
   if (me === undefined) return <div className="setup" />;
+  if (me === null && pending) return <Unlock person={pending} onDone={setMe} />;
   if (me === null) return <Setup onDone={setMe} />;
   return (
     <HashRouter>

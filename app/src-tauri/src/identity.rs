@@ -29,15 +29,44 @@ impl IdentityStore {
         self.dir.join("identity.key")
     }
 
-    pub fn load(&self) -> Result<Option<Identity>, String> {
+    /// Merkt sich, welcher Stand der App den Schlüssel zuletzt gelesen hat.
+    fn stamp_path(&self) -> PathBuf {
+        self.dir.join("key-access")
+    }
+
+    /// Name und öffentlicher Schlüssel aus `identity.json`, ohne den Schlüsselbund anzufassen.
+    pub fn public(&self) -> Result<Option<PublicIdentity>, String> {
         let Ok(text) = std::fs::read_to_string(self.public_path()) else { return Ok(None) };
-        let public: PublicIdentity =
-            serde_json::from_str(&text).map_err(|e| tr!("identity.json ist beschädigt: {}", e))?;
+        serde_json::from_str(&text).map(Some).map_err(|e| tr!("identity.json ist beschädigt: {}", e))
+    }
+
+    /// Fragt macOS beim Lesen des Schlüssels voraussichtlich nach dem Passwort? Der Schlüsselbund gibt
+    /// einen Eintrag nur dem Programm frei, das ihn angelegt hat oder dem es erlaubt wurde, und erkennt
+    /// es an der Signatur; die ändert sich mit jedem Stand der App. Dann liest die App den Schlüssel
+    /// nicht schon beim Start, sondern erst, nachdem die Oberfläche das erklärt hat.
+    /// In Entwicklungs-Builds entfällt der Zwischenschritt.
+    pub fn needs_notice(&self) -> bool {
+        if self.file_keys || cfg!(debug_assertions) || !self.public_path().exists() {
+            return false;
+        }
+        let seen = std::fs::read_to_string(self.stamp_path()).unwrap_or_default();
+        build_stamp().is_none_or(|stamp| seen.trim() != stamp)
+    }
+
+    fn mark_read(&self) {
+        if let Some(stamp) = build_stamp() {
+            let _ = std::fs::write(self.stamp_path(), stamp);
+        }
+    }
+
+    pub fn load(&self) -> Result<Option<Identity>, String> {
+        let Some(public) = self.public()? else { return Ok(None) };
         let secret = self.read_secret(&public)?;
         let identity = Identity::from_secret(public.actor_id, &public.name, &secret).map_err(|e| e.to_string())?;
         if identity.public_key() != public.public_key {
             return Err(tr!("Der private Schlüssel passt nicht zu identity.json."));
         }
+        self.mark_read();
         Ok(Some(identity))
     }
 
@@ -52,6 +81,7 @@ impl IdentityStore {
         self.write_secret(&identity)?;
         let text = serde_json::to_string_pretty(&identity.public()).map_err(|e| e.to_string())?;
         std::fs::write(self.public_path(), text).map_err(|e| e.to_string())?;
+        self.mark_read();
         Ok(identity)
     }
 
@@ -121,6 +151,13 @@ impl IdentityStore {
                 .map_err(|e| tr!("Schlüssel konnte nicht im Schlüsselbund gespeichert werden: {}", e))
         }
     }
+}
+
+/// Kennzeichen dieses Stands der App: Version, Größe und Änderungszeit der Programmdatei.
+fn build_stamp() -> Option<String> {
+    let meta = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
+    let changed = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some(format!("{} {} {}", env!("CARGO_PKG_VERSION"), meta.len(), changed))
 }
 
 fn write_private(path: &Path, text: &str) -> Result<(), String> {

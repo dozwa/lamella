@@ -182,6 +182,25 @@ pub async fn identity_create(state: State<'_, AppState>, name: String) -> Res<Pu
     Ok(public)
 }
 
+/// Die Identität dieses Rechners, solange ihr privater Schlüssel noch nicht gelesen ist: nach einem
+/// Update, bevor die Oberfläche die Abfrage von macOS erklärt hat, oder wenn das Lesen scheiterte.
+#[tauri::command]
+pub async fn identity_pending(state: State<'_, AppState>) -> Res<Option<PublicIdentity>> {
+    if state.me.lock().map_err(err)?.is_some() {
+        return Ok(None);
+    }
+    state.identities.public()
+}
+
+/// Liest den privaten Schlüssel; dabei fragt macOS gegebenenfalls nach dem Passwort des Schlüsselbunds.
+#[tauri::command]
+pub async fn identity_unlock(state: State<'_, AppState>) -> Res<PublicIdentity> {
+    let identity = state.identities.load()?.ok_or_else(|| tr!("Bitte zuerst deinen Namen festlegen."))?;
+    let public = identity.public();
+    *state.me.lock().map_err(err)? = Some(identity);
+    Ok(public)
+}
+
 /// Name und Kennung aus einer Identitätsdatei, etwa um sie vor dem Anlegen eines Reviews zu zeigen.
 #[tauri::command]
 pub async fn identity_peek(path: String) -> Res<PublicIdentity> {

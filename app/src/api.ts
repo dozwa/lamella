@@ -1290,6 +1290,10 @@ export type ReportFileKind =
 export const api = {
   identity: () => call<Person | null>("identity_get"),
   createIdentity: (name: string) => call<Person>("identity_create", { name }),
+  /** Die eigene Identität, solange ihr Schlüssel noch nicht aus dem Schlüsselbund gelesen ist. */
+  pendingIdentity: () => call<Person | null>("identity_pending"),
+  /** Liest den Schlüssel; macOS fragt dabei gegebenenfalls nach dem Passwort. */
+  unlockIdentity: () => call<Person>("identity_unlock"),
   exportIdentity: (path: string) => call<void>("identity_export", { path }),
   /** Name aus einer Identitätsdatei, ohne sie einzulesen. */
   peekIdentity: (path: string) => call<Person>("identity_peek", { path }),

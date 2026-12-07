@@ -430,6 +430,8 @@ const doneCount = () => records.filter((r) => listState[r.id].mine).length;
 export function installMock() {
   mockWindows("main");
   let identity: typeof me | null = new URLSearchParams(location.search).has("neu") ? null : me;
+  // „?schluessel“ zeigt den Schritt nach einem Update, vor dem Lesen des Schlüssels.
+  let locked = new URLSearchParams(location.search).has("schluessel");
   mockIPC((cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
     const form = mockForms(cmd, a, { members, sourceTypes, terms });
@@ -439,7 +441,9 @@ export function installMock() {
     const guidance = mockGuidance(cmd, a, () => mockProtocol.registration);
     if (guidance !== undefined) return guidance;
     switch (cmd) {
-      case "identity_get": return identity;
+      case "identity_get": return locked ? null : identity;
+      case "identity_pending": return locked ? me : null;
+      case "identity_unlock": locked = false; return identity;
       case "templates_list": return templates;
       case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "" };
       case "stage_gate": return a.stageId === "s2" ? { passed: false, checks: [

@@ -36,6 +36,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::storage_reveal,
         commands::identity_get,
         commands::identity_create,
+        commands::identity_pending,
+        commands::identity_unlock,
         commands::identity_export,
         commands::identity_peek,
         commands::reviews_list,
@@ -149,10 +151,16 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
 fn state(data_dir: PathBuf) -> std::io::Result<AppState> {
     std::fs::create_dir_all(data_dir.join("reviews"))?;
     let identities = identity::IdentityStore::new(&data_dir);
-    let me = identities.load().unwrap_or_else(|e| {
-        eprintln!("Identität nicht geladen: {e}");
+    // Würde macOS dabei nach dem Passwort fragen, wartet das Lesen, bis die Oberfläche es erklärt hat
+    // (`identity_pending`, `identity_unlock`).
+    let me = if identities.needs_notice() {
         None
-    });
+    } else {
+        identities.load().unwrap_or_else(|e| {
+            eprintln!("Identität nicht geladen: {e}");
+            None
+        })
+    };
     Ok(AppState { data_dir, identities, me: Mutex::new(me), cancelled: Mutex::default() })
 }
 
