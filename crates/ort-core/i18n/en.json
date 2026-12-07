@@ -1,4 +1,7 @@
 {
+  "Volltexte": "Full texts",
+  "Bitte einen Titel eingeben.": "Please enter a title.",
+  "Der Papierkorb lässt sich nicht finden.": "The Trash cannot be found.",
   "Dieses Beispiel gibt es nicht.": "There is no such example.",
   "\n\n## Suche und Dubletten\n\n": "\n\n## Search and duplicates\n\n",
   "\n\nIm Review festgehalten am {}. Neue Versionen von Kriterien, Suchen und Ablauf seit diesem Tag stehen unten.\n": "\n\nRecorded in the review on {}. New versions of criteria, searches and workflow since that day are listed below.\n",
@@ -418,6 +421,7 @@
   "Ereignis: Geänderte Stimme": "revised vote",
   "Ereignis: KI-Vorschlag": "AI suggestion",
   "Ereignis: KI-Vorschlag übernommen oder abgelehnt": "AI suggestion accepted or declined",
+  "Ereignis: Review umbenannt": "Review renamed",
   "Ereignis: KI-Vorschläge erlaubt oder abgeschaltet": "AI suggestions allowed or switched off",
   "Ereignis: Konsens": "consensus",
   "Ereignis: Kriterien veröffentlicht": "criteria published",

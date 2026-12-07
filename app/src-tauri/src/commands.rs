@@ -276,6 +276,57 @@ pub async fn demo_create(state: State<'_, AppState>, keys: Vec<String>) -> Res<V
     .map_err(err)?
 }
 
+/// Benennt das Review um (nur Leitung); der neue Titel steht im Log und geht mit dem nächsten Paket an alle.
+#[tauri::command]
+pub async fn review_rename(state: State<'_, AppState>, review_id: String, title: String) -> Res<()> {
+    open(&state, &review_id)?.rename(&title).map_err(err)
+}
+
+/// Wohin gelöschte Reviews kommen: in den Papierkorb des Macs. Mit `ORT_DATA_DIR` (Entwicklung, Tests)
+/// bleibt der eigene Papierkorb unberührt, sie liegen dann im Datenordner unter `papierkorb`.
+fn trash_dir(state: &AppState) -> Res<PathBuf> {
+    if std::env::var_os("ORT_DATA_DIR").is_some() {
+        return Ok(state.data_dir.join("papierkorb"));
+    }
+    let home = std::env::var_os("HOME").ok_or_else(|| tr!("Der Papierkorb lässt sich nicht finden."))?;
+    Ok(PathBuf::from(home).join(".Trash"))
+}
+
+/// Ein freier Name im Papierkorb; liegt dort schon etwas mit diesem Namen, kommt eine Nummer dazu.
+fn free_name(dir: &std::path::Path, stem: &str, extension: &str) -> PathBuf {
+    let name = |n: usize| match (n, extension.is_empty()) {
+        (0, true) => stem.to_string(),
+        (0, false) => format!("{stem}.{extension}"),
+        (n, true) => format!("{stem} {n}"),
+        (n, false) => format!("{stem} {n}.{extension}"),
+    };
+    (0..).map(|n| dir.join(name(n))).find(|path| !path.exists()).expect("ein freier Name")
+}
+
+/// Löscht ein Review von diesem Rechner: Die Datei kommt in den Papierkorb, ebenso der Ordner mit den
+/// erzeugten Volltexten eines Beispiel-Reviews. Bei den anderen Mitgliedern ändert sich nichts; ein
+/// verknüpfter Volltext-Ordner bleibt, wo er ist. Die Datei behält ihren Namen (die ID), damit sie sich
+/// in den Ordner der Reviews zurücklegen lässt.
+#[tauri::command]
+pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    let id = uuid(&review_id)?;
+    let path = review_path(&state, &id);
+    // Öffnen und Schließen prüft, dass es ein Review dieser Person ist, und räumt das Journal auf.
+    drop(open(&state, &review_id)?);
+    let trash = trash_dir(&state)?;
+    std::fs::create_dir_all(&trash).map_err(err)?;
+    std::fs::rename(&path, free_name(&trash, &id.to_string(), "ortreview")).map_err(err)?;
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+    let files = state.data_dir.join("beispiele").join(id.to_string());
+    if files.exists() {
+        let stem = format!("{} {id}", tr!("Volltexte"));
+        std::fs::rename(&files, free_name(&trash, &stem, "")).map_err(err)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn review_detail(state: State<'_, AppState>, review_id: String) -> Res<ReviewDetail> {
     open(&state, &review_id)?.detail().map_err(err)

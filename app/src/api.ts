@@ -1310,6 +1310,10 @@ export const api = {
   demos: () => call<Demo[]>("demo_list"),
   /** Legt die gewählten Beispiele an und gibt die IDs der Reviews zurück. */
   createDemos: (keys: string[]) => call<string[]>("demo_create", { keys }),
+  /** Benennt das Review für alle um (nur Leitung). */
+  renameReview: (reviewId: string, title: string) => call<void>("review_rename", { reviewId, title }),
+  /** Legt die Review-Datei dieses Rechners in den Papierkorb. */
+  deleteReview: (reviewId: string) => call<void>("review_delete", { reviewId }),
   createReview: (title: string, template: string | null) => call<ReviewListItem>("review_create", { title, template }),
   review: (reviewId: string) => call<ReviewDetail>("review_detail", { reviewId }),
   addMember: (reviewId: string, path: string, role: string) => call<string>("member_add", { reviewId, path, role }),

@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 44] = [
+pub static CATALOG: [Spec; 45] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -271,6 +271,15 @@ pub static CATALOG: [Spec; 44] = [
         writer: Writer::Write,
         stage: StageRule::Open,
         check: subset_claimed,
+    },
+    Spec {
+        name: "ReviewRenamed",
+        label: "Review umbenannt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: review_renamed,
     },
     Spec {
         name: "AiPolicySet",
@@ -1129,6 +1138,10 @@ fn subset_claimed(p: &Value) -> Check {
 pub const MAX_RATIONALE: usize = 4000;
 
 /// Die Leitung erlaubt KI-Vorschläge im Review oder schaltet sie ab.
+fn review_renamed(p: &Value) -> Check {
+    filled(p, "title")
+}
+
 fn ai_policy_set(p: &Value) -> Check {
     match p.get("allowed") {
         Some(Value::Bool(_)) => Ok(()),
@@ -1479,6 +1492,8 @@ mod tests {
         assert_eq!(validate("AiPolicySet", 1, None, &json!({"allowed": false})), Ok(()));
         assert!(validate("AiPolicySet", 1, None, &json!({"allowed": "nein"})).is_err());
         assert!(!is_blindable("AiPolicySet"));
+        assert_eq!(validate("ReviewRenamed", 1, None, &json!({"title": "Neuer Titel"})), Ok(()));
+        assert!(validate("ReviewRenamed", 1, None, &json!({"title": ""})).is_err());
     }
 
     #[test]

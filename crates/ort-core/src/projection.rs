@@ -89,6 +89,12 @@ impl ReviewState {
                     let version = e.payload.get("version").and_then(Value::as_i64).unwrap_or(0);
                     state.criteria_versions.insert(version, catalog::upcast(e));
                 }
+                // Der Titel aus `ReviewCreated` gilt, bis die Leitung umbenennt; die letzte Umbenennung zählt.
+                "ReviewRenamed" => {
+                    if let Some(title) = e.payload_str("title") {
+                        state.title = title.to_string();
+                    }
+                }
                 "AiPolicySet" => {
                     let allowed = e.payload.get("allowed").and_then(Value::as_bool).unwrap_or(true);
                     state.ai_switches.push(AiSwitch { at: e.occurred_at.clone(), allowed });

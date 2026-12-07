@@ -332,6 +332,9 @@ main { max-width: 900px; margin: 0 auto; padding: 44px 36px 64px; }
 .field input { height: 36px; font-size: 14px; padding: 0 12px; border-radius: 9px; }
 .setup .hint { text-align: left; }
 
+.title-input { min-width: 280px; }
+button.danger { color: var(--c-exc); }
+
 .examples { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 .example { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .example input { margin-top: 3px; flex: none; }

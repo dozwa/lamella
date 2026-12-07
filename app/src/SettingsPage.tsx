@@ -2,7 +2,8 @@
 // auf diesem Rechner; jede Änderung wird sofort gespeichert.
 
 import React, { useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
+import { useNavigate } from "react-router-dom";
 
 import { api, canManage, errorText, Person, ReviewDetail } from "./api";
 import { LANGUAGES, setLanguage, t } from "./i18n";
@@ -470,9 +471,34 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
   const view = useProjectSettings(review.id);
   const program = useSettings();
   const refreshSidebar = useRefreshSidebar();
+  const navigate = useNavigate();
   const [error, setError] = useState("");
+  const [title, setTitle] = useState(review.title);
+  useEffect(() => setTitle(review.title), [review.title]);
   if (!view) return null;
   const { project } = view;
+
+  const renamed = title.trim() !== "" && title.trim() !== review.title;
+  const rename = () => {
+    if (renamed) run(() => api.renameReview(review.id, title)).then(refreshSidebar);
+  };
+  async function remove() {
+    const lead = canManage(review.role)
+      ? " " + t("Du leitest dieses Review: Ohne diese Datei kannst du keine Pakete mehr verteilen und keine Rückmeldungen zusammenführen.")
+      : "";
+    const text = t("Die Datei des Reviews „{title}“ kommt in den Papierkorb dieses Macs. Bei den anderen Mitgliedern ändert sich nichts.", { title: review.title }) + lead;
+    const ok = await ask(text, { title: t("Review löschen?"), kind: "warning", okLabel: t("Löschen"), cancelLabel: t("Abbrechen") });
+    if (!ok) return;
+    setError("");
+    try {
+      await api.deleteReview(review.id);
+      forgetProjectSettings(review.id);
+      refreshSidebar();
+      navigate("/");
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
 
   const change = (patch: Parameters<typeof saveProjectSettings>[1]) => {
     setError("");
@@ -495,6 +521,21 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
   return (
     <div className="tab-body">
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
+      {canManage(review.role) && (
+        <Group title={t("Titel")} footer={t("Der Titel steht im Log und gilt für alle, sobald sie das nächste Paket eingelesen haben.")}>
+          <Setting label={t("Titel des Reviews")}>
+            <input
+              className="title-input"
+              value={title}
+              aria-label={t("Titel des Reviews")}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") rename(); }}
+            />
+            <button className="small" onClick={rename} disabled={!renamed}>{t("Umbenennen")}</button>
+          </Setting>
+        </Group>
+      )}
+
       <Group title={t("Für das ganze Team")} footer={t("Diese Einstellung steht im Log und gilt für alle, sobald sie das nächste Paket eingelesen haben. Schon vermerkte Vorschläge bleiben im Log; der Bericht nennt, in welchem Umfang die KI genutzt wurde.")}>
         {canManage(review.role) ? (
           <Switch
@@ -591,6 +632,12 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
           onChange={(same) => change({ screening: same ? null : view.effective.screening })}
         />
         {project.screening && <ScreeningRows value={project.screening} onChange={(screening) => change({ screening })} />}
+      </Group>
+
+      <Group title={t("Review löschen")} footer={t("Die Datei kommt in den Papierkorb und lässt sich von dort in den Ordner der Reviews zurücklegen, solange der Papierkorb nicht geleert ist. Ein verknüpfter Ordner mit Volltexten bleibt, wo er ist.")}>
+        <Setting label={t("Von diesem Rechner löschen")} hint={t("Entfernt das Review nur hier, nicht bei den anderen Mitgliedern.")}>
+          <button className="small danger" onClick={remove}>{t("Review löschen …")}</button>
+        </Setting>
       </Group>
     </div>
   );

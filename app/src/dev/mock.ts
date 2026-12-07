@@ -450,6 +450,8 @@ export function installMock() {
         { key: "screening", title: "Beispiel: Digitale Interventionen bei Migräne", description: "Screening läuft: Der Pilot ist abgeschlossen, die Runde Titel/Abstract ist teils bearbeitet." },
         { key: "team", title: "Beispiel: Zum gemeinsamen Ausprobieren: Schlaf-Apps", description: "Zum Zusammenarbeiten: Die Runde Titel/Abstract ist offen und verblindet." },
       ];
+      case "review_rename":
+      case "review_delete": return null;
       case "demo_create": return wait(["r1"], 800);
       case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "" };
       case "stage_gate": return a.stageId === "s2" ? { passed: false, checks: [

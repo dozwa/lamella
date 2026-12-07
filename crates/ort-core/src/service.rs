@@ -40,8 +40,14 @@ pub const ROLES: [&str; 4] = ["owner", "admin", "reviewer", "viewer"];
 pub const MANAGE_ROLES: [&str; 2] = ["owner", "admin"];
 pub const WRITE_ROLES: [&str; 3] = ["owner", "admin", "reviewer"];
 const DECISIONS: [&str; 3] = ["include", "exclude", "maybe"];
-const MANAGEMENT_TYPES: [&str; 5] =
-    ["ReviewCreated", "MemberRoleSet", "CriteriaVersionPublished", "StageInstanceOpened", "AiPolicySet"];
+const MANAGEMENT_TYPES: [&str; 6] = [
+    "ReviewCreated",
+    "ReviewRenamed",
+    "MemberRoleSet",
+    "CriteriaVersionPublished",
+    "StageInstanceOpened",
+    "AiPolicySet",
+];
 pub const BOOTSTRAP_SEED: u64 = 20261117;
 pub const BOOTSTRAP_N: usize = 1000;
 
@@ -1187,6 +1193,21 @@ impl Review {
     }
 
     /// Fügt eine Person über ihre Identitätsdatei hinzu oder ändert ihre Rolle.
+    /// Benennt das Review um (nur Leitung). Der Titel steht im Log und gilt für alle, sobald sie das
+    /// nächste Paket eingelesen haben.
+    pub fn rename(&self, title: &str) -> Result<()> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(invalid(tr!("Bitte einen Titel eingeben.")));
+        }
+        if title != state.title {
+            self.append("ReviewRenamed", None, json!({ "title": title }))?;
+        }
+        Ok(())
+    }
+
     pub fn set_member(&self, person: &PublicIdentity, role: &str) -> Result<()> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &MANAGE_ROLES)?;

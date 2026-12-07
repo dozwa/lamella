@@ -3165,3 +3165,25 @@ fn subsets_also_split_a_form_stage() {
     let methods = t.owner.report_file("methods").unwrap().content;
     assert!(methods.contains("Seed 11"), "{methods}");
 }
+
+#[test]
+fn lead_renames_the_review_for_everyone() {
+    let t = Team::with_template(JBI);
+    assert_eq!(t.owner.detail().unwrap().title, "Testreview");
+    // Ein leerer Titel und derselbe Titel schreiben nichts.
+    let before = t.owner.verify_chain().unwrap().n_events;
+    assert!(matches!(t.owner.rename("  "), Err(Error::Invalid(_))));
+    t.owner.rename("Testreview").unwrap();
+    assert_eq!(t.owner.verify_chain().unwrap().n_events, before);
+
+    t.owner.rename("  Kopfschmerz bei Erwachsenen ").unwrap();
+    t.owner.rename("Kopfschmerz: Scoping Review").unwrap();
+    assert_eq!(t.owner.detail().unwrap().title, "Kopfschmerz: Scoping Review");
+    assert_eq!(t.owner.list_item().unwrap().title, "Kopfschmerz: Scoping Review");
+    // Wer mitarbeitet, darf nicht umbenennen und sieht den neuen Titel mit dem nächsten Paket.
+    assert!(matches!(t.r1.rename("Mein Titel"), Err(Error::Forbidden(_))));
+    assert_eq!(t.r1.detail().unwrap().title, "Testreview");
+    assert_eq!(send_package(&t.owner, &t.r1).rejected, Vec::<String>::new());
+    assert_eq!(t.r1.detail().unwrap().title, "Kopfschmerz: Scoping Review");
+    assert!(t.owner.verify_chain().unwrap().ok && t.r1.verify_chain().unwrap().ok);
+}

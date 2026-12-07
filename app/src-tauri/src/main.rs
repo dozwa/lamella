@@ -43,6 +43,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::reviews_list,
         commands::templates_list,
         commands::review_create,
+        commands::review_rename,
+        commands::review_delete,
         commands::demo_list,
         commands::demo_create,
         commands::review_detail,
