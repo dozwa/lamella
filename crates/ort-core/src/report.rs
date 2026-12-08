@@ -25,12 +25,13 @@ use crate::protocol::{self, Checklist, Evidence, Protocol};
 use crate::service::{csv_field, require, stage_criteria, Review, SourceCount, BOOTSTRAP_N, BOOTSTRAP_SEED, ROLES};
 use crate::sources::{self, TypeCount, Unit as SourceUnit};
 use crate::store::RecordRow;
+use crate::thesaurus::Thesaurus;
 use crate::tr;
 use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 9] = [
+pub const REPORT_FILES: [(&str, &str); 10] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -40,6 +41,7 @@ pub const REPORT_FILES: [(&str, &str); 9] = [
     ("table", "tabelle-quellen.csv"),
     ("deviations", "protokoll-abweichungen.md"),
     ("checklist", "checkliste.md"),
+    ("glossary", "glossar.md"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -711,6 +713,13 @@ impl Review {
             "search" => self.search_appendix()?,
             "table" => self.table_csv(&data, &self.charting(&data))?,
             "deviations" => deviations_markdown(&self.protocol()?),
+            "glossary" => {
+                let thesaurus = self.thesaurus()?;
+                if thesaurus.concepts.is_empty() {
+                    return Err(invalid(tr!("Das Begriffsverzeichnis ist leer.")));
+                }
+                thesaurus.glossary_markdown()
+            }
             "checklist" => {
                 let charting = self.charting(&data);
                 let protocol = self.protocol()?;
@@ -967,6 +976,8 @@ impl Review {
                 ));
             }
         }
+
+        out.push_str(&thesaurus_text(&self.thesaurus()?));
 
         let mut limitations: Vec<String> = Vec::new();
         for station in workflow.template.stations.iter().filter(|s| s.kind == "screening") {
@@ -1529,6 +1540,34 @@ fn subsets_text(stages: &[&StageState], units: &str) -> String {
 
 /// Was der Methodentext über KI-Vorschläge einer Station sagt. Verblindete Stufen bleiben außen vor;
 /// ohne Vorschlag steht nichts da.
+/// Absatz zum Begriffsverzeichnis: wie viele Begriffe, aus welchen Thesauri, wozu sie dienten.
+fn thesaurus_text(thesaurus: &Thesaurus) -> String {
+    if thesaurus.concepts.is_empty() {
+        return String::new();
+    }
+    let mut out = tr!("\n## Begriffe\n\n");
+    let on = local_date(&thesaurus.changed_at[..thesaurus.changed_at.len().min(10)]);
+    out.push_str(&match thesaurus.concepts.len() {
+        1 => tr!("Ein Begriffsverzeichnis mit 1 Begriff (Stand {}) hielt fest, wie das Team zentrale Begriffe verstand; es steht im Glossar. ", on),
+        n => tr!("Ein Begriffsverzeichnis mit {} Begriffen (Stand {}) hielt fest, wie das Team zentrale Begriffe verstand; es steht im Glossar. ", n, on),
+    });
+    let sources: Vec<String> = thesaurus
+        .vocabularies()
+        .into_iter()
+        .map(|(name, editions, n)| match editions.is_empty() {
+            true => format!("{name}: {n}"),
+            false => format!("{name} {}: {n}", editions.join(", ")),
+        })
+        .collect();
+    if !sources.is_empty() {
+        out.push_str(&tr!("Übernommen aus Thesauri: {}. ", sources.join("; ")));
+    }
+    out.push_str(&tr!(
+        "Im Screening hob die App die Schlagwörter der Kriterien samt Synonymen und Unterbegriffen in Titel, Abstract und Volltext hervor; das war eine Lesehilfe und entschied nichts.\n"
+    ));
+    out
+}
+
 fn ai_text(data: &Data, label: &str, stages: &[&StageState], limitations: &mut Vec<String>) -> String {
     let shown = || stages.iter().filter(|s| !s.blind_active()).flat_map(|s| &s.suggestions);
     if shown().next().is_none() {

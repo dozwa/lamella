@@ -3278,6 +3278,30 @@ fn thesaurus_expands_keywords_and_travels_with_the_package() {
     send_package(&t.owner, &t.viewer);
     let seen = t.viewer.thesaurus_view().unwrap();
     assert_eq!((seen.concepts.len(), seen.can_edit), (4, false));
+    // Der KI-Prompt nennt die Begriffe, die Schlagwörter erreichen, zuerst und mit Definition; eine eigene
+    // Vorlage ohne den Platzhalter bleibt, wie sie ist.
+    let record = &titles["Rule-based triage of migraine patients in primary care"];
+    let prompt = t.owner.ai_request(&stage, record, &ort_core::ai::Options::default()).unwrap().prompt();
+    let glossary = prompt.split("## Begriffe\n").nth(1).unwrap();
+    assert!(
+        glossary.starts_with("- Kopfschmerz (auch: headache): Jeder Kopfschmerz.\n- Migräne (auch: migraine)"),
+        "{prompt}"
+    );
+    let own = ort_core::ai::Options { template: "Kurz: {{record}}\n{{format}}".into(), publication: false };
+    assert!(!t.owner.ai_request(&stage, record, &own).unwrap().prompt().contains("Kopfschmerz (auch"));
+    // Bericht: Glossar als Datei und ein Absatz im Methodentext; Suche: ein Begriff als ODER-Block.
+    let file = t.owner.report_file("glossary").unwrap();
+    assert_eq!(file.filename, "glossar.md");
+    assert!(
+        file.content.contains(
+            "## Migräne\n\n_Keine Definition hinterlegt._\n\n- Synonyme: migraine\n- Oberbegriffe: Kopfschmerz"
+        ),
+        "{}",
+        file.content
+    );
+    assert!(t.owner.report_file("methods").unwrap().content.contains("Begriffsverzeichnis mit 4 Begriffen"));
+    assert_eq!(t.owner.term_query(&head, true).unwrap(), "(Kopfschmerz OR headache OR Migräne OR migraine)");
+    assert_eq!(t.owner.term_query(&head, false).unwrap(), "(Kopfschmerz OR headache)");
     // Entfernen: der Unterbegriff bleibt und steht dann oben.
     let removed = t.owner.change_thesaurus(&json!({"removed": [head.to_string()], "change_note": "zu breit"})).unwrap();
     assert!(removed.concepts.iter().all(|c| c.broader.is_empty()));

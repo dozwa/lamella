@@ -1394,6 +1394,9 @@ export const api = {
     call<Criteria>("criteria_publish", { reviewId, data }),
   thesaurus: (reviewId: string) => call<ThesaurusView>("thesaurus_get", { reviewId }),
   changeThesaurus: (reviewId: string, data: ThesaurusChange) => call<ThesaurusView>("thesaurus_change", { reviewId, data }),
+  /** Ein Begriff mit Synonymen (und Unterbegriffen) als ODER-Block für eine Suchzeile. */
+  termQuery: (reviewId: string, termId: string, withNarrower: boolean) =>
+    call<string>("thesaurus_or_block", { reviewId, termId, withNarrower }),
   /** Treffer in einzelnen Texten, etwa den Seiten eines Volltexts; mit Stufe gelten deren Kriterien. */
   findTerms: (reviewId: string, stageId: string | null, texts: string[], fullText: boolean) =>
     call<Hit[][]>("thesaurus_find", { reviewId, stageId, texts, fullText }),

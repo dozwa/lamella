@@ -523,9 +523,10 @@ Stand 20.11.2026: umgesetzt. Festlegungen beim Bau:
 
 ## Begriffsverzeichnis: Thesaurus und Glossar (nach Meilenstein 9, #14)
 
-Stand 08.12.2026: Stufen 1 und 2 umgesetzt (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit
-Definition in Titel, Abstract und Volltext, auch auf der Formular-Seite). Offen: Glossar im Bericht,
-`{{glossary}}` im KI-Prompt, ODER-Block im Such-Tab, Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei).
+Stand 08.12.2026: Stufen 1 bis 3 umgesetzt (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit
+Definition in Titel, Abstract und Volltext, auch auf der Formular-Seite; Glossar als Berichtsdatei und Absatz
+im Methodentext, `{{glossary}}` in beiden KI-Vorlagen, ODER-Block als Suchzeile, Begriffe in den Beispielen).
+Offen: Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei).
 Festlegungen:
 
 - **Ein Verzeichnis je Review im Log** (`ThesaurusChanged`, Hauptkette, Leitung): je Ereignis geänderte Begriffe

@@ -605,6 +605,122 @@ fn offer(best: &mut Option<(usize, Entry)>, last: usize, entry: Entry) {
     }
 }
 
+// ---------------------------------------------------------------- Glossar für Prompt und Bericht
+
+/// Längster Glossar-Block in einem Prompt, in Zeichen.
+pub const MAX_GLOSSARY: usize = 6_000;
+
+/// Name eines Thesaurus für Menschen; eingelesene Dateien behalten ihren Namen.
+pub fn vocabulary_name(key: &str) -> String {
+    match key {
+        "mesh" => "MeSH".into(),
+        "agrovoc" => "AGROVOC".into(),
+        "gemet" => "GEMET".into(),
+        other => other.to_string(),
+    }
+}
+
+impl Thesaurus {
+    /// Begriffe, die Schlagwörter der Kriterien erreichen (in deren Reihenfolge), dann alle übrigen nach
+    /// Namen.
+    pub fn by_relevance(&self, criteria: &Criteria) -> Vec<&Concept> {
+        let mut out: Vec<&Concept> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for keyword in criteria.include_keywords.iter().chain(&criteria.exclude_keywords) {
+            for named in self.resolve(keyword) {
+                for (c, _) in self.descendants(&named.id) {
+                    if seen.insert(c.id) {
+                        out.push(c);
+                    }
+                }
+            }
+        }
+        out.extend(self.sorted().into_iter().filter(|c| !seen.contains(&c.id)));
+        out
+    }
+
+    /// Begriffe mit Definition oder Synonymen als Text für einen Prompt, höchstens [`MAX_GLOSSARY`]
+    /// Zeichen; leer, wenn es nichts zu sagen gibt.
+    pub fn glossary_block(&self, criteria: &Criteria) -> String {
+        let mut out = String::new();
+        for c in self.by_relevance(criteria) {
+            if c.definition.trim().is_empty() && c.synonyms.is_empty() {
+                continue;
+            }
+            let mut line = format!("- {}", c.name);
+            if !c.synonyms.is_empty() {
+                line.push_str(&format!(" ({})", tr!("auch: {}", c.synonyms.join(", "))));
+            }
+            if !c.definition.trim().is_empty() {
+                line.push_str(&format!(": {}", c.definition.split_whitespace().collect::<Vec<_>>().join(" ")));
+            }
+            if out.chars().count() + line.chars().count() > MAX_GLOSSARY {
+                out.push_str(&tr!("- … weitere Begriffe gekürzt"));
+                break;
+            }
+            out.push_str(&line);
+            out.push('\n');
+        }
+        out.trim_end().to_string()
+    }
+
+    /// Das Glossar als Markdown für den Bericht.
+    pub fn glossary_markdown(&self) -> String {
+        let mut out = tr!("# Glossar\n\n");
+        out.push_str(&match self.concepts.len() {
+            1 => tr!("1 Begriff, Stand {}.\n", &self.changed_at[..self.changed_at.len().min(10)]),
+            n => tr!("{} Begriffe, Stand {}.\n", n, &self.changed_at[..self.changed_at.len().min(10)]),
+        });
+        let names = |ids: &[Uuid]| -> String {
+            ids.iter().filter_map(|id| self.concepts.get(id)).map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")
+        };
+        for c in self.sorted() {
+            out.push_str(&format!("\n## {}\n\n", c.name));
+            if c.definition.trim().is_empty() {
+                out.push_str(&format!("_{}_\n", tr!("Keine Definition hinterlegt.")));
+            } else {
+                out.push_str(c.definition.trim());
+                out.push('\n');
+            }
+            let mut facts = Vec::new();
+            if !c.synonyms.is_empty() {
+                facts.push(tr!("Synonyme: {}", c.synonyms.join(", ")));
+            }
+            if !c.broader.is_empty() {
+                facts.push(tr!("Oberbegriffe: {}", names(&c.broader)));
+            }
+            if !c.narrower.is_empty() {
+                facts.push(tr!("Unterbegriffe: {}", names(&c.narrower)));
+            }
+            if let Some(s) = &c.source {
+                let edition = if s.edition.is_empty() { String::new() } else { format!(" ({})", s.edition) };
+                let uri = if s.uri.is_empty() { String::new() } else { format!(", <{}>", s.uri) };
+                facts.push(tr!("Quelle: {} {}{}{}", vocabulary_name(&s.vocabulary), s.id, edition, uri));
+            }
+            if !facts.is_empty() {
+                out.push('\n');
+                for fact in facts {
+                    out.push_str(&format!("- {fact}\n"));
+                }
+            }
+        }
+        out
+    }
+
+    /// Thesauri, aus denen Begriffe stammen, je mit Fassungen und Zahl der Begriffe.
+    pub fn vocabularies(&self) -> Vec<(String, Vec<String>, usize)> {
+        let mut out: BTreeMap<String, (BTreeSet<String>, usize)> = BTreeMap::new();
+        for s in self.concepts.values().filter_map(|c| c.source.as_ref()) {
+            let entry = out.entry(vocabulary_name(&s.vocabulary)).or_default();
+            if !s.edition.is_empty() {
+                entry.0.insert(s.edition.clone());
+            }
+            entry.1 += 1;
+        }
+        out.into_iter().map(|(name, (editions, n))| (name, editions.into_iter().collect(), n)).collect()
+    }
+}
+
 // ---------------------------------------------------------------- Ansichten und Dienst
 
 /// Ein Schlagwort der Kriterien und die Begriffe, die es nennt.
@@ -734,6 +850,12 @@ impl Review {
             )?;
         }
         Ok(())
+    }
+
+    /// Ein Begriff mit Synonymen, auf Wunsch mit allen Unterbegriffen, als ODER-Block für eine Suchzeile.
+    pub fn term_query(&self, id: &Uuid, with_narrower: bool) -> Result<String> {
+        require(&self.state()?, &self.me.actor_id, &ROLES)?;
+        self.thesaurus()?.or_block(id, with_narrower).ok_or_else(|| not_found(tr!("Diesen Begriff gibt es nicht.")))
     }
 
     /// Treffer in einzelnen Texten, etwa den Seiten eines Volltexts. Mit Stufe gelten deren Kriterien.

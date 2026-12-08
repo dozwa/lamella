@@ -363,6 +363,16 @@ pub async fn thesaurus_change(state: State<'_, AppState>, review_id: String, dat
     open(&state, &review_id)?.change_thesaurus(&data).map_err(err)
 }
 
+#[tauri::command]
+pub async fn thesaurus_or_block(
+    state: State<'_, AppState>,
+    review_id: String,
+    term_id: String,
+    with_narrower: bool,
+) -> Res<String> {
+    open(&state, &review_id)?.term_query(&uuid(&term_id)?, with_narrower).map_err(err)
+}
+
 /// Treffer der Begriffe in einzelnen Texten, etwa den Seiten eines Volltexts (`full_text`: Trennungen
 /// am Zeilenende zählen mit).
 #[tauri::command]

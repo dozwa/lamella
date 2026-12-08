@@ -21,7 +21,7 @@ use crate::service::{require, stage_criteria, RecordItem, Review, MANAGE_ROLES, 
 use crate::tr;
 
 /// Platzhalter einer Vorlage, in der Reihenfolge der Standardvorlage.
-pub const PLACEHOLDERS: [&str; 5] = ["review", "questions", "criteria", "record", "format"];
+pub const PLACEHOLDERS: [&str; 6] = ["review", "questions", "criteria", "glossary", "record", "format"];
 
 /// Was die Einstellungen zur Anfrage beitragen.
 #[derive(Clone, Debug, Default)]
@@ -66,6 +66,8 @@ pub struct Blocks {
     pub review: String,
     pub questions: String,
     pub criteria: String,
+    /// Begriffe des Verzeichnisses mit Synonymen und Definition.
+    pub glossary: String,
     pub record: String,
     pub format: String,
 }
@@ -77,6 +79,7 @@ pub fn default_template() -> String {
         format!("## {}\n{{{{review}}}}", tr!("Review")),
         format!("## {}\n{{{{questions}}}}", tr!("Fragestellung")),
         format!("## {}\n{{{{criteria}}}}", tr!("Kriterien")),
+        format!("## {}\n{{{{glossary}}}}", tr!("Begriffe")),
         format!("## {}\n{{{{record}}}}", tr!("Eintrag")),
         format!("## {}\n{{{{format}}}}", tr!("Antwort")),
     ]
@@ -93,6 +96,8 @@ pub fn render(template: &str, blocks: &Blocks) -> String {
         ("criteria", &blocks.criteria),
         ("record", &blocks.record),
         ("format", &blocks.format),
+        // Fehlt der Platzhalter in einer eigenen Vorlage, bleibt sie, wie sie ist.
+        ("glossary", &blocks.glossary),
     ];
     let mut out = template.clone();
     for (name, text) in parts {
@@ -105,6 +110,15 @@ pub fn render(template: &str, blocks: &Blocks) -> String {
         }
     }
     out
+}
+
+/// Ein leerer Block heißt im Prompt „Nicht hinterlegt.“, wie bei der Fragestellung.
+pub(crate) fn nothing_if_empty(text: String) -> String {
+    if text.trim().is_empty() {
+        tr!("Nicht hinterlegt.")
+    } else {
+        text
+    }
 }
 
 fn line(label: String, value: &str) -> Option<String> {
@@ -284,6 +298,7 @@ impl Review {
             review: review.join("\n"),
             questions,
             criteria: criteria_block(&criteria, element),
+            glossary: nothing_if_empty(self.thesaurus()?.glossary_block(&criteria)),
             record: record_block(&record, options.publication),
             format: format_block(&criteria),
         };
@@ -439,14 +454,20 @@ mod tests {
             review: "R".into(),
             questions: "Q".into(),
             criteria: "C".into(),
+            glossary: "G".into(),
             record: "EINTRAG".into(),
             format: "FORMAT".into(),
         };
         let standard = render("", &blocks);
         assert!(!standard.contains("{{"));
-        for part in
-            ["## Review\nR", "## Fragestellung\nQ", "## Kriterien\nC", "## Eintrag\nEINTRAG", "## Antwort\nFORMAT"]
-        {
+        for part in [
+            "## Review\nR",
+            "## Fragestellung\nQ",
+            "## Kriterien\nC",
+            "## Begriffe\nG",
+            "## Eintrag\nEINTRAG",
+            "## Antwort\nFORMAT",
+        ] {
             assert!(standard.contains(part), "{part}");
         }
         for name in PLACEHOLDERS {

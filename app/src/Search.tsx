@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 import { api, canManage, errorText, ORIGIN_LABEL, ReviewDetail, Search, SearchVersion } from "./api";
 import { formatDate, formatNumber, t, tn } from "./i18n";
+import { useThesaurus } from "./Thesaurus";
 import { Banner, Empty, Group, Icon, Pill, Row } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
@@ -133,6 +134,35 @@ function PeerReviewForm({ review, search, version, run, onDone }: {
   );
 }
 
+/** Eine Zeile aus einem Begriff des Verzeichnisses: Name und Synonyme, auf Wunsch mit Unterbegriffen, verknüpft mit OR. */
+function TermLine({ reviewId, disabled, onAdd }: { reviewId: string; disabled: boolean; onAdd: (text: string) => void }) {
+  const { view } = useThesaurus(reviewId);
+  const [term, setTerm] = useState("");
+  const [narrower, setNarrower] = useState(true);
+  const [error, setError] = useState("");
+  if (!view || view.concepts.length === 0) return null;
+  async function add() {
+    try {
+      onAdd(await api.termQuery(reviewId, term, narrower));
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  return (
+    <div className="term-line">
+      <select value={term} onChange={(e) => setTerm(e.target.value)} aria-label={t("Begriff aus dem Verzeichnis")}>
+        <option value="">{t("Zeile aus einem Begriff …")}</option>
+        {view.concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      <label className="check"><input type="checkbox" checked={narrower} onChange={(e) => setNarrower(e.target.checked)} /> {t("mit Unterbegriffen")}</label>
+      <button type="button" className="small" disabled={disabled || !term} onClick={() => void add()}>{t("Als Zeile einfügen")}</button>
+      {error && <span className="error-text">{error}</span>}
+      <small className="term-muted">{t("Name und Synonyme mit OR verknüpft; Feldkürzel und Syntax der Quelle ergänzt du selbst.")}</small>
+    </div>
+  );
+}
+
 /** Formular für eine neue Suche oder eine neue Version; die Felder der Vorversion sind vorbelegt. */
 function SearchForm({ review, base, run, onDone, wantedOrigin = "" }: { review: ReviewDetail; base: Search | null; run: Run; onDone: () => void; wantedOrigin?: string }) {
   const last = base ? base.versions[base.versions.length - 1] : null;
@@ -202,6 +232,7 @@ function SearchForm({ review, base, run, onDone, wantedOrigin = "" }: { review: 
           <div>
             <button type="button" className="small" disabled={lines.length >= 200} onClick={() => setLines([...lines, { label: "", query: "", hits: "" }])}><Icon name="plus" size={13} /> {t("Zeile")}</button>
           </div>
+          <TermLine reviewId={review.id} disabled={lines.length >= 200} onAdd={(text) => setLines([...lines, { label: "", query: text, hits: "" }])} />
         </div>
         <Row>
           <label htmlFor="s-date">{t("Gesucht am")}</label>

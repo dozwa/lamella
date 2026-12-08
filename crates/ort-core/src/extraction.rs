@@ -24,7 +24,7 @@ use crate::error::{conflict, forbidden, invalid, not_found, Result};
 use crate::event::{sha256_hex, Event};
 use crate::forms::{check_value, normal, unit_of, Field, MAX_VALUE};
 use crate::registration;
-use crate::service::{Review, WRITE_ROLES};
+use crate::service::{stage_criteria, Review, WRITE_ROLES};
 use crate::tr;
 
 /// So viele Zeichen des Volltexts gehen höchstens an die KI; der Rest fällt weg und wird gemeldet.
@@ -122,13 +122,15 @@ impl AiUse {
 }
 
 /// Platzhalter einer Vorlage, in der Reihenfolge der Standardvorlage.
-pub const PLACEHOLDERS: [&str; 6] = ["review", "questions", "source", "fields", "fulltext", "format"];
+pub const PLACEHOLDERS: [&str; 7] = ["review", "questions", "glossary", "source", "fields", "fulltext", "format"];
 
 /// Die Teile, die an die Stelle der Platzhalter treten.
 #[derive(Clone, Debug, Default)]
 pub struct Blocks {
     pub review: String,
     pub questions: String,
+    /// Begriffe des Verzeichnisses mit Synonymen und Definition.
+    pub glossary: String,
     pub source: String,
     pub fields: String,
     pub fulltext: String,
@@ -141,6 +143,7 @@ pub fn default_template() -> String {
         tr!("Du unterstützt die Datenextraktion für ein Review. Lies den Volltext und trage zu jedem Feld des Formulars ein, was der Volltext dazu berichtet. Stütze dich nur auf den Volltext."),
         format!("## {}\n{{{{review}}}}", tr!("Review")),
         format!("## {}\n{{{{questions}}}}", tr!("Fragestellung")),
+        format!("## {}\n{{{{glossary}}}}", tr!("Begriffe")),
         format!("## {}\n{{{{source}}}}", tr!("Quelle")),
         format!("## {}\n{{{{fields}}}}", tr!("Formular")),
         format!("## {}\n{{{{fulltext}}}}", tr!("Volltext")),
@@ -160,6 +163,8 @@ pub fn render(template: &str, blocks: &Blocks) -> String {
         ("source", &blocks.source),
         ("fields", &blocks.fields),
         ("format", &blocks.format),
+        // Fehlt der Platzhalter in einer eigenen Vorlage, bleibt sie, wie sie ist.
+        ("glossary", &blocks.glossary),
         // Zuletzt, damit ein Platzhalter im Text des Volltexts selbst nicht ersetzt wird.
         ("fulltext", &blocks.fulltext),
     ];
@@ -383,6 +388,9 @@ impl Review {
         let blocks = Blocks {
             review: review.join("\n"),
             questions,
+            glossary: crate::ai::nothing_if_empty(
+                self.thesaurus()?.glossary_block(&stage_criteria(&self.state()?, &parts.stage)),
+            ),
             source: source.join("\n"),
             fields: fields_block(parts.fields()),
             fulltext,
@@ -558,13 +566,20 @@ mod tests {
         let blocks = Blocks {
             review: "R".into(),
             questions: "Q".into(),
+            glossary: "G".into(),
             source: "S".into(),
             fields: "FELDER".into(),
             fulltext: "TEXT mit {{format}}".into(),
             format: "FORMAT".into(),
         };
         let standard = render("", &blocks);
-        for part in ["## Review\nR", "## Quelle\nS", "## Formular\nFELDER", "## Volltext\nTEXT mit {{format}}"] {
+        for part in [
+            "## Review\nR",
+            "## Begriffe\nG",
+            "## Quelle\nS",
+            "## Formular\nFELDER",
+            "## Volltext\nTEXT mit {{format}}",
+        ] {
             assert!(standard.contains(part), "{part}");
         }
         assert!(standard.ends_with("## Antwort\nFORMAT"));

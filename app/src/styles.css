@@ -1204,3 +1204,6 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .pdf-term.term-include { background: color-mix(in srgb, var(--c-inc) 30%, transparent); }
 .pdf-term.term-exclude { background: color-mix(in srgb, var(--c-exc) 28%, transparent); }
 .pdf-term.term-neutral { border-bottom: 1.5px dotted rgb(0 0 0 / 0.55); }
+.term-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.term-line small { flex-basis: 100%; }
+.term-line .check { display: flex; align-items: center; gap: 6px; font-weight: 400; }

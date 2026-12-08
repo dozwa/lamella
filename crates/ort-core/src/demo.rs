@@ -66,6 +66,26 @@ struct Topic {
     outcome: &'static str,
     setting: &'static str,
     journals: [&'static str; 3],
+    /// Begriffsverzeichnis des Beispiels; das erste Schlagwort nennt den ersten Begriff.
+    terms: &'static [DemoTerm],
+}
+
+/// Ein Begriff des Beispiels: Name und Definition je Sprache, Synonyme englisch wie die erfundenen
+/// Einträge, Oberbegriff als Stelle in der Liste.
+struct DemoTerm {
+    name: (&'static str, &'static str),
+    synonyms: &'static [&'static str],
+    definition: (&'static str, &'static str),
+    broader: Option<usize>,
+}
+
+const fn term(
+    name: (&'static str, &'static str),
+    synonyms: &'static [&'static str],
+    definition: (&'static str, &'static str),
+    broader: Option<usize>,
+) -> DemoTerm {
+    DemoTerm { name, synonyms, definition, broader }
 }
 
 const BACK_PAIN: Topic = Topic {
@@ -98,6 +118,12 @@ const BACK_PAIN: Topic = Topic {
     outcome: "pain intensity and disability (Oswestry Disability Index)",
     setting: "outpatient physiotherapy practices",
     journals: ["Journal of Back Rehabilitation", "Musculoskeletal Care Reports", "Physiotherapy Evidence"],
+    terms: &[
+        term(("Rückenschmerz", "Low back pain"), &["low back pain", "lumbago", "back pain"], ("Schmerz zwischen Rippenbogen und Gesäßfalte; chronisch ab zwölf Wochen.", "Pain between the costal margin and the gluteal fold; chronic after twelve weeks."), None),
+        term(("Bewegungsprogramm", "Exercise programme"), &["exercise", "exercise programme*", "training"], ("Geplante, wiederholte körperliche Übungen unter Anleitung, mindestens vier Wochen.", "Planned, repeated physical exercise under supervision, at least four weeks."), None),
+        term(("Pilates", "Pilates"), &["pilates"], ("Übungen zur Kräftigung der Rumpfmuskulatur nach Joseph Pilates.", "Exercises strengthening the trunk muscles after Joseph Pilates."), Some(1)),
+        term(("Yoga", "Yoga"), &["yoga"], ("Körperübungen mit Atem- und Entspannungsteil.", "Postures combined with breathing and relaxation."), Some(1)),
+    ],
 };
 
 const MIGRAINE: Topic = Topic {
@@ -130,6 +156,35 @@ const MIGRAINE: Topic = Topic {
     outcome: "monthly headache days and acute medication use",
     setting: "specialised headache centres",
     journals: ["Cephalalgia Digital", "Journal of Headache Research", "Digital Health Reports"],
+    terms: &[
+        term(
+            ("Migräne", "Migraine"),
+            &["migraine", "migraine disorders"],
+            (
+                "Primärer Kopfschmerz nach ICHD-3, mit oder ohne Aura.",
+                "Primary headache according to ICHD-3, with or without aura.",
+            ),
+            None,
+        ),
+        term(
+            ("Digitale Intervention", "Digital intervention"),
+            &["app", "digital", "digital intervention*", "smartphone app*"],
+            (
+                "Maßnahme, die Patientinnen und Patienten selbst über ein digitales Gerät nutzen.",
+                "Intervention that patients use themselves on a digital device.",
+            ),
+            None,
+        ),
+        term(
+            ("Telemedizin", "Telemedicine"),
+            &["telemedicine", "telehealth"],
+            (
+                "Versorgung über Distanz mit Video, Telefon oder Nachrichten.",
+                "Care at a distance by video, telephone or messages.",
+            ),
+            Some(1),
+        ),
+    ],
 };
 
 const TRIAGE: Topic = Topic {
@@ -162,6 +217,12 @@ const TRIAGE: Topic = Topic {
     outcome: "agreement with nurse triage and prediction of critical care need",
     setting: "hospital emergency departments",
     journals: ["Emergency Medicine AI", "Journal of Acute Care Informatics", "Triage Research"],
+    terms: &[
+        term(("Triage", "Triage"), &["triage"], ("Einstufung nach Dringlichkeit beim ersten Kontakt.", "Ranking by urgency at first contact."), None),
+        term(("Notaufnahme", "Emergency department"), &["emergency department", "emergency room"], ("Abteilung eines Krankenhauses für ungeplante Akutbehandlung.", "Hospital department for unplanned acute care."), None),
+        term(("Maschinelles Lernen", "Machine learning"), &["machine learning"], ("Verfahren, die Regeln aus Daten lernen statt sie vorzugeben.", "Methods that learn rules from data instead of being given them."), None),
+        term(("Deep Learning", "Deep learning"), &["deep learning", "neural network*"], ("Maschinelles Lernen mit mehrschichtigen neuronalen Netzen.", "Machine learning with multi-layer neural networks."), Some(2)),
+    ],
 };
 
 const TELECARE: Topic = Topic {
@@ -194,6 +255,11 @@ const TELECARE: Topic = Topic {
     outcome: "hospital transfers and unplanned physician visits",
     setting: "long-term care facilities",
     journals: ["Journal of Telecare", "Geriatric Nursing Technology", "Long-Term Care Research"],
+    terms: &[
+        term(("Telemedizin", "Telemedicine"), &["telemedicine", "telecare", "telehealth"], ("Versorgung über Distanz mit Video, Telefon oder Sensoren.", "Care at a distance by video, telephone or sensors."), None),
+        term(("Pflegeheim", "Nursing home"), &["nursing home*", "care home*"], ("Stationäre Einrichtung der Langzeitpflege.", "Residential long-term care facility."), None),
+        term(("Häusliche Pflege", "Home care"), &["home care", "home nursing"], ("Pflege in der eigenen Wohnung durch einen Dienst.", "Care in one's own home by a service."), None),
+    ],
 };
 
 const TEAM: Topic = Topic {
@@ -226,6 +292,11 @@ const TEAM: Topic = Topic {
     outcome: "insomnia severity (ISI) and sleep efficiency",
     setting: "participants' homes",
     journals: ["Sleep Technology", "Journal of Digital Sleep Medicine", "Behavioural Sleep Reports"],
+    terms: &[
+        term(("Insomnie", "Insomnia"), &["insomnia", "sleeplessness"], ("Ein- oder Durchschlafstörung an mindestens drei Nächten pro Woche über drei Monate.", "Difficulty falling or staying asleep on at least three nights a week for three months."), Some(1)),
+        term(("Schlaf", "Sleep"), &["sleep"], ("Schlaf und seine Störungen im Allgemeinen.", "Sleep and its disorders in general."), None),
+        term(("App", "App"), &["app", "mobile app*", "smartphone app*"], ("Anwendung auf einem Mobiltelefon, die Nutzende selbst bedienen.", "Application on a mobile phone that users operate themselves."), None),
+    ],
 };
 
 fn topic(key: &str) -> Option<&'static Topic> {
@@ -586,6 +657,24 @@ impl Build<'_> {
     }
 }
 
+/// Das Begriffsverzeichnis eines Beispiels als Änderung für [`Review::change_thesaurus`].
+fn thesaurus(topic: &Topic, lang: Lang) -> Value {
+    let ids: Vec<String> = topic.terms.iter().map(|_| Uuid::new_v4().to_string()).collect();
+    let terms: Vec<Value> = topic
+        .terms
+        .iter()
+        .zip(&ids)
+        .map(|(t, id)| {
+            json!({
+                "id": id, "name": lang.t(t.name.0, t.name.1), "synonyms": t.synonyms,
+                "broader": t.broader.map(|b| vec![ids[b].clone()]).unwrap_or_default(),
+                "definition": lang.t(t.definition.0, t.definition.1),
+            })
+        })
+        .collect();
+    json!({ "terms": terms })
+}
+
 fn criteria(topic: &Topic, lang: Lang, change_note: &str, qualitative: bool) -> Value {
     let pick = |pair: (&'static str, &'static str)| lang.t(pair.0, pair.1);
     let original = match (qualitative, lang.0) {
@@ -677,6 +766,7 @@ fn fill(owner: &Review, topic: &Topic, stop: Stop, lang: Lang, files: &Path, tea
     }
     owner.set_member(&Identity::generate("Dora Lang")?.public(), "viewer")?;
     owner.publish_criteria(&criteria(topic, lang, lang.t("Erste Fassung", "First version"), false))?;
+    owner.change_thesaurus(&thesaurus(topic, lang))?;
 
     let search = |source: &str, platform: &str, hits: i64, extra: Value| -> Result<Uuid> {
         let mut data = json!({

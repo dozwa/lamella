@@ -247,9 +247,9 @@ function LongText({ label, hint, value, placeholder, rows, mono, onSave, childre
   );
 }
 
-const PLACEHOLDER_HINT = t("Platzhalter: {{review}} (Titel, Art, Stufe), {{questions}} (Fragestellung), {{criteria}} (Kriterien der Stufe), {{record}} (Eintrag), {{format}} (verlangtes Antwortformat). Fehlen {{record}} oder {{format}}, kommen sie ans Ende.");
+const PLACEHOLDER_HINT = t("Platzhalter: {{review}} (Titel, Art, Stufe), {{questions}} (Fragestellung), {{criteria}} (Kriterien der Stufe), {{glossary}} (Begriffe mit Synonymen und Definition), {{record}} (Eintrag), {{format}} (verlangtes Antwortformat). Fehlen {{record}} oder {{format}}, kommen sie ans Ende.");
 
-const EXTRACTION_HINT = t("Platzhalter: {{review}} (Titel, Art, Stufe), {{questions}} (Fragestellung), {{source}} (Titel der Quelle), {{fields}} (Felder des Formulars), {{fulltext}} (Text des Volltexts mit Seitenmarken), {{format}} (verlangtes Antwortformat). Fehlen {{fields}}, {{fulltext}} oder {{format}}, kommen sie ans Ende.");
+const EXTRACTION_HINT = t("Platzhalter: {{review}} (Titel, Art, Stufe), {{questions}} (Fragestellung), {{glossary}} (Begriffe mit Synonymen und Definition), {{source}} (Titel der Quelle), {{fields}} (Felder des Formulars), {{fulltext}} (Text des Volltexts mit Seitenmarken), {{format}} (verlangtes Antwortformat). Fehlen {{fields}}, {{fulltext}} oder {{format}}, kommen sie ans Ende.");
 
 /** Die Vorlage des Prompts fürs Screening oder für die Extraktion. Leer gilt die Standardvorlage; sie lässt sich als Ausgangspunkt laden. */
 function PromptSetting({ label, value, kind = "screening", onSave, onError }: { label: string; value: string; kind?: "screening" | "extraction"; onSave: (text: string) => void; onError: (text: string) => void }) {

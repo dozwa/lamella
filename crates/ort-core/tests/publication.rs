@@ -35,7 +35,7 @@ fn package_holds_the_log_without_names_and_abstracts() {
     let details = Details { license: "CC BY 4.0".into(), description: String::new() };
     let files = review.export_publication(&details).unwrap();
     let names: Vec<&str> = files.iter().map(|f| f.filename.as_str()).collect();
-    for name in [BUNDLE_FILE, README_FILE, METADATA_FILE, "flussdiagramm.svg", "methoden-auswahl.md"] {
+    for name in [BUNDLE_FILE, README_FILE, METADATA_FILE, "flussdiagramm.svg", "methoden-auswahl.md", "glossar.md"] {
         assert!(names.contains(&name), "{name} fehlt: {names:?}");
     }
     let bundle = bundle_of(&files);

@@ -54,6 +54,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::thesaurus_get,
         commands::thesaurus_change,
         commands::thesaurus_find,
+        commands::thesaurus_or_block,
         commands::records_import,
         commands::searches,
         commands::search_publish,
