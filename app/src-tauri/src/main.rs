@@ -109,6 +109,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::report,
         commands::report_export,
         commands::report_export_png,
+        commands::publication_preview,
+        commands::publication_export,
         commands::protocol_register,
         commands::guidance_list,
         commands::registration_draft,

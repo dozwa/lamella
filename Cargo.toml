@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ort-core", "app/src-tauri"]
+members = ["crates/ort-core", "crates/ort-verify", "app/src-tauri"]
 
 [workspace.package]
 version = "0.3.0"

@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 45] = [
+pub static CATALOG: [Spec; 46] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -280,6 +280,15 @@ pub static CATALOG: [Spec; 45] = [
         writer: Writer::Manage,
         stage: StageRule::None,
         check: review_renamed,
+    },
+    Spec {
+        name: "ReproductionPackageExported",
+        label: "Reproduktionspaket erstellt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: reproduction_package_exported,
     },
     Spec {
         name: "AiPolicySet",
@@ -1142,6 +1151,15 @@ fn review_renamed(p: &Value) -> Check {
     filled(p, "title")
 }
 
+// Bestätigt den Stand eines Reproduktionspakets: Prüfsummen über die Einträge ohne Abstract und über
+// die Enden aller Ketten, siehe `publication`.
+fn reproduction_package_exported(p: &Value) -> Check {
+    filled(p, "records_sha256")?;
+    filled(p, "heads_sha256")?;
+    integer(p, "n_records", 0)?;
+    integer(p, "n_events", 1)
+}
+
 fn ai_policy_set(p: &Value) -> Check {
     match p.get("allowed") {
         Some(Value::Bool(_)) => Ok(()),
@@ -1492,6 +1510,11 @@ mod tests {
         assert_eq!(validate("AiPolicySet", 1, None, &json!({"allowed": false})), Ok(()));
         assert!(validate("AiPolicySet", 1, None, &json!({"allowed": "nein"})).is_err());
         assert!(!is_blindable("AiPolicySet"));
+        let exported = json!({"records_sha256": "a", "heads_sha256": "b", "n_records": 0, "n_events": 3});
+        assert_eq!(validate("ReproductionPackageExported", 1, None, &exported), Ok(()));
+        assert!(
+            validate("ReproductionPackageExported", 1, None, &json!({"records_sha256": "a", "n_records": 0})).is_err()
+        );
         assert_eq!(validate("ReviewRenamed", 1, None, &json!({"title": "Neuer Titel"})), Ok(()));
         assert!(validate("ReviewRenamed", 1, None, &json!({"title": ""})).is_err());
     }

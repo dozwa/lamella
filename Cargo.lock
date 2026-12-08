@@ -2404,6 +2404,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ort-verify"
+version = "0.3.0"
+dependencies = [
+ "ort-core",
+ "serde_json",
+]
+
+[[package]]
 name = "pango"
 version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

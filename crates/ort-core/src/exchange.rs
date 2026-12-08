@@ -79,6 +79,8 @@ pub fn read_identity_file(text: &str) -> Result<PublicIdentity> {
 pub enum BundleKind {
     Package,
     Return,
+    /// Reproduktionspaket zum Veröffentlichen, siehe [`crate::publication`]. Geht in kein Review ein.
+    Publication,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -212,6 +214,11 @@ pub struct MergeReport {
 
 /// Legt aus einem Paket ein neues Review an (erstes Einlesen bei einer Person).
 pub fn create_from_package(path: &Path, me: Identity, bundle: &Bundle) -> Result<(Review, MergeReport)> {
+    if bundle.kind == BundleKind::Publication {
+        return Err(invalid(tr!(
+            "Ein Reproduktionspaket lässt sich nicht einlesen. Es wird mit dem Prüfwerkzeug geprüft."
+        )));
+    }
     if bundle.kind != BundleKind::Package {
         return Err(invalid(tr!(
             "Ein neues Review lässt sich nur aus einem Paket anlegen, nicht aus einer Rückmeldung."
@@ -224,7 +231,7 @@ pub fn create_from_package(path: &Path, me: Identity, bundle: &Bundle) -> Result
         let store = Store::open(path)?;
         store.set_meta("review_id", &bundle.review_id.to_string())?;
         let review = Review { store, me };
-        let report = merge(&review, bundle)?;
+        let report = merge_any(&review, bundle)?;
         if review.state()?.role_of(&review.me.actor_id).is_none() {
             return Err(forbidden(tr!("Du bist in diesem Paket nicht als Mitglied eingetragen.")));
         }
@@ -290,6 +297,18 @@ fn keys_and_roles(events: &[&Event]) -> Result<(HashMap<Uuid, VerifyingKey>, Has
 
 /// Liest ein Paket oder eine Rückmeldung in ein bestehendes Review ein.
 pub fn merge(review: &Review, bundle: &Bundle) -> Result<MergeReport> {
+    if bundle.kind == BundleKind::Publication {
+        return Err(invalid(tr!(
+            "Ein Reproduktionspaket lässt sich nicht einlesen. Es wird mit dem Prüfwerkzeug geprüft."
+        )));
+    }
+    merge_any(review, bundle)
+}
+
+/// Wie [`merge`], auch für ein Reproduktionspaket: Dessen Einträge tragen kein Abstract, ihre
+/// Prüfsumme je Import lässt sich deshalb nicht nachrechnen. [`crate::publication::verify`] prüft
+/// sie gegen die Bestätigung der Leitung.
+pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport> {
     let store = &review.store;
     let review_id = store.review_id()?;
     if bundle.review_id != review_id {
@@ -468,7 +487,7 @@ pub fn merge(review: &Review, bundle: &Bundle) -> Result<MergeReport> {
 
     // 6. Prüfsummen über Records und Zuweisungen gegen die signierten Ereignisse
     let after = store.events_of_types(&["RecordsImported", "StageInstanceOpened"])?;
-    for batch in touched_batches {
+    for batch in touched_batches.into_iter().filter(|_| bundle.kind != BundleKind::Publication) {
         let event = after
             .iter()
             .find(|e| e.event_type == "RecordsImported" && e.payload_str("batch_id") == Some(&batch.to_string()));

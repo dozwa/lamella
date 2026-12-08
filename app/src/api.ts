@@ -1117,6 +1117,22 @@ export interface Deviation {
   note: string;
 }
 
+/** Was ins Reproduktionspaket käme; Zahlen für den Dialog vor dem Erstellen. */
+export interface PublicationPreview {
+  n_records: number;
+  n_events: number;
+  n_people: number;
+  /** Wörtliche Stellen aus Volltexten: Markierungen und Belege der KI-Extraktion. */
+  n_quotes: number;
+  /** Ereignisse mit eigenem Freitext; dort können Namen stehen. */
+  n_notes: number;
+  /** Stufen, die noch verblindet sind; mit ihnen entsteht kein Paket. */
+  blind_stages: string[];
+  registration: Registration | null;
+  /** Fingerabdruck des Schlüssels, mit dem das Review angelegt wurde. */
+  owner_key: string;
+}
+
 export interface Protocol {
   registration: Registration | null;
   deviations: Deviation[];
@@ -1350,6 +1366,10 @@ export const api = {
   exportReport: (reviewId: string, kind: ReportFileKind, path: string, lang?: string) =>
     call<void>("report_export", { reviewId, kind, path, lang }),
   exportReportPng: (path: string, data: string) => call<void>("report_export_png", { path, data }),
+  publicationPreview: (reviewId: string) => call<PublicationPreview>("publication_preview", { reviewId }),
+  /** Schreibt das Reproduktionspaket als Unterordner von `folder` und gibt dessen Pfad zurück. */
+  exportPublication: (reviewId: string, folder: string, details: { license: string; description: string }, lang?: string) =>
+    call<string>("publication_export", { reviewId, folder, details, lang }),
   guidelines: () => call<Guideline[]>("guidance_list"),
   registrationDraft: (reviewId: string, lang?: string) => call<RegistrationDraft>("registration_draft", { reviewId, lang }),
   answerRegistration: (reviewId: string, key: string, text: string, lang?: string) =>

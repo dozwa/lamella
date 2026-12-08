@@ -669,6 +669,8 @@ export function installMock() {
         : { ...mockReport, ...reportExtras(true) };
       case "report_export": return null;
       case "report_export_png": return null;
+      case "publication_preview": return { n_records: 312, n_events: 1840, n_people: 3, n_quotes: 14, n_notes: 9, blind_stages: [], registration: mockProtocol.registration, owner_key: "3f9a 1c0e 77b2 4d05 a8e1 90cc 5b3d 2f64" };
+      case "publication_export": return `${a.folder}/reproduktionspaket-2026-12-08`;
       case "fulltext_overview": return a.reviewId === "r2" ? { folder: null, folder_found: false, zotero: null, needed: 0, retrieved: 0, unavailable: 0, rows: [] } : fulltextView();
       case "fulltext_folder_set": fulltexts.folder = (a.path as string | null) ?? null; return null;
       case "fulltext_suggestions": return fulltexts.rows.filter((r) => !r.fulltext).slice(0, 2).map((r, i) => ({

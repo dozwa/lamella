@@ -65,10 +65,11 @@ die Schlüsselbund-Sicherung von macOS.
 
 | Pfad | Inhalt |
 | --- | --- |
-| `crates/ort-core/` | Fachkern ohne Oberfläche: Event-Log (`event.rs`, `store.rs`), Register der Ereignistypen (`catalog.rs`), Projektionen, Vorlagen und Ablauf (`workflow.rs`), Kriterien (`criteria.rs`), Suchen (`search.rs`), Dubletten (`duplicates.rs`), Volltexte (`fulltext.rs`), Bericht (`report.rs`), Sprachen (`i18n.rs`, Kataloge in `i18n/`), Leitlinien (`guidance.rs`), Vorbereitung der Registrierung (`registration.rs`), Bündel und Quellenart (`sources.rs`), Übereinstimmung, Import, Fachlogik (`service.rs`), Austausch (`exchange.rs`) |
+| `crates/ort-core/` | Fachkern ohne Oberfläche: Event-Log (`event.rs`, `store.rs`), Register der Ereignistypen (`catalog.rs`), Projektionen, Vorlagen und Ablauf (`workflow.rs`), Kriterien (`criteria.rs`), Suchen (`search.rs`), Dubletten (`duplicates.rs`), Volltexte (`fulltext.rs`), Bericht (`report.rs`), Sprachen (`i18n.rs`, Kataloge in `i18n/`), Leitlinien (`guidance.rs`), Vorbereitung der Registrierung (`registration.rs`), Bündel und Quellenart (`sources.rs`), Übereinstimmung, Import, Fachlogik (`service.rs`), Austausch (`exchange.rs`), Reproduktionspaket und seine Prüfung (`publication.rs`) |
 | `crates/ort-core/guidance/`, `crates/ort-core/registration/` | Leitlinien je Vorlage als Zusammenfassung mit Verweis auf das Original; Felder des Registrierungsformulars von OSF |
 | `crates/ort-core/templates/` | Mitgelieferte Vorlagen: „JBI Scoping Review“, „Rapid Review“, „State-of-the-Art-Review“ und „Freier Ablauf“ |
 | `crates/ort-core/tests/` | Tests für Log, Projektionen, Referenzwerte, Import, Austausch, Vorlagen und Gates und den Ablauf mit vier Personen |
+| `crates/ort-verify/` | Prüfwerkzeug für die Kommandozeile: prüft ein Reproduktionspaket ohne die App |
 | `app/src-tauri/` | Tauri-Hülle: Befehle für die Oberfläche, Identität und Schlüsselbund |
 | `app/src/` | Oberfläche mit React und TypeScript |
 | `docs/` | Anforderungsanalyse mit Stufenmodell, JBI-Anforderungen und Umsetzungsplan |
@@ -79,7 +80,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 171 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 196 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
@@ -113,6 +114,11 @@ Tauri 2 mit der WebView von macOS, React 18.
 - **Ablauf:** Owner, zwei Reviewer und eine Person mit Leserecht mit getrennten Dateien, nur über Pakete und
   Rückmeldungen: verblindetes Screening, Paket ohne fremde Stimmen, Entblinden, Konflikte, Konsens, Revision,
   CSV, Abschluss mit Snapshot, abgewiesene Nachzügler, Folgestufe, Bericht, Prüfung aller Ketten.
+- **Reproduktionspaket:** Das Paket eines abgeschlossenen Beispiel-Reviews enthält keinen Namen und kein
+  Abstract, und die Prüfung bestätigt es mit denselben Zahlen wie der Bericht. Sie bemerkt einen veränderten
+  oder fehlenden Eintrag, ein verändertes Votum, ein weggelassenes letztes Ereignis einer Kette, fehlende
+  Zuweisungen, eine fehlende Bestätigung und einen fremden Schlüssel. Mit einer verblindeten Stufe entsteht
+  kein Paket, und in ein Review lässt es sich nicht einlesen.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 
 Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe
@@ -150,6 +156,25 @@ ORT_DATA_DIR=/tmp/ort-zweite ORT_KEY_STORE=file npm run tauri dev
 
 `ORT_KEY_STORE=file` legt den privaten Schlüssel als `identity.key` ins Datenverzeichnis statt in den Schlüsselbund.
 Nur für Entwicklung und Tests.
+
+## Reproduktionspaket und Prüfwerkzeug
+
+Im Tab „Bericht“ erstellt die Leitung ein Reproduktionspaket: einen Ordner für OSF, Zenodo oder ein
+Hochschul-Repositorium mit dem signierten Log (`reproduktionspaket.ortpub`), den Dateien des Berichts, einem
+README und `metadata.json`. Namen, Abstracts und Rohdaten der Einträge fehlen. Das Paket ist pseudonym, nicht
+anonym: Die Zeitpunkte der Entscheidungen stehen im Log. Wörtliche Stellen aus Markierungen und KI-Extraktion
+bleiben enthalten. Beim Erstellen bestätigt die Leitung den Stand mit dem Ereignis
+`ReproductionPackageExported` (Prüfsummen über die gekürzten Einträge und die Enden aller Ketten).
+
+Nachprüfen kann das jede Person ohne die App:
+
+```bash
+cargo run -p ort-verify -- <Ordner oder .ortpub> [--owner-key "<Fingerabdruck>"] [--json] [--lang de|en]
+```
+
+Rückgabe 0 heißt in Ordnung, 1 nicht bestanden, 2 Aufruf oder Datei unbrauchbar. Ohne `--owner-key` zeigt die
+Prüfung nur, dass das Paket in sich stimmt; der Fingerabdruck steht im Dialog, im README des Pakets und sollte
+in der Veröffentlichung oder der Registrierung genannt sein.
 
 ## Abweichungen vom Umsetzungsplan
 

@@ -1,0 +1,11 @@
+[package]
+name = "ort-verify"
+description = "Prüfwerkzeug des Open Review Tool: prüft ein Reproduktionspaket ohne die App"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ort-core = { path = "../ort-core" }
+serde_json = "1.0.128"

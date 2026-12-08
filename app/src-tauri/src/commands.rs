@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ort_core::criteria::Criteria;
+use ort_core::event::now_timestamp;
 use ort_core::exchange::{self, Bundle, MergeReport};
 use ort_core::extraction::ExtractionInfo;
 use ort_core::forms::{Form, FormEntryView, FormStageView, FormsView, Frequency};
@@ -16,6 +17,7 @@ use ort_core::highlights::{Highlight, NewHighlight};
 use ort_core::matching::RecordMatch;
 use ort_core::projection::SuggestionInfo;
 use ort_core::protocol::Protocol;
+use ort_core::publication;
 use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
 use ort_core::search::Search;
@@ -1015,6 +1017,34 @@ pub async fn report_export_png(path: String, data: String) -> Res<()> {
         return Err(tr!("Das Bild ließ sich nicht lesen."));
     }
     std::fs::write(path, bytes).map_err(err)
+}
+
+// ---------------------------------------------------------------- Reproduktionspaket
+
+/// Zahlen für den Dialog vor dem Erstellen des Reproduktionspakets.
+#[tauri::command]
+pub async fn publication_preview(state: State<'_, AppState>, review_id: String) -> Res<publication::Preview> {
+    open(&state, &review_id)?.publication_preview().map_err(err)
+}
+
+/// Erstellt das Reproduktionspaket als Unterordner von `folder` und gibt dessen Pfad zurück. Bericht und
+/// README erscheinen mit `lang` in dieser Sprache statt in der der App.
+#[tauri::command]
+pub async fn publication_export(
+    state: State<'_, AppState>,
+    review_id: String,
+    folder: String,
+    details: publication::Details,
+    lang: Option<String>,
+) -> Res<String> {
+    let review = open(&state, &review_id)?;
+    let files = in_language(lang.as_deref(), || review.export_publication(&details))?.map_err(err)?;
+    let target = Path::new(&folder).join(format!("reproduktionspaket-{}", &now_timestamp()[..10]));
+    std::fs::create_dir_all(&target).map_err(err)?;
+    for file in files {
+        std::fs::write(target.join(&file.filename), file.content).map_err(err)?;
+    }
+    Ok(target.to_string_lossy().to_string())
 }
 
 // ---------------------------------------------------------------- Formulare

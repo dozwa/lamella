@@ -14,7 +14,8 @@
 //! und die Checkliste des Berichts. [`settings`] hält, was nur für diesen Rechner gilt: Einstellungen des
 //! Programms und je Review. [`ai`] baut den Prompt für einen KI-Vorschlag im Screening und liest die
 //! Antwort; gesendet wird in der App. [`highlights`] hält Markierungen und Kommentare im Volltext,
-//! [`subsets`] die Aufteilung einer Stufe in Teilmengen und wer welche bearbeitet.
+//! [`subsets`] die Aufteilung einer Stufe in Teilmengen und wer welche bearbeitet. [`publication`] erstellt
+//! das Reproduktionspaket zum Veröffentlichen und prüft es ohne die App.
 
 pub mod agreement;
 pub mod ai;
@@ -36,6 +37,7 @@ pub mod import;
 pub mod matching;
 pub mod projection;
 pub mod protocol;
+pub mod publication;
 pub mod registration;
 pub mod report;
 pub mod search;

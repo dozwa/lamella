@@ -9,6 +9,7 @@ import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { formatDate, formatNumber, Key, outputLanguage, t, tIn, tn } from "./i18n";
 import { today } from "./Search";
 import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat } from "./ui";
+import { PublicationDialog } from "./Publication";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -256,6 +257,7 @@ function TextBlock({ title, text, onSave, footer }: { title: string; text: strin
 export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
+  const [publishing, setPublishing] = useState(false);
 
   // Diagramm, Texte und Dateien erscheinen in der Sprache, in der berichtet wird.
   // Die Wahl gehört zum Review und steht in dessen Einstellungen.
@@ -450,6 +452,20 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
       />
       <TextBlock title={t("Suchanhang")} text={report.search_appendix} onSave={() => saveFile("search")} />
       {report.checklist && <ChecklistGroup checklist={report.checklist} onSave={() => saveFile("checklist")} />}
+
+      {canManage(review.role) && (
+        <Group title={t("Reproduktionspaket")}>
+          <div className="row">
+            <div className="grow">
+              <strong>{t("Stand zum Veröffentlichen")}</strong>
+              <br />
+              <span className="muted">{t("Ordner für OSF, Zenodo oder ein Repositorium: signiertes Log ohne Namen, Einträge ohne Abstracts, Bericht, README und Metadaten")}</span>
+            </div>
+            <button className="small" onClick={() => setPublishing(true)}><Icon name="download" size={13} /> {t("Erstellen …")}</button>
+          </div>
+        </Group>
+      )}
+      {publishing && <PublicationDialog review={review} lang={lang} run={run} onClose={() => setPublishing(false)} />}
     </>
   );
 }
