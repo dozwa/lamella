@@ -373,7 +373,6 @@ export const en = {
   "Liste der Einträge": "List of records",
   "Liste ein- oder ausblenden": "Show or hide the list",
   "Markiert das Review in der Liste der Reviews.": "Marks the review in the list of reviews.",
-  "Markiert die Schlagwörter der Kriterien in Titel und Abstract.": "Marks the criteria keywords in title and abstract.",
   "Normal": "Normal",
   "Ohne Farbe": "No colour",
   "Orange": "Orange",
@@ -385,7 +384,6 @@ export const en = {
   "Rechte Spalte mit Ein- und Ausschlusskriterien.": "Right column with inclusion and exclusion criteria.",
   "Review-Datei": "Review file",
   "Rot": "Red",
-  "Schlagwörter hervorheben": "Highlight keywords",
   "Schriftgröße": "Text size",
   "Screening-Seite": "Screening page",
   "Speicherorte": "Storage locations",
@@ -1412,4 +1410,6 @@ export const en = {
   "wie das Team den Begriff in diesem Review versteht; erscheint beim Screening": "how the team understands the term in this review; shown during screening",
   "Wort oder Begriff, Enter fügt hinzu": "Word or term, Enter adds it",
   "Zuletzt geändert am {date}": "Last changed on {date}",
+  "Schlagwörter und Begriffe hervorheben": "Highlight keywords and terms",
+  "Markiert die Schlagwörter der Kriterien und die Begriffe des Verzeichnisses in Titel, Abstract und Volltext.": "Marks the keywords of the criteria and the terms of the glossary in title, abstract and full text.",
 } satisfies Record<string, Entry>;

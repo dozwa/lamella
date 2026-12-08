@@ -8,8 +8,9 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.m
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import "pdfjs-dist/web/pdf_viewer.css";
 
-import { errorText, Highlight, HIGHLIGHT_COLORS, HIGHLIGHT_UNITS, HighlightRect } from "./api";
+import { errorText, Highlight, HIGHLIGHT_COLORS, HIGHLIGHT_UNITS, HighlightRect, Hit } from "./api";
 import type { Marks } from "./highlights";
+import { PdfTerms, TermPopover } from "./Thesaurus";
 import { formatPercent, t, tn } from "./i18n";
 import { Banner, Icon, place } from "./ui";
 
@@ -69,7 +70,48 @@ function lineRects(found: DOMRect[], page: DOMRect): HighlightRect[] {
 
 const percent = (value: number) => `${value / (HIGHLIGHT_UNITS / 100)}%`;
 
-function PdfPage({ doc, n, scale, base, query, root, marks, flash }: {
+/** Text einer Seite, wie der Kern ihn durchsucht, mit dem Anfang jedes Stücks der Textebene darin. */
+interface PageText {
+  text: string;
+  starts: number[];
+  strs: string[];
+  divs: HTMLElement[];
+}
+
+function pageText(layer: TextLayer, items: { str: string; hasEOL: boolean }[]): PageText {
+  const divs = layer.textDivs as HTMLElement[];
+  const strs = layer.textContentItemsStr as string[];
+  const starts: number[] = [];
+  let text = "";
+  for (let i = 0; i < divs.length; i += 1) {
+    starts.push(text.length);
+    text += strs[i] + (items[i]?.hasEOL ? "\n" : "");
+  }
+  return { text, starts, strs, divs };
+}
+
+/** Textknoten und Stelle darin für eine Stelle im Seitentext; am Ende eines Treffers zählt das Stück davor. */
+function locate(page: PageText, pos: number, end: boolean): { node: Node; offset: number } | null {
+  const order = end ? [...page.starts.keys()].reverse() : [...page.starts.keys()];
+  for (const i of order) {
+    const node = page.divs[i]?.firstChild;
+    const from = page.starts[i];
+    const to = from + page.strs[i].length;
+    if (!node || to === from) continue;
+    if (!end && pos < to) return { node, offset: Math.max(0, pos - from) };
+    if (end && pos > from) return { node, offset: Math.min(to, pos) - from };
+  }
+  return null;
+}
+
+/** Ein Treffer des Begriffsverzeichnisses auf einer Seite, als Rechtecke je Zeile. */
+interface TermMark {
+  rects: HighlightRect[];
+  hit: Hit;
+  word: string;
+}
+
+function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms }: {
   doc: PDFDocumentProxy;
   n: number;
   scale: number;
@@ -80,6 +122,7 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash }: {
   marks: Highlight[];
   /** Die Markierung, zu der gerade gesprungen wurde. */
   flash: string;
+  terms?: PdfTerms;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -87,6 +130,45 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash }: {
   const [visible, setVisible] = useState(false);
   const [size, setSize] = useState(base);
   current.current = query;
+  const termsNow = useRef(terms);
+  termsNow.current = terms;
+  const pageTextRef = useRef<PageText | null>(null);
+  const found = useRef(new Map<string, Hit[]>());
+  const [termMarks, setTermMarks] = useState<TermMark[]>([]);
+
+  // Begriffe sucht der Kern im Text der Seite; die Stellen werden über die Textebene zu Rechtecken.
+  const drawTerms = useCallback(async () => {
+    const page = pageTextRef.current;
+    const wanted = termsNow.current;
+    const element = holder.current;
+    if (!page || !wanted?.on || !element || !page.text.trim()) {
+      setTermMarks([]);
+      return;
+    }
+    let hits = found.current.get(page.text);
+    if (!hits) {
+      hits = await wanted.find(page.text);
+      found.current.set(page.text, hits);
+    }
+    if (pageTextRef.current !== page) return;
+    const box = element.getBoundingClientRect();
+    const out: TermMark[] = [];
+    for (const hit of hits) {
+      const from = locate(page, hit.start, false);
+      const to = locate(page, hit.end, true);
+      if (!from || !to) continue;
+      const range = document.createRange();
+      try {
+        range.setStart(from.node, from.offset);
+        range.setEnd(to.node, to.offset);
+      } catch {
+        continue;
+      }
+      const rects = lineRects(Array.from(range.getClientRects()), box);
+      if (rects.length > 0) out.push({ rects, hit, word: page.text.slice(hit.start, hit.end) });
+    }
+    setTermMarks(out);
+  }, []);
 
   // Gerendert wird nur, was in der Nähe des sichtbaren Ausschnitts liegt; große Dateien bleiben so flüssig.
   useEffect(() => {
@@ -120,24 +202,50 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash }: {
       element.replaceChildren(canvas, text);
       task = page.render({ canvasContext: canvas.getContext("2d")!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined });
       await task.promise;
-      layer = new TextLayer({ textContentSource: await page.getTextContent(), container: text, viewport });
+      const source = await page.getTextContent();
+      layer = new TextLayer({ textContentSource: source, container: text, viewport });
       await layer.render();
-      if (!stale) mark(text, current.current);
+      if (stale) return;
+      mark(text, current.current);
+      const items = source.items.filter((item) => "str" in item) as { str: string; hasEOL: boolean }[];
+      pageTextRef.current = pageText(layer, items);
+      void drawTerms();
     })().catch(() => undefined); // abgebrochenes Rendern beim Weiterblättern ist kein Fehler
     return () => {
       stale = true;
       task?.cancel();
       layer?.cancel();
       element.replaceChildren();
+      pageTextRef.current = null;
+      setTermMarks([]);
     };
-  }, [visible, doc, n, scale]);
+  }, [visible, doc, n, scale, drawTerms]);
 
   useEffect(() => mark(holder.current?.querySelector(".textLayer") ?? null, query), [query]);
+  useEffect(() => {
+    drawTerms().catch(() => setTermMarks([]));
+  }, [terms?.on, terms?.find, drawTerms]);
 
   // Die Ebene der Markierungen liegt über dem Text und nimmt keine Klicks an; so bleibt der Text wählbar.
   return (
     <div className="pdf-page" data-page={n} ref={holder} style={{ width: size.w * scale, height: size.h * scale }}>
       <div ref={content} />
+      {termMarks.length > 0 && (
+        <div className="pdf-terms" aria-hidden="true">
+          {termMarks.map((term, index) =>
+            term.rects.map(([x, y, w, h], i) => (
+              <span
+                key={`${index}-${i}`}
+                className={`pdf-term term-${term.hit.kind}`}
+                data-kind={term.hit.kind}
+                data-term={term.hit.term ?? ""}
+                data-word={term.word}
+                style={{ left: percent(x), top: percent(y), width: percent(w), height: percent(h) }}
+              />
+            )),
+          )}
+        </div>
+      )}
       <div className="pdf-marks" aria-hidden="true">
         {marks.map((mark) => (
           <React.Fragment key={`${mark.actor_id}-${mark.id}`}>
@@ -258,11 +366,13 @@ export async function pdfPages(data: ArrayBuffer): Promise<string[]> {
   }
 }
 
-export function PdfView({ load, onExternal, marks }: {
+export function PdfView({ load, onExternal, marks, terms }: {
   load: () => Promise<ArrayBuffer>;
   onExternal?: () => void;
   /** Markierungen zu diesem Volltext; ohne Angabe ist der Leser eine reine Vorschau. */
   marks?: Marks;
+  /** Begriffe des Verzeichnisses als eigene Ebene; ein Klick darauf zeigt die Definition. */
+  terms?: PdfTerms;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const texts = useRef<string[] | null>(null);
@@ -280,6 +390,7 @@ export function PdfView({ load, onExternal, marks }: {
   const [editing, setEditing] = useState<{ id: string; actor: string; x: number; y: number } | null>(null);
   const [listed, setListed] = useState(false);
   const [flash, setFlash] = useState("");
+  const [term, setTerm] = useState<{ word: string; kind: Hit["kind"]; term: string | null; at: { x: number; y: number } } | null>(null);
   const all = marks?.items ?? [];
   const drawn = all.filter((mark) => !mark.stale);
   const edited = editing ? all.find((mark) => mark.id === editing.id && mark.actor_id === editing.actor) : undefined;
@@ -452,16 +563,32 @@ export function PdfView({ load, onExternal, marks }: {
 
   /** Ein Klick auf eine Markierung öffnet sie. Die Ebene selbst nimmt keine Klicks an, also zählt die Lage. */
   function onClick(event: React.MouseEvent) {
-    if (!marks || !window.getSelection()?.isCollapsed) return;
+    if (!window.getSelection()?.isCollapsed) return;
     const holder = (event.target as Element).closest<HTMLElement>(".pdf-page");
     if (!holder) return;
-    const box = holder.getBoundingClientRect();
-    const x = ((event.clientX - box.left) / box.width) * HIGHLIGHT_UNITS;
-    const y = ((event.clientY - box.top) / box.height) * HIGHLIGHT_UNITS;
-    const n = Number(holder.dataset.page);
-    const hit = drawn.filter((mark) => mark.page === n && mark.rects.some(([l, top, w, h]) => x >= l && x <= l + w && y >= top && y <= top + h));
-    const mark = hit.find((m) => m.mine) ?? hit[0];
-    if (mark) setEditing({ id: mark.id, actor: mark.actor_id, x: event.clientX, y: event.clientY });
+    if (marks) {
+      const box = holder.getBoundingClientRect();
+      const x = ((event.clientX - box.left) / box.width) * HIGHLIGHT_UNITS;
+      const y = ((event.clientY - box.top) / box.height) * HIGHLIGHT_UNITS;
+      const n = Number(holder.dataset.page);
+      const hit = drawn.filter((mark) => mark.page === n && mark.rects.some(([l, top, w, h]) => x >= l && x <= l + w && y >= top && y <= top + h));
+      const mark = hit.find((m) => m.mine) ?? hit[0];
+      if (mark) {
+        setEditing({ id: mark.id, actor: mark.actor_id, x: event.clientX, y: event.clientY });
+        return;
+      }
+    }
+    // Sonst ein Begriff: Auch seine Ebene nimmt keine Klicks an, also zählt die Lage.
+    if (!terms?.on) return;
+    const inside = (r: DOMRect) => event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+    const span = Array.from(holder.querySelectorAll<HTMLElement>(".pdf-term")).find((el) => inside(el.getBoundingClientRect()));
+    if (!span) return;
+    setTerm({
+      word: span.dataset.word ?? "",
+      kind: (span.dataset.kind ?? "neutral") as Hit["kind"],
+      term: span.dataset.term || null,
+      at: { x: event.clientX, y: event.clientY + 14 },
+    });
   }
 
   function showMark(mark: Highlight) {
@@ -508,7 +635,7 @@ export function PdfView({ load, onExternal, marks }: {
           aria-label={t("Volltext")}
         >
           {doc && Array.from({ length: doc.numPages }, (_, i) => (
-            <PdfPage key={i + 1} doc={doc} n={i + 1} scale={scale} base={base} query={query} root={scroller} marks={drawn.filter((mark) => mark.page === i + 1)} flash={flash} />
+            <PdfPage key={i + 1} doc={doc} n={i + 1} scale={scale} base={base} query={query} root={scroller} marks={drawn.filter((mark) => mark.page === i + 1)} flash={flash} terms={terms} />
           ))}
         </div>
         {marks && listed && (
@@ -538,6 +665,7 @@ export function PdfView({ load, onExternal, marks }: {
           <button className="small" onClick={() => void add(lastColor, true)} title={t("Markieren und einen Kommentar dazuschreiben")}>{t("Kommentieren")}</button>
         </div>
       )}
+      {term && terms && <TermPopover {...term} glossary={terms.glossary} onClose={() => setTerm(null)} />}
       {edited && editing && marks && <MarkEditor key={`${edited.actor_id}-${edited.id}`} mark={edited} at={editing} marks={marks} onClose={() => setEditing(null)} />}
     </div>
   );

@@ -1,7 +1,7 @@
 // Begriffsverzeichnis: Thesaurus und Glossar eines Reviews. Der Tab „Begriffe“, die Hervorhebung mit
 // Definition in Titel und Abstract und die Eingabe der Schlagwörter in den Kriterien.
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 
 import { api, Concept, Hit, ReviewDetail, TermSource, ThesaurusView } from "./api";
@@ -131,6 +131,38 @@ export function TermText({ text, hits, glossary }: { text: string; hits?: Hit[] 
       )}
     </>
   );
+}
+
+/** Die Definition zu einem Treffer an einer Stelle im Fenster, etwa im Volltext. */
+export function TermPopover({ word, kind, term, at, glossary, onClose }: {
+  word: string;
+  kind: Hit["kind"];
+  term: string | null;
+  at: { x: number; y: number };
+  glossary: Glossary;
+  onClose: () => void;
+}) {
+  return (
+    <Popover at={at} label={t("Begriff")} onClose={onClose}>
+      <TermCard word={word} kind={kind} concept={term ? glossary.get(term) : undefined} glossary={glossary} />
+    </Popover>
+  );
+}
+
+/** Wie der Volltext die Begriffe findet: Treffer je Seitentext, das Glossar und ob hervorgehoben wird. */
+export interface PdfTerms {
+  find: (text: string) => Promise<Hit[]>;
+  glossary: Glossary;
+  on: boolean;
+}
+
+/** Begriffe für den Volltext einer Stufe; ohne Stufe gelten die aktuellen Kriterien. */
+export function usePdfTerms(reviewId: string, stageId: string | null, glossary: Glossary, on: boolean): PdfTerms {
+  const find = useCallback(
+    (text: string) => api.findTerms(reviewId, stageId, [text], true).then((found) => found[0] ?? []),
+    [reviewId, stageId],
+  );
+  return useMemo(() => ({ find, glossary, on }), [find, glossary, on]);
 }
 
 /** Schlagwörter als Chips. Enter oder Semikolon trennt; Kommas gehören zum Wort (MeSH: „Pain, Postoperative“). */

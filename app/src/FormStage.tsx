@@ -32,9 +32,10 @@ import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
 import { t, tn } from "./i18n";
-import { inFolder, useSettings } from "./settings";
+import { inFolder, useScreeningLayout, useSettings } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
+import { TermText, usePdfTerms, useThesaurus } from "./Thesaurus";
 import { Banner, Empty, Group, Icon, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
 
 const MINE_LABEL: Record<MineStatus, string> = {
@@ -373,6 +374,9 @@ export function FormEntryPage() {
   const [reading, setReading] = useState("abstract");
   const [focus, setFocus] = useFocusMode();
   const settings = useSettings();
+  const { glossary } = useThesaurus(reviewId);
+  const [layout] = useScreeningLayout(reviewId);
+  const pdfTerms = usePdfTerms(reviewId, stageId, glossary, layout.highlight);
   const [ai, setAi] = useState<ExtractionState | null>(null);
   const [busy, setBusy] = useState(false);
   const started = useRef(Date.now());
@@ -555,15 +559,15 @@ export function FormEntryPage() {
             </div>
           )}
           {reading !== "abstract" ? (
-            <PdfView load={loadFulltext} marks={marks} onExternal={() => api.openFulltext(reviewId, reading).catch((e) => setError(errorText(e)))} />
+            <PdfView load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, reading).catch((e) => setError(errorText(e)))} />
           ) : (
-            <div className="reading">
+            <div className={`reading${layout.highlight ? "" : " no-highlight"}`}>
               {all.map((r, i) => (
                 <article className={i === 0 ? "record record-large" : "record"} key={r.id}>
                   {i > 0 && <p className="muted small-text">{t("Weiterer Eintrag dieser {source}", { source })}</p>}
-                  <h2>{r.title || t("(ohne Titel)")}</h2>
+                  <h2>{r.title ? <TermText text={r.title} hits={entry.hits[r.id]?.title} glossary={glossary} /> : t("(ohne Titel)")}</h2>
                   <p className="record-meta">{[r.authors, r.journal, r.year].filter(Boolean).join(" · ")}</p>
-                  {r.abstract ? <p className="abstract">{r.abstract}</p> : <p className="abstract missing">{t("Kein Abstract vorhanden.")}</p>}
+                  {r.abstract ? <p className="abstract"><TermText text={r.abstract} hits={entry.hits[r.id]?.abstract} glossary={glossary} /></p> : <p className="abstract missing">{t("Kein Abstract vorhanden.")}</p>}
                 </article>
               ))}
               {entry.fulltexts.length === 0 && <p className="reading-note">{t("Zu dieser {source} ist kein Volltext beschafft.", { source })}</p>}

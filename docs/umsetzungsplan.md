@@ -523,9 +523,10 @@ Stand 20.11.2026: umgesetzt. Festlegungen beim Bau:
 
 ## Begriffsverzeichnis: Thesaurus und Glossar (nach Meilenstein 9, #14)
 
-Stand 08.12.2026: Stufe 1 umgesetzt (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit Definition in
-Titel und Abstract). Offen: Volltext-Ebene und Formular-Seite, Glossar im Bericht, `{{glossary}}` im KI-Prompt,
-ODER-Block im Such-Tab, Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei). Festlegungen:
+Stand 08.12.2026: Stufen 1 und 2 umgesetzt (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit
+Definition in Titel, Abstract und Volltext, auch auf der Formular-Seite). Offen: Glossar im Bericht,
+`{{glossary}}` im KI-Prompt, ODER-Block im Such-Tab, Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei).
+Festlegungen:
 
 - **Ein Verzeichnis je Review im Log** (`ThesaurusChanged`, Hauptkette, Leitung): je Ereignis geänderte Begriffe
   ganz und entfernte per ID, höchstens 500; größere Änderungen teilt der Dienst. Die Projektion wendet alle
@@ -540,6 +541,11 @@ ODER-Block im Such-Tab, Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei). Fe
   über Leerraum, Bindestrich, Schrägstrich und Apostroph, `*` am Ende kürzt ab, längster Treffer gewinnt.
   Eine Umsetzung im Kern (`thesaurus::Matcher`, Baum über Wörtern); die Oberfläche bekommt Stellen in
   UTF-16. Folge für alte Reviews: „review“ trifft „reviews“ nicht mehr.
+- **Volltext:** Die Seite schickt ihren Text (Stücke der Textebene von pdf.js, Zeilenenden als Umbruch) an den
+  Kern, der auch über Trennstriche am Zeilenende sucht; die Treffer werden über die Textebene zu Rechtecken
+  einer eigenen Ebene unter den Markierungen. Die PDF bleibt unverändert, nichts davon steht im Log. Ein Klick
+  zeigt die Definition, wenn an der Stelle keine Markierung liegt. Der Schalter „Schlagwörter und Begriffe
+  hervorheben“ gilt für alle drei Orte.
 - **Schlagwörter als Liste:** Der Kriterien-Editor schickt Listen statt Kommatext, weil Namen wie
   „Pain, Postoperative“ ein Komma enthalten.
 

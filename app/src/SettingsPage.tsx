@@ -71,7 +71,7 @@ function ScreeningRows({ value, onChange }: { value: ScreeningLayout; onChange: 
       <Switch label={t("Liste der Einträge")} hint={t("Linke Spalte mit Suche und Filtern.")} checked={value.show_list} onChange={(show_list) => set({ show_list })} />
       <Switch label={t("Kriterien")} hint={t("Rechte Spalte mit Ein- und Ausschlusskriterien.")} checked={value.show_criteria} onChange={(show_criteria) => set({ show_criteria })} />
       <Switch label={t("Autoren und Zeitschrift")} hint={t("Ausgeblendet lenkt beim Bewerten weniger ab.")} checked={value.show_source} onChange={(show_source) => set({ show_source })} />
-      <Switch label={t("Schlagwörter hervorheben")} hint={t("Markiert die Schlagwörter der Kriterien in Titel und Abstract.")} checked={value.highlight} onChange={(highlight) => set({ highlight })} />
+      <Switch label={t("Schlagwörter und Begriffe hervorheben")} hint={t("Markiert die Schlagwörter der Kriterien und die Begriffe des Verzeichnisses in Titel, Abstract und Volltext.")} checked={value.highlight} onChange={(highlight) => set({ highlight })} />
     </>
   );
 }

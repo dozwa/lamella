@@ -11,6 +11,8 @@ import {
 import { formatNumber, formatPercent, t, tn, tx } from "./i18n";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
+import { useScreeningLayout } from "./settings";
+import { usePdfTerms, useThesaurus } from "./Thesaurus";
 import { Banner, Empty, Group, Icon, Pill, Segmented, Stat } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
@@ -41,6 +43,10 @@ export function FullTextPreview({ reviewId, recordId, title, onClose }: { review
   const [error, setError] = useState("");
   // Im Reiter gibt es keine Stufe: Markierungen aus den Stufen sind zu sehen, neue entstehen beim Screening und Extrahieren.
   const marks = useHighlights(reviewId, recordId, null, setError);
+  // Ohne Stufe gelten die aktuellen Kriterien.
+  const { glossary } = useThesaurus(reviewId);
+  const [layout] = useScreeningLayout(reviewId);
+  const terms = usePdfTerms(reviewId, null, glossary, layout.highlight);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -53,7 +59,7 @@ export function FullTextPreview({ reviewId, recordId, title, onClose }: { review
         <button className="small" onClick={onClose}><Icon name="x" size={13} /> {t("Schließen")}</button>
       </div>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
-      <PdfView load={load} marks={marks} onExternal={() => api.openFulltext(reviewId, recordId).catch((e) => setError(errorText(e)))} />
+      <PdfView load={load} marks={marks} terms={terms} onExternal={() => api.openFulltext(reviewId, recordId).catch((e) => setError(errorText(e)))} />
     </div>
   );
 }

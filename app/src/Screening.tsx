@@ -10,7 +10,7 @@ import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
 import { DECISION_LABEL, RecordView } from "./StagePages";
-import { useThesaurus } from "./Thesaurus";
+import { usePdfTerms, useThesaurus } from "./Thesaurus";
 import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
 import { formatNumber, t, tn, tx } from "./i18n";
@@ -84,6 +84,7 @@ function Screening() {
   const [focus, setFocus] = useFocusMode();
   // Aufbau der Seite aus den Einstellungen (Projekt vor Programm); die Schalter hier ändern sie.
   const [layout, setLayout] = useScreeningLayout(reviewId);
+  const pdfTerms = usePdfTerms(reviewId, stageId, glossary, layout.highlight);
   const settings = useSettings();
   const keys = settings.shortcuts;
   // Eingeschaltet auf diesem Rechner und von der Leitung im Review nicht abgeschaltet.
@@ -526,7 +527,7 @@ function Screening() {
               </div>
               {fulltext?.status === "unavailable" && <p className="reading-note">{t("Volltext nicht beschaffbar: {reason}", { reason: fulltext.reason ?? "" })}</p>}
               {showFulltext ? (
-                <PdfView load={loadFulltext} marks={marks} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
+                <PdfView load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
               ) : (
                 <div className="reading">
                   <RecordView record={record} hits={termHits} glossary={glossary} large showSource={showSource} />
