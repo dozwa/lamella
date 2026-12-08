@@ -467,6 +467,7 @@ Jedes Ereignis trägt denselben Umschlag: `event_id`, `review_id`, `seq` (fortla
 | Setup | `WorkflowVersionPublished` | Version, Stufen, Gates, Klärungsregeln |
 | Setup | `CriteriaVersionPublished` | Version, Vorgängerversion, Kriterien (Code, Text, Erläuterung, Stufe), Begründung der Änderung |
 | Setup | `MemberRoleSet` | Person, Rolle |
+| Setup | `ThesaurusChanged` | Version, geänderte Begriffe (Name, Synonyme, Oberbegriffe, Definition, Quelle), entfernte Begriffe, Notiz |
 | Import | `RecordsImported` | Quelle/Datenbank, Datei-Hash, Verweis auf Suchstring, Record-IDs |
 | Import | `DuplicatesResolved` | behaltener Record, entfernte Records, Methode (manuell/automatisch), Ähnlichkeit |
 | Import | `RecordsLinkedToStudy` | Studien-ID, Record-IDs |

@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 46] = [
+pub static CATALOG: [Spec; 47] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -469,6 +469,15 @@ pub static CATALOG: [Spec; 46] = [
         writer: Writer::Write,
         stage: StageRule::Open,
         check: form_entry_completed,
+    },
+    Spec {
+        name: "ThesaurusChanged",
+        label: "Begriffsverzeichnis geändert",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: thesaurus_changed,
     },
     Spec {
         name: "FormConsensusRecorded",
@@ -1362,6 +1371,67 @@ fn consensus_recorded(p: &Value) -> Check {
     optional(p, "note", is_text)
 }
 
+/// Höchstens so viele Zeichen in einem Feld.
+fn short(p: &Value, key: &str, max: usize) -> Check {
+    if text(p, key)?.chars().count() > max {
+        return Err(tr!("Feld „{}“ ist länger als {} Zeichen.", key, max));
+    }
+    Ok(())
+}
+
+/// Geänderte Begriffe ganz, entfernte per ID. Ob Oberbegriffe bekannt sind und Namen eindeutig,
+/// prüft der Dienst beim Schreiben; die Projektion übergeht, was nicht passt.
+fn thesaurus_changed(p: &Value) -> Check {
+    use crate::thesaurus::{MAX_BROADER, MAX_SYNONYMS, MAX_TERMS};
+    integer(p, "version", 1)?;
+    optional(p, "change_note", |p, key| short(p, key, MAX_EVIDENCE))?;
+    let terms = p.get("terms").and_then(Value::as_array).ok_or_else(|| tr!("Feld „{}“ ist keine Liste.", "terms"))?;
+    let removed = match p.get("removed") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(_) => id_list(p, "removed")?,
+    };
+    if terms.is_empty() && removed.is_empty() || terms.len() + removed.len() > MAX_TERMS {
+        return Err(tr!("Ein Ereignis ändert 1 bis {} Begriffe.", MAX_TERMS));
+    }
+    let mut seen: std::collections::BTreeSet<&str> = removed.into_iter().collect();
+    for term in terms {
+        uuid(term, "id")?;
+        let id = text(term, "id")?;
+        if !seen.insert(id) {
+            return Err(tr!("Der Begriff {} kommt mehrfach vor.", id));
+        }
+        filled(term, "name")?;
+        short(term, "name", MAX_LABEL)?;
+        text_list(term, "synonyms")?;
+        let synonyms = term["synonyms"].as_array().map_or(0, Vec::len);
+        if synonyms > MAX_SYNONYMS {
+            return Err(tr!("Ein Begriff hat höchstens {} Synonyme.", MAX_SYNONYMS));
+        }
+        if term["synonyms"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|s| s.as_str().is_none_or(|s| s.trim().is_empty() || s.chars().count() > MAX_LABEL))
+        {
+            return Err(tr!("Ein Synonym ist leer oder länger als {} Zeichen.", MAX_LABEL));
+        }
+        let broader = id_list(term, "broader")?;
+        if broader.len() > MAX_BROADER || broader.contains(&id) {
+            return Err(tr!("Ein Begriff hat höchstens {} Oberbegriffe und nie sich selbst.", MAX_BROADER));
+        }
+        optional(term, "definition", |p, key| short(p, key, MAX_RATIONALE))?;
+        optional(term, "source", |p, key| {
+            let source = &p[key];
+            filled(source, "vocabulary")?;
+            for field in ["vocabulary", "id", "edition", "uri"] {
+                optional(source, field, |p, key| short(p, key, MAX_LABEL))?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1401,6 +1471,38 @@ mod tests {
         e.schema_version = 2;
         e.payload = json!({"version": 2, "items": [{"code": "E1", "kind": "exclude", "text": "Kinder"}]});
         assert_eq!(upcast(&e)["items"], e.payload["items"]);
+    }
+
+    #[test]
+    fn thesaurus_changes_name_terms_or_removals() {
+        let check = |p: Value| validate("ThesaurusChanged", 1, None, &p);
+        let id = Uuid::new_v4().to_string();
+        let term = |extra: Value| {
+            let mut t = json!({"id": id, "name": "Schmerz", "synonyms": ["pain"], "broader": [], "definition": ""});
+            t.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            t
+        };
+        assert!(check(json!({"version": 1, "terms": [term(json!({}))]})).is_ok());
+        let source = json!({"source": {"vocabulary": "mesh", "id": "D010146", "edition": "2026", "uri": ""}});
+        assert!(check(json!({"version": 2, "terms": [term(source)], "removed": []})).is_ok());
+        assert!(check(json!({"version": 2, "terms": [], "removed": [Uuid::new_v4().to_string()]})).is_ok());
+        assert!(check(json!({"version": 1, "terms": []})).unwrap_err().contains("1 bis"));
+        assert!(check(json!({"version": 1, "terms": [term(json!({})), term(json!({}))]}))
+            .unwrap_err()
+            .contains("mehrfach"));
+        assert!(check(json!({"version": 1, "terms": [term(json!({}))], "removed": [id]}))
+            .unwrap_err()
+            .contains("mehrfach"));
+        assert!(check(json!({"version": 1, "terms": [term(json!({"name": " "}))]})).is_err());
+        assert!(check(json!({"version": 1, "terms": [term(json!({"synonyms": [""]}))]})).is_err());
+        assert!(check(json!({"version": 1, "terms": [term(json!({"broader": [id]}))]})).is_err());
+        assert!(check(json!({"version": 1, "terms": [term(json!({"definition": "x".repeat(MAX_RATIONALE + 1)}))]}))
+            .is_err());
+        assert!(check(json!({"version": 1, "terms": [term(json!({"source": {"id": "D1"}}))]})).is_err());
+        let many: Vec<Value> = (0..=crate::thesaurus::MAX_TERMS)
+            .map(|_| json!({"id": Uuid::new_v4().to_string(), "name": "x", "synonyms": [], "broader": []}))
+            .collect();
+        assert!(check(json!({"version": 1, "terms": many})).is_err());
     }
 
     #[test]

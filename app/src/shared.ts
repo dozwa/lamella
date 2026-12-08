@@ -14,6 +14,7 @@ export const useRefreshSidebar = () => useContext(RefreshContext);
 export const REVIEW_TABS = [
   { value: "overview", label: t("Ablauf"), icon: "stack" },
   { value: "criteria", label: t("Kriterien"), icon: "list" },
+  { value: "thesaurus", label: t("Begriffe"), icon: "book" },
   { value: "registration", label: t("Registrierung"), icon: "pen" },
   { value: "search", label: t("Suche"), icon: "search" },
   { value: "imports", label: t("Import"), icon: "upload" },

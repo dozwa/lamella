@@ -31,6 +31,7 @@ use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
 use crate::store::{AssignmentRow, BatchRow, RecordKey, RecordRow, Store};
 use crate::subsets;
+use crate::thesaurus::TextHits;
 use crate::tr;
 use crate::workflow::{
     self, Facts, GateResult, RuleOverrides, Rules, SchemaElement, StationView, Template, Workflow, WORKFLOW_TYPES,
@@ -355,7 +356,8 @@ pub struct RecordFilter {
     pub person: Option<Uuid>,
     pub votes_min: Option<usize>,
     pub votes_max: Option<usize>,
-    /// Schlagwort der Kriterien, gesucht in Titel und Abstract.
+    /// Schlagwort der Kriterien, gesucht in Titel und Abstract samt Synonymen und Unterbegriffen aus
+    /// dem Begriffsverzeichnis. Ein Wort, das kein Schlagwort ist, wird als Text gesucht.
     pub keyword: Option<String>,
     pub query: Option<String>,
     /// Reihenfolge der Liste (`subsets::ORDERS`); ohne Angabe die der Stufe.
@@ -427,6 +429,8 @@ pub struct RecordDetail {
     /// Ergebnisse eines KI-Screenings außerhalb der App zu diesem Eintrag. Erst sichtbar, wenn die
     /// eigene Stimme vorliegt oder die Person eine Stimme prüfen soll.
     pub ai_screening: Vec<AiScreeningResult>,
+    /// Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract.
+    pub hits: TextHits,
 }
 
 /// Ergebnis eines KI-Screenings außerhalb der App zu einem Eintrag.
@@ -576,6 +580,7 @@ pub struct Conflict {
     pub record: RecordItem,
     pub status: String,
     pub votes: Vec<ConflictVote>,
+    pub hits: TextHits,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -3198,15 +3203,16 @@ impl Review {
         for (record, _) in stage.votes.keys() {
             *n_votes.entry(record.as_str()).or_default() += 1;
         }
-        let criteria = stage_criteria(&state, &stage);
-        let mut keywords: Vec<KeywordCount> = Vec::new();
-        for (kind, list) in [("include", &criteria.include_keywords), ("exclude", &criteria.exclude_keywords)] {
-            for keyword in list {
-                keywords.push(KeywordCount { keyword: keyword.clone(), kind: kind.to_string(), n: 0 });
-            }
-        }
-        let needles: Vec<String> = keywords.iter().map(|k| k.keyword.to_lowercase()).collect();
-        let keyword = filter.keyword.as_deref().map(str::trim).filter(|k| !k.is_empty()).map(str::to_lowercase);
+        // Schlagwörter samt Synonymen und Unterbegriffen; neutrale Begriffe zählen hier nicht.
+        let matcher = self.matcher(Some(&stage), false)?;
+        let mut keywords: Vec<KeywordCount> = matcher
+            .keywords
+            .iter()
+            .map(|(keyword, kind)| KeywordCount { keyword: keyword.clone(), kind: kind.as_str().to_string(), n: 0 })
+            .collect();
+        let keyword = filter.keyword.as_deref().map(str::trim).filter(|k| !k.is_empty());
+        let keyword_index = keyword.and_then(|k| matcher.keyword_index(k));
+        let keyword = keyword.filter(|_| keyword_index.is_none()).map(str::to_lowercase);
         let query = filter.query.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_lowercase);
         let limit = filter.limit.unwrap_or(LIST_LIMIT);
         let order = filter.sort.as_deref().filter(|o| !o.is_empty()).unwrap_or("position");
@@ -3225,12 +3231,12 @@ impl Review {
         for r in rows {
             let id = r.id.to_string();
             let subset = split.and_then(|s| s.of.get(&id).copied());
-            let text = format!("{}\n{}", r.title, r.abstract_text).to_lowercase();
-            for (count, needle) in keywords.iter_mut().zip(&needles) {
-                if text.contains(needle.as_str()) {
-                    count.n += 1;
-                }
+            let original = format!("{}\n{}", r.title, r.abstract_text);
+            let found = matcher.keywords_in(&original);
+            for index in &found {
+                keywords[*index].n += 1;
             }
+            let text = original.to_lowercase();
             let votes = n_votes.get(id.as_str()).copied().unwrap_or(0);
             let status = finals.get(&id).map(|f| f.status);
             let vote_of = |actor: Uuid| stage.votes.get(&(id.clone(), actor)).map(|v| v.decision.as_str());
@@ -3242,6 +3248,7 @@ impl Review {
                 Some(decision) => vote_of(person) == Some(decision),
             } && filter.votes_min.is_none_or(|n| votes >= n)
                 && filter.votes_max.is_none_or(|n| votes <= n)
+                && keyword_index.is_none_or(|k| found.contains(&k))
                 && keyword.as_ref().is_none_or(|k| text.contains(k.as_str()))
                 && query.as_ref().is_none_or(|q| text.contains(q.as_str()))
                 && filter.subset.is_none_or(|k| subset == Some(k))
@@ -3320,8 +3327,10 @@ impl Review {
                 .collect(),
             false => Vec::new(),
         };
+        let item = self.record_item(&record)?;
         Ok(RecordDetail {
-            record: self.record_item(&record)?,
+            hits: self.matcher(Some(&stage), true)?.record(&item.title, &item.abstract_text),
+            record: item,
             my_vote,
             fulltext,
             my_suggestion,
@@ -3340,6 +3349,7 @@ impl Review {
         if stage.blind_active() {
             return Err(forbidden(tr!("Die Stufe ist verblindet. Konflikte sind erst nach dem Entblinden sichtbar.")));
         }
+        let matcher = self.matcher(Some(&stage), true)?;
         let mut out = Vec::new();
         for (record, decision) in stage.final_decisions() {
             if !matches!(decision.status, "disagreement" | "needs_clarification") {
@@ -3359,7 +3369,9 @@ impl Review {
                 }
             }
             votes.sort_by(|a, b| a.name.cmp(&b.name));
-            out.push(Conflict { record: self.record_item(&record)?, status: decision.status.to_string(), votes });
+            let record = self.record_item(&record)?;
+            let hits = matcher.record(&record.title, &record.abstract_text);
+            out.push(Conflict { record, status: decision.status.to_string(), votes, hits });
         }
         Ok(out)
     }

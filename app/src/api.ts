@@ -47,6 +47,56 @@ export interface Criteria {
 }
 
 /** Element des Kriterienschemas der Vorlage, z. B. Population. */
+/** Ein Treffer im Text, Stellen in UTF-16-Einheiten wie in JavaScript. */
+export interface Hit {
+  start: number;
+  end: number;
+  /** Begriff des Verzeichnisses; leer bei einem Schlagwort ohne Eintrag. */
+  term: string | null;
+  kind: "include" | "exclude" | "neutral";
+}
+
+export interface TextHits {
+  title: Hit[];
+  abstract: Hit[];
+}
+
+/** Woher ein übernommener Begriff stammt. */
+export interface TermSource {
+  vocabulary: string;
+  id: string;
+  edition: string;
+  uri: string;
+}
+
+/** Ein Begriff des Verzeichnisses: Thesaurus und Glossar in einem. */
+export interface Concept {
+  id: string;
+  name: string;
+  synonyms: string[];
+  broader: string[];
+  narrower: string[];
+  definition: string;
+  source: TermSource | null;
+  changed_at: string;
+}
+
+export interface ThesaurusView {
+  version: number;
+  changed_at: string;
+  concepts: Concept[];
+  /** Schlagwörter der aktuellen Kriterien und die Begriffe, die sie nennen. */
+  keywords: { keyword: string; kind: "include" | "exclude"; terms: string[]; n_terms: number }[];
+  can_edit: boolean;
+}
+
+/** Änderung am Verzeichnis: ganze Begriffe (ohne `id` ein neuer) und entfernte IDs. */
+export interface ThesaurusChange {
+  terms?: { id?: string; name: string; synonyms: string[]; broader: string[]; definition: string }[];
+  removed?: string[];
+  change_note?: string;
+}
+
 export interface SchemaElement {
   key: string;
   label: string;
@@ -688,6 +738,8 @@ export interface RecordDetail {
   verifying: Vote | null;
   /** Ergebnisse eines KI-Screenings außerhalb der App; erst nach der eigenen Stimme oder beim Prüfen. */
   ai_screening: { model: string; prompt: string; decision: string }[];
+  /** Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract. */
+  hits: TextHits;
 }
 
 /** Ein KI-Vorschlag zu einem Eintrag, wie er im Log steht. Er ist keine Stimme. */
@@ -858,6 +910,7 @@ export interface Conflict {
   record: RecordItem;
   status: string;
   votes: Vote[];
+  hits: TextHits;
 }
 
 export interface CohenPair {
@@ -1284,6 +1337,8 @@ export interface FormEntryView {
   next_open: string | null;
   source_types: SchemaElement[];
   terms: Record<string, string>;
+  /** Schlagwörter und Begriffe in Titel und Abstract, je Eintrag der Quelle. */
+  hits: Record<string, TextHits>;
 }
 
 export interface Frequency {
@@ -1337,6 +1392,11 @@ export const api = {
     call<void>("member_set_role", { reviewId, actorId, role }),
   publishCriteria: (reviewId: string, data: Record<string, unknown>) =>
     call<Criteria>("criteria_publish", { reviewId, data }),
+  thesaurus: (reviewId: string) => call<ThesaurusView>("thesaurus_get", { reviewId }),
+  changeThesaurus: (reviewId: string, data: ThesaurusChange) => call<ThesaurusView>("thesaurus_change", { reviewId, data }),
+  /** Treffer in einzelnen Texten, etwa den Seiten eines Volltexts; mit Stufe gelten deren Kriterien. */
+  findTerms: (reviewId: string, stageId: string | null, texts: string[], fullText: boolean) =>
+    call<Hit[][]>("thesaurus_find", { reviewId, stageId, texts, fullText }),
   importRecords: (reviewId: string, path: string, from: ImportSource) =>
     call<ImportBatch>("records_import", { reviewId, path, from }),
   searches: (reviewId: string) => call<Search[]>("searches", { reviewId }),

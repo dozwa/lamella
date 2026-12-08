@@ -515,3 +515,20 @@ fn ai_suggestions_need_write_rights_and_an_open_screening_stage() {
     let report = merge(&t.owner, &wire(&export_return(&late).unwrap())).unwrap();
     assert!(report.rejected[0].contains("geschlossen"), "{:?}", report.rejected);
 }
+
+#[test]
+fn only_the_lead_changes_the_thesaurus() {
+    let t = Team::new();
+    send_package(&t.owner, &t.r1);
+    // r1 umgeht die App und schreibt selbst einen Begriff.
+    let term = json!({"id": Uuid::new_v4().to_string(), "name": "Schmerz", "synonyms": [], "broader": []});
+    t.r1.store().append(t.r1.me(), "ThesaurusChanged", None, json!({"version": 1, "terms": [term]})).unwrap();
+    let report = merge(&t.owner, &wire(&export_return(&t.r1).unwrap())).unwrap();
+    assert!(report.rejected[0].contains("Leitung und Admins"), "{:?}", report.rejected);
+    assert!(t.owner.thesaurus_view().unwrap().concepts.is_empty());
+    // Von der Leitung kommt er an.
+    t.owner.change_thesaurus(&json!({"terms": [{"name": "Schmerz", "synonyms": ["pain"]}]})).unwrap();
+    let report = send_package(&t.owner, &t.r2);
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    assert_eq!(t.r2.thesaurus_view().unwrap().concepts[0].synonyms, ["pain"]);
+}

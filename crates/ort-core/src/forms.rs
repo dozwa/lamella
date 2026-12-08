@@ -34,6 +34,7 @@ use crate::projection::{order_key, StageState};
 use crate::service::{csv_field, require, stage_view, MemberView, RecordItem, Review, StageView};
 use crate::service::{MANAGE_ROLES, ROLES, WRITE_ROLES};
 use crate::sources::Studies;
+use crate::thesaurus::TextHits;
 use crate::tr;
 use crate::workflow::{CheckResult, GateResult, SchemaElement, Station, Workflow};
 
@@ -609,6 +610,8 @@ pub struct FormEntryView {
     pub next_open: Option<Uuid>,
     pub source_types: Vec<SchemaElement>,
     pub terms: BTreeMap<String, String>,
+    /// Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract, je Eintrag der Quelle.
+    pub hits: BTreeMap<Uuid, TextHits>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1039,7 +1042,14 @@ impl Review {
         let template = self.workflow()?.template.localized();
         let ai =
             EntryAi { allowed: self.state()?.ai_allowed(), suggestion: parts.values.extractions.get(&key).cloned() };
+        let matcher = self.matcher(Some(&parts.stage), true)?;
+        let record_item = RecordItem::from(row);
+        let hits = std::iter::once(&record_item)
+            .chain(&companions)
+            .map(|r| (r.id, matcher.record(&r.title, &r.abstract_text)))
+            .collect();
         Ok(FormEntryView {
+            hits,
             mode,
             ai,
             values: parts.values.values.get(&key).cloned().unwrap_or_default(),
@@ -1061,7 +1071,7 @@ impl Review {
             stage: stage_view(&parts.stage),
             form: parts.form_ref(),
             role: parts.role,
-            record: row.into(),
+            record: record_item,
             companions,
             fulltexts: records.into_iter().filter(|r| fulltexts.is_retrieved(r)).collect(),
             label,

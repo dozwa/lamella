@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 
-import { Criteria, Criterion, SchemaElement } from "./api";
+import { Concept, Criteria, Criterion, SchemaElement } from "./api";
 import { t } from "./i18n";
+import { KeywordInput } from "./Thesaurus";
 import { Group, Icon } from "./ui";
 
 const KIND_LABEL: Record<string, string> = { include: t("Einschluss"), exclude: t("Ausschluss") };
@@ -65,9 +66,11 @@ function withCodes(items: Criterion[]): Criterion[] {
   return out;
 }
 
-export function CriteriaEditor({ criteria, schema, onPublish }: {
+export function CriteriaEditor({ criteria, schema, concepts, onPublish }: {
   criteria: Criteria;
   schema: SchemaElement[];
+  /** Begriffe des Verzeichnisses, auf die Schlagwörter verweisen können. */
+  concepts: Concept[];
   onPublish: (data: Record<string, unknown>) => Promise<void>;
 }) {
   const start = criteria.items.length
@@ -78,8 +81,8 @@ export function CriteriaEditor({ criteria, schema, onPublish }: {
       ];
   const [items, setItems] = useState<Criterion[]>(start);
   const [guidance, setGuidance] = useState(criteria.guidance);
-  const [include, setInclude] = useState(criteria.include_keywords.join(", "));
-  const [exclude, setExclude] = useState(criteria.exclude_keywords.join(", "));
+  const [include, setInclude] = useState(criteria.include_keywords);
+  const [exclude, setExclude] = useState(criteria.exclude_keywords);
   const [changeNote, setChangeNote] = useState("");
   const legacy = criteria.items.some((c) => !CODE_PATTERN.test(c.code));
 
@@ -138,12 +141,13 @@ export function CriteriaEditor({ criteria, schema, onPublish }: {
           <textarea id="crit-guidance" rows={4} value={guidance} onChange={(e) => setGuidance(e.target.value)} />
         </div>
         <div className="stack-field">
-          <label htmlFor="crit-inc">{t("Schlagwörter für Einschluss")} <small>{t("durch Komma getrennt, werden grün hervorgehoben")}</small></label>
-          <input id="crit-inc" value={include} onChange={(e) => setInclude(e.target.value)} />
+          <label htmlFor="crit-inc">{t("Schlagwörter für Einschluss")} <small>{t("werden grün hervorgehoben")}</small></label>
+          <KeywordInput id="crit-inc" kind="include" value={include} onChange={setInclude} concepts={concepts} />
         </div>
         <div className="stack-field">
-          <label htmlFor="crit-exc">{t("Schlagwörter für Ausschluss")} <small>{t("durch Komma getrennt, werden rot hervorgehoben")}</small></label>
-          <input id="crit-exc" value={exclude} onChange={(e) => setExclude(e.target.value)} />
+          <label htmlFor="crit-exc">{t("Schlagwörter für Ausschluss")} <small>{t("werden rot hervorgehoben")}</small></label>
+          <KeywordInput id="crit-exc" kind="exclude" value={exclude} onChange={setExclude} concepts={concepts} />
+          <p className="hint">{t("Gesucht wird in ganzen Wörtern, ohne Groß- und Kleinschreibung; ein * am Ende kürzt ab (therap* findet therapy und therapeutic). Ein Begriff aus dem Verzeichnis bringt seine Synonyme und Unterbegriffe mit.")}</p>
         </div>
         <div className="stack-field">
           <label htmlFor="crit-note">{t("Was hat sich geändert?")} {criteria.version === 0 && <small>{t("bei der ersten Version optional")}</small>}</label>

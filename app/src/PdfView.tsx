@@ -11,7 +11,7 @@ import "pdfjs-dist/web/pdf_viewer.css";
 import { errorText, Highlight, HIGHLIGHT_COLORS, HIGHLIGHT_UNITS, HighlightRect } from "./api";
 import type { Marks } from "./highlights";
 import { formatPercent, t, tn } from "./i18n";
-import { Banner, Icon } from "./ui";
+import { Banner, Icon, place } from "./ui";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -173,11 +173,6 @@ function Swatches({ value, onPick }: { value?: string; onPick: (color: string) =
       ))}
     </span>
   );
-}
-
-/** Wo ein kleines Fenster neben einer Stelle im Fenster Platz hat. */
-function place(x: number, y: number, width: number, height: number): React.CSSProperties {
-  return { left: Math.max(8, Math.min(x, window.innerWidth - width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - height - 8)) };
 }
 
 /** Kommentar, Farbe und Löschen zu einer Markierung. Der Kommentar wird beim Verlassen des Feldes gespeichert. */

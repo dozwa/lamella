@@ -5,11 +5,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
-import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term } from "./api";
+import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term, TextHits } from "./api";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
 import { DECISION_LABEL, RecordView } from "./StagePages";
+import { useThesaurus } from "./Thesaurus";
 import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
 import { formatNumber, t, tn, tx } from "./i18n";
@@ -60,6 +61,8 @@ function Screening() {
   // Bei „eine Stimme mit Prüfung“: der Ausschluss, den diese Person gerade prüft.
   const [verifying, setVerifying] = useState<Vote | null>(null);
   const [aiScreening, setAiScreening] = useState<RecordDetail["ai_screening"]>([]);
+  const [termHits, setTermHits] = useState<TextHits | null>(null);
+  const { glossary } = useThesaurus(reviewId);
   const [reading, setReading] = useState<"abstract" | "fulltext" | null>(null);
   const [primary, setPrimary] = useState<string | null>(null);
   const [reasons, setReasons] = useState<string[]>([]);
@@ -116,6 +119,7 @@ function Screening() {
     setFulltext(null);
     setVerifying(null);
     setAiScreening([]);
+    setTermHits(null);
     setSuggestion(null);
     setAi(null);
     if (recordId) {
@@ -124,6 +128,7 @@ function Screening() {
         setFulltext(found.fulltext);
         setVerifying(found.verifying);
         setAiScreening(found.ai_screening);
+        setTermHits(found.hits);
         setSuggestion(found.my_suggestion);
       }).catch(() => undefined);
     }
@@ -524,7 +529,7 @@ function Screening() {
                 <PdfView load={loadFulltext} marks={marks} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
               ) : (
                 <div className="reading">
-                  <RecordView record={record} criteria={criteria} large showSource={showSource} />
+                  <RecordView record={record} hits={termHits} glossary={glossary} large showSource={showSource} />
                   <button className="link source-toggle" onClick={() => setShowSource(!showSource)}>
                     {showSource ? t("Autoren und Zeitschrift ausblenden") : t("Autoren und Zeitschrift einblenden")}
                   </button>

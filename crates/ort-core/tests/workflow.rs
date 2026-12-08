@@ -3187,3 +3187,99 @@ fn lead_renames_the_review_for_everyone() {
     assert_eq!(t.r1.detail().unwrap().title, "Kopfschmerz: Scoping Review");
     assert!(t.owner.verify_chain().unwrap().ok && t.r1.verify_chain().unwrap().ok);
 }
+
+/// Das Begriffsverzeichnis: Schlagwörter der Kriterien ziehen Synonyme und Unterbegriffe mit, übrige
+/// Begriffe erscheinen neutral; nur die Leitung ändert es, und es kommt per Paket an.
+#[test]
+fn thesaurus_expands_keywords_and_travels_with_the_package() {
+    let t = Team::new();
+    t.owner.register_protocol("2026-01-10", "OSF", "osf.io/abc12", "").unwrap();
+    let mut data = criteria("");
+    data["include_keywords"] = json!(["Kopfschmerz"]);
+    data["exclude_keywords"] = json!(["Übersicht"]);
+    t.owner.publish_criteria(&data).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let count = |review: &Review| -> Vec<(String, usize)> {
+        let list = review.stage_records(&stage, &RecordFilter::default()).unwrap();
+        list.keywords.into_iter().map(|k| (k.keyword, k.n)).collect()
+    };
+    assert_eq!(count(&t.owner), [("Kopfschmerz".to_string(), 0), ("Übersicht".to_string(), 0)]);
+
+    let (head, migraine) = (Uuid::new_v4(), Uuid::new_v4());
+    let view = t
+        .owner
+        .change_thesaurus(&json!({"terms": [
+            {"id": head.to_string(), "name": "Kopfschmerz", "synonyms": ["headache"], "definition": "Jeder Kopfschmerz."},
+            {"id": migraine.to_string(), "name": "Migräne", "synonyms": "migraine\nMigraine", "broader": [head.to_string()]},
+            {"name": "Übersicht", "synonyms": ["review*", "Übersicht"]},
+            {"name": "Neurologie", "synonyms": ["neurology"]},
+        ]}))
+        .unwrap();
+    assert_eq!(view.concepts.len(), 4);
+    let migraine_view = view.concepts.iter().find(|c| c.id == migraine).unwrap();
+    // Doppelte Synonyme und der eigene Name fallen weg.
+    assert_eq!(migraine_view.synonyms, ["migraine"]);
+    assert_eq!(view.concepts.iter().find(|c| c.id == head).unwrap().narrower, [migraine]);
+    assert_eq!((view.keywords[0].terms.as_slice(), view.keywords[0].n_terms), ([head].as_slice(), 2));
+    // Die Stufe war schon offen; das Verzeichnis gilt trotzdem im neuesten Stand.
+    assert_eq!(count(&t.owner), [("Kopfschmerz".to_string(), 2), ("Übersicht".to_string(), 1)]);
+    let filtered = |word: &str| {
+        let filter = RecordFilter { keyword: Some(word.into()), ..RecordFilter::default() };
+        t.owner.stage_records(&stage, &filter).unwrap().total
+    };
+    assert_eq!((filtered("kopfschmerz"), filtered("neurology"), filtered("Primary")), (2, 1, 1));
+
+    let titles: BTreeMap<String, String> = t
+        .owner
+        .stage_records(&stage, &RecordFilter::default())
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| (i.title, i.id.to_string()))
+        .collect();
+    let hits = |title: &str| {
+        let detail = t.owner.stage_record(&stage, &titles[title]).unwrap();
+        let units: Vec<u16> = detail.record.title.encode_utf16().collect();
+        detail
+            .hits
+            .title
+            .iter()
+            .map(|h| (String::from_utf16_lossy(&units[h.start..h.end]), h.kind, h.term))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        hits("Rule-based triage of migraine patients in primary care"),
+        [("migraine".to_string(), "include", Some(migraine))]
+    );
+    let kg = hits("Knowledge graphs in neurology: a scoping review");
+    assert_eq!(
+        kg.iter().map(|(text, kind, _)| (text.as_str(), *kind)).collect::<Vec<_>>(),
+        [("neurology", "neutral"), ("review", "exclude")]
+    );
+    // Im Volltext zählt auch ein am Zeilenende getrenntes Wort.
+    let page = "Kopf- und head-\nache".to_string();
+    let pages = t.owner.find_terms(Some(&stage), &[page], ort_core::thesaurus::Mode::FullText).unwrap();
+    assert_eq!(pages[0].iter().map(|h| (h.start, h.end, h.kind)).collect::<Vec<_>>(), [(10, 20, "include")]);
+
+    // Gleiche Namen, Kreise und unbekannte Oberbegriffe weist der Dienst ab; Unverändertes schreibt nichts.
+    let events = t.owner.events().unwrap().len();
+    let same = json!({"terms": [{"id": head.to_string(), "name": "Kopfschmerz", "synonyms": ["headache"], "definition": "Jeder Kopfschmerz."}]});
+    t.owner.change_thesaurus(&same).unwrap();
+    assert_eq!(t.owner.events().unwrap().len(), events);
+    let twice = t.owner.change_thesaurus(&json!({"terms": [{"name": "kopfschmerz"}]}));
+    assert!(matches!(twice, Err(Error::Conflict(_))), "{twice:?}");
+    let circle = json!({"terms": [{"id": head.to_string(), "name": "Kopfschmerz", "broader": [migraine.to_string()]}]});
+    assert!(matches!(t.owner.change_thesaurus(&circle), Err(Error::Invalid(_))));
+    let unknown = json!({"terms": [{"name": "Neu", "broader": [Uuid::new_v4().to_string()]}]});
+    assert!(matches!(t.owner.change_thesaurus(&unknown), Err(Error::Invalid(_))));
+    // Nur die Leitung ändert; alle im Team lesen. Eine Änderung ist keine Abweichung vom Protokoll.
+    assert!(matches!(t.r1.change_thesaurus(&json!({"terms": [{"name": "X"}]})), Err(Error::Forbidden(_))));
+    assert!(t.owner.protocol().unwrap().deviations.is_empty());
+    send_package(&t.owner, &t.viewer);
+    let seen = t.viewer.thesaurus_view().unwrap();
+    assert_eq!((seen.concepts.len(), seen.can_edit), (4, false));
+    // Entfernen: der Unterbegriff bleibt und steht dann oben.
+    let removed = t.owner.change_thesaurus(&json!({"removed": [head.to_string()], "change_note": "zu breit"})).unwrap();
+    assert!(removed.concepts.iter().all(|c| c.broader.is_empty()));
+    assert_eq!(count(&t.owner)[0], ("Kopfschmerz".to_string(), 0));
+}

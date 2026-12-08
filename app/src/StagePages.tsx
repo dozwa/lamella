@@ -2,55 +2,33 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, Conflict, CONFLICT_LABEL, Criteria, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term } from "./api";
+import { api, canManage, canVote, Conflict, CONFLICT_LABEL, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits } from "./api";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { formatNumber, formatPercent, t } from "./i18n";
 import { inFolder } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
+import { Glossary, TermText, useThesaurus } from "./Thesaurus";
 import { RuleChangeDialog, RuleChangesGroup } from "./Rules";
 import { AiScreeningDialog, AiScreeningGroup, ExtendDialog, ExtensionsGroup, VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
 export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Hebt Include-Keywords grün und Exclude-Keywords rot hervor. */
-function Highlighted({ text, criteria }: { text: string; criteria: Criteria }) {
-  const include = criteria.include_keywords.filter(Boolean);
-  const exclude = criteria.exclude_keywords.filter(Boolean);
-  const all = [...include, ...exclude];
-  if (!text || all.length === 0) return <>{text}</>;
-  const pattern = new RegExp(`(${all.map(escapeRegExp).join("|")})`, "gi");
-  const excludeSet = new Set(exclude.map((k) => k.toLowerCase()));
-  const includeSet = new Set(include.map((k) => k.toLowerCase()));
-  return (
-    <>
-      {text.split(pattern).map((part, index) => {
-        const lower = part.toLowerCase();
-        if (excludeSet.has(lower)) return <mark key={index} className="exc">{part}</mark>;
-        if (includeSet.has(lower)) return <mark key={index} className="inc">{part}</mark>;
-        return <React.Fragment key={index}>{part}</React.Fragment>;
-      })}
-    </>
-  );
-}
-
 /** Ein Eintrag. Ohne `showSource` bleiben Autoren und Zeitschrift ausgeblendet, damit sie das Urteil nicht färben. */
-export function RecordView({ record, criteria, large = false, showSource = true }: {
+export function RecordView({ record, hits, glossary, large = false, showSource = true }: {
   record: RecordItem;
-  criteria: Criteria;
+  /** Schlagwörter und Begriffe aus dem Kern; ohne Angabe bleibt der Text schlicht. */
+  hits?: TextHits | null;
+  glossary: Glossary;
   large?: boolean;
   showSource?: boolean;
 }) {
   const meta = (showSource ? [record.authors, record.journal, record.year] : [record.year]).filter(Boolean).join(" · ");
   return (
     <article className={large ? "record record-large" : "record"}>
-      <h2><Highlighted text={record.title || t("(ohne Titel)")} criteria={criteria} /></h2>
+      <h2>{record.title ? <TermText text={record.title} hits={hits?.title} glossary={glossary} /> : t("(ohne Titel)")}</h2>
       <p className="record-meta">
         {meta}
         {record.doi && showSource && (
@@ -58,7 +36,7 @@ export function RecordView({ record, criteria, large = false, showSource = true 
         )}
       </p>
       {record.abstract ? (
-        <p className="abstract"><Highlighted text={record.abstract} criteria={criteria} /></p>
+        <p className="abstract"><TermText text={record.abstract} hits={hits?.abstract} glossary={glossary} /></p>
       ) : (
         <p className="abstract missing">{t("Kein Abstract vorhanden.")}</p>
       )}
@@ -83,6 +61,7 @@ function ci(e: Estimate, percent = false): string {
 
 export function StagePage() {
   const { reviewId = "", stageId = "" } = useParams();
+  const { glossary } = useThesaurus(reviewId);
   const [detail, setDetail] = useState<StageDetail | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [subsets, setSubsets] = useState<Subsets | null>(null);
@@ -416,7 +395,7 @@ export function StagePage() {
           {cards.length === 0 && <Empty icon="check" title={t("Keine offenen Konflikte")} />}
           {cards.map(({ conflict: c, resolved, changing }) => (
             <div className={resolved ? "conflict resolved" : "conflict"} key={c.record.id}>
-              <RecordView record={c.record} criteria={criteria} />
+              <RecordView record={c.record} hits={c.hits} glossary={glossary} />
               <div className="votes">
                 {!resolved && c.status === "needs_clarification" && <Pill tone="violet"><Icon name="flag" size={11} /> {t("als nicht entscheidbar markiert")}</Pill>}
                 {c.votes.map((v) => (

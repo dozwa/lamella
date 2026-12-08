@@ -91,6 +91,7 @@ funktioniert damit für das ganze Team. Die App zeigt Volltexte an, verändert d
 | `FormConsensusRecorded` | main | alle mit Schreibrecht, erst nach dem Entblinden | 7 |
 | `ProtocolRegistered` | main | Leitung | 8 |
 | `ProtocolDrafted` | main | Leitung | nach 9 |
+| `ThesaurusChanged` | main | Leitung | nach 9 (#14) |
 
 Geänderte Payloads: `ReviewCreated` bekommt `review_type`. `StageInstanceOpened` bekommt `station`, `round`,
 `decision_rule`, `verify`, `reason_required`, `form_id` und `form_version`. `VoteCast` und `ConsensusRecorded`
@@ -519,6 +520,28 @@ Stand 20.11.2026: umgesetzt. Festlegungen beim Bau:
   nachtragen heißt wie jede Änderung: neue Version mit Notiz.
 - **Diagramm als PNG:** Die Oberfläche zeichnet das SVG des Kerns in vierfacher Größe auf weißen Grund; die
   App prüft nur, dass es ein PNG ist, und schreibt die Datei.
+
+## Begriffsverzeichnis: Thesaurus und Glossar (nach Meilenstein 9, #14)
+
+Stand 08.12.2026: Stufe 1 umgesetzt (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit Definition in
+Titel und Abstract). Offen: Volltext-Ebene und Formular-Seite, Glossar im Bericht, `{{glossary}}` im KI-Prompt,
+ODER-Block im Such-Tab, Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei). Festlegungen:
+
+- **Ein Verzeichnis je Review im Log** (`ThesaurusChanged`, Hauptkette, Leitung): je Ereignis geänderte Begriffe
+  ganz und entfernte per ID, höchstens 500; größere Änderungen teilt der Dienst. Die Projektion wendet alle
+  Ereignisse in Log-Reihenfolge an, die Versionsnummer dient nur der Anzeige. Oberbegriffe, die es nicht gibt
+  oder die einen Kreis schließen, übergeht sie; beim Einlesen wird nichts davon abgewiesen.
+- **Nicht je Stufe fest:** Hervorhebung und Zähler nutzen immer den neuesten Stand. Eine Änderung ist keine
+  neue Kriterienversion und keine Abweichung vom Protokoll.
+- **Rolle aus den Kriterien:** Nennt ein Schlagwort einen Begriff beim Namen oder Synonym, zählen dessen
+  Synonyme und alle Unterbegriffe mit; das nähere Schlagwort gewinnt, bei gleichem Abstand Ausschluss vor
+  Einschluss. Begriffe ohne Schlagwort sind neutral (nur Glossar). Schlagwörter ohne Eintrag wirken wie bisher.
+- **Suche:** ganze Wörter, ohne Groß- und Kleinschreibung und Akzente, Ligaturen gefaltet, Mehrwortbegriffe
+  über Leerraum, Bindestrich, Schrägstrich und Apostroph, `*` am Ende kürzt ab, längster Treffer gewinnt.
+  Eine Umsetzung im Kern (`thesaurus::Matcher`, Baum über Wörtern); die Oberfläche bekommt Stellen in
+  UTF-16. Folge für alte Reviews: „review“ trifft „reviews“ nicht mehr.
+- **Schlagwörter als Liste:** Der Kriterien-Editor schickt Listen statt Kommatext, weil Namen wie
+  „Pain, Postoperative“ ein Komma enthalten.
 
 ## Erweiterung um weitere Review-Typen
 

@@ -15,7 +15,8 @@
 //! Programms und je Review. [`ai`] baut den Prompt für einen KI-Vorschlag im Screening und liest die
 //! Antwort; gesendet wird in der App. [`highlights`] hält Markierungen und Kommentare im Volltext,
 //! [`subsets`] die Aufteilung einer Stufe in Teilmengen und wer welche bearbeitet. [`publication`] erstellt
-//! das Reproduktionspaket zum Veröffentlichen und prüft es ohne die App.
+//! das Reproduktionspaket zum Veröffentlichen und prüft es ohne die App. [`thesaurus`] hält das
+//! Begriffsverzeichnis (Synonyme, Unterbegriffe, Definitionen) und sucht die Begriffe im Text.
 
 pub mod agreement;
 pub mod ai;
@@ -46,6 +47,7 @@ pub mod settings;
 pub mod sources;
 pub mod store;
 pub mod subsets;
+pub mod thesaurus;
 pub mod workflow;
 
 pub use error::{Error, Result};

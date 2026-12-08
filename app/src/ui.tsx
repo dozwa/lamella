@@ -192,6 +192,46 @@ export function Modal({ title, onClose, onEnter, children, footer }: {
   );
 }
 
+/** Wo ein kleines Fenster neben einer Stelle im Fenster Platz hat. */
+export function place(x: number, y: number, width: number, height: number): React.CSSProperties {
+  return { left: Math.max(8, Math.min(x, window.innerWidth - width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - height - 8)) };
+}
+
+/** Kleines Fenster an einer Stelle des Fensters; Esc oder ein Klick daneben schließt es. */
+export function Popover({ at, label, onClose, children, width = 320 }: {
+  at: { x: number; y: number };
+  label: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  width?: number;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      close.current();
+    };
+    const onDown = (event: MouseEvent) => {
+      if (!box.current?.contains(event.target as Node)) close.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousedown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousedown", onDown, true);
+    };
+  }, []);
+  return createPortal(
+    <div ref={box} className="popover" role="dialog" aria-label={label} style={{ ...place(at.x, at.y, width, 220), width }}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 export function Empty({ icon, title, children }: { icon: string; title: string; children?: React.ReactNode }) {
   return (
     <div className="empty">

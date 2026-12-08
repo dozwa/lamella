@@ -30,6 +30,7 @@ use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
 use ort_core::subsets::{SubsetAssignment, SubsetsView};
+use ort_core::thesaurus::{Hit, Mode, ThesaurusView};
 use ort_core::workflow::{self, GateResult, RuleOverrides, Rules, TemplateInfo};
 use ort_core::{i18n, tr, Identity, PublicIdentity, Review};
 use serde::Serialize;
@@ -350,6 +351,31 @@ pub async fn member_set_role(state: State<'_, AppState>, review_id: String, acto
 #[tauri::command]
 pub async fn criteria_publish(state: State<'_, AppState>, review_id: String, data: Value) -> Res<Criteria> {
     open(&state, &review_id)?.publish_criteria(&data).map_err(err)
+}
+
+#[tauri::command]
+pub async fn thesaurus_get(state: State<'_, AppState>, review_id: String) -> Res<ThesaurusView> {
+    open(&state, &review_id)?.thesaurus_view().map_err(err)
+}
+
+#[tauri::command]
+pub async fn thesaurus_change(state: State<'_, AppState>, review_id: String, data: Value) -> Res<ThesaurusView> {
+    open(&state, &review_id)?.change_thesaurus(&data).map_err(err)
+}
+
+/// Treffer der Begriffe in einzelnen Texten, etwa den Seiten eines Volltexts (`full_text`: Trennungen
+/// am Zeilenende zählen mit).
+#[tauri::command]
+pub async fn thesaurus_find(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: Option<String>,
+    texts: Vec<String>,
+    full_text: bool,
+) -> Res<Vec<Vec<Hit>>> {
+    let stage = stage_id.as_deref().filter(|s| !s.is_empty()).map(uuid).transpose()?;
+    let mode = if full_text { Mode::FullText } else { Mode::Text };
+    open(&state, &review_id)?.find_terms(stage.as_ref(), &texts, mode).map_err(err)
 }
 
 #[tauri::command]

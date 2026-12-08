@@ -30,6 +30,7 @@ import {
   term,
 } from "./api";
 import { CriteriaEditor, CriteriaView } from "./Criteria";
+import { ThesaurusTab, useThesaurus } from "./Thesaurus";
 import { Duplicates } from "./Duplicates";
 import { FormsTab } from "./Forms";
 import { FullTextTab } from "./FullTexts";
@@ -120,7 +121,7 @@ export function ReviewPage() {
           </>
         }
         help={tab !== "guidance" && (
-          <HelpButton reviewId={review.id} area={tab} context={REVIEW_TABS.find((area) => area.value === tab)?.label ?? t("Review")} />
+          <HelpButton reviewId={review.id} area={tab === "thesaurus" ? "criteria" : tab} context={REVIEW_TABS.find((area) => area.value === tab)?.label ?? t("Review")} />
         )}
       />
       <div className="tab-body">
@@ -134,6 +135,7 @@ export function ReviewPage() {
         {tab === "fulltext" && <FullTextTab review={review} run={run} />}
         {tab === "sources" && <SourcesTab review={review} run={run} />}
         {tab === "criteria" && <CriteriaTab review={review} run={run} />}
+        {tab === "thesaurus" && <ThesaurusTab review={review} run={run} />}
         {tab === "registration" && <RegistrationTab review={review} run={run} />}
         {tab === "guidance" && <GuidanceTab review={review} />}
         {tab === "forms" && <FormsTab review={review} run={run} />}
@@ -900,6 +902,7 @@ function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail; run: 
 function CriteriaTab({ review, run }: { review: ReviewDetail; run: Run }) {
   const c = review.criteria;
   const schema = review.workflow.criteria_schema;
+  const { view } = useThesaurus(review.id);
   if (!canManage(review.role)) {
     return (
       <Group title={c.version ? t("Version {version}", { version: c.version }) : t("Kriterien")} footer={c.change_note ? t("Letzte Änderung: {note}", { note: c.change_note }) : undefined}>
@@ -913,6 +916,7 @@ function CriteriaTab({ review, run }: { review: ReviewDetail; run: Run }) {
       key={c.version}
       criteria={c}
       schema={schema}
+      concepts={view?.concepts ?? []}
       onPublish={(data) => run(async () => { await api.publishCriteria(review.id, data); }, t("Neue Kriterienversion veröffentlicht."))}
     />
   );

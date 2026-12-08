@@ -580,7 +580,7 @@ main:has(.screening) { max-width: none; padding: 40px 0 0; }
 .screening.no-list .screening-columns { grid-template-columns: minmax(0, 1fr) 286px; }
 .screening.no-list.no-criteria .screening-columns { grid-template-columns: minmax(0, 1fr); }
 .screening.no-list .screening-list { display: none; }
-.screening.no-highlight mark { background: none; color: inherit; font-weight: inherit; }
+.screening.no-highlight mark { background: none; color: inherit; font-weight: inherit; border-bottom: 0; }
 .screening-list, .screening-main, .screening-criteria { min-height: 0; overflow-y: auto; }
 .screening-list { border-right: 0.5px solid var(--line); background: var(--surface); display: flex; flex-direction: column; }
 .screening-criteria { border-left: 0.5px solid var(--line); background: var(--surface); padding: 16px 16px 28px; }
@@ -1176,3 +1176,26 @@ button.small { height: 26px; padding: 0 10px; }
 .decision-dock .reasons { gap: 4px; }
 .decision-dock .reasons .chip { white-space: nowrap; min-height: 22px; padding: 1px 8px; }
 .decision-dock .reasons .chip .reason-text { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+/* Begriffsverzeichnis: Treffer mit Definition, Tab „Begriffe“, Schlagwörter als Chips */
+mark.term { cursor: help; }
+mark.term:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+mark.term.neutral { background: none; padding: 0; border-radius: 0; border-bottom: 1px dotted var(--ink-2); }
+.popover { position: fixed; z-index: 70; background: var(--surface); border: 0.5px solid var(--line); border-radius: 9px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); padding: 10px 12px; font-size: 12px; }
+.term-card { display: flex; flex-direction: column; gap: 6px; }
+.term-card p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.term-card-head strong { font-size: 13px; }
+.term-meta, .term-muted { color: var(--ink-2); }
+.keyword-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.keyword-input input, .keyword-input select { flex: 1 1 180px; min-width: 160px; }
+.keyword-input .chip button { padding: 0; height: auto; color: inherit; }
+.keyword-links { padding: 0 14px 14px; }
+.thesaurus { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr); gap: 18px; align-items: start; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree { padding-bottom: 8px; max-height: 60vh; overflow-y: auto; }
+.tree-row { display: flex; align-items: center; gap: 2px; min-height: 28px; padding-right: 10px; }
+.tree-row.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tree-toggle { width: 18px; flex: none; color: var(--ink-2); text-align: center; }
+.tree-label { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-label small { color: var(--ink-2); }

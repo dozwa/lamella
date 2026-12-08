@@ -79,6 +79,53 @@ const criteria = {
   exclude_keywords: ["editorial", "protocol", "tension-type"],
   change_note: "Qualitative Studien ausdrücklich eingeschlossen",
 };
+// Begriffsverzeichnis: Migräne liegt unter Kopfschmerz; „smartphone“ nennt die App, Telemedizin ist neutral.
+const concept = (id: string, name: string, synonyms: string[], broader: string[], definition: string, source: Record<string, string> | null = null) =>
+  ({ id, name, synonyms, broader, narrower: [] as string[], definition, source, changed_at: "2026-12-01T10:00:00Z" });
+let concepts = [
+  concept("t1", "Kopfschmerz", ["headache", "cephalalgia"], [], "Jeder primäre oder sekundäre Kopfschmerz."),
+  concept("t2", "Migräne", ["migraine", "migraine disorders"], ["t1"], "Primärer Kopfschmerz nach ICHD-3, mit oder ohne Aura.", { vocabulary: "mesh", id: "D008881", edition: "2026", uri: "" }),
+  concept("t3", "Smartphone-App", ["smartphone", "mobile app*", "app"], [], "Anwendung auf einem Mobiltelefon, die Nutzende selbst bedienen."),
+  concept("t4", "Telemedizin", ["telemedicine", "telehealth"], [], ""),
+];
+function linkConcepts() {
+  for (const c of concepts) c.narrower = concepts.filter((o) => o.broader.includes(c.id)).map((o) => o.id);
+}
+linkConcepts();
+const thesaurusView = () => ({
+  version: 3, changed_at: "2026-12-01T10:00:00Z", concepts, can_edit: true,
+  keywords: [...criteria.include_keywords.map((k) => ["include", k]), ...criteria.exclude_keywords.map((k) => ["exclude", k])].map(([kind, keyword]) => {
+    const named = concepts.filter((c) => [c.name, ...c.synonyms].some((l) => l.toLowerCase() === keyword.toLowerCase()));
+    return { keyword, kind, terms: named.map((c) => c.id), n_terms: named.length + named.flatMap((c) => c.narrower).length };
+  }),
+});
+/** Grobe Nachbildung der Suche im Kern: ganze Wörter, `*` kürzt ab, Schlagwörter vor neutralen Begriffen. */
+function mockHits(text: string) {
+  const labels: { label: string; term: string | null; kind: string }[] = [];
+  const kindOf = (c: { id: string; name: string; synonyms: string[]; broader: string[] }): string => {
+    const words = [c.name, ...c.synonyms].map((l) => l.toLowerCase());
+    if (criteria.exclude_keywords.some((k) => words.includes(k))) return "exclude";
+    if (criteria.include_keywords.some((k) => words.includes(k))) return "include";
+    const parent = concepts.find((p) => c.broader.includes(p.id));
+    return parent ? kindOf(parent) : "neutral";
+  };
+  for (const c of concepts) for (const label of [c.name, ...c.synonyms]) labels.push({ label, term: c.id, kind: kindOf(c) });
+  for (const [kind, list] of [["include", criteria.include_keywords], ["exclude", criteria.exclude_keywords]] as const) {
+    for (const k of list) labels.push({ label: k, term: null, kind });
+  }
+  const found: { start: number; end: number; term: string | null; kind: string }[] = [];
+  for (const { label, term, kind } of labels) {
+    const body = label.replace(/\*$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\s-]+/g, "[\\s-]+");
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${body}${label.endsWith("*") ? "[\\p{L}\\p{N}]*" : ""}(?![\\p{L}\\p{N}])`, "giu");
+    for (const m of text.matchAll(pattern)) {
+      const hit = { start: m.index ?? 0, end: (m.index ?? 0) + m[0].length, term, kind };
+      if (!found.some((f) => f.start < hit.end && hit.start < f.end)) found.push(hit);
+    }
+  }
+  return found.sort((a, b) => a.start - b.start);
+}
+const recordHits = (r: { title: string; abstract: string } | undefined) => ({ title: mockHits(r?.title ?? ""), abstract: mockHits(r?.abstract ?? "") });
+
 const criteriaSchema = [
   { key: "population", label: "Population" }, { key: "concept", label: "Concept" },
   { key: "context", label: "Context" }, { key: "source_type", label: "Quellenart" },
@@ -551,8 +598,23 @@ export function installMock() {
           my_suggestion: suggestions.get(String(a.recordId)) ?? null,
           verifying: null,
           ai_screening: [],
+          hits: recordHits(records.find((r) => r.id === a.recordId)),
         };
       }
+      case "thesaurus_get": return thesaurusView();
+      case "thesaurus_change": {
+        const data = a.data as { terms?: { id?: string; name: string; synonyms: string[]; broader: string[]; definition: string }[]; removed?: string[] };
+        concepts = concepts.filter((c) => !(data.removed ?? []).includes(c.id));
+        for (const term of data.terms ?? []) {
+          const id = term.id ?? `t${Date.now()}`;
+          const old = concepts.find((c) => c.id === id);
+          concepts = [...concepts.filter((c) => c.id !== id), concept(id, term.name, term.synonyms, term.broader, term.definition, old?.source ?? null)];
+        }
+        concepts.sort((x, y) => x.name.localeCompare(y.name));
+        linkConcepts();
+        return thesaurusView();
+      }
+      case "thesaurus_find": return (a.texts as string[]).map(mockHits);
       case "vote_cast": {
         const st = listState[String(a.recordId)];
         if (!st.mine) st.n += 1;
@@ -631,11 +693,11 @@ export function installMock() {
         };
       }
       case "stage_conflicts": return [
-        { record: records[1], status: "disagreement", votes: [
+        { record: records[1], hits: recordHits(records[1]), status: "disagreement", votes: [
           { name: "Anna Berger", decision: "include", primary_reason: null, reasons: [], note: "" },
           { name: "Ben Krüger", decision: "exclude", primary_reason: "E1", reasons: [], note: "Nur Jugendliche?", ai: "exclude" },
         ] },
-        { record: { ...records[2], abstract: "" }, status: "needs_clarification", votes: [
+        { record: { ...records[2], abstract: "" }, hits: recordHits({ ...records[2], abstract: "" }), status: "needs_clarification", votes: [
           { name: "Clara Weiß", decision: "maybe", primary_reason: null, reasons: [], note: "Kein Abstract vorhanden, Volltext nötig." },
         ] },
       ];

@@ -73,6 +73,27 @@ fn large_review() {
     });
     let search = RecordFilter { query: Some("nummer 1999".into()), ..RecordFilter::default() };
     timed("Liste mit Suche", || owner.stage_records(&stage.id, &search).unwrap().total);
+    // Begriffsverzeichnis mit 2.000 Begriffen zu je fünf Bezeichnungen; elf Schlagwörter.
+    let terms: Vec<_> = (0..2000)
+        .map(|i| {
+            let synonyms = [format!("Synonym {i}"), format!("Variante {i}"), format!("Wort{i}*"), format!("Thema {i}")];
+            json!({"name": format!("Begriff {i}"), "synonyms": synonyms})
+        })
+        .collect();
+    timed("Begriffsverzeichnis anlegen (2.000 Begriffe)", || {
+        owner.change_thesaurus(&json!({"terms": terms})).unwrap().concepts.len()
+    });
+    let keywords: Vec<String> = (0..10).map(|i| format!("Begriff {i}")).collect();
+    owner
+        .publish_criteria(&json!({
+            "items": [{"code": "I1", "kind": "include", "text": "Thema"}],
+            "include_keywords": keywords, "exclude_keywords": ["Zusammenfassung"],
+        }))
+        .unwrap();
+    let counted = timed("Liste mit Begriffsverzeichnis", || {
+        owner.stage_records(&stage.id, &RecordFilter::default()).unwrap().keywords
+    });
+    assert_eq!(counted.last().map(|k| k.n), Some(N));
     let first = records[0].id.to_string();
     timed("Eine Stimme abgeben (cast_vote)", || owner.cast_vote(&stage.id, &first, "include", None, &[], "").unwrap());
     timed("Paket für eine Person, verblindet", || {
