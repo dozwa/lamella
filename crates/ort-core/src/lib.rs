@@ -16,7 +16,8 @@
 //! Antwort; gesendet wird in der App. [`highlights`] hält Markierungen und Kommentare im Volltext,
 //! [`subsets`] die Aufteilung einer Stufe in Teilmengen und wer welche bearbeitet. [`publication`] erstellt
 //! das Reproduktionspaket zum Veröffentlichen und prüft es ohne die App. [`thesaurus`] hält das
-//! Begriffsverzeichnis (Synonyme, Unterbegriffe, Definitionen) und sucht die Begriffe im Text.
+//! Begriffsverzeichnis (Synonyme, Unterbegriffe, Definitionen) und sucht die Begriffe im Text; [`vocab`]
+//! liest Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS) in einen lokalen Index, aus dem Begriffe übernommen werden.
 
 pub mod agreement;
 pub mod ai;
@@ -48,6 +49,7 @@ pub mod sources;
 pub mod store;
 pub mod subsets;
 pub mod thesaurus;
+pub mod vocab;
 pub mod workflow;
 
 pub use error::{Error, Result};

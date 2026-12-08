@@ -71,12 +71,12 @@ impl Concept {
     }
 
     /// Ob zwei Fassungen inhaltlich gleich sind; berechnete Felder zählen nicht.
-    fn same(&self, other: &Concept) -> bool {
+    pub(crate) fn same(&self, other: &Concept) -> bool {
         (&self.name, &self.synonyms, &self.broader, &self.definition, &self.source)
             == (&other.name, &other.synonyms, &other.broader, &other.definition, &other.source)
     }
 
-    fn payload(&self) -> Value {
+    pub(crate) fn payload(&self) -> Value {
         let mut out = json!({
             "id": self.id.to_string(), "name": self.name, "synonyms": self.synonyms,
             "broader": self.broader.iter().map(Uuid::to_string).collect::<Vec<_>>(), "definition": self.definition,
@@ -931,7 +931,7 @@ fn concept_from_input(term: &Value, current: &Thesaurus) -> Result<Concept> {
 
 /// Regeln für das ganze Verzeichnis nach einer Änderung: Oberbegriffe gibt es, kein Kreis, Namen
 /// eindeutig, Obergrenze.
-fn check_index(next: &BTreeMap<Uuid, Concept>, changed: &[Uuid]) -> Result<()> {
+pub(crate) fn check_index(next: &BTreeMap<Uuid, Concept>, changed: &[Uuid]) -> Result<()> {
     if next.len() > MAX_CONCEPTS {
         return Err(invalid(tr!("Das Verzeichnis hat höchstens {} Begriffe.", MAX_CONCEPTS)));
     }

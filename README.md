@@ -65,7 +65,7 @@ die Schlüsselbund-Sicherung von macOS.
 
 | Pfad | Inhalt |
 | --- | --- |
-| `crates/ort-core/` | Fachkern ohne Oberfläche: Event-Log (`event.rs`, `store.rs`), Register der Ereignistypen (`catalog.rs`), Projektionen, Vorlagen und Ablauf (`workflow.rs`), Kriterien (`criteria.rs`), Suchen (`search.rs`), Dubletten (`duplicates.rs`), Volltexte (`fulltext.rs`), Bericht (`report.rs`), Sprachen (`i18n.rs`, Kataloge in `i18n/`), Leitlinien (`guidance.rs`), Vorbereitung der Registrierung (`registration.rs`), Bündel und Quellenart (`sources.rs`), Übereinstimmung, Import, Fachlogik (`service.rs`), Austausch (`exchange.rs`), Reproduktionspaket und seine Prüfung (`publication.rs`) |
+| `crates/ort-core/` | Fachkern ohne Oberfläche: Event-Log (`event.rs`, `store.rs`), Register der Ereignistypen (`catalog.rs`), Projektionen, Vorlagen und Ablauf (`workflow.rs`), Kriterien (`criteria.rs`), Suchen (`search.rs`), Dubletten (`duplicates.rs`), Volltexte (`fulltext.rs`), Bericht (`report.rs`), Sprachen (`i18n.rs`, Kataloge in `i18n/`), Leitlinien (`guidance.rs`), Vorbereitung der Registrierung (`registration.rs`), Bündel und Quellenart (`sources.rs`), Übereinstimmung, Import, Fachlogik (`service.rs`), Austausch (`exchange.rs`), Reproduktionspaket und seine Prüfung (`publication.rs`), Begriffsverzeichnis (`thesaurus.rs`) und Standard-Thesauri (`vocab.rs`) |
 | `crates/ort-core/guidance/`, `crates/ort-core/registration/` | Leitlinien je Vorlage als Zusammenfassung mit Verweis auf das Original; Felder des Registrierungsformulars von OSF |
 | `crates/ort-core/templates/` | Mitgelieferte Vorlagen: „JBI Scoping Review“, „Rapid Review“, „State-of-the-Art-Review“ und „Freier Ablauf“ |
 | `crates/ort-core/tests/` | Tests für Log, Projektionen, Referenzwerte, Import, Austausch, Vorlagen und Gates und den Ablauf mit vier Personen |
@@ -347,6 +347,9 @@ in der Veröffentlichung oder der Registrierung genannt sein.
   mit Pflichtgrund geprüft, damit ältere Logs mit frei getippten Gründen einlesbar bleiben. Nennen zwei Personen
   verschiedene Hauptgründe für denselben Ausschluss, gilt der Eintrag als ausgeschlossen. Im Bericht zählt dann
   der Grund der Klärung, ohne Klärung der Grund, der in den Kriterien zuerst steht.
+- **Begriffsverzeichnis:** Schlagwörter treffen nur ganze Wörter (`*` kürzt ab); „review“ trifft „reviews“ nicht
+  mehr. Standard-Thesauri liegen als lokaler Index auf dem Rechner; ins Log kommen nur übernommene Begriffe. GEMET
+  lädt die App nicht selbst herunter, weil die EEA keine feste Adresse nennt; die Datei wird gewählt.
 - **Reihenfolge über Personen hinweg:** nach Zeitstempel; falsch gehende Uhren können die Reihenfolge von Konsens
   oder Rollenwechseln verschieben.
 

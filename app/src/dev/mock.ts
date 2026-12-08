@@ -615,6 +615,33 @@ export function installMock() {
         return thesaurusView();
       }
       case "thesaurus_find": return (a.texts as string[]).map(mockHits);
+      // Standard-Thesauri: MeSH ist geladen, AGROVOC lädt gerade, GEMET fehlt.
+      case "thesauri_get": return {
+        catalog: [
+          { key: "mesh", name: "MeSH", publisher: "U.S. National Library of Medicine (NLM)", description: "Medical Subject Headings: Schlagwörter der Medizin und der Gesundheitswissenschaften.", license: "frei nutzbar nach den Bedingungen der NLM", homepage: "https://www.nlm.nih.gov/mesh/", download: true, format: "XML (gz)", size: "≈ 17 MB", languages: "en", default_languages: ["en"], note: "" },
+          { key: "agrovoc", name: "AGROVOC", publisher: "Food and Agriculture Organization (FAO)", description: "Thesaurus der FAO zu Landwirtschaft, Ernährung und Umwelt.", license: "CC BY 4.0", homepage: "https://www.fao.org/agrovoc/", download: true, format: "N-Triples (zip)", size: "≈ 75 MB", languages: "de, en, … (40+)", default_languages: ["de", "en"], note: "Das Einlesen dauert einige Minuten." },
+          { key: "gemet", name: "GEMET", publisher: "European Environment Agency (EEA)", description: "Umweltbegriffe in über 30 Sprachen.", license: "CC BY 4.0", homepage: "https://www.eionet.europa.eu/gemet/", download: false, format: "SKOS (RDF/XML)", size: "", languages: "de, en, … (30+)", default_languages: ["de", "en"], note: "Keine feste Download-Adresse." },
+        ],
+        indexes: [{ key: "mesh", vocabulary: "mesh", name: "MeSH", edition: "2027", origin: "desc2027.gz", loaded_at: "2026-12-08T10:00:00Z", languages: [], n_concepts: 30956, bytes: 90_000_000 }],
+        jobs: { agrovoc: { phase: "download", done: 31_000_000, total: 74_741_947, error: "" } },
+        warn_adopt: 500,
+      };
+      case "thesauri_download": case "thesauri_cancel": case "thesauri_remove": return null;
+      case "thesauri_load_file": return "file-mock";
+      case "thesauri_progress": return null;
+      case "thesauri_search": return [
+        { id: "D008881", name: "Migraine Disorders", matched: "", broader: [{ id: "D020773", name: "Headache Disorders, Primary" }], n_narrower: 4 },
+        { id: "D006261", name: "Headache", matched: "Cephalgia", broader: [{ id: "D010146", name: "Pain" }], n_narrower: 2 },
+      ];
+      case "thesauri_concept": return {
+        id: a.id, uri: `http://id.nlm.nih.gov/mesh/${a.id}`, name: a.id === "D006261" ? "Headache" : "Migraine Disorders",
+        labels: [["en", "Migraine"], ["en", "Sick Headache"]], definition: "A class of disabling primary headache disorders.",
+        broader: [{ id: "D020773", name: "Headache Disorders, Primary" }], narrower: [{ id: "D020325", name: "Migraine with Aura" }, { id: "D020326", name: "Migraine without Aura" }], n_descendants: 4,
+      };
+      case "thesauri_adopt": {
+        const n = (a.picks as { narrower: boolean }[]).reduce((sum, p) => sum + (p.narrower ? 5 : 1), 0);
+        return { n_terms: n, n_new: n - 1, n_updated: 1, n_unchanged: 0, warn: n >= 500, view: a.apply ? thesaurusView() : null };
+      }
       case "thesaurus_or_block": {
         const c = concepts.find((x) => x.id === a.termId);
         const labels = c ? [c.name, ...c.synonyms, ...(a.withNarrower ? concepts.filter((x) => x.broader.includes(c.id)).flatMap((x) => [x.name, ...x.synonyms]) : [])] : [];

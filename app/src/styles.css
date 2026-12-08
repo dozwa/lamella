@@ -1207,3 +1207,28 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .term-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .term-line small { flex-basis: 100%; }
 .term-line .check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+
+/* Standard-Thesauri */
+.modal-wide { width: min(980px, 100%); max-height: min(780px, 100%); }
+.vocab-card { border: 0.5px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.vocab-card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.vocab-card p { margin: 0; }
+.vocab-meta { margin-left: auto; font-size: 12px; color: var(--ink-2); }
+.vocab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vocab-actions input:not([type="checkbox"]) { flex: 1; min-width: 180px; }
+.vocab-langs { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.vocab-index, .vocab-job { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.vocab-job .progress-line { margin: 0; flex: 1 1 100%; }
+.progress-line.indeterminate > span { opacity: 0.45; }
+.vocab-file { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; }
+.vocab-file input:first-child { flex: 1; min-width: 180px; }
+.vocab-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vocab-head select { margin-left: auto; }
+.vocab-browse { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; min-height: 320px; }
+.vocab-results { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.vocab-results ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; max-height: 380px; }
+.vocab-results li button { display: block; width: 100%; text-align: left; padding: 5px 8px; border-radius: 6px; }
+.vocab-results li button.active { background: var(--surface-2); }
+.vocab-detail { border-left: 0.5px solid var(--line); padding-left: 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 420px; }
+.vocab-detail h3 { margin: 0; font-size: 15px; }
+.vocab-detail p { margin: 0; }

@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<!DOCTYPE DescriptorRecordSet SYSTEM "https://www.nlm.nih.gov/databases/dtd/nlmdescriptorrecordset_20260101.dtd">
+<!-- Kleiner, erfundener Ausschnitt im Aufbau der MeSH-Deskriptordatei, für Tests. -->
+<DescriptorRecordSet LanguageCode="eng">
+  <DescriptorRecord DescriptorClass="1">
+    <DescriptorUI>D010146</DescriptorUI>
+    <DescriptorName><String>Pain</String></DescriptorName>
+    <TreeNumberList>
+      <TreeNumber>C23.888.592</TreeNumber>
+    </TreeNumberList>
+    <ConceptList>
+      <Concept PreferredConceptYN="Y">
+        <ConceptUI>M0015951</ConceptUI>
+        <ConceptName><String>Pain</String></ConceptName>
+        <ScopeNote>An unpleasant sensation induced by noxious stimuli.
+        </ScopeNote>
+        <TermList>
+          <Term ConceptPreferredTermYN="Y"><TermUI>T030193</TermUI><String>Pain</String></Term>
+          <Term ConceptPreferredTermYN="N"><TermUI>T030194</TermUI><String>Suffering, Physical</String></Term>
+          <Term ConceptPreferredTermYN="N"><TermUI>T030195</TermUI><String>Ache &amp; Pain</String></Term>
+        </TermList>
+      </Concept>
+    </ConceptList>
+  </DescriptorRecord>
+  <DescriptorRecord DescriptorClass="1">
+    <DescriptorUI>D006261</DescriptorUI>
+    <DescriptorName><String>Headache</String></DescriptorName>
+    <PharmacologicalActionList>
+      <PharmacologicalAction><DescriptorReferredTo><DescriptorUI>D000700</DescriptorUI><DescriptorName><String>Analgesics</String></DescriptorName></DescriptorReferredTo></PharmacologicalAction>
+    </PharmacologicalActionList>
+    <TreeNumberList>
+      <TreeNumber>C23.888.592.612</TreeNumber>
+    </TreeNumberList>
+    <ConceptList>
+      <Concept PreferredConceptYN="N">
+        <ConceptUI>M0009999</ConceptUI>
+        <ConceptName><String>Cephalgia</String></ConceptName>
+        <ScopeNote>Not the preferred concept.</ScopeNote>
+        <TermList>
+          <Term ConceptPreferredTermYN="Y"><TermUI>T000001</TermUI><String>Cephalgia</String></Term>
+        </TermList>
+      </Concept>
+      <Concept PreferredConceptYN="Y">
+        <ConceptUI>M0009824</ConceptUI>
+        <ConceptName><String>Headache</String></ConceptName>
+        <ScopeNote>The symptom of pain in the cranial region.</ScopeNote>
+        <TermList>
+          <Term ConceptPreferredTermYN="Y"><TermUI>T018601</TermUI><String>Headache</String></Term>
+          <Term ConceptPreferredTermYN="N"><TermUI>T018602</TermUI><String>Headaches</String></Term>
+        </TermList>
+      </Concept>
+    </ConceptList>
+  </DescriptorRecord>
+  <DescriptorRecord DescriptorClass="1">
+    <DescriptorUI>D008881</DescriptorUI>
+    <DescriptorName><String>Migraine Disorders</String></DescriptorName>
+    <TreeNumberList>
+      <TreeNumber>C23.888.592.612.441</TreeNumber>
+    </TreeNumberList>
+    <ConceptList>
+      <Concept PreferredConceptYN="Y">
+        <ConceptUI>M0013715</ConceptUI>
+        <ConceptName><String>Migraine Disorders</String></ConceptName>
+        <TermList>
+          <Term ConceptPreferredTermYN="Y"><TermUI>T026301</TermUI><String>Migraine Disorders</String></Term>
+          <Term ConceptPreferredTermYN="N"><TermUI>T026302</TermUI><String>Migraine</String></Term>
+        </TermList>
+      </Concept>
+    </ConceptList>
+  </DescriptorRecord>
+</DescriptorRecordSet>

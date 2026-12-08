@@ -523,11 +523,10 @@ Stand 20.11.2026: umgesetzt. Festlegungen beim Bau:
 
 ## Begriffsverzeichnis: Thesaurus und Glossar (nach Meilenstein 9, #14)
 
-Stand 08.12.2026: Stufen 1 bis 3 umgesetzt (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit
+Stand 08.12.2026: umgesetzt in vier Stufen (Verzeichnis, Suche im Text, Tab „Begriffe“, Hervorhebung mit
 Definition in Titel, Abstract und Volltext, auch auf der Formular-Seite; Glossar als Berichtsdatei und Absatz
-im Methodentext, `{{glossary}}` in beiden KI-Vorlagen, ODER-Block als Suchzeile, Begriffe in den Beispielen).
-Offen: Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS-Datei).
-Festlegungen:
+im Methodentext, `{{glossary}}` in beiden KI-Vorlagen, ODER-Block als Suchzeile, Begriffe in den Beispielen;
+Standard-Thesauri MeSH, AGROVOC, GEMET und beliebige SKOS-Dateien). Festlegungen:
 
 - **Ein Verzeichnis je Review im Log** (`ThesaurusChanged`, Hauptkette, Leitung): je Ereignis geänderte Begriffe
   ganz und entfernte per ID, höchstens 500; größere Änderungen teilt der Dienst. Die Projektion wendet alle
@@ -549,6 +548,17 @@ Festlegungen:
   hervorheben“ gilt für alle drei Orte.
 - **Schlagwörter als Liste:** Der Kriterien-Editor schickt Listen statt Kommatext, weil Namen wie
   „Pain, Postoperative“ ein Komma enthalten.
+- **Standard-Thesauri:** Ein Katalog in der App (`vocab::catalog`). MeSH lädt die App als Deskriptor-XML der
+  NLM (`desc<Jahr>.gz`, erst die nächste, dann die laufende Fassung), AGROVOC als Core-Datei der FAO
+  (N-Triples im ZIP, Fassung = Datum des Downloads). Für GEMET nennt die EEA keine feste Adresse (ihre Dienste
+  waren beim Bau zudem gestört); die SKOS-Datei wird heruntergeladen und gewählt. Jede andere SKOS-Datei
+  (RDF/XML, Turtle, N-Triples, N-Quads, TriG, auch gepackt) liest derselbe Leser, mit SKOS-XL und Definitionen
+  als Knoten mit `rdf:value`. Gelesen wird in einen SQLite-Index je Thesaurus im Datenordner, nur in den
+  gewählten Sprachen; er steht nie im Log. Übernommen werden Begriffe mit oder ohne Unterbegriffe (höchstens
+  5.000 auf einmal, Warnung ab 500): Name in der gewählten Sprache, alle anderen Bezeichnungen als Synonyme,
+  Definition (sonst Scope Note), Oberbegriffe innerhalb der Auswahl oder schon übernommene. Ein Begriff mit
+  derselben Kennung oder demselben Namen wird ergänzt; eigene Namen und Definitionen bleiben. Die Quelle
+  (Thesaurus, Kennung, Fassung, URI) steht am Begriff, Glossar und Methodentext nennen sie.
 
 ## Erweiterung um weitere Review-Typen
 

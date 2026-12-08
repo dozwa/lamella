@@ -6,6 +6,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 
 import { api, Concept, Hit, ReviewDetail, TermSource, ThesaurusView } from "./api";
 import { formatDate, t, tn } from "./i18n";
+import { ThesauriDialog } from "./Thesauri";
 import { Empty, Group, Icon, Pill, Popover } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
@@ -366,6 +367,7 @@ export function ThesaurusTab({ review, run }: { review: ReviewDetail; run: Run }
   // Gewählter Begriff, ein neuer (mit Oberbegriff) oder nichts.
   const [selected, setSelected] = useState<{ id: string } | { parent: string | null } | null>(null);
   const [filter, setFilter] = useState("");
+  const [vocab, setVocab] = useState(false);
   if (!view) return null;
   const canEdit = view.can_edit;
   const concept = selected && "id" in selected ? glossary.get(selected.id) : undefined;
@@ -394,6 +396,7 @@ export function ThesaurusTab({ review, run }: { review: ReviewDetail; run: Run }
 
   return (
     <>
+      {vocab && <ThesauriDialog reviewId={review.id} onClose={() => setVocab(false)} onAdopted={setView} />}
       <Group
         title={t("Schlagwörter der Kriterien")}
         footer={t("Nennt ein Schlagwort einen Begriff beim Namen oder Synonym, werden auch dessen Synonyme und Unterbegriffe hervorgehoben. Die Schlagwörter stehen bei den Kriterien; Begriffe, die keines erreicht, erscheinen neutral mit ihrer Definition.")}
@@ -413,7 +416,12 @@ export function ThesaurusTab({ review, run }: { review: ReviewDetail; run: Run }
       <div className="thesaurus">
         <Group
           title={tn("{n} Begriff", "{n} Begriffe", view.concepts.length)}
-          action={canEdit && <button onClick={() => setSelected({ parent: null })}><Icon name="plus" size={14} /> {t("Begriff")}</button>}
+          action={canEdit && (
+            <span className="vocab-actions">
+              <button onClick={() => setVocab(true)}><Icon name="book" size={14} /> {t("Aus Thesaurus")}</button>
+              <button onClick={() => setSelected({ parent: null })}><Icon name="plus" size={14} /> {t("Begriff")}</button>
+            </span>
+          )}
           footer={view.changed_at ? t("Zuletzt geändert am {date}", { date: formatDate(view.changed_at) }) : undefined}
         >
           <div className="stack-field">

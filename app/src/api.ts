@@ -81,6 +81,90 @@ export interface Concept {
   changed_at: string;
 }
 
+/** Ein Thesaurus im Katalog der App. */
+export interface VocabEntry {
+  key: string;
+  name: string;
+  publisher: string;
+  description: string;
+  license: string;
+  homepage: string;
+  /** Ob die App die Datei selbst herunterlädt; sonst wird eine Datei gewählt. */
+  download: boolean;
+  format: string;
+  size: string;
+  languages: string;
+  default_languages: string[];
+  note: string;
+}
+
+/** Ein lokaler Index im Datenordner. */
+export interface VocabIndex {
+  key: string;
+  vocabulary: string;
+  name: string;
+  edition: string;
+  origin: string;
+  loaded_at: string;
+  languages: string[];
+  n_concepts: number;
+  bytes: number;
+}
+
+export interface VocabProgress {
+  phase: "download" | "load" | "done" | "error" | "cancelled";
+  done: number;
+  total: number;
+  error: string;
+}
+
+export interface ThesauriView {
+  catalog: VocabEntry[];
+  indexes: VocabIndex[];
+  jobs: Record<string, VocabProgress>;
+  warn_adopt: number;
+}
+
+export interface VocabRef {
+  id: string;
+  name: string;
+}
+
+export interface VocabFound {
+  id: string;
+  name: string;
+  /** Die gefundene Bezeichnung, wenn sie nicht der Name ist. */
+  matched: string;
+  broader: VocabRef[];
+  n_narrower: number;
+}
+
+export interface VocabConcept {
+  id: string;
+  uri: string;
+  name: string;
+  /** Weitere Bezeichnungen als [Sprache, Text]. */
+  labels: [string, string][];
+  definition: string;
+  broader: VocabRef[];
+  narrower: VocabRef[];
+  n_descendants: number;
+}
+
+export interface VocabPick {
+  id: string;
+  narrower: boolean;
+}
+
+export interface Adoption {
+  n_terms: number;
+  n_new: number;
+  n_updated: number;
+  n_unchanged: number;
+  warn: boolean;
+  view: ThesaurusView | null;
+}
+
 export interface ThesaurusView {
   version: number;
   changed_at: string;
@@ -1394,6 +1478,20 @@ export const api = {
     call<Criteria>("criteria_publish", { reviewId, data }),
   thesaurus: (reviewId: string) => call<ThesaurusView>("thesaurus_get", { reviewId }),
   changeThesaurus: (reviewId: string, data: ThesaurusChange) => call<ThesaurusView>("thesaurus_change", { reviewId, data }),
+  /** Katalog der Standard-Thesauri, lokale Indizes und laufende Aufträge. */
+  thesauri: () => call<ThesauriView>("thesauri_get"),
+  downloadThesaurus: (key: string, languages: string[]) => call<void>("thesauri_download", { key, languages }),
+  /** Liest eine Datei ein; `key` für einen Eintrag des Katalogs, sonst `null`. Gibt den Schlüssel des Index zurück. */
+  loadThesaurusFile: (key: string | null, name: string, path: string, languages: string[]) =>
+    call<string>("thesauri_load_file", { key, name, path, languages }),
+  thesaurusProgress: (key: string) => call<VocabProgress | null>("thesauri_progress", { key }),
+  cancelThesaurus: (key: string) => call<void>("thesauri_cancel", { key }),
+  removeThesaurus: (key: string) => call<void>("thesauri_remove", { key }),
+  searchThesaurus: (key: string, query: string, lang: string) => call<VocabFound[]>("thesauri_search", { key, query, lang }),
+  thesaurusConcept: (key: string, id: string, lang: string) => call<VocabConcept>("thesauri_concept", { key, id, lang }),
+  /** Übernimmt Begriffe ins Verzeichnis; ohne `apply` nur die Zahlen. */
+  adoptConcepts: (reviewId: string, key: string, picks: VocabPick[], lang: string, note: string, apply: boolean) =>
+    call<Adoption>("thesauri_adopt", { reviewId, key, picks, lang, note, apply }),
   /** Ein Begriff mit Synonymen (und Unterbegriffen) als ODER-Block für eine Suchzeile. */
   termQuery: (reviewId: string, termId: string, withNarrower: boolean) =>
     call<string>("thesaurus_or_block", { reviewId, termId, withNarrower }),

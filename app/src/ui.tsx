@@ -155,8 +155,10 @@ const InModal = createContext(false);
  * Dialog über der Seite. Solange er offen ist, gehören ihm die Tasten: Esc schließt, die Eingabetaste löst
  * `onEnter` aus, und die Kürzel der Seite darunter ruhen.
  */
-export function Modal({ title, onClose, onEnter, children, footer }: {
+export function Modal({ title, onClose, onEnter, children, footer, wide = false }: {
   title: string;
+  /** Breiter, etwa für Listen mit Einzelansicht daneben. */
+  wide?: boolean;
   onClose: () => void;
   onEnter?: () => void;
   children: React.ReactNode;
@@ -180,7 +182,7 @@ export function Modal({ title, onClose, onEnter, children, footer }: {
   }, []);
   return (
     <div className="modal-layer" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className={wide ? "modal modal-wide" : "modal"} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header>
           <strong>{title}</strong>
           <button className="plain" onClick={onClose} aria-label={t("Schließen")}><Icon name="x" size={14} /></button>

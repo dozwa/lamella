@@ -1,0 +1,28 @@
+# Kleiner, erfundener Ausschnitt im Aufbau von AGROVOC (SKOS-XL, Definition als Knoten), für Tests.
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix skosxl: <http://www.w3.org/2008/05/skos-xl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix ag: <http://aims.fao.org/aos/agrovoc/> .
+
+ag: a skos:ConceptScheme ; owl:versionInfo "2026-11" .
+
+ag:c_330 a skos:Concept ;
+  skosxl:prefLabel ag:xl_en_330, ag:xl_de_330, ag:xl_fr_330 ;
+  skosxl:altLabel ag:xl_en_330b ;
+  skos:definition ag:def_330 .
+ag:xl_en_330 skosxl:literalForm "agriculture"@en .
+ag:xl_de_330 skosxl:literalForm "Landwirtschaft"@de .
+ag:xl_fr_330 skosxl:literalForm "agriculture"@fr .
+ag:xl_en_330b skosxl:literalForm "farming"@en .
+ag:def_330 rdf:value "Die Bewirtschaftung von Land."@de, "The cultivation of land."@en .
+
+ag:c_4830 a skos:Concept ;
+  skos:prefLabel "organic farming"@en, "Ökologischer Landbau"@de-DE, "agriculture biologique"@fr ;
+  skos:altLabel "Bio-Landbau"@de ;
+  skos:broader ag:c_330 ;
+  skos:scopeNote "Landbau ohne synthetische Pflanzenschutzmittel."@de .
+
+ag:c_9999 a skos:Concept ;
+  skos:prefLabel "agroforestry"@en ;
+  skos:broader ag:c_330 .

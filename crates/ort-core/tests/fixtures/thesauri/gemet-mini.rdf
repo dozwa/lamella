@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kleiner, erfundener Ausschnitt im Aufbau von GEMET (RDF/XML, nur narrower), für Tests. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+  <rdf:Description rdf:about="http://www.eionet.europa.eu/gemet/concept/2768">
+    <rdf:type rdf:resource="http://www.w3.org/2004/02/skos/core#Concept"/>
+    <skos:prefLabel xml:lang="en">environmental protection</skos:prefLabel>
+    <skos:prefLabel xml:lang="de">Umweltschutz</skos:prefLabel>
+    <skos:definition xml:lang="en">Measures to protect the environment.</skos:definition>
+    <skos:narrower rdf:resource="http://www.eionet.europa.eu/gemet/concept/6400"/>
+  </rdf:Description>
+  <skos:Concept rdf:about="http://www.eionet.europa.eu/gemet/concept/6400">
+    <skos:prefLabel xml:lang="en">soil protection</skos:prefLabel>
+    <skos:prefLabel xml:lang="de">Bodenschutz</skos:prefLabel>
+  </skos:Concept>
+</rdf:RDF>

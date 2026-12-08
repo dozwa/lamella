@@ -38,7 +38,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Runtime, State};
 use uuid::Uuid;
 
-use crate::{ai, osf, zotero, AppState};
+use crate::{ai, osf, thesauri, zotero, AppState};
 
 type Res<T> = Result<T, String>;
 
@@ -361,6 +361,97 @@ pub async fn thesaurus_get(state: State<'_, AppState>, review_id: String) -> Res
 #[tauri::command]
 pub async fn thesaurus_change(state: State<'_, AppState>, review_id: String, data: Value) -> Res<ThesaurusView> {
     open(&state, &review_id)?.change_thesaurus(&data).map_err(err)
+}
+
+/// Katalog der Standard-Thesauri, lokale Indizes und laufende Aufträge.
+#[derive(Serialize)]
+pub struct ThesauriView {
+    catalog: Vec<ort_core::vocab::Entry>,
+    indexes: Vec<ort_core::vocab::IndexInfo>,
+    jobs: std::collections::HashMap<String, thesauri::Progress>,
+    warn_adopt: usize,
+}
+
+#[tauri::command]
+pub async fn thesauri_get(state: State<'_, AppState>) -> Res<ThesauriView> {
+    Ok(ThesauriView {
+        catalog: ort_core::vocab::catalog(),
+        indexes: ort_core::vocab::indexes(&thesauri::dir(&state.data_dir)).map_err(err)?,
+        jobs: thesauri::all(),
+        warn_adopt: ort_core::vocab::WARN_ADOPT,
+    })
+}
+
+#[tauri::command]
+pub async fn thesauri_download(state: State<'_, AppState>, key: String, languages: Vec<String>) -> Res<()> {
+    thesauri::download(&state.data_dir, &key, languages)
+}
+
+#[tauri::command]
+pub async fn thesauri_load_file(
+    state: State<'_, AppState>,
+    key: Option<String>,
+    name: String,
+    path: String,
+    languages: Vec<String>,
+) -> Res<String> {
+    thesauri::load_file(&state.data_dir, key, &name, &path, languages)
+}
+
+#[tauri::command]
+pub async fn thesauri_progress(key: String) -> Res<Option<thesauri::Progress>> {
+    Ok(thesauri::progress(&key))
+}
+
+#[tauri::command]
+pub async fn thesauri_cancel(key: String) -> Res<()> {
+    thesauri::cancel(&key);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn thesauri_remove(state: State<'_, AppState>, key: String) -> Res<()> {
+    ort_core::vocab::remove(&thesauri::dir(&state.data_dir), &key).map_err(err)
+}
+
+#[tauri::command]
+pub async fn thesauri_search(
+    state: State<'_, AppState>,
+    key: String,
+    query: String,
+    lang: String,
+) -> Res<Vec<ort_core::vocab::Found>> {
+    let index = ort_core::vocab::Index::open(&thesauri::dir(&state.data_dir), &key).map_err(err)?;
+    index.search(&query, &lang, 50).map_err(err)
+}
+
+#[tauri::command]
+pub async fn thesauri_concept(
+    state: State<'_, AppState>,
+    key: String,
+    id: String,
+    lang: String,
+) -> Res<ort_core::vocab::IndexConcept> {
+    let index = ort_core::vocab::Index::open(&thesauri::dir(&state.data_dir), &key).map_err(err)?;
+    index.concept(&id, &lang).map_err(err)
+}
+
+/// Übernimmt Begriffe aus einem lokalen Index ins Verzeichnis; ohne `apply` nur die Zahlen.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn thesauri_adopt(
+    state: State<'_, AppState>,
+    review_id: String,
+    key: String,
+    picks: Vec<ort_core::vocab::Pick>,
+    lang: String,
+    note: String,
+    apply: bool,
+) -> Res<ort_core::vocab::Adoption> {
+    let review = open(&state, &review_id)?;
+    let index = ort_core::vocab::Index::open(&thesauri::dir(&state.data_dir), &key).map_err(err)?;
+    let picked = index.picked(&picks, &lang).map_err(err)?;
+    review.adopt_concepts(&index.info.vocabulary, &index.info.edition, &picked, &note, apply).map_err(err)
 }
 
 #[tauri::command]

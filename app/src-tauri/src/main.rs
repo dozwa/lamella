@@ -8,6 +8,7 @@ mod commands;
 mod feedback;
 mod identity;
 mod osf;
+mod thesauri;
 mod zotero;
 
 use std::path::PathBuf;
@@ -55,6 +56,15 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::thesaurus_change,
         commands::thesaurus_find,
         commands::thesaurus_or_block,
+        commands::thesauri_get,
+        commands::thesauri_download,
+        commands::thesauri_load_file,
+        commands::thesauri_progress,
+        commands::thesauri_cancel,
+        commands::thesauri_remove,
+        commands::thesauri_search,
+        commands::thesauri_concept,
+        commands::thesauri_adopt,
         commands::records_import,
         commands::searches,
         commands::search_publish,
