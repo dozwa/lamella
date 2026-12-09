@@ -1,6 +1,6 @@
 # Oberfläche: Regeln
 
-Das Open Review Tool gehört zur selben Familie wie queskat und folgt dessen Regeln (`queskat/docs/INTERFACE.md`).
+Lamella gehört zur selben Familie wie queskat und folgt dessen Regeln (`queskat/docs/INTERFACE.md`).
 Hier steht, was davon in diesem Fenster gilt und was es nur hier gibt. Wer eine Seite baut oder ändert, hält sich
 daran; eine Abweichung kommt in die Tabelle am Ende, mit ihrem Grund.
 

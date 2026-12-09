@@ -1,6 +1,6 @@
 [package]
 name = "open-review-tool"
-description = "Open Review Tool: Screening für Scoping und Systematic Reviews, als native Mac-App"
+description = "Lamella: Screening für Scoping und Systematic Reviews, als native Mac-App"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

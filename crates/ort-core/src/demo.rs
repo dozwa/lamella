@@ -465,7 +465,7 @@ fn pdf(title: &str, authors: &str, doi: &str) -> Vec<u8> {
             String::new(),
             "The intervention was acceptable to participants.".into(),
             "Limitations include the short follow-up and self-reported outcomes.".into(),
-            "This document is invented demo content of the Open Review Tool.".into(),
+            "This document is invented demo content of Lamella.".into(),
         ]),
     ];
     let page_object = |contents: usize| {

@@ -1,10 +1,12 @@
-# Logo „Lamella“ (Entwurf)
+# Logo „Lamella“
 
-Arbeitsname des Werkzeugs: **Lamella**. Lamellen heißen die Hornplättchen im Schnabel des Flamingos,
+Name des Werkzeugs: **Lamella**. Lamellen heißen die Hornplättchen im Schnabel des Flamingos,
 mit denen er Nahrung aus großen Wassermengen filtert, so wie das Screening die relevanten Quellen aus
 vielen Treffern. Die Brille verbindet das Motiv mit dem Erdmännchen von queskat.
 
-Die Bilder sind KI-generierte Entwürfe (Raster), noch nicht für den Einsatz in der App gedacht.
+Die Bilder sind KI-generierte Entwürfe (Raster). Im Einsatz sind bisher: das App-Icon (aus `lamella-icon.jpg`
+ausgeschnitten, Ecken freigestellt, in `app/src-tauri/icons` und als `app/public/logo.png` auf dem
+Startbildschirm) und die waagerechte Marke im README. Der Schriftzug in der App ist gesetzt, kein Bild.
 
 | Datei | Inhalt |
 |---|---|

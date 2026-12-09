@@ -1,4 +1,4 @@
-//! Tauri-Hülle des Open Review Tool. Dünne Befehle über `ort-core`; Rechte, Verblindung und alle
+//! Tauri-Hülle von Lamella. Dünne Befehle über `ort-core`; Rechte, Verblindung und alle
 //! Prüfungen liegen im Kern. Die Oberfläche liest und schreibt keine Dateien selbst.
 
 mod ai;
@@ -236,5 +236,5 @@ fn main() {
         })
         .invoke_handler(handler())
         .run(tauri::generate_context!())
-        .expect("Open Review Tool konnte nicht starten");
+        .expect("Lamella konnte nicht starten");
 }

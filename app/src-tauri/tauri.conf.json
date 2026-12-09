@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Open Review Tool",
+  "productName": "Lamella",
   "version": "0.3.0",
   "identifier": "org.openreviewtool.desktop",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Open Review Tool",
+        "title": "Lamella",
         "width": 1100,
         "height": 820,
         "minWidth": 760,

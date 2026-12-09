@@ -316,7 +316,7 @@ fn metadata(
         "n_records": bundle.records.len(),
         "n_events": bundle.events.len(),
         "n_people": people.len(),
-        "created_with": format!("Open Review Tool {}", env!("CARGO_PKG_VERSION")),
+        "created_with": format!("Lamella {}", env!("CARGO_PKG_VERSION")),
         "format": format!("{BUNDLE_FORMAT} {FORMAT_VERSION}"),
     })
 }
@@ -331,7 +331,7 @@ fn readme(
 ) -> String {
     let mut out = tr!("# Reproduktionspaket: {}\n\n", bundle.title);
     out.push_str(&tr!(
-        "Stand vom {}, erstellt mit dem Open Review Tool {}.\n\n",
+        "Stand vom {}, erstellt mit Lamella {}.\n\n",
         day(&bundle.created_at),
         env!("CARGO_PKG_VERSION")
     ));
@@ -494,7 +494,7 @@ fn read_review_file(path: &Path) -> Result<Bundle> {
         let store = Store::open(&copy)?;
         let events = store.events()?;
         let (owner, _) =
-            owner_key(&events).ok_or_else(|| invalid(tr!("Die Datei ist keine Review-Datei des Open Review Tool.")))?;
+            owner_key(&events).ok_or_else(|| invalid(tr!("Die Datei ist keine Review-Datei von Lamella.")))?;
         let mut records = store.records_where("ORDER BY id", &[])?;
         // Originale vor Dubletten, damit die Verweise beim Einlesen schon existieren.
         records.sort_by_key(|r| r.duplicate_of.is_some());

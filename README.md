@@ -1,4 +1,8 @@
-# open-review-tool
+# Lamella
+
+<img src="docs/img/logo/lamella-logo-horizontal.jpg" alt="Lamella" width="420">
+
+Lamella hieß bis Dezember 2026 „Open Review Tool“; Repository, Crates (`ort-core`, `ort-verify`) und Dateiformate tragen weiter den alten Namen.
 
 Open-Source-Werkzeug für das Screening in Scoping Reviews (JBI) und Systematic Reviews, als native Mac-App.
 Kernideen: ein unveränderliches, signiertes Event-Log für alle Entscheidungen, ein Stufen-Workflow mit Pilot,
@@ -176,7 +180,7 @@ cargo test -p ort-core gap_in_chain          # ein einzelner Test
 cd app
 npm install
 npm run tauri dev                            # App mit Neuladen bei Änderungen
-npm run tauri build -- --bundles app         # target/release/bundle/macos/Open Review Tool.app
+npm run tauri build -- --bundles app         # target/release/bundle/macos/Lamella.app
 ```
 
 Beispiel-Reviews in verschiedenen Ständen legt die App selbst an (Startseite, „Beispiele anlegen …“): frisch

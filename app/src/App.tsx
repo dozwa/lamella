@@ -82,8 +82,8 @@ function Unlock({ person, onDone }: { person: Person; onDone: (me: Person) => vo
   return (
     <div className="setup" data-tauri-drag-region>
       <div className="setup-card">
-        <img className="setup-logo" src="/logo.svg" alt="" />
-        <h1>Open Review Tool</h1>
+        <img className="setup-logo" src="/logo.png" alt="" />
+        <h1>Lamella</h1>
         <p className="subtitle">{t("Hallo {name}. Die App braucht deinen Schlüssel aus dem Schlüsselbund.", { name: person.name })}</p>
         <KeyNotes first={t("Mit diesem Schlüssel signiert die App jede deiner Entscheidungen.")} />
         {error && <Banner kind="error">{error}</Banner>}
@@ -119,8 +119,8 @@ function Setup({ onDone }: { onDone: (me: Person) => void }) {
   return (
     <div className="setup" data-tauri-drag-region>
       <form className="setup-card" onSubmit={submit}>
-        <img className="setup-logo" src="/logo.svg" alt="" />
-        <h1>Open Review Tool</h1>
+        <img className="setup-logo" src="/logo.png" alt="" />
+        <h1>Lamella</h1>
         <p className="subtitle">{t("Screening für Scoping und Systematic Reviews. Ohne Server, ohne Konto.")}</p>
         <label className="field">
           <span>{t("Wie heißt du?")}</span>

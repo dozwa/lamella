@@ -69,7 +69,7 @@ jobs:
         working-directory: app
         run: npx tauri build --bundles app
       - name: App verpacken
-        run: ditto -c -k --keepParent "target/release/bundle/macos/Open Review Tool.app" open-review-tool-macos.zip
+        run: ditto -c -k --keepParent "target/release/bundle/macos/Lamella.app" open-review-tool-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: open-review-tool-macos

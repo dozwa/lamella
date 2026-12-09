@@ -1,6 +1,6 @@
 [package]
 name = "ort-core"
-description = "Fachkern des Open Review Tool: Event-Log, Projektionen, Übereinstimmung, Import und Austausch"
+description = "Fachkern von Lamella: Event-Log, Projektionen, Übereinstimmung, Import und Austausch"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,4 +1,4 @@
-//! Fachkern des Open Review Tool.
+//! Fachkern von Lamella.
 //!
 //! Alle Entscheidungen eines Reviews stehen als signierte, unveränderliche Ereignisse in einer
 //! SQLite-Datei. Jede Person schreibt eigene Hash-Ketten: eine für Verwaltung (`main`) und je Stufe

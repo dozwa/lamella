@@ -87,7 +87,7 @@ pub fn envelope(text: &str) -> Result<Envelope> {
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|_| invalid(tr!("Die Datei ist unvollständig oder keine versiegelte Datei.")))?;
     if value.get("format").and_then(|f| f.as_str()) != Some(SEALED_FORMAT) {
-        return Err(invalid(tr!("Die Datei ist keine versiegelte Datei des Open Review Tool.")));
+        return Err(invalid(tr!("Die Datei ist keine versiegelte Datei von Lamella.")));
     }
     if value.get("version").and_then(|v| v.as_u64()).unwrap_or(0) > SEALED_VERSION as u64 {
         return Err(invalid(tr!("Diese Datei stammt aus einer neueren Version der App.")));

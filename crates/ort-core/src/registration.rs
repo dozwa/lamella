@@ -516,7 +516,7 @@ impl Review {
         );
         if published {
             let name = i18n::text(&template.name);
-            let mut text = tr!("{} (Vorlage „{}“ im Open Review Tool).", name, name);
+            let mut text = tr!("{} (Vorlage „{}“ in Lamella).", name, name);
             if let Some(g) = guidance::guideline(&template.key) {
                 let cited: Vec<&str> = g.sources.iter().map(|s| s.citation.as_str()).collect();
                 text.push_str(&tr!(" Das Vorgehen folgt: {}", cited.join(" ")));
@@ -545,10 +545,7 @@ impl Review {
         }
         put(
             "software",
-            tr!(
-                "Open Review Tool {} für Import, Dubletten, Auswahl, Extraktion und Bericht.",
-                env!("CARGO_PKG_VERSION")
-            ),
+            tr!("Lamella {} für Import, Dubletten, Auswahl, Extraktion und Bericht.", env!("CARGO_PKG_VERSION")),
         );
 
         // Suche
@@ -700,9 +697,8 @@ impl Review {
                 None => tr!("{}: alle Einträge der Stufe", i18n::text(&s.label)),
             }),
         );
-        let stored = tr!(
-            "Jede Entscheidung liegt als signiertes, unveränderliches Ereignis in der Review-Datei des Open Review Tool."
-        );
+        let stored =
+            tr!("Jede Entscheidung liegt als signiertes, unveränderliches Ereignis in der Review-Datei von Lamella.");
         put("screening_data", stored.to_string());
 
         // Extraktion und Synthese

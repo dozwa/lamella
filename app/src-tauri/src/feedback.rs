@@ -50,7 +50,7 @@ pub fn link(channel: &str, kind: &str, title: &str, body: &str, system: &str) ->
         // Im Mailprogramm trennen CRLF die Zeilen (RFC 6068).
         "email" => format!(
             "mailto:{MAIL}?subject={}&body={}",
-            encode(&format!("[Open Review Tool] {title}")),
+            encode(&format!("[Lamella] {title}")),
             encode(&body.replace('\n', "\r\n"))
         ),
         "github" => format!("{ISSUES}?labels={label}&title={}&body={}", encode(&title), encode(&body)),
@@ -72,8 +72,8 @@ pub fn system() -> String {
         .map(|version| version.trim().to_string())
         .filter(|version| !version.is_empty());
     match macos {
-        Some(version) => format!("Open Review Tool {} · macOS {version}", env!("CARGO_PKG_VERSION")),
-        None => format!("Open Review Tool {}", env!("CARGO_PKG_VERSION")),
+        Some(version) => format!("Lamella {} · macOS {version}", env!("CARGO_PKG_VERSION")),
+        None => format!("Lamella {}", env!("CARGO_PKG_VERSION")),
     }
 }
 
@@ -85,9 +85,9 @@ mod tests {
     fn mail_link_carries_subject_and_text() {
         let url =
             link("email", "bug", "  Stimme  geht verloren ", "Zeile 1\nZeile 2 & mehr", "ORT 1 · macOS 15").unwrap();
-        assert!(url.starts_with(
-            "mailto:dorian.zwanzig@gmail.com?subject=%5BOpen%20Review%20Tool%5D%20Stimme%20geht%20verloren&body="
-        ));
+        assert!(
+            url.starts_with("mailto:dorian.zwanzig@gmail.com?subject=%5BLamella%5D%20Stimme%20geht%20verloren&body=")
+        );
         assert!(url.contains("Zeile%201%0D%0AZeile%202%20%26%20mehr"));
         assert!(url.ends_with("---%0D%0AORT%201%20%C2%B7%20macOS%2015"));
     }

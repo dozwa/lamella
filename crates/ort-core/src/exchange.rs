@@ -61,9 +61,9 @@ pub fn identity_file(person: &PublicIdentity) -> Result<String> {
 
 pub fn read_identity_file(text: &str) -> Result<PublicIdentity> {
     let file: IdentityFile =
-        serde_json::from_str(text).map_err(|_| invalid(tr!("Das ist keine Identitätsdatei des Open Review Tool.")))?;
+        serde_json::from_str(text).map_err(|_| invalid(tr!("Das ist keine Identitätsdatei von Lamella.")))?;
     if file.format != IDENTITY_FORMAT {
-        return Err(invalid(tr!("Das ist keine Identitätsdatei des Open Review Tool.")));
+        return Err(invalid(tr!("Das ist keine Identitätsdatei von Lamella.")));
     }
     if file.version > IDENTITY_VERSION {
         return Err(invalid(tr!("Die Identitätsdatei stammt aus einer neueren Version der App.")));
@@ -115,7 +115,7 @@ impl Bundle {
         let value: serde_json::Value =
             serde_json::from_str(text).map_err(|_| invalid(tr!("Die Datei ist kein Paket und keine Rückmeldung.")))?;
         if value.get("format").and_then(|f| f.as_str()) != Some(BUNDLE_FORMAT) {
-            return Err(invalid(tr!("Die Datei ist kein Paket und keine Rückmeldung des Open Review Tool.")));
+            return Err(invalid(tr!("Die Datei ist kein Paket und keine Rückmeldung von Lamella.")));
         }
         if value.get("version").and_then(|v| v.as_u64()).unwrap_or(0) > FORMAT_VERSION as u64 {
             return Err(invalid(tr!("Diese Datei stammt aus einer neueren Version der App.")));
