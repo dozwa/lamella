@@ -503,7 +503,19 @@ Stand 20.11.2026: umgesetzt für Formular-Stufen. Festlegungen beim Bau:
   `{{fields}}`, `{{fulltext}}` und `{{format}}`. Eine eigene Vorlage steht in den Einstellungen dieses
   Rechners und lässt sich je Review überschreiben; fehlen Felder, Volltext oder Antwortformat, kommen sie
   ans Ende.
-- Offen: Belegstelle im Volltext anspringen, gescannte PDFs.
+- Offen: gescannte PDFs. Die Belegstelle springt seit dem Ausbau der Extraktion in den Volltext.
+
+## Extraktion ausbauen (nach Meilenstein 9)
+
+Stand 09.12.2026, Stufe 1 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
+Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systematic Review.
+
+- Stufe 1: `FormValueRecorded` trägt optional `source` (`{page, highlight?}`), die Stelle im Volltext. Eine
+  Markierung lässt sich in das zuletzt gewählte Text- oder Zitatfeld übernehmen; ein übernommener KI-Wert merkt
+  sich die Seite der Belegstelle. Ein Wert ohne Stelle gilt als eigene Angabe. Das Reproduktionspaket zählt Werte
+  mit Stelle als wörtliche Stellen. Tabelle, Häufigkeiten und Export gibt es wahlweise über alle Runden der
+  Station mit demselben Formular (späteste Runde je Quelle, Zuordnung über den Schlüssel des Feldes); die Tabelle
+  im Bericht ordnet ebenso zu, so verschieben Runden mit älteren Formularversionen keine Spalten mehr.
 
 ## Suche, Dubletten und Diagramm: Nachträge (nach Meilenstein 9)
 

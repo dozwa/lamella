@@ -777,7 +777,7 @@ button.small { height: 26px; padding: 0 10px; }
 .ft-reason { display: flex; gap: 8px; margin-top: 6px; }
 .ft-reason input { flex: 1; min-width: 220px; }
 
-.pdf-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pdf-view { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pdf-bar { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 0.5px solid var(--line); background: var(--surface); font-size: 12px; }
 .pdf-pages { color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pdf-zoom { display: inline-flex; gap: 3px; }
@@ -821,6 +821,13 @@ button.small { height: 26px; padding: 0 10px; }
 .mark-item { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: auto; padding: 7px 8px; text-align: left; white-space: normal; background: none; border: 0; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; }
 .mark-item:hover:not(:disabled) { background: var(--surface-2); }
 .mark-item:disabled { opacity: 0.6; cursor: default; }
+.mark-row { display: flex; flex-direction: column; gap: 2px; }
+.mark-take { align-self: flex-start; margin: 0 8px 4px; }
+.pdf-seek { position: absolute; background: color-mix(in srgb, var(--accent) 28%, transparent); outline: 2px solid var(--accent); border-radius: 2px; animation: seek-flash 2.6s ease-out forwards; }
+@keyframes seek-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.pdf-notice { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 0.5px solid var(--line); box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); font-size: 12px; }
+.form-scope { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; flex-wrap: wrap; }
+.field-source { margin-left: 6px; font-size: 11px; padding: 0 6px; height: 18px; }
 .mark-stale { margin-left: auto; font-style: italic; }
 .pdf-overlay { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--content); padding-top: 34px; }
 .pdf-overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 14px; border-bottom: 0.5px solid var(--line); }

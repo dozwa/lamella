@@ -2063,6 +2063,88 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
 }
 
 #[test]
+fn values_keep_their_passage_in_the_fulltext() {
+    let t = team_before_charting();
+    t.owner.publish_form(&charting_form(json!({}))).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let record = &sources_of(&t.r1, &pilot.id)[0];
+    let highlight = Uuid::new_v4().to_string();
+    let source = json!({"page": 3, "highlight": highlight});
+    assert!(t.r1.record_form_value_from(&pilot.id, record, "country", &json!("Polen"), Some(&source)).unwrap());
+    assert!(!t.r1.record_form_value_from(&pilot.id, record, "country", &json!("Polen"), Some(&source)).unwrap());
+    assert_eq!(t.r1.form_entry(&pilot.id, record).unwrap().sources["country"], source);
+    for broken in [json!({"page": 0}), json!({"page": 2, "highlight": "x"}), json!({"page": 2, "line": 4}), json!(5)] {
+        let refused = t.r1.record_form_value_from(&pilot.id, record, "n", &json!(10), Some(&broken));
+        assert!(matches!(refused, Err(Error::Invalid(_))), "{broken}");
+    }
+    // Ohne Stelle gilt der Wert als eigene Angabe; die frühere Stelle fällt weg.
+    assert!(t.r1.record_form_value(&pilot.id, record, "country", &json!("Polen")).unwrap());
+    assert!(t.r1.form_entry(&pilot.id, record).unwrap().sources.is_empty());
+    t.r1.record_form_value_from(&pilot.id, record, "country", &json!("Polen"), Some(&json!({"page": 4}))).unwrap();
+    // Die Stelle kommt mit der Rückmeldung an und zählt beim Reproduktionspaket als wörtliche Stelle.
+    let report = send_return(&t.r1, &t.owner);
+    assert_eq!(report.rejected.len(), 0, "{:?}", report.rejected);
+    assert!(t.owner.verify_chain().unwrap().ok);
+}
+
+#[test]
+fn the_table_over_all_rounds_takes_the_latest_round_per_source() {
+    let t = team_before_charting();
+    let form = t.owner.publish_form(&charting_form(json!({}))).unwrap();
+    let first = open(&t, "charting_pilot", |_| {});
+    for record in sources_of(&t.r1, &first.id) {
+        for reviewer in [&t.r1, &t.r2] {
+            chart(reviewer, &first.id, &record, "Polen", "RCT");
+        }
+    }
+    for reviewer in [&t.r1, &t.r2] {
+        send_return(reviewer, &t.owner);
+    }
+    t.owner.unblind_stage(&first.id).unwrap();
+    t.owner.close_stage(&first.id).unwrap();
+    // Eine neue Version mit einem Feld mehr; die zweite Runde zieht eine neue Stichprobe.
+    let mut data = charting_form(json!({"form_id": form.id}));
+    data["fields"].as_array_mut().unwrap().insert(0, json!({"key": "setting", "label": "Setting", "type": "text"}));
+    t.owner.publish_form(&data).unwrap();
+    let second = open(&t, "charting_pilot", |p| p.seed = Some(first.seed.unwrap() + 1));
+    let second_records = sources_of(&t.r1, &second.id);
+    for record in &second_records {
+        for reviewer in [&t.r1, &t.r2] {
+            reviewer.record_form_value(&second.id, record, "setting", &json!("Klinik")).unwrap();
+            chart(reviewer, &second.id, record, "Chile", "Kohorte");
+        }
+    }
+    for reviewer in [&t.r1, &t.r2] {
+        send_return(reviewer, &t.owner);
+    }
+    t.owner.unblind_stage(&second.id).unwrap();
+
+    let one = t.owner.form_stage(&second.id).unwrap();
+    assert_eq!((one.all_rounds, one.rounds.clone(), one.rows.len()), (false, vec![1, 2], second_records.len()));
+    let all = t.owner.form_stage_in(&second.id, true).unwrap();
+    let union: BTreeSet<String> =
+        sources_of(&t.owner, &first.id).into_iter().chain(second_records.iter().cloned()).collect();
+    assert_eq!(all.rows.len(), union.len());
+    for row in &all.rows {
+        let latest = if second_records.contains(&row.record_id.to_string()) { 2 } else { 1 };
+        assert_eq!(row.round, Some(latest));
+        // Spalten folgen den Feldern der neuesten Version; die erste Runde kannte „Setting“ nicht.
+        let value = |key: &str| row.cells.iter().find(|c| c.field == key).unwrap().value.clone();
+        let expected = if latest == 2 { ("Chile", json!("Klinik")) } else { ("Polen", Value::Null) };
+        assert_eq!((value("country"), value("setting")), (json!(expected.0), expected.1));
+    }
+    let table = t.owner.form_file_in(&second.id, "table", true).unwrap();
+    assert_eq!(table.filename, "extraktion-tabelle-alle-runden.csv");
+    assert!(table.content.lines().next().unwrap().ends_with("status,round,Setting,Land,Design,Stichprobe,Themen"));
+    let frequencies = t.owner.form_frequencies_in(&second.id, true).unwrap();
+    let total: i64 = frequencies.iter().find(|f| f.field == "design").unwrap().counts.iter().map(|c| c.n).sum();
+    assert_eq!(total as usize, union.len());
+    // Der Bericht ordnet die Werte über den Schlüssel zu, nicht über die Stelle in der Liste.
+    let report = t.owner.report_file("table").unwrap().content;
+    assert!(!report.contains("Polen,Kohorte") && !report.contains("Chile,RCT"), "{report}");
+}
+
+#[test]
 fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() {
     let t = team_before_charting();
     let item = |review: &Review, number: i64| {

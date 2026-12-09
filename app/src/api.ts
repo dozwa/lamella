@@ -1293,6 +1293,12 @@ export interface Checklist {
 export type FieldType = "text" | "integer" | "decimal" | "choice" | "multi_choice" | "quote";
 export type FormValue = string | number | string[] | null;
 
+/** Stelle im Volltext, aus der ein Wert stammt. */
+export interface ValueSource {
+  page: number;
+  highlight?: string | null;
+}
+
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   text: t("Text"),
   integer: t("Ganze Zahl"),
@@ -1375,6 +1381,9 @@ export interface FormRow {
   status: EntryStatus | null;
   n_completed: number | null;
   cells: FormCell[];
+  /** Runde und Stufe der Zeile; nur in der Tabelle über alle Runden. */
+  round: number | null;
+  stage_id: string | null;
 }
 
 export interface FormStageView {
@@ -1382,6 +1391,10 @@ export interface FormStageView {
   role: string;
   form: FormRef;
   rows: FormRow[];
+  /** Ob die Zeilen aus allen Runden der Station stammen. */
+  all_rounds: boolean;
+  /** Runden der Station mit demselben Formular. */
+  rounds: number[];
   mine_done: number;
   todo: number;
   counts: Record<EntryStatus, number> | null;
@@ -1409,6 +1422,8 @@ export interface FormEntryView {
   source_type: string;
   mode: "extract" | "verify" | "read";
   values: Record<string, FormValue>;
+  /** Stelle im Volltext je Feld, wenn der Wert aus einer Markierung oder einem KI-Vorschlag stammt. */
+  sources: Record<string, ValueSource>;
   completed: { form_version: number; seconds: number | null; verify: boolean } | null;
   missing: string[];
   compared: FormCompared | null;
@@ -1651,18 +1666,31 @@ export const api = {
   forms: (reviewId: string) => call<FormsView>("forms", { reviewId }),
   publishForm: (reviewId: string, data: Record<string, unknown>) => call<Form>("form_publish", { reviewId, data }),
   confirmForm: (reviewId: string, formId: string) => call<void>("form_confirm", { reviewId, formId }),
-  formStage: (reviewId: string, stageId: string) => call<FormStageView>("form_stage", { reviewId, stageId }),
+  formStage: (reviewId: string, stageId: string, rounds = false) =>
+    call<FormStageView>("form_stage", { reviewId, stageId, rounds }),
   formEntry: (reviewId: string, stageId: string, recordId: string) =>
     call<FormEntryView>("form_entry", { reviewId, stageId, recordId }),
-  formValue: (reviewId: string, stageId: string, recordId: string, field: string, value: FormValue) =>
-    call<boolean>("form_value", { reviewId, stageId, recordId, field, value }),
+  formValue: (
+    reviewId: string,
+    stageId: string,
+    recordId: string,
+    field: string,
+    value: FormValue,
+    source: ValueSource | null = null,
+  ) => call<boolean>("form_value", { reviewId, stageId, recordId, field, value, source }),
   completeEntry: (reviewId: string, stageId: string, recordId: string, seconds: number | null) =>
     call<void>("form_complete", { reviewId, stageId, recordId, seconds }),
   formConsensus: (reviewId: string, stageId: string, recordId: string, field: string, value: FormValue, note: string) =>
     call<void>("form_consensus", { reviewId, stageId, recordId, field, value, note }),
-  formFrequencies: (reviewId: string, stageId: string) => call<Frequency[]>("form_frequencies", { reviewId, stageId }),
-  exportForm: (reviewId: string, stageId: string, kind: "table" | "frequencies" | "json", path: string) =>
-    call<void>("form_export", { reviewId, stageId, kind, path }),
+  formFrequencies: (reviewId: string, stageId: string, rounds = false) =>
+    call<Frequency[]>("form_frequencies", { reviewId, stageId, rounds }),
+  exportForm: (
+    reviewId: string,
+    stageId: string,
+    kind: "table" | "frequencies" | "json",
+    path: string,
+    rounds = false,
+  ) => call<void>("form_export", { reviewId, stageId, kind, path, rounds }),
 
   exportPackage: (reviewId: string, actorId: string, path: string) =>
     call<void>("package_export", { reviewId, actorId, path }),

@@ -36,6 +36,7 @@ const sources = [
   { record_id: "e5", title: "Digital self-management of migraine: recommendations of a working group", authors: "Sauer, Timo", year: 2024, label: "", source_type: "guideline", n_records: 1 },
 ];
 // Eigene Werte und die der zweiten Person; e3 weicht im Design ab, e5 ist noch offen.
+const sourcesOf: Record<string, Record<string, { page: number; highlight?: string | null }>> = {};
 const mine: Record<string, Record<string, Value>> = {
   e1: { country: "Schweden", design: "RCT", sample_size: 184, intervention: ["App", "Schulung"], key_findings: "Weniger Kopfschmerztage nach zwölf Wochen." },
   e3: { country: "Deutschland", design: "RCT", sample_size: 96, intervention: ["App", "Tagebuch"], key_findings: "Vollständigere Tagebücher als auf Papier." },
@@ -91,11 +92,11 @@ export function mockForms(cmd: string, a: Record<string, unknown>, context: { me
     case "form_stage": {
       const rows = sources.map((s) => {
         const compared = compare(s.record_id);
-        return { ...s, mine: mineOf(s.record_id), status: compared.status, n_completed: compared.n_completed, cells: compared.cells };
+        return { ...s, mine: mineOf(s.record_id), status: compared.status, n_completed: compared.n_completed, cells: compared.cells, round: a.rounds ? 1 : null, stage_id: a.rounds ? formStage.id : null };
       });
       const count = (status: string) => rows.filter((r) => r.status === status).length;
       return {
-        stage: formStage, role: "owner", form, rows, mine_done: completed.size, todo: 0,
+        stage: formStage, role: "owner", form, rows, all_rounds: Boolean(a.rounds), rounds: [1, 2], mine_done: completed.size, todo: 0,
         counts: { open: count("open"), extracted: 0, conflict: count("conflict"), incomplete: 0, done: count("done") },
         times: [{ source_type: "primary_study", n: 4, seconds: 754 }], members: context.members, source_types: context.sourceTypes, terms: context.terms,
       };
@@ -108,15 +109,20 @@ export function mockForms(cmd: string, a: Record<string, unknown>, context: { me
         stage: formStage, role: "owner", form, record: record(s),
         companions: s.n_records > 1 ? [{ ...record(s), id: "e2", title: "App-based relaxation training for adults with migraine: twelve-month follow-up", year: 2023 }] : [],
         fulltexts: s.record_id === "e5" ? [] : [s.record_id], label: s.label, source_type: s.source_type, mode: "extract",
-        values: mine[s.record_id] ?? {}, completed: completed.has(s.record_id) ? { form_version: 2, seconds: 700, verify: false } : null,
+        values: mine[s.record_id] ?? {}, sources: sourcesOf[s.record_id] ?? {}, completed: completed.has(s.record_id) ? { form_version: 2, seconds: 700, verify: false } : null,
         missing: [], compared: compare(s.record_id), ai: { allowed: true, suggestion: extractions[s.record_id] ?? null }, position: index + 1, total: sources.length,
         previous: sources[index - 1]?.record_id ?? null, next: sources[index + 1]?.record_id ?? null, next_open: open?.record_id ?? null,
         source_types: context.sourceTypes, terms: context.terms,
       };
     }
-    case "form_value":
+    case "form_value": {
       mine[id] = { ...mine[id], [String(a.field)]: a.value as Value };
+      const own = { ...sourcesOf[id] };
+      if (a.source && a.value !== null) own[String(a.field)] = a.source as { page: number; highlight?: string | null };
+      else delete own[String(a.field)];
+      sourcesOf[id] = own;
       return true;
+    }
     case "ai_extract": {
       const model = readMockSettings().settings.ai.model || "gpt-5-mini";
       const pages = (a.pages as string[]) ?? [];

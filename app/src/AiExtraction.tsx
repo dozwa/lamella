@@ -19,7 +19,7 @@ export type ExtractionState =
 
 const same = (a: FormValue | undefined, b: FormValue) => JSON.stringify(a ?? null) === JSON.stringify(b);
 
-export function ExtractionDialog({ reviewId, state, model, fields, values, busy, onApply, onClose, onRetry }: {
+export function ExtractionDialog({ reviewId, state, model, fields, values, busy, onApply, onClose, onRetry, onQuote }: {
   reviewId: string;
   state: ExtractionState;
   /** Das eingestellte Modell, solange noch keine Antwort da ist. */
@@ -32,6 +32,8 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
   onApply: (suggestion: Extraction, keys: string[]) => void;
   onClose: () => void;
   onRetry: () => void;
+  /** Zeigt eine Belegstelle im Volltext; der Dialog schließt dafür, der Vorschlag bleibt offen. */
+  onQuote?: (quote: string, page: number | null) => void;
 }) {
   const suggestion = state.step === "done" ? state.suggestion : null;
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
@@ -112,11 +114,23 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
                 </span>
                 <span className="ai-value">{showValue(item.value)}</span>
                 {open && own !== null && !same(own, item.value) && <span className="muted">{t("Bisher eingetragen: {value}", { value: showValue(own) })}</span>}
-                {item.quote && (
+                {item.quote && (onQuote ? (
+                  <button
+                    type="button"
+                    className="link ai-quote"
+                    title={t("Im Volltext zeigen")}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onQuote(item.quote, item.page);
+                    }}
+                  >
+                    „{item.quote}“{item.page !== null && <em> {t("S. {page}", { page: item.page })}</em>} ↗
+                  </button>
+                ) : (
                   <span className="ai-quote">
                     „{item.quote}“{item.page !== null && <em> {t("S. {page}", { page: item.page })}</em>}
                   </span>
-                )}
+                ))}
               </span>
             </label>
           );

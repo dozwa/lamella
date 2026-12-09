@@ -1192,8 +1192,13 @@ pub async fn form_confirm(state: State<'_, AppState>, review_id: String, form_id
 }
 
 #[tauri::command]
-pub async fn form_stage(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<FormStageView> {
-    open(&state, &review_id)?.form_stage(&uuid(&stage_id)?).map_err(err)
+pub async fn form_stage(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    rounds: Option<bool>,
+) -> Res<FormStageView> {
+    open(&state, &review_id)?.form_stage_in(&uuid(&stage_id)?, rounds.unwrap_or(false)).map_err(err)
 }
 
 #[tauri::command]
@@ -1206,7 +1211,8 @@ pub async fn form_entry(
     open(&state, &review_id)?.form_entry(&uuid(&stage_id)?, &record_id).map_err(err)
 }
 
-/// Hält den Wert eines Feldes fest. `false`, wenn er schon so dastand.
+/// Hält den Wert eines Feldes fest, optional mit der Stelle im Volltext (`{page, highlight?}`).
+/// `false`, wenn er schon so dastand.
 #[tauri::command]
 pub async fn form_value(
     state: State<'_, AppState>,
@@ -1215,8 +1221,11 @@ pub async fn form_value(
     record_id: String,
     field: String,
     value: Value,
+    source: Option<Value>,
 ) -> Res<bool> {
-    open(&state, &review_id)?.record_form_value(&uuid(&stage_id)?, &record_id, &field, &value).map_err(err)
+    open(&state, &review_id)?
+        .record_form_value_from(&uuid(&stage_id)?, &record_id, &field, &value, source.as_ref())
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -1244,12 +1253,17 @@ pub async fn form_consensus(
 }
 
 #[tauri::command]
-pub async fn form_frequencies(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<Vec<Frequency>> {
-    open(&state, &review_id)?.form_frequencies(&uuid(&stage_id)?).map_err(err)
+pub async fn form_frequencies(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    rounds: Option<bool>,
+) -> Res<Vec<Frequency>> {
+    open(&state, &review_id)?.form_frequencies_in(&uuid(&stage_id)?, rounds.unwrap_or(false)).map_err(err)
 }
 
 /// Schreibt die Tabelle (`table`) oder die Häufigkeiten (`frequencies`) einer Formular-Stufe als CSV oder
-/// beides als JSON (`json`).
+/// beides als JSON (`json`); mit `rounds` über alle Runden der Station.
 #[tauri::command]
 pub async fn form_export(
     state: State<'_, AppState>,
@@ -1257,8 +1271,10 @@ pub async fn form_export(
     stage_id: String,
     kind: String,
     path: String,
+    rounds: Option<bool>,
 ) -> Res<()> {
-    let file = open(&state, &review_id)?.form_file(&uuid(&stage_id)?, &kind).map_err(err)?;
+    let file =
+        open(&state, &review_id)?.form_file_in(&uuid(&stage_id)?, &kind, rounds.unwrap_or(false)).map_err(err)?;
     std::fs::write(path, file.content).map_err(err)
 }
 

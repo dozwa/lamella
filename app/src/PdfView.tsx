@@ -2,7 +2,7 @@
 // ist: Markierungen stehen im Log des Reviews und liegen als eigene Ebene über der Seite.
 // Den Inhalt liefert der Rust-Kern nach Prüfung von Pfad und Prüfsumme; die WebView liest keine Datei selbst.
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { getDocument, GlobalWorkerOptions, TextLayer } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
@@ -104,6 +104,48 @@ function locate(page: PageText, pos: number, end: boolean): { node: Node; offset
   return null;
 }
 
+/**
+ * Text für den Vergleich mit einem Zitat: klein, ohne Leerraum, ohne Trennstrich am Zeilenende und mit
+ * einfachen Anführungszeichen. `map` nennt zu jedem Zeichen die Stelle im Original. So findet sich eine
+ * Belegstelle auch dann, wenn die Textebene anders umbricht oder Leerzeichen fehlen.
+ */
+export function foldQuote(text: string): { text: string; map: number[] } {
+  let out = "";
+  const map: number[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (/\s/.test(c) || c === "\u00ad") continue;
+    if ((c === "-" || c === "\u2010") && /^\s*\n/.test(text.slice(i + 1, i + 4))) continue;
+    const plain = c.replace(/[„“”«»]/g, '"').replace(/[‚‘’‹›]/g, "'").replace(/[‐‑–—]/g, "-").toLowerCase();
+    for (const p of plain) {
+      out += p;
+      map.push(i);
+    }
+  }
+  return { text: out, map };
+}
+
+/** Stelle eines Zitats in einem Text, in Zeichen des Originals; erst das ganze Zitat, dann sein Anfang. */
+export function findIn(text: string, quote: string): { start: number; end: number } | null {
+  const hay = foldQuote(text);
+  const needle = foldQuote(quote).text;
+  if (needle.length < 4) return null;
+  for (const wanted of [needle, needle.slice(0, 60), needle.slice(0, 30)]) {
+    if (wanted.length < 4) continue;
+    const at = hay.text.indexOf(wanted);
+    if (at >= 0) return { start: hay.map[at], end: hay.map[at + wanted.length - 1] + 1 };
+  }
+  return null;
+}
+
+/** Eine gesuchte Stelle im Volltext, etwa die Belegstelle eines KI-Vorschlags. */
+interface Seek {
+  page: number;
+  text: string;
+  /** Zählt bei jeder Suche hoch, damit dieselbe Stelle erneut aufblitzt. */
+  id: number;
+}
+
 /** Ein Treffer des Begriffsverzeichnisses auf einer Seite, als Rechtecke je Zeile. */
 interface TermMark {
   rects: HighlightRect[];
@@ -111,7 +153,7 @@ interface TermMark {
   word: string;
 }
 
-function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms }: {
+function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms, seek }: {
   doc: PDFDocumentProxy;
   n: number;
   scale: number;
@@ -123,8 +165,12 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms }: {
   /** Die Markierung, zu der gerade gesprungen wurde. */
   flash: string;
   terms?: PdfTerms;
+  /** Gesuchte Stelle, wenn sie auf dieser Seite liegt. */
+  seek: Seek | null;
 }) {
   const holder = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(0);
+  const [seekRects, setSeekRects] = useState<HighlightRect[]>([]);
   const content = useRef<HTMLDivElement>(null);
   const current = useRef(query);
   const [visible, setVisible] = useState(false);
@@ -209,6 +255,7 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms }: {
       mark(text, current.current);
       const items = source.items.filter((item) => "str" in item) as { str: string; hasEOL: boolean }[];
       pageTextRef.current = pageText(layer, items);
+      setReady((r) => r + 1);
       void drawTerms();
     })().catch(() => undefined); // abgebrochenes Rendern beim Weiterblättern ist kein Fehler
     return () => {
@@ -222,6 +269,33 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms }: {
   }, [visible, doc, n, scale, drawTerms]);
 
   useEffect(() => mark(holder.current?.querySelector(".textLayer") ?? null, query), [query]);
+
+  // Eine gesuchte Stelle blitzt kurz auf, sobald die Textebene der Seite steht.
+  useEffect(() => {
+    const page = pageTextRef.current;
+    const element = holder.current;
+    if (!seek || !page || !element) return;
+    const at = findIn(page.text, seek.text);
+    const from = at && locate(page, at.start, false);
+    const to = at && locate(page, at.end, true);
+    if (!from || !to) return;
+    const range = document.createRange();
+    try {
+      range.setStart(from.node, from.offset);
+      range.setEnd(to.node, to.offset);
+    } catch {
+      return;
+    }
+    const rects = lineRects(Array.from(range.getClientRects()), element.getBoundingClientRect());
+    setSeekRects(rects);
+    element.querySelector(".pdf-seek")?.scrollIntoView({ block: "center" });
+    const timer = window.setTimeout(() => setSeekRects([]), 2600);
+    return () => window.clearTimeout(timer);
+  }, [seek, ready]);
+
+  useEffect(() => {
+    if (seekRects.length > 0) holder.current?.querySelector(".pdf-seek")?.scrollIntoView({ block: "center" });
+  }, [seekRects]);
   useEffect(() => {
     drawTerms().catch(() => setTermMarks([]));
   }, [terms?.on, terms?.find, drawTerms]);
@@ -260,6 +334,9 @@ function PdfPage({ doc, n, scale, base, query, root, marks, flash, terms }: {
             {mark.note && <span className={`pdf-mark-note mark-${mark.color}`} style={{ left: percent(mark.rects[0][0]), top: percent(mark.rects[0][1]) }} />}
           </React.Fragment>
         ))}
+        {seekRects.map(([x, y, w, h], i) => (
+          <span key={`seek-${i}`} className="pdf-seek" style={{ left: percent(x), top: percent(y), width: percent(w), height: percent(h) }} />
+        ))}
       </div>
     </div>
   );
@@ -284,7 +361,13 @@ function Swatches({ value, onPick }: { value?: string; onPick: (color: string) =
 }
 
 /** Kommentar, Farbe und Löschen zu einer Markierung. Der Kommentar wird beim Verlassen des Feldes gespeichert. */
-function MarkEditor({ mark, at, marks, onClose }: { mark: Highlight; at: { x: number; y: number }; marks: Marks; onClose: () => void }) {
+function MarkEditor({ mark, at, marks, take, onClose }: {
+  mark: Highlight;
+  at: { x: number; y: number };
+  marks: Marks;
+  take?: QuoteTarget;
+  onClose: () => void;
+}) {
   const [note, setNote] = useState(mark.note);
   const [copied, setCopied] = useState(false);
   const saved = useRef(mark.note);
@@ -329,6 +412,11 @@ function MarkEditor({ mark, at, marks, onClose }: { mark: Highlight; at: { x: nu
         mark.note && <p className="mark-note">{mark.note}</p>
       )}
       <div className="mark-actions">
+        {mark.text && take && (
+          <button className="small primary" onClick={() => void save().then(() => take.onTake(mark)).then(onClose)}>
+            {t("In „{field}“ übernehmen", { field: take.label })}
+          </button>
+        )}
         {mark.text && (
           <button className="small" onClick={() => navigator.clipboard.writeText(mark.text).then(() => setCopied(true)).catch(() => undefined)}>
             {copied ? t("Kopiert") : t("Zitat kopieren")}
@@ -339,6 +427,26 @@ function MarkEditor({ mark, at, marks, onClose }: { mark: Highlight; at: { x: nu
       </div>
     </div>
   );
+}
+
+/** Feld, in das der Text einer Markierung übernommen werden kann. */
+export interface QuoteTarget {
+  label: string;
+  onTake: (mark: Highlight) => void | Promise<void>;
+}
+
+/** Was eine Seite mit dem Leser von außen tun kann. */
+export interface PdfHandle {
+  /** Ob das Dokument geladen ist. */
+  ready: () => boolean;
+  goTo: (page: number) => void;
+  /** Springt zu einer Markierung; `false`, wenn sie nicht eingezeichnet ist. */
+  showMark: (id: string) => boolean;
+  /**
+   * Sucht ein Zitat, zuerst auf der genannten Seite, dann im ganzen Dokument, springt hin und lässt es
+   * aufblitzen. Ohne Fund springt der Leser nur auf die Seite; dann `false`.
+   */
+  findQuote: (page: number | null, text: string) => Promise<boolean>;
 }
 
 /** Eine Auswahl im Text, die noch keine Markierung ist. */
@@ -366,14 +474,16 @@ export async function pdfPages(data: ArrayBuffer): Promise<string[]> {
   }
 }
 
-export function PdfView({ load, onExternal, marks, terms }: {
+export const PdfView = forwardRef<PdfHandle, {
   load: () => Promise<ArrayBuffer>;
   onExternal?: () => void;
   /** Markierungen zu diesem Volltext; ohne Angabe ist der Leser eine reine Vorschau. */
   marks?: Marks;
   /** Begriffe des Verzeichnisses als eigene Ebene; ein Klick darauf zeigt die Definition. */
   terms?: PdfTerms;
-}) {
+  /** Feld, in das der Text einer Markierung übernommen werden kann. */
+  take?: QuoteTarget;
+}>(function PdfView({ load, onExternal, marks, terms, take }, ref) {
   const scroller = useRef<HTMLDivElement>(null);
   const texts = useRef<string[] | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -390,6 +500,9 @@ export function PdfView({ load, onExternal, marks, terms }: {
   const [editing, setEditing] = useState<{ id: string; actor: string; x: number; y: number } | null>(null);
   const [listed, setListed] = useState(false);
   const [flash, setFlash] = useState("");
+  const [seek, setSeek] = useState<Seek | null>(null);
+  const [notice, setNotice] = useState("");
+  const pagesText = useRef<string[] | null>(null);
   const [term, setTerm] = useState<{ word: string; kind: Hit["kind"]; term: string | null; at: { x: number; y: number } } | null>(null);
   const all = marks?.items ?? [];
   const drawn = all.filter((mark) => !mark.stale);
@@ -404,7 +517,9 @@ export function PdfView({ load, onExternal, marks, terms }: {
     setQuery("");
     setInput("");
     setPage(1);
+    setSeek(null);
     texts.current = null;
+    pagesText.current = null;
     (async () => {
       const data = await load();
       if (stale) return;
@@ -598,6 +713,48 @@ export function PdfView({ load, onExternal, marks, terms }: {
     window.setTimeout(() => setFlash(""), 1400);
   }
 
+  /** Text jeder Seite wie in der Textebene: Stücke aneinander, Zeilenende als Umbruch. */
+  async function allPages(): Promise<string[]> {
+    if (pagesText.current || !doc) return pagesText.current ?? [];
+    const out: string[] = [];
+    for (let n = 1; n <= doc.numPages; n += 1) {
+      const content = await (await doc.getPage(n)).getTextContent();
+      out.push(content.items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : "")).join(""));
+    }
+    pagesText.current = out;
+    return out;
+  }
+
+  function say(text: string) {
+    setNotice(text);
+    window.setTimeout(() => setNotice(""), 3000);
+  }
+
+  useImperativeHandle(ref, () => ({
+    ready: () => doc !== null,
+    goTo,
+    showMark: (id: string) => {
+      const mark = drawn.find((m) => m.id === id);
+      if (!mark) return false;
+      showMark(mark);
+      return true;
+    },
+    findQuote: async (wanted: number | null, text: string) => {
+      if (!doc) return false;
+      const pages = await allPages();
+      const order = [...pages.keys()].map((i) => i + 1);
+      if (wanted && wanted >= 1 && wanted <= pages.length) order.unshift(wanted);
+      const hit = order.find((n) => findIn(pages[n - 1] ?? "", text) !== null);
+      const target = hit ?? (wanted && wanted <= pages.length ? wanted : null);
+      if (target) {
+        goTo(target);
+        setSeek((old) => ({ page: target, text, id: (old?.id ?? 0) + 1 }));
+      }
+      if (!hit) say(t("Stelle nicht gefunden; der Leser zeigt die genannte Seite."));
+      return hit !== undefined;
+    },
+  }));
+
   if (error) return <div className="pdf-view"><Banner kind="error">{error}</Banner></div>;
 
   return (
@@ -635,7 +792,19 @@ export function PdfView({ load, onExternal, marks, terms }: {
           aria-label={t("Volltext")}
         >
           {doc && Array.from({ length: doc.numPages }, (_, i) => (
-            <PdfPage key={i + 1} doc={doc} n={i + 1} scale={scale} base={base} query={query} root={scroller} marks={drawn.filter((mark) => mark.page === i + 1)} flash={flash} terms={terms} />
+            <PdfPage
+              key={i + 1}
+              doc={doc}
+              n={i + 1}
+              scale={scale}
+              base={base}
+              query={query}
+              root={scroller}
+              marks={drawn.filter((mark) => mark.page === i + 1)}
+              flash={flash}
+              terms={terms}
+              seek={seek?.page === i + 1 ? seek : null}
+            />
           ))}
         </div>
         {marks && listed && (
@@ -646,15 +815,22 @@ export function PdfView({ load, onExternal, marks, terms }: {
               </p>
             )}
             {all.map((mark) => (
-              <button key={`${mark.actor_id}-${mark.id}`} className="mark-item" onClick={() => showMark(mark)} disabled={mark.stale}>
-                <span className="mark-who">
-                  <span className={`mark-dot mark-${mark.color}`} />
-                  {t("S. {page}", { page: mark.page })}{!mark.mine && ` · ${mark.name}`}
-                  {mark.stale && <span className="mark-stale" title={t("Diese Markierung gehört zu einer früheren Datei und wird nicht eingezeichnet.")}>{t("andere Datei")}</span>}
-                </span>
-                {mark.text && <span className="mark-quote">{mark.text}</span>}
-                {mark.note && <span className="mark-note">{mark.note}</span>}
-              </button>
+              <div key={`${mark.actor_id}-${mark.id}`} className="mark-row">
+                <button className="mark-item" onClick={() => showMark(mark)} disabled={mark.stale}>
+                  <span className="mark-who">
+                    <span className={`mark-dot mark-${mark.color}`} />
+                    {t("S. {page}", { page: mark.page })}{!mark.mine && ` · ${mark.name}`}
+                    {mark.stale && <span className="mark-stale" title={t("Diese Markierung gehört zu einer früheren Datei und wird nicht eingezeichnet.")}>{t("andere Datei")}</span>}
+                  </span>
+                  {mark.text && <span className="mark-quote">{mark.text}</span>}
+                  {mark.note && <span className="mark-note">{mark.note}</span>}
+                </button>
+                {take && mark.text && (
+                  <button className="small mark-take" onClick={() => void take.onTake(mark)} title={t("In „{field}“ übernehmen", { field: take.label })}>
+                    {t("In „{field}“ übernehmen", { field: take.label })}
+                  </button>
+                )}
+              </div>
             ))}
           </aside>
         )}
@@ -666,7 +842,8 @@ export function PdfView({ load, onExternal, marks, terms }: {
         </div>
       )}
       {term && terms && <TermPopover {...term} glossary={terms.glossary} onClose={() => setTerm(null)} />}
-      {edited && editing && marks && <MarkEditor key={`${edited.actor_id}-${edited.id}`} mark={edited} at={editing} marks={marks} onClose={() => setEditing(null)} />}
+      {edited && editing && marks && <MarkEditor key={`${edited.actor_id}-${edited.id}`} mark={edited} at={editing} marks={marks} take={take} onClose={() => setEditing(null)} />}
+      {notice && <div className="pdf-notice" role="status">{notice}</div>}
     </div>
   );
-}
+});

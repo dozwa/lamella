@@ -483,19 +483,20 @@ impl Review {
             let def = parts.fields().iter().find(|f| f.key == *key);
             let def = def.ok_or_else(|| invalid(tr!("Dieses Feld gibt es im Formular nicht.")))?;
             check_value(def, &proposed.value).map_err(invalid)?;
-            values.push((*key, &proposed.value));
+            values.push((*key, &proposed.value, proposed.page));
         }
         let mut changed = 0;
-        for (key, value) in values {
+        for (key, value, page) in values {
             if parts.values.value_of(&record, &me, key) != *value {
-                self.append(
-                    "FormValueRecorded",
-                    Some(*stage_id),
-                    json!({
-                        "record_id": record, "field": key, "group_index": 0, "value": value,
-                        "form_version": parts.form.current().version,
-                    }),
-                )?;
+                let mut payload = json!({
+                    "record_id": record, "field": key, "group_index": 0, "value": value,
+                    "form_version": parts.form.current().version,
+                });
+                // Die Seite der Belegstelle; die Seiten des Prompts folgen den Seiten des PDFs.
+                if let Some(page) = page.filter(|p| *p >= 1) {
+                    payload["source"] = json!({ "page": page });
+                }
+                self.append("FormValueRecorded", Some(*stage_id), payload)?;
                 changed += 1;
             }
         }

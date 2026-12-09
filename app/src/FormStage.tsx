@@ -18,16 +18,18 @@ import {
   FormStageView,
   FormValue,
   Frequency,
+  Highlight,
   gateText,
   MineStatus,
   SchemaElement,
   showValue,
   term,
+  ValueSource,
 } from "./api";
 import { ExtractionDialog, ExtractionLine, ExtractionState } from "./AiExtraction";
 import { requestId } from "./AiSuggestion";
 import { useHighlights } from "./highlights";
-import { pdfPages, PdfView } from "./PdfView";
+import { PdfHandle, pdfPages, PdfView } from "./PdfView";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
@@ -74,16 +76,18 @@ export function FormStagePage() {
   const [frequencies, setFrequencies] = useState<Frequency[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Tabelle, Häufigkeiten und Export über alle Runden der Station statt nur über diese Stufe.
+  const [rounds, setRounds] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const loaded = await api.formStage(reviewId, stageId);
+      const loaded = await api.formStage(reviewId, stageId, rounds);
       setView(loaded);
-      setFrequencies(loaded.stage.blind_active ? [] : await api.formFrequencies(reviewId, stageId));
+      setFrequencies(loaded.stage.blind_active ? [] : await api.formFrequencies(reviewId, stageId, rounds));
     } catch (e) {
       setError(errorText(e));
     }
-  }, [reviewId, stageId]);
+  }, [reviewId, stageId, rounds]);
   useEffect(() => {
     load();
   }, [load]);
@@ -115,7 +119,7 @@ export function FormStagePage() {
   // Die Seite zeigt dann keinen eigenen Fortschritt und führt zu den Abweichungen statt zum Extrahieren.
   const watching = !stage.blind_active && rows.length > 0 && rows.every((r) => (r.mine === "open" || r.mine === "other") && r.status !== null && r.status !== "open");
   const firstConflict = rows.find((r) => r.status === "conflict");
-  const entry = (recordId: string) => `/reviews/${reviewId}/forms/${stageId}/${recordId}`;
+  const entry = (recordId: string, stage = stageId) => `/reviews/${reviewId}/forms/${stage}/${recordId}`;
 
   async function unblind() {
     const ok = await ask(t("Danach sehen alle, die ein neues Paket bekommen, die Werte der anderen. Das lässt sich nicht zurücknehmen."), {
@@ -145,10 +149,11 @@ export function FormStagePage() {
   }
 
   async function exportFile(kind: "table" | "frequencies" | "json") {
-    const name = kind === "table" ? t("extraktion-tabelle.csv") : kind === "frequencies" ? t("extraktion-haeufigkeiten.csv") : t("extraktion.json");
+    const base = kind === "table" ? t("extraktion-tabelle.csv") : kind === "frequencies" ? t("extraktion-haeufigkeiten.csv") : t("extraktion.json");
+    const name = rounds ? base.replace(/\.(csv|json)$/, `-${t("alle-runden")}.$1`) : base;
     const format = kind === "json" ? "json" : "csv";
     const path = await save({ defaultPath: await inFolder("export", name, reviewId), filters: [{ name: format.toUpperCase(), extensions: [format] }] });
-    if (path) await run(() => api.exportForm(reviewId, stageId, kind, path), kind === "json" ? t("JSON gespeichert.") : t("CSV gespeichert."));
+    if (path) await run(() => api.exportForm(reviewId, stageId, kind, path, rounds), kind === "json" ? t("JSON gespeichert.") : t("CSV gespeichert."));
   }
 
   return (
@@ -211,12 +216,28 @@ export function FormStagePage() {
 
       <SubsetsGroup reviewId={reviewId} stageId={stageId} units={sources} onChange={load} stamp={view} />
 
+      {view.rounds.length > 1 && (
+        <div className="form-scope">
+          <Segmented
+            label={t("Umfang")}
+            value={rounds ? "rounds" : "stage"}
+            onChange={(value) => setRounds(value === "rounds")}
+            options={[
+              { value: "stage", label: t("Diese Runde") },
+              { value: "rounds", label: t("Alle Runden der Station") },
+            ]}
+          />
+          {rounds && <span className="muted small-text">{t("Je Quelle gilt ihre späteste Runde. Tabelle, Häufigkeiten und Export folgen dieser Wahl.")}</span>}
+        </div>
+      )}
+
       <Group title={sources} footer={stage.blind_active ? t("Verblindet: Die Tabelle zeigt nur deine eigenen Werte.") : t("Gültige Werte nach dem Abgleich. Rot markierte Felder weichen ab und sind zu klären.")}>
         <div className="form-table-wrap">
           <table className="table form-table">
             <thead>
               <tr>
                 <th>{t("Quelle")}</th>
+                {view.all_rounds && <th>{t("Runde")}</th>}
                 <th>{t("Dein Stand")}</th>
                 {!stage.blind_active && <th>{t("Abgleich")}</th>}
                 {form.fields.map((f) => <th key={f.key}>{f.label}</th>)}
@@ -224,15 +245,17 @@ export function FormStagePage() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.record_id} className="form-row" onClick={() => navigate(entry(row.record_id))}>
+                <tr key={row.record_id} className="form-row" onClick={() => navigate(entry(row.record_id, row.stage_id ?? stageId))}>
                   <td className="form-source">
-                    <Link to={entry(row.record_id)}>{row.title || t("(ohne Titel)")}</Link>
+                    <Link to={entry(row.record_id, row.stage_id ?? stageId)}>{row.title || t("(ohne Titel)")}</Link>
                     <div className="muted small-text">
                       {[row.authors.split(";")[0], row.year, row.label, typeLabel(view.source_types, row.source_type), row.subset !== null ? t("Teilmenge {n}", { n: row.subset }) : null, row.n_records > 1 ? t("{n} Einträge", { n: row.n_records }) : null].filter(Boolean).join(" · ")}
                     </div>
                   </td>
+                  {view.all_rounds && <td className="num">{row.round ?? ""}</td>}
                   <td>{watching ? <span className="muted">–</span> : <Pill tone={MINE_TONE[row.mine]}>{MINE_LABEL[row.mine]}</Pill>}</td>
                   {row.status && <td><Pill tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Pill>{row.n_completed !== null && <span className="muted small-text"> {row.n_completed}×</span>}</td>}
+                  {!row.status && !stage.blind_active && <td><Pill tone="violet"><Icon name="lock" size={11} /> {t("verblindet")}</Pill></td>}
                   {row.cells.map((cell) => (
                     <td key={cell.field} className={`form-cell c-${cell.status}`} title={cell.status === "differs" ? cell.values.map((g) => `${g.name}: ${showValue(g.value) || t("leer")}`).join("\n") : undefined}>
                       {cell.status === "differs" ? t("weicht ab") : showValue(cell.value)}
@@ -268,11 +291,13 @@ export function FormStagePage() {
 // ---------------------------------------------------------------- Eingabe
 
 /** Eingabe eines Feldes. Geschrieben wird beim Verlassen des Feldes, bei Auswahlen sofort. */
-function FieldInput({ field, value, disabled, onCommit }: {
+function FieldInput({ field, value, disabled, onCommit, onFocus }: {
   field: FormField;
   value: FormValue;
   disabled: boolean;
   onCommit: (value: FormValue) => void;
+  /** Ein Text- oder Zitatfeld hat den Fokus bekommen; dorthin geht der Text einer Markierung. */
+  onFocus?: () => void;
 }) {
   const [text, setText] = useState(showValue(value));
   useEffect(() => setText(showValue(value)), [value]);
@@ -321,7 +346,18 @@ function FieldInput({ field, value, disabled, onCommit }: {
     case "decimal":
       return <input id={id} className="narrow-input" inputMode="decimal" placeholder={t("z. B. 12,5")} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={() => onCommit(text.trim() || null)} />;
     default:
-      return <textarea id={id} rows={field.type === "quote" ? 3 : 2} placeholder={field.type === "quote" ? t("Wörtliche Stelle mit Seitenangabe") : undefined} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={() => onCommit(text.trim() || null)} />;
+      return (
+        <textarea
+          id={id}
+          rows={field.type === "quote" ? 3 : 2}
+          placeholder={field.type === "quote" ? t("Wörtliche Stelle; eine Markierung im Volltext lässt sich übernehmen") : undefined}
+          value={text}
+          disabled={disabled}
+          onFocus={onFocus}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => onCommit(text.trim() || null)}
+        />
+      );
   }
 }
 
@@ -379,6 +415,14 @@ export function FormEntryPage() {
   const pdfTerms = usePdfTerms(reviewId, stageId, glossary, layout.highlight);
   const [ai, setAi] = useState<ExtractionState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sources, setSources] = useState<Record<string, ValueSource>>({});
+  // Das zuletzt fokussierte Text- oder Zitatfeld: Dorthin geht der Text einer Markierung.
+  const [active, setActive] = useState<string | null>(null);
+  // Eine Stelle, die der Leser zeigen soll, sobald der Volltext geladen ist.
+  const [jump, setJump] = useState<{ page: number | null; text: string; highlight: string | null } | null>(null);
+  const pdf = useRef<PdfHandle>(null);
+  // Schreiben nacheinander: Verlassen eines Feldes und Übernehmen einer Markierung folgen dicht aufeinander.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const started = useRef(Date.now());
   // Die Quelle, die gerade offen ist: Eine Antwort der KI zu einer verlassenen Quelle öffnet keinen Dialog.
   const shown = useRef(recordId);
@@ -391,6 +435,7 @@ export function FormEntryPage() {
       const loaded = await api.formEntry(reviewId, stageId, recordId);
       setEntry(loaded);
       setValues(loaded.values);
+      setSources(loaded.sources ?? {});
       return loaded;
     } catch (e) {
       setError(errorText(e));
@@ -404,6 +449,8 @@ export function FormEntryPage() {
     setNotice("");
     setAi(null);
     setOwn(false);
+    setActive(null);
+    setJump(null);
     started.current = Date.now();
     load().then((loaded) => setReading(loaded?.fulltexts[0] ?? "abstract"));
   }, [load]);
@@ -411,6 +458,30 @@ export function FormEntryPage() {
   const loadFulltext = useCallback(() => api.readFulltext(reviewId, reading), [reviewId, reading]);
   const mayMark = entry !== null && canVote(entry.role) && !entry.stage.closed;
   const marks = useHighlights(reviewId, reading === "abstract" ? null : reading, mayMark ? stageId : null, setError);
+
+  // Eine gewünschte Stelle zeigen, sobald der Leser den Volltext geladen hat.
+  useEffect(() => {
+    if (!jump || reading === "abstract") return;
+    let tries = 0;
+    let stopped = false;
+    const attempt = async () => {
+      if (stopped) return;
+      const viewer = pdf.current;
+      if (viewer?.ready()) {
+        setJump(null);
+        if (jump.highlight && viewer.showMark(jump.highlight)) return;
+        if (jump.text) await viewer.findQuote(jump.page, jump.text);
+        else if (jump.page) viewer.goTo(jump.page);
+        return;
+      }
+      tries += 1;
+      if (tries < 40) window.setTimeout(attempt, 250);
+    };
+    void attempt();
+    return () => {
+      stopped = true;
+    };
+  }, [jump, reading]);
 
   if (!entry) return error ? <Banner kind="error">{error}</Banner> : null;
   const { stage, form, record, compared } = entry;
@@ -425,13 +496,46 @@ export function FormEntryPage() {
   const missing = form.fields.filter((f) => f.required && (values[f.key] ?? null) === null);
   const mayResolve = compared !== null && canVote(entry.role) && !stage.closed;
 
-  async function commit(field: FormField, value: FormValue) {
+  /** Schreibt einen Wert. Ohne neue Stelle behält ein Wert die bisherige; ein leerer Wert hat keine. */
+  function commit(field: FormField, value: FormValue, source?: ValueSource | null) {
     setError("");
-    try {
-      if (await api.formValue(reviewId, stageId, recordId, field.key, value)) setValues((old) => ({ ...old, [field.key]: value }));
-    } catch (e) {
-      setError(errorText(e));
-    }
+    const from = value === null ? null : source === undefined ? (sources[field.key] ?? null) : source;
+    const run = queue.current.then(async () => {
+      try {
+        if (await api.formValue(reviewId, stageId, recordId, field.key, value, from)) {
+          setValues((old) => ({ ...old, [field.key]: value }));
+          setSources((old) => {
+            const next = { ...old };
+            if (from) next[field.key] = from;
+            else delete next[field.key];
+            return next;
+          });
+        }
+      } catch (e) {
+        setError(errorText(e));
+      }
+    });
+    queue.current = run;
+    return run;
+  }
+
+  /** Übernimmt den Text einer Markierung in das zuletzt fokussierte Text- oder Zitatfeld. */
+  async function takeQuote(mark: Highlight) {
+    const field = entry?.form.fields.find((f) => f.key === active);
+    if (!field || !mark.text) return;
+    // Was im Feld steht, auch wenn es noch nicht gespeichert ist.
+    const box = document.getElementById(`field-${field.key}`) as HTMLTextAreaElement | null;
+    const before = (box?.value ?? showValue(values[field.key] ?? null)).trim();
+    const value = before ? `${before}\n${mark.text}` : mark.text;
+    if (mode === "verify") await resolve(field, value);
+    else await commit(field, value, { page: mark.page, highlight: mark.id });
+    setNotice(t("Markierung in „{field}“ übernommen.", { field: field.label }));
+  }
+
+  /** Zeigt die Stelle eines Wertes oder eines Zitats im Volltext. */
+  function show(page: number | null, text: string, highlight: string | null) {
+    if (reading === "abstract" && entry?.fulltexts[0]) setReading(entry.fulltexts[0]);
+    setJump({ page, text, highlight });
   }
 
   async function resolve(field: FormField, value: FormValue) {
@@ -508,6 +612,8 @@ export function FormEntryPage() {
     }
   }
 
+  const target = form.fields.find((f) => f.key === active);
+  const takeTarget = target && (mode === "extract" || (mode === "verify" && mayResolve)) ? { label: target.label, onTake: takeQuote } : undefined;
   const aiOn = settings.ai.enabled && entry.ai.allowed && mode === "extract" && entry.fulltexts.length > 0;
   const tabs = [{ value: "abstract", label: t("Titel und Abstract") }, ...entry.fulltexts.map((id, i) => ({ value: id, label: entry.fulltexts.length > 1 ? t("Volltext {n}", { n: i + 1 }) : t("Volltext") }))];
   let group = "";
@@ -547,6 +653,10 @@ export function FormEntryPage() {
             setAi(null);
           }}
           onRetry={askAi}
+          onQuote={(quote, page) => {
+            setAi(null);
+            show(page, quote, null);
+          }}
         />
       )}
 
@@ -559,7 +669,14 @@ export function FormEntryPage() {
             </div>
           )}
           {reading !== "abstract" ? (
-            <PdfView load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, reading).catch((e) => setError(errorText(e)))} />
+            <PdfView
+              ref={pdf}
+              load={loadFulltext}
+              marks={marks}
+              terms={pdfTerms}
+              take={takeTarget}
+              onExternal={() => api.openFulltext(reviewId, reading).catch((e) => setError(errorText(e)))}
+            />
           ) : (
             <div className={`reading${layout.highlight ? "" : " no-highlight"}`}>
               {all.map((r, i) => (
@@ -607,9 +724,28 @@ export function FormEntryPage() {
                 <div className="form-field">
                   <label htmlFor={`field-${field.key}`} id={`field-${field.key}-label`}>
                     {field.label}{field.required && <span className="required" title={t("Pflichtfeld")}> *</span>}
+                    {mode === "extract" && sources[field.key] && entry.fulltexts.length > 0 && (
+                      <button
+                        type="button"
+                        className="small field-source"
+                        title={t("Stelle im Volltext zeigen")}
+                        onClick={() => show(sources[field.key].page, showValue(values[field.key] ?? null), sources[field.key].highlight ?? null)}
+                      >
+                        {t("S. {page}", { page: sources[field.key].page })} ↗
+                      </button>
+                    )}
                   </label>
                   {field.description && <p className="muted small-text">{field.description}</p>}
-                  <FieldInput field={field} value={shown} disabled={mode !== "extract"} onCommit={(value) => commit(field, value)} />
+                  <FieldInput
+                    field={field}
+                    value={shown}
+                    disabled={mode !== "extract"}
+                    onCommit={(value) => void commit(field, value)}
+                    onFocus={field.type === "text" || field.type === "quote" ? () => setActive(field.key) : undefined}
+                  />
+                  {active === field.key && takeTarget && (marks?.items.length ?? 0) > 0 && reading !== "abstract" && (
+                    <p className="muted small-text">{t("Markierungen im Volltext lassen sich in dieses Feld übernehmen.")}</p>
+                  )}
                   {cell && (cell.status === "differs" || cell.status === "consensus" || (mayResolve && mode === "verify")) && (
                     <CellCompare field={field} cell={cell} mayResolve={mayResolve} onResolve={(value) => resolve(field, value)} />
                   )}

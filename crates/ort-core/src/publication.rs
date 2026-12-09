@@ -107,6 +107,10 @@ fn count_quotes(events: &[Event]) -> i64 {
             "FullTextHighlightAdded" if !e.payload_str("text").unwrap_or_default().trim().is_empty() => {
                 highlights.extend(e.payload_str("highlight").map(|h| (e.actor_id, h.to_string())));
             }
+            // Ein Wert mit Stelle im Volltext kann wörtlich aus der Quelle stammen.
+            "FormValueRecorded" if e.payload.get("source").is_some_and(|s| !s.is_null()) => {
+                quotes += i64::from(filled(e.payload.get("value")));
+            }
             "AiExtractionReceived" => {
                 let fields = e.payload.get("fields").and_then(Value::as_object);
                 quotes += fields.into_iter().flat_map(|f| f.values()).filter(|f| filled(f.get("quote"))).count() as i64;

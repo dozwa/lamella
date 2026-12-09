@@ -1456,4 +1456,17 @@ export const en = {
   "Vormerken": "Select",
   "Wähle einen Begriff aus der Liste.": "Choose a term from the list.",
   "Weitere Bezeichnungen": "Other labels",
+  // Volltext und Formularfeld, Tabelle über alle Runden
+  "Im Volltext zeigen": "Show in the full text",
+  "Wörtliche Stelle; eine Markierung im Volltext lässt sich übernehmen": "Verbatim passage; a highlight in the full text can be taken over",
+  "Markierung in „{field}“ übernommen.": "Highlight taken over into “{field}”.",
+  "Stelle im Volltext zeigen": "Show the passage in the full text",
+  "Markierungen im Volltext lassen sich in dieses Feld übernehmen.": "Highlights in the full text can be taken over into this field.",
+  "In „{field}“ übernehmen": "Take over into “{field}”",
+  "Stelle nicht gefunden; der Leser zeigt die genannte Seite.": "Passage not found; the reader shows the page named.",
+  "alle-runden": "all-rounds",
+  "Runde": "Round",
+  "Diese Runde": "This round",
+  "Alle Runden der Station": "All rounds of the station",
+  "Je Quelle gilt ihre späteste Runde. Tabelle, Häufigkeiten und Export folgen dieser Wahl.": "For each source its latest round counts. Table, frequencies and export follow this choice.",
 } satisfies Record<string, Entry>;

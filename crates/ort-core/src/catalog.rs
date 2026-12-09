@@ -991,6 +991,7 @@ fn form_value_recorded(p: &Value) -> Check {
     integer(p, "group_index", 0)?;
     integer(p, "form_version", 1)?;
     forms::check_shape(p.get("value").unwrap_or(&Value::Null))?;
+    optional(p, "source", |p, key| forms::check_source(&p[key]))?;
     optional(p, "note", is_text)
 }
 

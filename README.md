@@ -204,7 +204,10 @@ in der Veröffentlichung oder der Registrierung genannt sein.
   bleiben die alten Markierungen in der Liste und werden nicht mehr eingezeichnet. Im Reiter „Volltexte“ sind
   Markierungen nur zu sehen. Die Farben haben keine feste Bedeutung. Markieren setzt eine Textebene voraus;
   in gescannten PDFs ohne Texterkennung gibt es nichts auszuwählen. „Zitat kopieren“ legt den markierten Text
-  in die Zwischenablage, ein Feld des Formulars füllt er noch nicht von selbst.
+  in die Zwischenablage. Beim Extrahieren übernimmt „In „…“ übernehmen“ den Text in das zuletzt gewählte Text-
+  oder Zitatfeld; der Wert merkt sich Seite und Markierung, „S. n ↗“ neben dem Feld springt dorthin. Auch die
+  Belegstellen eines KI-Vorschlags springen in den Volltext; die Stelle wird ohne Leerraum, Trennstriche und Art
+  der Anführungszeichen gesucht, ohne Fund zeigt der Leser die genannte Seite.
 - **Rückmeldung:** „Fehler melden“ in der Seitenleiste öffnet auf jeder Seite einen Dialog für einen Fehler oder
   einen Wunsch, wahlweise per E-Mail oder über GitHub. Die App sendet nichts selbst: Sie öffnet einen Entwurf im
   Mailprogramm oder das ausgefüllte Formular für ein neues Issue im Browser (dort ist ein GitHub-Konto nötig);
@@ -253,8 +256,9 @@ in der Veröffentlichung oder der Registrierung genannt sein.
 - **Charting:** Jeder Wert ist ein eigenes Ereignis, geschrieben beim Verlassen des Feldes. Eine Formular-Stufe
   arbeitet immer mit der neuesten Formularversion; ein Feld behält seinen Typ über alle Versionen. Beim Einlesen
   wird geprüft, ob ein Wert zum Feld passt, nicht ob beim Abschluss alle Pflichtfelder gefüllt waren; fehlende
-  Pflichtfelder hält das Gate der Station auf. Wiederholbare Gruppen (Arm, Zeitpunkt) gibt es noch nicht. Tabelle
-  und Häufigkeiten gelten je Stufe, nicht über alle Runden einer Station. Reviews, die vor diesem Stand mit der
+  Pflichtfelder hält das Gate der Station auf. Wiederholbare Gruppen (Arm, Zeitpunkt) gibt es noch nicht. Tabelle,
+  Häufigkeiten und Export gelten wahlweise je Stufe oder über alle Runden der Station mit demselben Formular; dann
+  gilt je Quelle die späteste Runde, und die Spalten folgen der neuesten Formularversion. Reviews, die vor diesem Stand mit der
   JBI-Vorlage angelegt wurden, haben für die Charting-Stationen kein Gate im Log; das Charting geht dort trotzdem.
 - **Sprachen:** Die App spricht Deutsch und Englisch (britisch). Die Sprache ist eine Einstellung der Person
   (Auswahl in den Einstellungen, sonst die Sprache des Systems) und steht nie im Log. Übersetzt wird, was

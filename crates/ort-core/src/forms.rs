@@ -208,6 +208,25 @@ pub fn show(value: &Value) -> String {
     }
 }
 
+/// Stelle im Volltext, aus der ein Wert stammt: `{page}` und optional `highlight` (ID einer Markierung).
+pub fn check_source(source: &Value) -> Check {
+    let Some(map) = source.as_object() else {
+        return Err(tr!("Die Quelle eines Wertes nennt Seite und Markierung."));
+    };
+    if !map.get("page").and_then(Value::as_i64).is_some_and(|p| p >= 1) {
+        return Err(tr!("Die Quelle eines Wertes nennt keine gültige Seite."));
+    }
+    match map.get("highlight") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(id)) if Uuid::parse_str(id).is_ok() => {}
+        Some(_) => return Err(tr!("Die Quelle eines Wertes nennt keine gültige Markierung.")),
+    }
+    if map.keys().any(|k| k != "page" && k != "highlight") {
+        return Err(tr!("Die Quelle eines Wertes nennt nur Seite und Markierung."));
+    }
+    Ok(())
+}
+
 /// Platz eines Wertes: das Feld, bei wiederholten Gruppen mit Index.
 fn slot(field: &str, group_index: i64) -> String {
     match group_index {
@@ -340,6 +359,8 @@ pub struct Completion {
 pub struct FormState {
     /// (Eintrag, Person) → Platz → Wert; Leeres fehlt.
     pub values: BTreeMap<(String, Uuid), BTreeMap<String, Value>>,
+    /// (Eintrag, Person) → Platz → Stelle im Volltext (`{page, highlight?}`), aus der der Wert stammt.
+    pub sources: BTreeMap<(String, Uuid), BTreeMap<String, Value>>,
     pub completed: BTreeMap<(String, Uuid), Completion>,
     /// (Eintrag, Platz) → geklärter Wert; `null` heißt „geklärt: leer“.
     pub consensus: BTreeMap<(String, String), Value>,
@@ -392,8 +413,15 @@ impl FormState {
             match e.event_type.as_str() {
                 "FormValueRecorded" => {
                     let Some(place) = place() else { continue };
+                    let value = value();
+                    let source = e.payload.get("source").filter(|s| !s.is_null() && !value.is_null());
+                    let sources = state.sources.entry(key.clone()).or_default();
+                    match source {
+                        Some(source) => drop(sources.insert(place.clone(), source.clone())),
+                        None => drop(sources.remove(&place)),
+                    }
                     let own = state.values.entry(key).or_default();
-                    match value() {
+                    match value {
                         Value::Null => drop(own.remove(&place)),
                         value => drop(own.insert(place, value)),
                     }
@@ -535,6 +563,9 @@ pub struct FormRow {
     pub n_completed: Option<usize>,
     /// Je Feld der geltenden Version; verblindet nur die eigenen Werte.
     pub cells: Vec<Cell>,
+    /// Runde und Stufe der Zeile; nur in der Tabelle über alle Runden.
+    pub round: Option<i64>,
+    pub stage_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -544,6 +575,18 @@ pub struct FormCounts {
     pub conflict: usize,
     pub incomplete: usize,
     pub done: usize,
+}
+
+impl FormCounts {
+    fn add(&mut self, status: &str) {
+        match status {
+            "open" => self.open += 1,
+            "extracted" => self.extracted += 1,
+            "conflict" => self.conflict += 1,
+            "incomplete" => self.incomplete += 1,
+            _ => self.done += 1,
+        }
+    }
 }
 
 /// Mittlere Zeit je Quelle, nach Quellenart.
@@ -560,6 +603,10 @@ pub struct FormStageView {
     pub role: String,
     pub form: FormRef,
     pub rows: Vec<FormRow>,
+    /// Ob die Zeilen aus allen Runden der Station stammen.
+    pub all_rounds: bool,
+    /// Runden der Station mit demselben Formular.
+    pub rounds: Vec<i64>,
     /// Quellen, bei denen von dieser Person nichts mehr gebraucht wird.
     pub mine_done: usize,
     /// Fertige Quellen dieser Person, denen Pflichtfelder der geltenden Version fehlen.
@@ -595,6 +642,8 @@ pub struct FormEntryView {
     pub mode: &'static str,
     /// Eigene Werte je Feld.
     pub values: BTreeMap<String, Value>,
+    /// Stelle im Volltext je Feld, wenn der eigene Wert aus einer Markierung oder einem KI-Vorschlag stammt.
+    pub sources: BTreeMap<String, Value>,
     pub completed: Option<EntryCompletion>,
     /// Namen der Pflichtfelder, die noch leer sind.
     pub missing: Vec<String>,
@@ -650,8 +699,10 @@ pub(crate) struct StageSummary {
     pub form_name: String,
     pub form_version: i64,
     pub confirmed: bool,
-    /// Felder der geltenden Version.
+    /// Felder der Version, mit der die Stufe lief.
     pub fields: Vec<Field>,
+    /// Spalten von `rows.values`: Felder der neuesten Version des Formulars.
+    pub columns: Vec<Field>,
     pub n_sources: i64,
     /// Fehlt wie die Zahl der Personen, solange die Stufe verblindet ist.
     pub counts: Option<FormCounts>,
@@ -936,14 +987,101 @@ impl Review {
         Ok(compared)
     }
 
+    /// Runden der Station dieser Stufe, die mit demselben Formular arbeiten, nach Runde geordnet.
+    fn round_stages(&self, stage: &StageState) -> Result<Vec<StageState>> {
+        let workflow = self.workflow()?;
+        let station = workflow.station_of(stage).map(|s| s.key.clone());
+        let mut out: Vec<StageState> = self
+            .stage_states(&self.state()?)?
+            .into_iter()
+            .filter(|s| s.config.form_id == stage.config.form_id)
+            .filter(|s| workflow.station_of(s).map(|x| x.key.clone()) == station)
+            .collect();
+        out.sort_by_key(|s| (s.config.round, s.config.id));
+        if out.is_empty() {
+            out.push(stage.clone());
+        }
+        Ok(out)
+    }
+
     /// Tabelle einer Formular-Stufe: Zeilen sind Quellen, Spalten die Felder der geltenden Version.
     /// Solange die Stufe verblindet ist, stehen darin nur die eigenen Werte.
     pub fn form_stage(&self, stage_id: &Uuid) -> Result<FormStageView> {
+        self.form_stage_in(stage_id, false)
+    }
+
+    /// Wie [`Review::form_stage`]; mit `rounds` stehen darin die Quellen aller Runden der Station, die mit
+    /// demselben Formular arbeiten. Für eine Quelle gilt ihre späteste Runde. Spalten sind die Felder der
+    /// geltenden Version; Werte werden über den Schlüssel des Feldes zugeordnet.
+    pub fn form_stage_in(&self, stage_id: &Uuid, rounds: bool) -> Result<FormStageView> {
         let parts = self.form_parts(stage_id, &ROLES)?;
-        let me = self.me.actor_id;
-        let blind = parts.stage.blind_active();
         let studies = self.studies()?;
         let template = self.workflow()?.template.localized();
+        let all = self.round_stages(&parts.stage)?;
+        let round_list: Vec<i64> = all.iter().map(|s| s.config.round).collect();
+        let (rows, counts, times) = match rounds {
+            false => self.stage_rows(&parts, &studies, None)?,
+            true => {
+                let mut latest: BTreeMap<Uuid, FormRow> = BTreeMap::new();
+                let mut order: Vec<Uuid> = Vec::new();
+                let mut times: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+                for stage in &all {
+                    let other = match stage.config.id == *stage_id {
+                        true => None,
+                        false => Some(self.form_parts(&stage.config.id, &ROLES)?),
+                    };
+                    let (rows, _, t) = self.stage_rows(other.as_ref().unwrap_or(&parts), &studies, Some(stage))?;
+                    for (key, (n, sum)) in t {
+                        let entry = times.entry(key).or_default();
+                        *entry = (entry.0 + n, entry.1 + sum);
+                    }
+                    for row in rows {
+                        if !latest.contains_key(&row.record_id) {
+                            order.push(row.record_id);
+                        }
+                        latest.insert(row.record_id, row);
+                    }
+                }
+                let rows: Vec<FormRow> = order.iter().filter_map(|id| latest.remove(id)).collect();
+                let mut counts = FormCounts::default();
+                for status in rows.iter().filter_map(|r| r.status) {
+                    counts.add(status);
+                }
+                (rows, counts, times)
+            }
+        };
+        let blind = parts.stage.blind_active();
+        Ok(FormStageView {
+            mine_done: rows.iter().filter(|r| r.mine == "completed").count(),
+            todo: rows.iter().filter(|r| r.mine == "todo").count(),
+            counts: (!blind).then_some(counts),
+            times: times
+                .into_iter()
+                .map(|(source_type, (n, sum))| TimeRow { source_type, n, seconds: sum / n.max(1) })
+                .collect(),
+            stage: stage_view(&parts.stage),
+            form: parts.form_ref(),
+            role: parts.role,
+            rows,
+            all_rounds: rounds,
+            rounds: round_list,
+            members: self.members()?,
+            source_types: template.source_types,
+            terms: template.terms,
+        })
+    }
+
+    /// Zeilen, Zählung und Zeiten einer Stufe. Mit `round` tragen die Zeilen die Runde.
+    #[allow(clippy::type_complexity)]
+    fn stage_rows(
+        &self,
+        parts: &Parts,
+        studies: &Studies,
+        round: Option<&StageState>,
+    ) -> Result<(Vec<FormRow>, FormCounts, BTreeMap<String, (i64, i64)>)> {
+        let me = self.me.actor_id;
+        let blind = parts.stage.blind_active();
+        let stage_id = &parts.stage.config.id;
         let mut rows = Vec::new();
         let mut counts = FormCounts::default();
         let mut times: BTreeMap<String, (i64, i64)> = BTreeMap::new();
@@ -951,15 +1089,9 @@ impl Review {
             let id = assignment.record_id;
             let record = id.to_string();
             let Some(row) = self.store.record(&id)? else { continue };
-            let (label, records, source_type) = unit_of(&studies, &id);
+            let (label, records, source_type) = unit_of(studies, &id);
             let compared = parts.compare(&record);
-            match compared.status {
-                "open" => counts.open += 1,
-                "extracted" => counts.extracted += 1,
-                "conflict" => counts.conflict += 1,
-                "incomplete" => counts.incomplete += 1,
-                _ => counts.done += 1,
-            }
+            counts.add(compared.status);
             let timed =
                 parts.values.completed.iter().filter(|((r, a), c)| *r == record && !c.verify && (!blind || *a == me));
             for seconds in timed.filter_map(|(_, c)| c.seconds) {
@@ -992,24 +1124,11 @@ impl Review {
                 status: (!blind).then_some(compared.status),
                 n_completed: (!blind).then_some(compared.n_completed),
                 cells,
+                round: round.map(|s| s.config.round),
+                stage_id: round.map(|s| s.config.id),
             });
         }
-        Ok(FormStageView {
-            mine_done: rows.iter().filter(|r| r.mine == "completed").count(),
-            todo: rows.iter().filter(|r| r.mine == "todo").count(),
-            counts: (!blind).then_some(counts),
-            times: times
-                .into_iter()
-                .map(|(source_type, (n, sum))| TimeRow { source_type, n, seconds: sum / n.max(1) })
-                .collect(),
-            stage: stage_view(&parts.stage),
-            form: parts.form_ref(),
-            role: parts.role,
-            rows,
-            members: self.members()?,
-            source_types: template.source_types,
-            terms: template.terms,
-        })
+        Ok((rows, counts, times))
     }
 
     /// Eine Quelle mit den eigenen Werten; nach dem Entblinden auch mit dem Abgleich je Feld.
@@ -1053,6 +1172,7 @@ impl Review {
             mode,
             ai,
             values: parts.values.values.get(&key).cloned().unwrap_or_default(),
+            sources: parts.values.sources.get(&key).cloned().unwrap_or_default(),
             completed: parts.values.completed.get(&key).map(|c| EntryCompletion {
                 form_version: c.form_version,
                 seconds: c.seconds,
@@ -1083,6 +1203,23 @@ impl Review {
 
     /// Hält den Wert eines Feldes fest. Gibt `false` zurück, wenn er schon so dastand.
     pub fn record_form_value(&self, stage_id: &Uuid, record_id: &str, field: &str, value: &Value) -> Result<bool> {
+        self.record_form_value_from(stage_id, record_id, field, value, None)
+    }
+
+    /// Wie [`Review::record_form_value`], mit der Stelle im Volltext, aus der der Wert stammt
+    /// (`{page, highlight?}`); ohne Stelle fällt eine frühere weg.
+    pub fn record_form_value_from(
+        &self,
+        stage_id: &Uuid,
+        record_id: &str,
+        field: &str,
+        value: &Value,
+        source: Option<&Value>,
+    ) -> Result<bool> {
+        let source = source.filter(|s| !s.is_null());
+        if let Some(source) = source {
+            check_source(source).map_err(invalid)?;
+        }
         let parts = self.form_parts(stage_id, &WRITE_ROLES)?;
         if parts.stage.closed {
             return Err(conflict(tr!("Die Stufe ist geschlossen.")));
@@ -1098,17 +1235,19 @@ impl Review {
         let def = def.ok_or_else(|| invalid(tr!("Dieses Feld gibt es im Formular nicht.")))?;
         let value = normal(value);
         check_value(def, &value).map_err(invalid)?;
-        if parts.values.value_of(&record, &me, field) == value {
+        let source = source.filter(|_| !value.is_null());
+        let before = parts.values.sources.get(&(record.clone(), me)).and_then(|s| s.get(field));
+        if parts.values.value_of(&record, &me, field) == value && before == source {
             return Ok(false);
         }
-        self.append(
-            "FormValueRecorded",
-            Some(*stage_id),
-            json!({
-                "record_id": record, "field": field, "group_index": 0, "value": value,
-                "form_version": parts.form.current().version,
-            }),
-        )?;
+        let mut payload = json!({
+            "record_id": record, "field": field, "group_index": 0, "value": value,
+            "form_version": parts.form.current().version,
+        });
+        if let Some(source) = source {
+            payload["source"] = source.clone();
+        }
+        self.append("FormValueRecorded", Some(*stage_id), payload)?;
         Ok(true)
     }
 
@@ -1195,21 +1334,15 @@ impl Review {
         let assignments = self.store.assignments(Some(&stage.config.id))?;
         let version = parts.version_used();
         for assignment in &assignments {
-            let compared = parts.compare_with(&assignment.record_id.to_string(), &version.fields);
-            match compared.status {
-                "open" => counts.open += 1,
-                "extracted" => counts.extracted += 1,
-                "conflict" => counts.conflict += 1,
-                "incomplete" => counts.incomplete += 1,
-                _ => counts.done += 1,
-            }
+            let record = assignment.record_id.to_string();
+            let compared = parts.compare_with(&record, &version.fields);
+            counts.add(compared.status);
+            // Werte je Feld der geltenden Version, über den Schlüssel: Runden mit älteren Versionen
+            // verschieben so keine Spalten.
+            let values = || parts.compare(&record).cells.iter().map(cell_text).collect();
             rows.push(match blind {
                 true => SummaryRow { record_id: assignment.record_id, status: "blind", values: Vec::new() },
-                false => SummaryRow {
-                    record_id: assignment.record_id,
-                    status: compared.status,
-                    values: compared.cells.iter().map(cell_text).collect(),
-                },
+                false => SummaryRow { record_id: assignment.record_id, status: compared.status, values: values() },
             });
         }
         let people: BTreeSet<Uuid> = parts.values.completed.keys().map(|(_, actor)| *actor).collect();
@@ -1219,6 +1352,7 @@ impl Review {
             form_version: current.version,
             confirmed: parts.form.confirmed,
             fields: current.fields.clone(),
+            columns: parts.fields().to_vec(),
             n_sources: assignments.len() as i64,
             counts: (!blind).then_some(counts),
             n_people: if blind { None } else { Some(people.len() as i64) },
@@ -1277,55 +1411,46 @@ impl Review {
 
     /// Häufigkeiten je Auswahlfeld über die gültigen Werte. Erst nach dem Entblinden.
     pub fn form_frequencies(&self, stage_id: &Uuid) -> Result<Vec<Frequency>> {
-        let parts = self.form_parts(stage_id, &ROLES)?;
-        if parts.stage.blind_active() {
+        self.form_frequencies_in(stage_id, false)
+    }
+
+    /// Wie [`Review::form_frequencies`]; mit `rounds` über alle Runden der Station. Quellen aus einer
+    /// verblindeten Runde zählen nicht.
+    pub fn form_frequencies_in(&self, stage_id: &Uuid, rounds: bool) -> Result<Vec<Frequency>> {
+        let view = self.form_stage_in(stage_id, rounds)?;
+        if view.stage.blind_active {
             return Err(forbidden(tr!("Die Stufe ist verblindet. Ausgewertet wird erst nach dem Entblinden.")));
         }
-        let compared: Vec<Compared> = self
-            .store
-            .assignments(Some(stage_id))?
-            .into_iter()
-            .map(|a| parts.compare(&a.record_id.to_string()))
-            .collect();
-        let mut out = Vec::new();
-        for (index, field) in parts.fields().iter().enumerate().filter(|(_, f)| f.has_options()) {
-            let mut counts: Vec<OptionCount> =
-                field.options.iter().map(|o| OptionCount { option: o.clone(), n: 0 }).collect();
-            let (mut n_empty, mut n_open) = (0, 0);
-            for cell in compared.iter().filter_map(|c| c.cells.get(index)) {
-                let chosen: Vec<&str> = match &cell.value {
-                    Value::String(s) => vec![s.as_str()],
-                    Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
-                    _ => Vec::new(),
-                };
-                match (cell.status, chosen.is_empty()) {
-                    ("differs", _) => n_open += 1,
-                    (_, true) => n_empty += 1,
-                    _ => {}
-                }
-                for option in chosen {
-                    match counts.iter_mut().find(|c| c.option == option) {
-                        Some(count) => count.n += 1,
-                        // Werte aus einer früheren Version der Auswahl bleiben sichtbar.
-                        None => counts.push(OptionCount { option: option.to_string(), n: 1 }),
-                    }
-                }
-            }
-            out.push(Frequency { field: field.key.clone(), label: field.label.clone(), counts, n_empty, n_open });
-        }
-        Ok(out)
+        Ok(frequencies(&view))
     }
 
     /// Tabelle (`table`) oder Häufigkeiten (`frequencies`) einer Stufe als CSV, oder beides samt Formular
     /// als JSON (`json`). Im JSON stehen die Werte unter dem Schlüssel des Feldes und behalten ihren Typ.
     pub fn form_file(&self, stage_id: &Uuid, kind: &str) -> Result<FormFile> {
+        self.form_file_in(stage_id, kind, false)
+    }
+
+    /// Wie [`Review::form_file`]; mit `rounds` über alle Runden der Station. Eine Quelle aus einer
+    /// verblindeten Runde steht mit dem Stand `blind` und ohne Werte darin.
+    pub fn form_file_in(&self, stage_id: &Uuid, kind: &str, rounds: bool) -> Result<FormFile> {
+        if !["table", "frequencies", "json"].contains(&kind) {
+            return Err(invalid(tr!("Unbekannte Datei.")));
+        }
+        let view = self.form_stage_in(stage_id, rounds)?;
+        if view.stage.blind_active {
+            return Err(forbidden(tr!("Die Stufe ist verblindet. Exportiert wird erst nach dem Entblinden.")));
+        }
+        let name = |base: &str, ext: &str| match rounds {
+            true => format!("{base}-alle-runden.{ext}"),
+            false => format!("{base}.{ext}"),
+        };
         if kind == "json" {
-            return self.form_json(stage_id);
+            return Ok(FormFile { filename: name("extraktion", "json"), content: self.form_json(&view)? });
         }
         let line = |cells: Vec<String>| cells.iter().map(|c| csv_field(c)).collect::<Vec<_>>().join(",") + "\n";
         if kind == "frequencies" {
             let mut content = line(vec!["field".into(), "label".into(), "value".into(), "n".into()]);
-            for f in self.form_frequencies(stage_id)? {
+            for f in frequencies(&view) {
                 for count in &f.counts {
                     content += &line(vec![f.field.clone(), f.label.clone(), count.option.clone(), count.n.to_string()]);
                 }
@@ -1333,19 +1458,15 @@ impl Review {
                 content +=
                     &line(vec![f.field.clone(), f.label.clone(), tr!("(Abweichung offen)"), f.n_open.to_string()]);
             }
-            return Ok(FormFile { filename: "extraktion-haeufigkeiten.csv".into(), content });
-        }
-        if kind != "table" {
-            return Err(invalid(tr!("Unbekannte Datei.")));
-        }
-        let view = self.form_stage(stage_id)?;
-        if view.stage.blind_active {
-            return Err(forbidden(tr!("Die Stufe ist verblindet. Exportiert wird erst nach dem Entblinden.")));
+            return Ok(FormFile { filename: name("extraktion-haeufigkeiten", "csv"), content });
         }
         let type_label =
             |key: &str| view.source_types.iter().find(|t| t.key == key).map_or(key.to_string(), |t| t.label.clone());
         let mut head: Vec<String> =
             ["nr", "record_id", "authors", "year", "title", "bundle", "source_type", "status"].map(String::from).into();
+        if rounds {
+            head.push("round".into());
+        }
         head.extend(view.form.fields.iter().map(|f| f.label.clone()));
         let mut content = line(head);
         for (index, row) in view.rows.iter().enumerate() {
@@ -1357,19 +1478,21 @@ impl Review {
                 row.title.clone(),
                 row.label.clone(),
                 type_label(&row.source_type),
-                row.status.unwrap_or_default().to_string(),
+                row.status.unwrap_or("blind").to_string(),
             ];
-            cells.extend(row.cells.iter().map(cell_text));
+            if rounds {
+                cells.push(row.round.map(|r| r.to_string()).unwrap_or_default());
+            }
+            match row.status {
+                Some(_) => cells.extend(row.cells.iter().map(cell_text)),
+                None => cells.extend(view.form.fields.iter().map(|_| String::new())),
+            }
             content += &line(cells);
         }
-        Ok(FormFile { filename: "extraktion-tabelle.csv".into(), content })
+        Ok(FormFile { filename: name("extraktion-tabelle", "csv"), content })
     }
 
-    fn form_json(&self, stage_id: &Uuid) -> Result<FormFile> {
-        let view = self.form_stage(stage_id)?;
-        if view.stage.blind_active {
-            return Err(forbidden(tr!("Die Stufe ist verblindet. Exportiert wird erst nach dem Entblinden.")));
-        }
+    fn form_json(&self, view: &FormStageView) -> Result<String> {
         let rows: Vec<Value> = view
             .rows
             .iter()
@@ -1377,7 +1500,7 @@ impl Review {
             .map(|(index, row)| {
                 let mut values = serde_json::Map::new();
                 let mut differences = serde_json::Map::new();
-                for cell in &row.cells {
+                for cell in row.cells.iter().filter(|_| row.status.is_some()) {
                     values.insert(cell.field.clone(), cell.value.clone());
                     if cell.status == "differs" {
                         differences.insert(cell.field.clone(), json!(cell.values));
@@ -1386,20 +1509,52 @@ impl Review {
                 json!({
                     "nr": index + 1, "record_id": row.record_id, "authors": row.authors, "year": row.year,
                     "title": row.title, "bundle": row.label, "source_type": row.source_type,
-                    "status": row.status, "values": values, "differences": differences,
+                    "status": row.status.unwrap_or("blind"), "round": row.round,
+                    "values": values, "differences": differences,
                 })
             })
             .collect();
         let file = json!({
             "review": { "id": view.stage.review_id, "title": self.state()?.title },
             "stage": { "id": view.stage.id, "name": view.stage.name, "closed": view.stage.closed },
+            "all_rounds": view.all_rounds,
             "form": { "id": view.form.id, "name": view.form.name, "version": view.form.version, "fields": view.form.fields },
             "sources": rows,
-            "frequencies": self.form_frequencies(stage_id)?,
+            "frequencies": frequencies(view),
         });
-        let content = serde_json::to_string_pretty(&file).unwrap_or_default() + "\n";
-        Ok(FormFile { filename: "extraktion.json".into(), content })
+        Ok(serde_json::to_string_pretty(&file).unwrap_or_default() + "\n")
     }
+}
+
+/// Häufigkeiten je Auswahlfeld über die Zeilen einer Tabelle; Zeilen ohne Stand (verblindet) zählen nicht.
+fn frequencies(view: &FormStageView) -> Vec<Frequency> {
+    let mut out = Vec::new();
+    for (index, field) in view.form.fields.iter().enumerate().filter(|(_, f)| f.has_options()) {
+        let mut counts: Vec<OptionCount> =
+            field.options.iter().map(|o| OptionCount { option: o.clone(), n: 0 }).collect();
+        let (mut n_empty, mut n_open) = (0, 0);
+        for cell in view.rows.iter().filter(|r| r.status.is_some()).filter_map(|r| r.cells.get(index)) {
+            let chosen: Vec<&str> = match &cell.value {
+                Value::String(s) => vec![s.as_str()],
+                Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
+            match (cell.status, chosen.is_empty()) {
+                ("differs", _) => n_open += 1,
+                (_, true) => n_empty += 1,
+                _ => {}
+            }
+            for option in chosen {
+                match counts.iter_mut().find(|c| c.option == option) {
+                    Some(count) => count.n += 1,
+                    // Werte aus einer früheren Version der Auswahl bleiben sichtbar.
+                    None => counts.push(OptionCount { option: option.to_string(), n: 1 }),
+                }
+            }
+        }
+        out.push(Frequency { field: field.key.clone(), label: field.label.clone(), counts, n_empty, n_open });
+    }
+    out
 }
 
 #[cfg(test)]

@@ -1634,7 +1634,7 @@ fn extraction_ai_text(data: &Data, label: &str, chart: &ChartStation, limitation
 /// Formular-Station, die alle Quellen bearbeitet; für eine Quelle gilt ihre späteste Runde.
 fn table_rows<'a>(data: &'a Data, charting: &[ChartStation]) -> (Vec<Field>, Vec<TableRow<'a>>) {
     let main = charting.iter().rev().find(|c| !is_sample(c.station));
-    let fields = main.and_then(|c| c.stages.last()).map(|(_, s)| s.fields.clone()).unwrap_or_default();
+    let fields = main.and_then(|c| c.stages.last()).map(|(_, s)| s.columns.clone()).unwrap_or_default();
     let mut found: BTreeMap<Uuid, (&'static str, Vec<String>)> = BTreeMap::new();
     for (_, summary) in main.into_iter().flat_map(|c| &c.stages) {
         for row in &summary.rows {

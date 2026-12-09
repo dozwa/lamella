@@ -1211,5 +1211,9 @@
   "Diesen Thesaurus kennt die App nicht.": "The app does not know this thesaurus.",
   "Der Server meldet einen Fehler ({}).": "The server reports an error ({}).",
   "Der Server antwortet nicht: {}": "The server does not answer: {}",
-  "Herunterladen fehlgeschlagen: {}": "Download failed: {}"
+  "Herunterladen fehlgeschlagen: {}": "Download failed: {}",
+  "Die Quelle eines Wertes nennt Seite und Markierung.": "The source of a value names a page and a highlight.",
+  "Die Quelle eines Wertes nennt keine gültige Seite.": "The source of a value names no valid page.",
+  "Die Quelle eines Wertes nennt keine gültige Markierung.": "The source of a value names no valid highlight.",
+  "Die Quelle eines Wertes nennt nur Seite und Markierung.": "The source of a value names only a page and a highlight."
 }
