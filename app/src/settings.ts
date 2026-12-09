@@ -99,7 +99,7 @@ export interface ProjectView {
   fulltext_folder: string | null;
 }
 
-export const ACCENTS = ["system", "blue", "purple", "pink", "red", "orange", "green", "graphite"] as const;
+export const ACCENTS = ["system", "purple", "pink", "red", "orange", "green", "graphite"] as const;
 export const PROJECT_COLORS = ["blue", "purple", "pink", "red", "orange", "yellow", "green", "gray"] as const;
 
 export const DEFAULTS: Settings = {

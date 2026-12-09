@@ -25,14 +25,14 @@ export function RecordView({ record, hits, glossary, large = false, showSource =
   large?: boolean;
   showSource?: boolean;
 }) {
-  const meta = (showSource ? [record.authors, record.journal, record.year] : [record.year]).filter(Boolean).join(" · ");
+  const meta = (showSource ? [record.authors, record.journal, record.year] : [record.year]).filter(Boolean).join(", ");
   return (
     <article className={large ? "record record-large" : "record"}>
       <h2>{record.title ? <TermText text={record.title} hits={hits?.title} glossary={glossary} /> : t("(ohne Titel)")}</h2>
       <p className="record-meta">
         {meta}
         {record.doi && showSource && (
-          <> · <button className="link" onClick={() => api.openUrl(`https://doi.org/${record.doi}`)}>doi:{record.doi}</button></>
+          <>, <button className="link" onClick={() => api.openUrl(`https://doi.org/${record.doi}`)}>doi:{record.doi}</button></>
         )}
       </p>
       {record.abstract ? (
@@ -306,7 +306,7 @@ export function StagePage() {
             ? t("Du hast noch keine Teilmenge. Übernimm unten eine.")
             : t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })}
         />
-        {a && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)} · ${a.percent.n_items} ${records}`} />}
+        {a && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />}
         {a && <Stat label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />}
         {!a && <Stat label={t("Konflikte")} value={<Icon name="lock" size={20} />} detail={t("sichtbar nach dem Entblinden")} />}
       </div>
@@ -377,7 +377,7 @@ export function StagePage() {
             <tbody>
               {a.cohen_pairs.map((p) => (
                 <tr key={`${p.rater_a}-${p.rater_b}`}>
-                  <td>{p.rater_a} · {p.rater_b}</td>
+                  <td>{p.rater_a}, {p.rater_b}</td>
                   <td className="num">{p.n_items}</td>
                   <td className="num">{p.p_o == null ? "–" : formatPercent(p.p_o * 100, 1)}</td>
                   <td className="num">{fmt(p.kappa)}</td>
@@ -405,7 +405,7 @@ export function StagePage() {
                       <strong>{v.name}</strong> <span className={`decision-text d-${v.decision}`}>{DECISION_LABEL[v.decision] ?? v.decision}</span>
                       {v.ai && <span className="ai-mark" title={t("Diese Person hatte zu dem Eintrag einen KI-Vorschlag eingeholt.")}><Icon name="spark" size={11} /> {t("KI-Vorschlag: {decision}", { decision: DECISION_LABEL[v.ai] ?? v.ai })}</span>}
                       {(v.primary_reason || v.reasons.length > 0 || v.note) && (
-                        <small>{[v.primary_reason && t("Hauptgrund {reason}", { reason: v.primary_reason }), v.reasons.join(", "), v.note].filter(Boolean).join(" · ")}</small>
+                        <small>{[v.primary_reason && t("Hauptgrund {reason}", { reason: v.primary_reason }), v.reasons.join(", "), v.note].filter(Boolean).join("; ")}</small>
                       )}
                     </span>
                   </div>

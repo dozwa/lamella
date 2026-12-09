@@ -7,7 +7,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api, errorText, ReviewDetail, TimestampsStatus } from "./api";
 import { t, tn } from "./i18n";
 import { inFolder } from "./settings";
-import { Banner, Group, Icon, Pill, Row } from "./ui";
+import { Banner, Group, Icon, Pill, Row, Working } from "./ui";
 
 /** `2026-12-01T10:00:00Z` → `2026-12-01 10:00:00 UTC`. */
 function utc(time: string): string {
@@ -51,8 +51,9 @@ export function TimestampsGroup({ review }: { review: ReviewDetail }) {
     <>
       <Group
         title={t("Zeitstempel")}
-        footer={t("Die Signaturen im Log belegen, wer etwas entschieden hat; die Zeitangaben stammen von den Rechnern des Teams. Ein Zeitstempeldienst nach RFC 3161 bestätigt von außen, dass der Stand des Logs zu einem Zeitpunkt vorlag. An den Dienst geht nur ein Hash. Geprüft wird die Signatur des Dienstes, nicht, ob sein Zertifikat zu einer vertrauenswürdigen Stelle führt; dafür lässt sich jeder Zeitstempel speichern und mit „openssl ts -verify“ gegen das Wurzelzertifikat des Dienstes prüfen.")}
-        action={status.can_stamp && status.service ? <button className="small primary" disabled={busy} onClick={stampNow}><Icon name="shield" size={13} /> {busy ? t("Stempelt …") : t("Jetzt stempeln")}</button> : undefined}
+        footer={t("Die Signaturen im Log belegen, wer etwas entschieden hat; die Zeitangaben stammen von den Rechnern des Teams. Ein Zeitstempeldienst nach RFC 3161 bestätigt von außen, dass der Stand des Logs zu einem Zeitpunkt vorlag. An den Dienst geht nur ein Hash.")}
+        more={t("Geprüft wird die Signatur des Dienstes, nicht, ob sein Zertifikat zu einer vertrauenswürdigen Stelle führt; dafür lässt sich jeder Zeitstempel speichern und mit „openssl ts -verify“ gegen das Wurzelzertifikat des Dienstes prüfen.")}
+        action={status.can_stamp && status.service ? (busy ? <Working>{t("Stempelt …")}</Working> : <button className="small primary" disabled={busy} onClick={stampNow}><Icon name="shield" size={13} /> {t("Jetzt stempeln")}</button>) : undefined}
       >
         <Row>
           <span className="sync-line">
@@ -76,11 +77,11 @@ export function TimestampsGroup({ review }: { review: ReviewDetail }) {
         {status.stamps.map((s) => (
           <Row key={s.id}>
             <span className="sync-line">
-              <span><code>{utc(s.time)}</code> · {s.tsa}{" "}{s.valid ? <Pill tone="green">{t("passt zum Log")}</Pill> : <Pill tone="red">{t("stimmt nicht")}</Pill>}</span>
+              <span><code>{utc(s.time)}</code>, {s.tsa}{" "}{s.valid ? <Pill tone="green">{t("passt zum Log")}</Pill> : <Pill tone="red">{t("stimmt nicht")}</Pill>}</span>
               <small>
-                {tn("{n} Ereignis", "{n} Ereignisse", s.n_events)} · {tn("{n} Kette", "{n} Ketten", s.n_chains)}
-                {s.n_unchecked > 0 && <> · {tn("{n} Kette fehlt in dieser Datei und ist nicht nachgerechnet", "{n} Ketten fehlen in dieser Datei und sind nicht nachgerechnet", s.n_unchecked)}</>}
-                {s.covers.length > 0 && <> · {t("belegt: {what}", { what: s.covers.join(", ") })}</>}
+                {tn("{n} Ereignis", "{n} Ereignisse", s.n_events)}, {tn("{n} Kette", "{n} Ketten", s.n_chains)}
+                {s.n_unchecked > 0 && <>, {tn("{n} Kette fehlt in dieser Datei und ist nicht nachgerechnet", "{n} Ketten fehlen in dieser Datei und sind nicht nachgerechnet", s.n_unchecked)}</>}
+                {s.covers.length > 0 && <>, {t("belegt: {what}", { what: s.covers.join(", ") })}</>}
               </small>
               {!s.valid && <small className="error-text">{s.problem}</small>}
               {open === s.id && (

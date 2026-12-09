@@ -167,7 +167,7 @@ function ProtocolGroup({ protocol, manage, onRegister, onSave }: {
           <div className="report-file">
             <div>
               <strong>{r ? t("Registriert am {date}: {registry}", { date: formatDate(r.registered_on), registry: r.registry }) : t("Kein Protokoll registriert")}</strong>
-              {r && (r.identifier || r.note) && <span className="muted">{[r.identifier, r.note].filter(Boolean).join(" · ")}</span>}
+              {r && (r.identifier || r.note) && <span className="muted">{[r.identifier, r.note].filter(Boolean).join(", ")}</span>}
               {r && (
                 <span className="muted">
                   {r.corrected
@@ -182,7 +182,7 @@ function ProtocolGroup({ protocol, manage, onRegister, onSave }: {
             <div className="report-file" key={i}>
               <div>
                 <strong>{d.title}</strong>
-                <span className="muted">{formatDate(d.at.slice(0, 10))} · {d.note || t("ohne Begründung")}</span>
+                <span className="muted">{formatDate(d.at.slice(0, 10))}, {d.note || t("ohne Begründung")}</span>
               </div>
               <Pill tone={d.kind === "gate" ? "yellow" : "blue"}>{DEVIATION_LABEL[d.kind] ?? d.kind}</Pill>
             </div>
@@ -256,7 +256,8 @@ function SensitivityGroup({ stations, onSave }: { stations: StationSensitivity[]
     <Group
       title={t("Sensitivität der Auswahlregel")}
       action={<button className="small" onClick={onSave}><Icon name="csv" size={13} /> {t("Speichern")}</button>}
-      footer={t("Nachgerechnet aus den Einzelstimmen, für Einträge mit Entscheidung und mindestens zwei Stimmen. Zu Einträgen, die unter einer anderen Regel weitergekommen wären, gibt es in späteren Stationen keine Stimmen; eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten. Verblindete Stufen fehlen.")}
+      footer={t("Nachgerechnet aus den Einzelstimmen, für Einträge mit Entscheidung und mindestens zwei Stimmen.")}
+        more={t("Zu Einträgen, die unter einer anderen Regel weitergekommen wären, gibt es in späteren Stationen keine Stimmen; eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten. Verblindete Stufen fehlen.")}
     >
       {stations.map((s) => (
         <table className="table ai-evaluation" key={s.station}>
@@ -301,7 +302,8 @@ function AiEvaluationGroup({ evaluation, onSave }: { evaluation: AiEvaluation; o
     <Group
       title={t("KI-Auswertung")}
       action={<button className="small" onClick={onSave}><Icon name="csv" size={13} /> {t("Speichern")}</button>}
-      footer={t("Screening: jeder Vorschlag gegen die finale Entscheidung der Stufe, Intervalle 95 % (Anteile nach Wilson, Kappa und PABAK per Bootstrap). Extraktion: je Feld, was die KI vorschlug, was übernommen und danach noch geändert wurde. Verblindete Stufen fehlen.")}
+      footer={t("Screening: jeder Vorschlag gegen die finale Entscheidung der Stufe, Intervalle 95 % (Anteile nach Wilson, Kappa und PABAK per Bootstrap).")}
+        more={t("Extraktion: je Feld, was die KI vorschlug, was übernommen und danach noch geändert wurde. Verblindete Stufen fehlen.")}
     >
       {evaluation.screening.length > 0 && (
         <table className="table ai-evaluation">
@@ -334,7 +336,7 @@ function AiEvaluationGroup({ evaluation, onSave }: { evaluation: AiEvaluation; o
         <table className="table ai-evaluation" key={`${e.station}-${e.model}`}>
           <thead>
             <tr>
-              <th>{t("{station} · {model}", { station: e.label, model: e.model })}</th>
+              <th>{t("{station}, {model}", { station: e.label, model: e.model })}</th>
               <th>{t("Vorgeschlagen")}</th><th>{t("Übernommen")}</th><th>{t("Danach geändert")}</th>
             </tr>
           </thead>
@@ -355,7 +357,7 @@ function LevelRow({ level, branch }: { level: FlowLevel; branch: boolean }) {
     <tr>
       <th scope="row">
         {level.label}
-        {level.rounds > 1 && <span className="muted"> · {tn("{n} Runde", "{n} Runden", level.rounds)}</span>}
+        {level.rounds > 1 && <span className="muted">, {tn("{n} Runde", "{n} Runden", level.rounds)}</span>}
       </th>
       <td>{level.input}</td>
       <td>{r ? r.unavailable + r.open : "–"}</td>
@@ -468,7 +470,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
           detail={[
             t("{count} {records} bleiben", { count: formatNumber(flow.unique), records: terms.records_term }),
             flow.external_duplicates > 0 ? t("davon {n} vor dem Import", { n: formatNumber(flow.external_duplicates) }) : null,
-          ].filter(Boolean).join(" · ")}
+          ].filter(Boolean).join(", ")}
         />
         <Stat
           label={t("Eingeschlossen")}
@@ -479,7 +481,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
             bundled
               ? tn("{sources}, gebündelt aus {n} Eintrag", "{sources}, gebündelt aus {n} {records}n", nIncluded, { sources: terms.sources_term, records: terms.records_term })
               : "",
-          ].filter(Boolean).join(" · ")}
+          ].filter(Boolean).join(", ")}
         />
       </div>
 
@@ -498,7 +500,8 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
             <button className="small" onClick={() => savePng()}><Icon name="download" size={13} /> {t("Als PNG speichern")}</button>
           </span>
         }
-        footer={t("Eine Ebene ist eine Station mit allen Runden; für einen Eintrag gilt die letzte Runde. Stichproben wie der Pilot sortieren nichts aus und stehen deshalb nicht im Diagramm. Einträge in einer verblindeten Stufe zählen als offen.")}
+        footer={t("Eine Ebene ist eine Station mit allen Runden; für einen Eintrag gilt die letzte Runde.")}
+        more={t("Stichproben wie der Pilot sortieren nichts aus und stehen deshalb nicht im Diagramm. Einträge in einer verblindeten Stufe zählen als offen.")}
       >
         {/* Das SVG baut der Kern; Texte aus dem Review sind dort maskiert. */}
         <div className="flow-diagram" dangerouslySetInnerHTML={{ __html: report.svg }} />
@@ -557,7 +560,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
                 record: terms.record_term,
                 records: terms.records_term,
               })}
-              {flow.source_types.length > 0 && ` · ${flow.source_types.map((type) => `${type.label}: ${type.n}`).join(", ")}`}
+              {flow.source_types.length > 0 && `, ${flow.source_types.map((type) => `${type.label}: ${type.n}`).join(", ")}`}
             </span>
           </div>
           <button className="small" disabled={!hasLevels} onClick={() => saveFile("sources")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
@@ -567,7 +570,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
             <strong>{t("Tabelle der eingeschlossenen {sources}", { sources: terms.sources_term })}</strong>
             <span className="muted">
               {t("CSV, je {source} eine Zeile mit den gültigen Werten aus dem Formular", { source: terms.source_term })}
-              {" · "}
+              {", "}
               {report.table.n_fields > 0
                 ? tn("{charted} von {total} extrahiert und abgeglichen, {n} Feld", "{charted} von {total} extrahiert und abgeglichen, {n} Felder", report.table.n_fields, {
                     charted: report.table.n_charted,
@@ -629,7 +632,8 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
       {report.overlap && (
         <Group
           title={t("Überschneidung der Primärstudien")}
-          footer={t("Aus den Primärstudien je abgeglichenem Review. CCA (corrected covered area) nach Pieper et al. 2014: bis 5 % leicht, bis 10 % mäßig, bis 15 % hoch, darüber sehr hoch. Dieselbe Studie zählt nur, wenn sie in allen Reviews gleich geschrieben ist.")}
+          footer={t("Aus den Primärstudien je abgeglichenem Review.")}
+        more={t("CCA (corrected covered area) nach Pieper et al. 2014: bis 5 % leicht, bis 10 % mäßig, bis 15 % hoch, darüber sehr hoch. Dieselbe Studie zählt nur, wenn sie in allen Reviews gleich geschrieben ist.")}
         >
           <div className="report-stats">
             <Stat label={capital(term(review.workflow.terms, "sources", t("Quellen")))} value={report.overlap.reviews.length} />

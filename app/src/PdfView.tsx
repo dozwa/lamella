@@ -382,7 +382,7 @@ function MarkEditor({ mark, at, marks, take, onClose }: {
     <div className="mark-editor" style={place(at.x, at.y + 10, 300, 260)} role="dialog" aria-label={t("Markierung")}>
       <p className="mark-who">
         <span className={`mark-dot mark-${mark.color}`} />
-        {mark.mine ? t("Deine Markierung") : mark.name} · {mark.stage_name} · {t("S. {page}", { page: mark.page })}
+        {mark.mine ? t("Deine Markierung") : mark.name}, {mark.stage_name}, {t("S. {page}", { page: mark.page })}
       </p>
       {mark.text && <blockquote className="mark-quote">{mark.text}</blockquote>}
       {mark.editable ? (
@@ -819,7 +819,7 @@ export const PdfView = forwardRef<PdfHandle, {
                 <button className="mark-item" onClick={() => showMark(mark)} disabled={mark.stale}>
                   <span className="mark-who">
                     <span className={`mark-dot mark-${mark.color}`} />
-                    {t("S. {page}", { page: mark.page })}{!mark.mine && ` · ${mark.name}`}
+                    {t("S. {page}", { page: mark.page })}{!mark.mine && `, ${mark.name}`}
                     {mark.stale && <span className="mark-stale" title={t("Diese Markierung gehört zu einer früheren Datei und wird nicht eingezeichnet.")}>{t("andere Datei")}</span>}
                   </span>
                   {mark.text && <span className="mark-quote">{mark.text}</span>}

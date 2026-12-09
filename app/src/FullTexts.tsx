@@ -13,7 +13,7 @@ import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
 import { useScreeningLayout } from "./settings";
 import { usePdfTerms, useThesaurus } from "./Thesaurus";
-import { Banner, Empty, Group, Icon, Pill, Segmented, Stat } from "./ui";
+import { Banner, Empty, Group, Icon, Pill, Segmented, Stat, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 type Filter = "open" | "retrieved" | "unavailable" | "all";
@@ -34,7 +34,7 @@ function statusOf(row: FullTextRow): Filter {
 function byline(authors: string, year: number | null): string {
   const first = authors.split(";")[0]?.trim() ?? "";
   const more = authors.includes(";") ? " et al." : "";
-  return [first ? first + more : "", year ?? ""].filter(Boolean).join(" · ");
+  return [first ? first + more : "", year ?? ""].filter(Boolean).join(", ");
 }
 
 /** Vorschau über dem Fenster; schließt mit Escape. */
@@ -215,18 +215,19 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       <div className="stats compact">
         <Stat label={t("Brauchen einen Volltext")} value={data.needed} detail={t("eingeschlossen nach Titel und Abstract")} />
-        <Stat label={t("Beschafft")} value={data.retrieved} tone="inc" />
-        <Stat label={t("Nicht beschaffbar")} value={data.unavailable} tone="may" />
+        <Stat label={t("Beschafft")} value={data.retrieved} tone="ok" />
+        <Stat label={t("Nicht beschaffbar")} value={data.unavailable} tone="note" />
         <Stat label={t("Offen")} value={open_} tone="pen" />
       </div>
 
       <Group
         title={t("Ordner")}
-        footer={t("Wo der Ordner liegt, gilt nur für diesen Rechner und steht nicht im Log. Liegt er in einer geteilten Ablage, verknüpft jede Person ihn bei sich; zugeordnet wird nur einmal. Die App liest die Dateien und ändert nichts daran.")}
+        footer={t("Wo der Ordner liegt, gilt nur für diesen Rechner und steht nicht im Log.")}
+        more={t("Liegt er in einer geteilten Ablage, verknüpft jede Person ihn bei sich; zugeordnet wird nur einmal. Die App liest die Dateien und ändert nichts daran.")}
         action={
           <span className="ft-actions">
-            {data.folder && write && <button className="small" disabled={!!busy} onClick={() => look("ordner", () => api.fulltextSuggestions(review.id), setFiles)}><Icon name="search" size={13} /> {busy === "ordner" ? t("Sucht …") : t("Im Ordner suchen")}</button>}
-            {data.folder && <button className="small" disabled={!!busy} onClick={() => look("pruefen", () => api.verifyFulltexts(review.id), setProblems)}><Icon name="shield" size={13} /> {busy === "pruefen" ? t("Prüft …") : t("Dateien prüfen")}</button>}
+            {data.folder && write && (busy === "ordner" ? <Working>{t("Sucht im Ordner …")}</Working> : <button className="small" disabled={!!busy} onClick={() => look("ordner", () => api.fulltextSuggestions(review.id), setFiles)}><Icon name="search" size={13} /> {t("Im Ordner suchen")}</button>)}
+            {data.folder && (busy === "pruefen" ? <Working>{t("Prüft die Dateien …")}</Working> : <button className="small" disabled={!!busy} onClick={() => look("pruefen", () => api.verifyFulltexts(review.id), setProblems)}><Icon name="shield" size={13} /> {t("Dateien prüfen")}</button>)}
             <button className="small" onClick={chooseFolder}>{data.folder ? t("Anderen Ordner wählen") : t("Ordner wählen")}</button>
             {data.folder && <button className="small" onClick={() => run(() => api.setFulltextFolder(review.id, null), t("Verknüpfung gelöst."))}>{t("Lösen")}</button>}
           </span>
@@ -247,13 +248,16 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
 
       <Group
         title="Zotero"
-        footer={t("Gelesen wird über die lokale Schnittstelle von Zotero (ab Version 7; in den Zotero-Einstellungen unter „Erweitert“ einschalten). Die App schreibt nichts nach Zotero. Eine eigene Bibliothek kennt nur dieser Rechner; für das Team eignet sich eine Gruppenbibliothek.")}
+        footer={t("Gelesen wird über die lokale Schnittstelle von Zotero (ab Version 7; in den Zotero-Einstellungen unter „Erweitert“ einschalten). Die App schreibt nichts nach Zotero.")}
+        more={t("Eine eigene Bibliothek kennt nur dieser Rechner; für das Team eignet sich eine Gruppenbibliothek.")}
         action={manage && (
           <span className="ft-actions">
-            {data.zotero && <button className="small" disabled={!!busy} onClick={() => look("zotero", () => api.zoteroSuggestions(review.id), setZotero)}><Icon name="search" size={13} /> {busy === "zotero" ? t("Liest Zotero …") : t("In Zotero suchen")}</button>}
-            <button className="small" disabled={!!busy} onClick={() => look("bibliotheken", api.zoteroLibraries, (list) => { setLibraries(list); setLibrary(list[0] ? `${list[0].library_type}:${list[0].library_id}` : ""); setCollection(""); })}>
-              {busy === "bibliotheken" ? t("Fragt Zotero …") : data.zotero ? t("Andere Bibliothek wählen") : t("Bibliothek wählen")}
-            </button>
+            {data.zotero && (busy === "zotero" ? <Working>{t("Liest Zotero …")}</Working> : <button className="small" disabled={!!busy} onClick={() => look("zotero", () => api.zoteroSuggestions(review.id), setZotero)}><Icon name="search" size={13} /> {t("In Zotero suchen")}</button>)}
+            {busy === "bibliotheken" ? <Working>{t("Fragt Zotero …")}</Working> : (
+              <button className="small" disabled={!!busy} onClick={() => look("bibliotheken", api.zoteroLibraries, (list) => { setLibraries(list); setLibrary(list[0] ? `${list[0].library_type}:${list[0].library_id}` : ""); setCollection(""); })}>
+                {data.zotero ? t("Andere Bibliothek wählen") : t("Bibliothek wählen")}
+              </button>
+            )}
           </span>
         )}
       >
@@ -312,8 +316,8 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
               <div className="ft-row-main">
                 <p className="ft-row-title">{row.title || t("(ohne Titel)")}</p>
                 <p className="muted">
-                  {byline(row.authors, row.year)}{row.doi && ` · DOI ${row.doi}`}
-                  {!row.needed && ` · ${t("gehört nicht (mehr) zu den Eingeschlossenen")}`}
+                  {byline(row.authors, row.year)}{row.doi && `, DOI ${row.doi}`}
+                  {!row.needed && `, ${t("gehört nicht (mehr) zu den Eingeschlossenen")}`}
                 </p>
                 {ft?.status === "retrieved" && (
                   <p className="ft-where">

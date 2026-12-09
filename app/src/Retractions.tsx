@@ -7,7 +7,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api, errorText, RetractionNotice, RetractionsView, ReviewDetail } from "./api";
 import { formatDate, formatNumber, t, tn } from "./i18n";
 import { inFolder } from "./settings";
-import { Banner, Group, Icon, Modal, Pill, Row } from "./ui";
+import { Banner, Group, Icon, Modal, Pill, Row, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -46,7 +46,7 @@ function DecideDialog({ row, onClose, onSave }: { row: RetractionNotice; onClose
       onClose={onClose}
       footer={<><button onClick={onClose}>{t("Abbrechen")}</button><button className="primary" disabled={!ready} onClick={submit}>{t("Entscheidung speichern")}</button></>}
     >
-      <p><strong>{row.title}</strong><br /><small>{[row.authors, row.year].filter(Boolean).join(" · ")}</small></p>
+      <p><strong>{row.title}</strong><br /><small>{[row.authors, row.year].filter(Boolean).join(", ")}</small></p>
       <p className="muted">{t("Die Entscheidung ist ein Vermerk mit Begründung. Sie steht im Methodentext; abgeschlossene Stufen und die Zahlen des Flussdiagramms ändern sich nicht.")}</p>
       {DECISIONS.map((d) => (
         <label key={d.value} className="retraction-choice">
@@ -95,12 +95,13 @@ export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: R
   return (
     <Group
       title={t("Rückzüge und Korrekturen")}
-      footer={t("Abgeglichen werden die DOIs mit Crossref, das auch die Daten von Retraction Watch führt; dorthin gehen nur die DOIs. Einträge ohne DOI lassen sich nicht prüfen. Über Rückzüge und Expressions of Concern entscheidet die Leitung, Korrekturen sind zur Kenntnis aufgeführt.")}
+      footer={t("Abgeglichen werden die DOIs mit Crossref, das auch die Daten von Retraction Watch führt; dorthin gehen nur die DOIs.")}
+        more={t("Einträge ohne DOI lassen sich nicht prüfen. Über Rückzüge und Expressions of Concern entscheidet die Leitung, Korrekturen sind zur Kenntnis aufgeführt.")}
       action={
         <span className="ft-actions">
           {view.checks.length > 0 && <button className="small" onClick={saveTable}><Icon name="csv" size={13} /> {t("Tabelle speichern")}</button>}
-          {view.can_check && <button className="small" disabled={!!busy} onClick={() => check("all")}>{busy === "all" ? t("Prüft …") : t("Alle Einträge prüfen")}</button>}
-          {view.can_check && <button className="small primary" disabled={!!busy || view.n_included === 0} onClick={() => check("included")}><Icon name="shield" size={13} /> {busy === "included" ? t("Prüft …") : t("Eingeschlossene prüfen")}</button>}
+          {view.can_check && (busy === "all" ? <Working>{t("Fragt Crossref …")}</Working> : <button className="small" disabled={!!busy} onClick={() => check("all")}>{t("Alle Einträge prüfen")}</button>)}
+          {view.can_check && (busy === "included" ? <Working>{t("Fragt Crossref …")}</Working> : <button className="small primary" disabled={!!busy || view.n_included === 0} onClick={() => check("included")}><Icon name="shield" size={13} /> {t("Eingeschlossene prüfen")}</button>)}
         </span>
       }
     >
@@ -111,9 +112,9 @@ export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: R
             : t("Noch nicht geprüft.")}
           <small>
             {tn("{n} Eintrag in den eingeschlossenen Quellen", "{n} Einträge in den eingeschlossenen Quellen", view.n_included)}
-            {view.without_doi.length > 0 && <> · {t("{n} ohne DOI, nicht prüfbar", { n: view.without_doi.length })}</>}
-            {view.unchecked.length > 0 && <> · {t("{n} noch nicht geprüft", { n: view.unchecked.length })}</>}
-            {last && last.n_unknown > 0 && <> · {t("{n} DOIs kennt Crossref nicht", { n: last.n_unknown })}</>}
+            {view.without_doi.length > 0 && <>, {t("{n} ohne DOI, nicht prüfbar", { n: view.without_doi.length })}</>}
+            {view.unchecked.length > 0 && <>, {t("{n} noch nicht geprüft", { n: view.unchecked.length })}</>}
+            {last && last.n_unknown > 0 && <>, {t("{n} DOIs kennt Crossref nicht", { n: last.n_unknown })}</>}
           </small>
         </span>
         {view.open > 0 ? <Pill tone="red">{tn("{n} Entscheidung offen", "{n} Entscheidungen offen", view.open)}</Pill> : last && view.unchecked.length === 0 ? <Pill tone="green">{t("nichts offen")}</Pill> : null}
@@ -128,9 +129,9 @@ export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: R
             {row.title}
             <small>
               {[row.authors.split(/[;,]/)[0], row.year].filter(Boolean).join(" ")}
-              {row.date && <> · {t("Hinweis vom {date}", { date: formatDate(row.date) })}</>}
-              {" · "}<button className="link" onClick={() => api.openUrl(`https://doi.org/${row.notice_doi}`)}>{row.notice_doi}</button>
-              {!row.included && <> · {t("nicht eingeschlossen")}</>}
+              {row.date && <>, {t("Hinweis vom {date}", { date: formatDate(row.date) })}</>}
+              {", "}<button className="link" onClick={() => api.openUrl(`https://doi.org/${row.notice_doi}`)}>{row.notice_doi}</button>
+              {!row.included && <>, {t("nicht eingeschlossen")}</>}
             </small>
             {row.decision && <small><strong>{DECISION_LABEL[row.decision.decision] ?? row.decision.decision}:</strong> {row.decision.note}</small>}
           </span>

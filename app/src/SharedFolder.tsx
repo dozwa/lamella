@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, ReviewDetail, SharedStatus, SyncReport } from "./api";
 import { formatDateTime, t, tn } from "./i18n";
 import { forgetProjectSettings } from "./settings";
-import { Group, Icon, Pill, Row } from "./ui";
+import { Group, Icon, Pill, Row, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -87,10 +87,11 @@ export function SharedFolderGroup({ review, run, report, onReport }: {
   return (
     <Group
       title={t("Gemeinsamer Ordner")}
-      footer={t("Optional: ein Ordner, den das ganze Team über einen Sync-Dienst oder ein Laufwerk teilt. Die App legt dort Pakete und Rückmeldungen ab und liest sie ein. Jede Datei ist für genau eine Person verschlüsselt; die Verblindung bleibt gewahrt. Wo der Ordner liegt, gilt nur für diesen Rechner. Die Review-Datei selbst gehört nicht hinein.")}
+      footer={t("Optional: ein Ordner, den das ganze Team über einen Sync-Dienst oder ein Laufwerk teilt. Die App legt dort Pakete und Rückmeldungen ab und liest sie ein. Jede Datei ist für genau eine Person verschlüsselt; die Verblindung bleibt gewahrt.")}
+        more={t("Wo der Ordner liegt, gilt nur für diesen Rechner. Die Review-Datei selbst gehört nicht hinein.")}
       action={
         <span className="ft-actions">
-          {linked && <button className="small primary" disabled={busy || !status?.reachable} onClick={sync}><Icon name="inbox" size={13} /> {busy ? t("Gleicht ab …") : t("Abgleichen")}</button>}
+          {linked && (busy ? <Working>{t("Gleicht ab …")}</Working> : <button className="small primary" disabled={busy || !status?.reachable} onClick={sync}><Icon name="inbox" size={13} /> {t("Abgleichen")}</button>)}
           <button className="small" disabled={busy} onClick={choose}>{linked ? t("Anderen Ordner wählen") : t("Ordner wählen")}</button>
           {linked && <button className="small" disabled={busy} onClick={() => link(null)}>{t("Lösen")}</button>}
         </span>
@@ -117,8 +118,8 @@ export function SharedFolderGroup({ review, run, report, onReport }: {
                 <Icon name="download" size={13} /> {r.kind === "package" ? t("Paket von {name}", { name: r.name }) : t("Rückmeldung von {name}", { name: r.name })}
                 <small>
                   {tn("{n} neues Ereignis", "{n} neue Ereignisse", r.report.accepted)}
-                  {r.report.records_added > 0 && <> · {tn("{n} neuer Eintrag", "{n} neue Einträge", r.report.records_added)}</>}
-                  {r.report.rejected.length > 0 && <> · {t("Abgewiesen: {list}", { list: r.report.rejected.join(" · ") })}</>}
+                  {r.report.records_added > 0 && <>, {tn("{n} neuer Eintrag", "{n} neue Einträge", r.report.records_added)}</>}
+                  {r.report.rejected.length > 0 && <>, {t("Abgewiesen: {list}", { list: r.report.rejected.join(", ") })}</>}
                 </small>
               </span>
             </Row>

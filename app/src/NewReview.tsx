@@ -71,6 +71,7 @@ export function NewReviewPage() {
       )}
       <p className="muted">{t("Danach führt der Einrichtungsassistent durch Ablauf, Regeln, Team, Kriterien, Teilmengen, Suche und Import und Formulare. Jeder Schritt lässt sich überspringen und später nachholen.")}</p>
       <div className="sheet-actions">
+        {!title.trim() && <span className="why">{t("Gib zuerst einen Titel ein.")}</span>}
         <button className="primary" type="submit" disabled={busy || !title.trim()}>{t("Review anlegen und einrichten")}</button>
       </div>
     </form>

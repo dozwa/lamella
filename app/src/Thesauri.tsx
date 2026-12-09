@@ -126,7 +126,7 @@ function VocabCard({ entry, index, job, onDownload, onFile, onCancel, onRemove, 
     <section className="vocab-card">
       <header>
         <strong>{entry.name}</strong> <span className="term-muted">{entry.publisher}</span>
-        <span className="vocab-meta">{[entry.format, entry.size, t("Lizenz: {license}", { license: entry.license })].filter(Boolean).join(" · ")}</span>
+        <span className="vocab-meta">{[entry.format, entry.size, t("Lizenz: {license}", { license: entry.license })].filter(Boolean).join(", ")}</span>
       </header>
       <p>{entry.description}</p>
       {entry.note && <p className="term-muted">{entry.note}</p>}
@@ -167,7 +167,7 @@ function IndexLine({ index, job, onBrowse, onRemove, onCancel }: { index: VocabI
     <div className="vocab-index">
       <span>
         <Pill tone="green">{t("geladen")}</Pill>{" "}
-        {[index.name, index.edition && t("Fassung {edition}", { edition: index.edition }), tn("{n} Begriff", "{n} Begriffe", index.n_concepts), index.languages.length ? index.languages.join(", ") : t("alle Sprachen"), formatDateTime(index.loaded_at)].filter(Boolean).join(" · ")}
+        {[index.name, index.edition && t("Fassung {edition}", { edition: index.edition }), tn("{n} Begriff", "{n} Begriffe", index.n_concepts), index.languages.length ? index.languages.join(", ") : t("alle Sprachen"), formatDateTime(index.loaded_at)].filter(Boolean).join("; ")}
       </span>
       {job && <JobLine job={job} onCancel={onCancel} />}
       <span className="vocab-actions">
@@ -229,7 +229,7 @@ function Browse({ index, reviewId, warnAt, onBack, onAdopted }: { index: VocabIn
       <div className="vocab-head">
         <button className="small" onClick={onBack}><Icon name="back" size={13} /> {t("Katalog")}</button>
         <strong>{index.name}</strong>
-        <span className="term-muted">{[index.edition && t("Fassung {edition}", { edition: index.edition }), tn("{n} Begriff", "{n} Begriffe", index.n_concepts)].filter(Boolean).join(" · ")}</span>
+        <span className="term-muted">{[index.edition && t("Fassung {edition}", { edition: index.edition }), tn("{n} Begriff", "{n} Begriffe", index.n_concepts)].filter(Boolean).join(", ")}</span>
         {langs.length > 1 && (
           <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t("Sprache der Namen")}>
             {langs.map((l) => <option key={l} value={l}>{l}</option>)}
@@ -247,8 +247,8 @@ function Browse({ index, reviewId, warnAt, onBack, onAdopted }: { index: VocabIn
                 <button className={`plain${concept?.id === f.id ? " active" : ""}`} onClick={() => void show(f.id)}>
                   <strong>{f.name}</strong>
                   {f.matched && <span className="term-muted"> ({f.matched})</span>}
-                  {f.broader.length > 0 && <small className="term-muted"> · {f.broader.map((b) => b.name).join(", ")}</small>}
-                  {f.n_narrower > 0 && <small className="term-muted"> · {tn("{n} Unterbegriff", "{n} Unterbegriffe", f.n_narrower)}</small>}
+                  {f.broader.length > 0 && <small className="term-muted">, {f.broader.map((b) => b.name).join(", ")}</small>}
+                  {f.n_narrower > 0 && <small className="term-muted">, {tn("{n} Unterbegriff", "{n} Unterbegriffe", f.n_narrower)}</small>}
                 </button>
               </li>
             ))}

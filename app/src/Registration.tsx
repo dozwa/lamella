@@ -7,7 +7,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api, errorText, OsfImport, RegistrationDraft, RegistrationItem, ReviewDetail, safeFileName } from "./api";
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { formatDate, outputLanguage, t, tIn, tn, tx } from "./i18n";
-import { Banner, Group, Icon, LanguageSelect, Modal, Pill, Row } from "./ui";
+import { Banner, Group, Icon, LanguageSelect, Modal, Pill, Row, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -179,7 +179,7 @@ function OsfImportDialog({ review, draft, lang, onClose, onImported }: {
   ) : (
     <>
       <button onClick={onClose}>{t("Abbrechen")}</button>
-      <button className="primary" disabled={busy || !source.trim()} onClick={fetch}>{busy ? t("Wird gelesen …") : t("Lesen")}</button>
+      {busy ? <Working>{t("Liest die Registrierung bei OSF …")}</Working> : <button className="primary" disabled={busy || !source.trim()} onClick={fetch}>{t("Lesen")}</button>}
     </>
   );
 
@@ -201,7 +201,7 @@ function OsfImportDialog({ review, draft, lang, onClose, onImported }: {
           <p>
             <strong>{found.title}</strong><br />
             <span className="muted">
-              {t("{schema} · registriert am {date}", { schema: found.schema, date: formatDate(found.registered_on) })} ·{" "}
+              {t("{schema}, registriert am {date}", { schema: found.schema, date: formatDate(found.registered_on) })},{" "}
               <button className="link" onClick={() => api.openUrl(found.url)} title={found.url}>{found.identifier}</button>
             </span>
           </p>
@@ -344,7 +344,7 @@ export function RegistrationTab({ review, run }: { review: ReviewDetail; run: Ru
         <Row>
           <span>
             {draft.registration
-              ? <>{t("Registriert am {date}: {registry}", { date: formatDate(draft.registration.registered_on), registry: draft.registration.registry })}{draft.registration.identifier && ` · ${draft.registration.identifier}`}</>
+              ? <>{t("Registriert am {date}: {registry}", { date: formatDate(draft.registration.registered_on), registry: draft.registration.registry })}{draft.registration.identifier && `, ${draft.registration.identifier}`}</>
               : tn("{ready} von {total} Feldern haben einen Text, {n} ist offen.", "{ready} von {total} Feldern haben einen Text, {n} sind offen.", draft.n_open, { ready, total })}
           </span>
           <span className="inline-actions">

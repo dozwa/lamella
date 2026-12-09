@@ -94,7 +94,7 @@ export function ReviewPage() {
     setReview(null);
     // Der Assistent zum Anlegen reicht mit, was beim Import oder beim Team nicht geklappt hat.
     const problems = (location.state as { problems?: string[] } | null)?.problems;
-    setError(problems?.length ? t("Das Review ist angelegt, aber nicht alles hat geklappt: {problems}", { problems: problems.join(" · ") }) : "");
+    setError(problems?.length ? t("Das Review ist angelegt, aber nicht alles hat geklappt: {problems}", { problems: problems.join(", ") }) : "");
     setNotice("");
     setShared(null);
     // Mit verknüpftem Ordner gleicht das Öffnen ab; ein Fehler dabei hält niemanden auf.
@@ -216,7 +216,7 @@ function CheckList({ checks }: { checks: StationCheck[] }) {
       {checks.map((c) => (
         <li key={c.check} className={c.passed === null ? "check-open" : c.passed ? "check-ok" : "check-bad"}>
           <span className="check-mark">{c.passed === null ? null : <Icon name={c.passed ? "check" : "x"} size={11} />}</span>
-          <span>{c.label}{c.detail && <small> · {c.detail}</small>}</span>
+          <span>{c.label}{c.detail && <small>, {c.detail}</small>}</span>
         </li>
       ))}
     </ul>
@@ -324,10 +324,10 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                         </div>
                         <h3>{stage.name}</h3>
                         <p className="muted">
-                          {formatNumber(stage.n_records)} {stage.form_id ? term(workflow.terms, "sources", t("Quellen")) : records} ·{" "}
+                          {formatNumber(stage.n_records)} {stage.form_id ? term(workflow.terms, "sources", t("Quellen")) : records},{" "}
                           {stage.form_id ? FORM_RULE_LABEL[stage.decision_rule] ?? stage.decision_rule : RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}
-                          {stage.decision_rule === "unanimous" && ` · ${stage.form_id ? tn("mind. {n} Person", "mind. {n} Personen", stage.min_reviewers) : tn("mind. {n} Stimme", "mind. {n} Stimmen", stage.min_reviewers)}`}
-                          {stage.maybe_as && !stage.form_id && ` · ${stage.maybe_as === "include" ? t("Maybe zählt als Include") : t("Maybe zählt als Exclude")}`}
+                          {stage.decision_rule === "unanimous" && `, ${stage.form_id ? tn("mind. {n} Person", "mind. {n} Personen", stage.min_reviewers) : tn("mind. {n} Stimme", "mind. {n} Stimmen", stage.min_reviewers)}`}
+                          {stage.maybe_as && !stage.form_id && `, ${stage.maybe_as === "include" ? t("Maybe zählt als Include") : t("Maybe zählt als Exclude")}`}
                         </p>
                         {round.gate && (
                           <p className={round.gate.passed ? "gate-line ok" : "gate-line bad"}>
@@ -762,7 +762,7 @@ function ListPicker({ review, value, onChange }: { review: ReviewDetail; value: 
         <p className="hint">
           {t("{file}: {n} {records} aus {rows} Zeilen zugeordnet.", { file: name, n: formatNumber(value.ids.length), records, rows: formatNumber(value.n_rows) })}
           {value.unmatched.length > 0 && (
-            <> {t("Ohne Treffer: {list}", { list: value.unmatched.slice(0, 5).join(" · ") + (value.unmatched.length > 5 ? " …" : "") })}</>
+            <> {t("Ohne Treffer: {list}", { list: value.unmatched.slice(0, 5).join(", ") + (value.unmatched.length > 5 ? " …" : "") })}</>
           )}
         </p>
       )}
@@ -782,7 +782,7 @@ function ExchangeTab({ review, run, shared, onShared }: { review: ReviewDetail; 
       const result = await api.importBundle(path);
       if (result.review_id !== review.id) return t("{summary} Das war ein anderes Review.", { summary: importSummary(result) });
       const rejected = result.report.rejected;
-      return rejected.length ? t("{summary} Abgewiesen: {list}", { summary: importSummary(result), list: rejected.join(" · ") }) : importSummary(result);
+      return rejected.length ? t("{summary} Abgewiesen: {list}", { summary: importSummary(result), list: rejected.join(", ") }) : importSummary(result);
     });
   }
 
@@ -870,7 +870,7 @@ export function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) 
               <span>
                 {m.name}{m.is_me && <span className="muted"> {t("(du)")}</span>}
                 <small className="mono" title={t("Fingerabdruck des Schlüssels, mit dem diese Person signiert. Wer ihn in der Veröffentlichung oder im ORCID-Profil nennt, lässt sich mit dem Prüfwerkzeug nachprüfen.")}>
-                  {m.actor_id.slice(0, 8)} · {t("Schlüssel")} {m.key}
+                  {m.actor_id.slice(0, 8)}, {t("Schlüssel")} {m.key}
                 </small>
               </span>
             </span>
@@ -997,10 +997,10 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
                 <span>
                   {b.filename}
                   <small>
-                    {b.status === "failed" ? b.error : `${tn("{n} Eintrag", "{n} Einträge", b.n_records)} · ${tn("{n} Dublette", "{n} Dubletten", b.n_duplicates)}`}
-                    {b.source && ` · ${b.source}`}
-                    {b.origin && ` · ${ORIGIN_LABEL[b.origin] ?? b.origin}`}
-                    {b.status !== "failed" && (b.search_version != null ? ` · ${t("Suchversion {version}", { version: b.search_version })}` : ` · ${t("ohne Suchversion")}`)}
+                    {b.status === "failed" ? b.error : `${tn("{n} Eintrag", "{n} Einträge", b.n_records)}, ${tn("{n} Dublette", "{n} Dubletten", b.n_duplicates)}`}
+                    {b.source && `, ${b.source}`}
+                    {b.origin && `, ${ORIGIN_LABEL[b.origin] ?? b.origin}`}
+                    {b.status !== "failed" && (b.search_version != null ? `, ${t("Suchversion {version}", { version: b.search_version })}` : `, ${t("ohne Suchversion")}`)}
                   </small>
                 </span>
               </span>

@@ -23,7 +23,7 @@ const FILE: &str = "settings.json";
 const META_KEY: &str = "settings";
 
 pub const APPEARANCES: [&str; 3] = ["system", "light", "dark"];
-pub const ACCENTS: [&str; 8] = ["system", "blue", "purple", "pink", "red", "orange", "green", "graphite"];
+pub const ACCENTS: [&str; 7] = ["system", "purple", "pink", "red", "orange", "green", "graphite"];
 pub const PALETTES: [&str; 2] = ["standard", "colorblind"];
 pub const FONT_SIZES: [&str; 3] = ["small", "normal", "large"];
 pub const DENSITIES: [&str; 2] = ["compact", "normal"];

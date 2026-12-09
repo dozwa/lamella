@@ -15,8 +15,8 @@ function RecordLine({ record }: { record: SourceRecord }) {
     <>
       <p className="source-title">{record.title}</p>
       <p className="muted">
-        {[record.authors, record.year, record.journal].filter(Boolean).join(" · ") || t("ohne Angaben")}
-        {record.doi && ` · DOI ${record.doi}`}
+        {[record.authors, record.year, record.journal].filter(Boolean).join(", ") || t("ohne Angaben")}
+        {record.doi && `, DOI ${record.doi}`}
       </p>
     </>
   );
@@ -113,7 +113,7 @@ export function SourcesTab({ review, run }: { review: ReviewDetail; run: Run }) 
           label={t("Ohne Quellenart")}
           tone={list.n_without_type > 0 ? "may" : undefined}
           value={formatNumber(list.n_without_type)}
-          detail={list.by_type.filter((st) => st.key).map((st) => `${st.label}: ${st.n}`).join(" · ") || undefined}
+          detail={list.by_type.filter((st) => st.key).map((st) => `${st.label}: ${st.n}`).join(", ") || undefined}
         />
       </div>
 
@@ -134,7 +134,7 @@ export function SourcesTab({ review, run }: { review: ReviewDetail; run: Run }) 
               <div className="source-main">
                 {source.study_id && (
                   <p>
-                    <Pill tone="blue">{t("Bündel · {n} {records}", { n: source.records.length, records: recordsTerm })}</Pill>
+                    <Pill tone="blue">{t("Bündel, {n} {records}", { n: source.records.length, records: recordsTerm })}</Pill>
                     {source.label && <strong> {source.label}</strong>}
                   </p>
                 )}

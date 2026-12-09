@@ -188,7 +188,8 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
   return (
     <Group
       title={t("Konsens-Regeln")}
-      footer={t("Die Regeln des Projekts gelten für jede Station, die keine eigene hat. „In Runden änderbar“ heißt: Wer eine Runde öffnet, darf davon abweichen. Eine Änderung ist eine neue Version des Ablaufs mit Begründung und erscheint bei den Abweichungen vom Protokoll; geöffnete Stufen behalten ihre Regeln.")}
+      footer={t("Die Regeln des Projekts gelten für jede Station, die keine eigene hat. „In Runden änderbar“ heißt: Wer eine Runde öffnet, darf davon abweichen.")}
+        more={t("Eine Änderung ist eine neue Version des Ablaufs mit Begründung und erscheint bei den Abweichungen vom Protokoll; geöffnete Stufen behalten ihre Regeln.")}
     >
       {error && <Banner kind="error">{error}</Banner>}
       <div className="rules-table-wrap">
@@ -207,7 +208,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
                 <td key={k}>
                   {editing
                     ? <RuleCell field={k} rule={defaults[k] as Rule<unknown>} form={false} onChange={(r) => setDefaults({ ...defaults, [k]: r })} />
-                    : <span>{shown(k, defaults[k].value)}{defaults[k].editable && <small className="muted"> · {t("änderbar")}</small>}</span>}
+                    : <span>{shown(k, defaults[k].value)}{defaults[k].editable && <small className="muted">, {t("änderbar")}</small>}</span>}
                 </td>
               ))}
               {gated && <td />}
@@ -222,7 +223,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
                       {editing
                         ? <RuleCell field={k} rule={own} inherited={defaults[k] as Rule<unknown>} form={s.kind === "form"} onChange={(r) => setStation(s.key, k, r)} />
                         : own
-                          ? <span><strong>{shown(k, own.value)}</strong>{own.editable && <small className="muted"> · {t("änderbar")}</small>}</span>
+                          ? <span><strong>{shown(k, own.value)}</strong>{own.editable && <small className="muted">, {t("änderbar")}</small>}</span>
                           : <span className="muted">{t("wie Projekt")}</span>}
                     </td>
                   );
@@ -404,7 +405,7 @@ export function RuleChangesGroup({ stage }: { stage: Stage }) {
     <Group title={t("Geänderte Regeln")}>
       {stage.rule_changes.map((c, i) => (
         <Row key={i}>
-          <span><strong>{c.fields.map((f) => label[f] ?? f).join(", ")}</strong> · {c.reason}</span>
+          <span><strong>{c.fields.map((f) => label[f] ?? f).join(", ")}</strong>, {c.reason}</span>
           <span className="muted">{formatDate(c.at)}</span>
         </Row>
       ))}

@@ -18,12 +18,12 @@ function Side({ record, source, other, kept }: { record: RecordItem; source: str
       <p className={differs(record.authors, other.authors)}>{record.authors || <span className="muted">{t("ohne Autoren")}</span>}</p>
       <p>
         <span className={differs(record.year, other.year)}>{record.year ?? t("ohne Jahr")}</span>
-        {record.journal && <span className={differs(record.journal, other.journal)}> · {record.journal}</span>}
+        {record.journal && <span className={differs(record.journal, other.journal)}>, {record.journal}</span>}
       </p>
       <p className={`dup-ids ${differs(record.doi, other.doi)}`}>{record.doi ? `DOI ${record.doi}` : t("ohne DOI")}</p>
       <p className="muted">
-        {source || t("ohne Quelle")} · {record.abstract ? t("mit Abstract") : t("ohne Abstract")}
-        {kept && <> · <strong>{t("Vorschlag: bleibt")}</strong></>}
+        {source || t("ohne Quelle")}, {record.abstract ? t("mit Abstract") : t("ohne Abstract")}
+        {kept && <>, <strong>{t("Vorschlag: bleibt")}</strong></>}
       </p>
     </div>
   );
@@ -59,7 +59,8 @@ function External({ review, entries, run }: { review: ReviewDetail; entries: Ext
   return (
     <Group
       title={t("Dubletten aus anderen Anwendungen")}
-      footer={t("Für Dubletten, die schon vor dem Import woanders entfernt wurden, etwa in Zotero. Die App hat diese Einträge nie gesehen: Der Bericht zählt sie zu den identifizierten und zu den entfernten Einträgen und nennt die Anwendung.")}
+      footer={t("Für Dubletten, die schon vor dem Import woanders entfernt wurden, etwa in Zotero.")}
+        more={t("Die App hat diese Einträge nie gesehen: Der Bericht zählt sie zu den identifizierten und zu den entfernten Einträgen und nennt die Anwendung.")}
       action={manage && editing === null && (
         <button className="small" onClick={() => edit("new")}><Icon name="plus" size={13} /> {t("Eintragen")}</button>
       )}
@@ -69,7 +70,7 @@ function External({ review, entries, run }: { review: ReviewDetail; entries: Ext
         <Row key={entry.id}>
           <span className="external-entry">
             {entry.tool}
-            <small>{[tn("{n} Dublette vor dem Import entfernt", "{n} Dubletten vor dem Import entfernt", entry.removed, { n: formatNumber(entry.removed) }), entry.note].filter(Boolean).join(" · ")}</small>
+            <small>{[tn("{n} Dublette vor dem Import entfernt", "{n} Dubletten vor dem Import entfernt", entry.removed, { n: formatNumber(entry.removed) }), entry.note].filter(Boolean).join(", ")}</small>
           </span>
           {manage && (
             <span className="group-actions">
@@ -126,7 +127,7 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
     t("{n} beim Import erkannt", { n: list.n_exact }),
     t("{n} als Dublette entschieden", { n: list.n_resolved }),
     t("{n} als verschieden entschieden", { n: list.n_distinct }),
-  ].join(" · ");
+  ].join(", ");
 
   return (
     <>

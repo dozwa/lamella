@@ -8,7 +8,7 @@ import { Banner, Group, Modal, Row } from "./ui";
 
 /** Liste mit höchstens fünf Einträgen und Auslassungszeichen. */
 function few(items: string[]): string {
-  return items.slice(0, 5).join(" · ") + (items.length > 5 ? " …" : "");
+  return items.slice(0, 5).join(", ") + (items.length > 5 ? " …" : "");
 }
 
 /** Dialog: eigene Entscheidungen aus einer Datei übernehmen. Erst Vorschau, dann Übernehmen. */
@@ -271,9 +271,9 @@ export function AiScreeningGroup({ items, withdrawn, manage, records, onWithdraw
       {items.map((s) => (
         <Row key={s.entry}>
           <span>
-            <strong>{s.model}</strong>{s.prompt && <> · {s.prompt}</>}
-            <small className="muted"> · {t("{runs} Läufe, eingeschlossen wenn {rule}", { runs: s.runs, rule: rule(s.rule) })} · {s.source} · {s.by}</small>
-            {s.note && <small className="muted"> · {s.note}</small>}
+            <strong>{s.model}</strong>{s.prompt && <>, {s.prompt}</>}
+            <small className="muted">, {t("{runs} Läufe, eingeschlossen wenn {rule}", { runs: s.runs, rule: rule(s.rule) })}, {s.source}, {s.by}</small>
+            {s.note && <small className="muted">, {s.note}</small>}
           </span>
           <span className="inline-actions">
             <span className="num">{t("{k} von {n} {records} eingeschlossen, {f} zur zweiten Stimme", { k: formatNumber(s.n_include), n: formatNumber(s.n_records), records, f: formatNumber(s.n_flagged) })}</span>
@@ -284,8 +284,8 @@ export function AiScreeningGroup({ items, withdrawn, manage, records, onWithdraw
       {manage && withdrawn.map((s) => (
         <Row key={s.entry}>
           <span className="muted">
-            {t("Zurückgenommen: {model}", { model: s.model })}{s.prompt && <> · {s.prompt}</>}
-            <small> · {formatNumber(s.n_records)} {records}</small>
+            {t("Zurückgenommen: {model}", { model: s.model })}{s.prompt && <>, {s.prompt}</>}
+            <small>, {formatNumber(s.n_records)} {records}</small>
           </span>
           <button onClick={() => onRestore(s.entry)}>{t("Wiederherstellen")}</button>
         </Row>
@@ -453,9 +453,9 @@ export function ExtensionsGroup({ items, manage, records, onWithdraw }: {
         <Row key={x.id}>
           <span>
             <strong>{how(x)}</strong>
-            {x.decision && <small className="muted"> · {t("erste Stimme: {d}", { d: x.decision })}</small>}
-            {[x.origin, x.note].filter(Boolean).map((s, i) => <small key={i} className="muted"> · {s}</small>)}
-            <small className="muted"> · {x.by}</small>
+            {x.decision && <small className="muted">, {t("erste Stimme: {d}", { d: x.decision })}</small>}
+            {[x.origin, x.note].filter(Boolean).map((s, i) => <small key={i} className="muted">, {s}</small>)}
+            <small className="muted">, {x.by}</small>
           </span>
           <span className="inline-actions">
             <span className="num">{t("{k} von {n} {records} mit zweiter Stimme", { k: formatNumber(x.n_done), n: formatNumber(x.n_records), records })}</span>

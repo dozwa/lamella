@@ -255,7 +255,7 @@ function Screening() {
       return;
     }
     const excluded = choice === "exclude";
-    const label = excluded && primary ? `${DECISION_LABEL[choice]} · ${primary}` : DECISION_LABEL[choice];
+    const label = excluded && primary ? `${DECISION_LABEL[choice]}, ${primary}` : DECISION_LABEL[choice];
     send((id) => api.vote(reviewId, stageId, id, choice, excluded ? primary : null, excluded ? reasons : [], note), label);
   }, [send, reviewId, stageId, primary, reasons, note, required]);
 
@@ -446,7 +446,7 @@ function Screening() {
                   <span className="record-row-text">
                     <span className="record-row-title">{r.title || t("(ohne Titel)")}</span>
                     <small>
-                      {[r.year, list.subsets > 0 && r.subset !== null && subset === "" ? t("Teilmenge {n}", { n: r.subset }) : null, r.n_votes !== null ? tn("{n} Stimme", "{n} Stimmen", r.n_votes) : null, r.status ? STATUS_LABEL[r.status] : null].filter(Boolean).join(" · ")}
+                      {[r.year, list.subsets > 0 && r.subset !== null && subset === "" ? t("Teilmenge {n}", { n: r.subset }) : null, r.n_votes !== null ? tn("{n} Stimme", "{n} Stimmen", r.n_votes) : null, r.status ? STATUS_LABEL[r.status] : null].filter(Boolean).join(", ")}
                     </small>
                   </span>
                 </button>
@@ -494,7 +494,7 @@ function Screening() {
                     : "Der Eintrag gehört zur Prüfmenge: {name} hat ihn eingeschlossen{reason}. Entscheidest du gleich, gilt das; sonst geht der Eintrag in die Klärung.", {
                     name: <strong>{verifying.name}</strong>,
                     reason: [verifying.primary_reason, ...verifying.reasons].filter(Boolean).length > 0 || verifying.note
-                      ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join(" · ")})`
+                      ? ` (${[[verifying.primary_reason, ...verifying.reasons].filter(Boolean).join(", "), verifying.note].filter(Boolean).join("; ")})`
                       : "",
                   })}
                 </p>
@@ -541,7 +541,7 @@ function Screening() {
                   {myVote && (
                     <p className="my-vote">
                       {myVote.primary_reason
-                        ? tx("Deine Stimme: {decision} · Hauptgrund {reason}. Eine neue Entscheidung ersetzt sie; die alte bleibt im Log.", {
+                        ? tx("Deine Stimme: {decision}, Hauptgrund {reason}. Eine neue Entscheidung ersetzt sie; die alte bleibt im Log.", {
                             decision: <strong>{DECISION_LABEL[myVote.decision] ?? myVote.decision}</strong>,
                             reason: myVote.primary_reason,
                           })

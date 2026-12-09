@@ -176,7 +176,7 @@ export function ExtractionLine({ suggestion, onShow }: { suggestion: Extraction;
       <Icon name="spark" size={13} />
       <span>
         {tn("KI-Vorschlag mit {n} Wert", "KI-Vorschlag mit {n} Werten", n)}
-        {" · "}
+        {", "}
         {suggestion.accepted === null ? t("noch offen") : t("{n} übernommen", { n: suggestion.accepted.length })}
       </span>
       <button className="link" onClick={onShow}>{t("Ansehen")}</button>

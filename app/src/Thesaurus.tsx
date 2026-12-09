@@ -261,7 +261,7 @@ function TreeNode({ concept, glossary, selected, onSelect, depth, path }: {
         )}
         <button className="plain tree-label" onClick={() => onSelect(concept.id)}>
           {concept.name}
-          {concept.source && <small> · {VOCABULARY[concept.source.vocabulary] ?? concept.source.vocabulary}</small>}
+          {concept.source && <small>, {VOCABULARY[concept.source.vocabulary] ?? concept.source.vocabulary}</small>}
         </button>
       </div>
       {open && children.length > 0 && (
@@ -399,7 +399,8 @@ export function ThesaurusTab({ review, run }: { review: ReviewDetail; run: Run }
       {vocab && <ThesauriDialog reviewId={review.id} onClose={() => setVocab(false)} onAdopted={setView} />}
       <Group
         title={t("Schlagwörter der Kriterien")}
-        footer={t("Nennt ein Schlagwort einen Begriff beim Namen oder Synonym, werden auch dessen Synonyme und Unterbegriffe hervorgehoben. Die Schlagwörter stehen bei den Kriterien; Begriffe, die keines erreicht, erscheinen neutral mit ihrer Definition.")}
+        footer={t("Nennt ein Schlagwort einen Begriff beim Namen oder Synonym, werden auch dessen Synonyme und Unterbegriffe hervorgehoben.")}
+        more={t("Die Schlagwörter stehen bei den Kriterien; Begriffe, die keines erreicht, erscheinen neutral mit ihrer Definition.")}
       >
         {view.keywords.length === 0 ? (
           <p className="stack-field term-muted">{t("Die aktuellen Kriterien nennen keine Schlagwörter.")}</p>
@@ -407,7 +408,7 @@ export function ThesaurusTab({ review, run }: { review: ReviewDetail; run: Run }
           <div className="chips keyword-links">
             {view.keywords.map((k) => (
               <span className={`chip kw-${k.kind}`} key={`${k.kind}-${k.keyword}`}>
-                {k.keyword} · {k.terms.length > 0 ? tn("{n} Begriff", "{n} Begriffe", k.n_terms) : t("ohne Eintrag")}
+                {k.keyword}, {k.terms.length > 0 ? tn("{n} Begriff", "{n} Begriffe", k.n_terms) : t("ohne Eintrag")}
               </span>
             ))}
           </div>

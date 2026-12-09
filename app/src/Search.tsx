@@ -19,14 +19,14 @@ export function dateText(iso: string): string {
 /** Name einer Suche in Listen: Quelle und Plattform der neuesten Version. */
 export function searchName(search: Search): string {
   const latest = search.versions[search.versions.length - 1];
-  return latest.platform ? `${latest.source} · ${latest.platform}` : latest.source;
+  return latest.platform ? `${latest.source}, ${latest.platform}` : latest.source;
 }
 
 /** Gemeldete gegen importierte Treffer; eine Abweichung fällt auf. */
 function HitCount({ version }: { version: SearchVersion }) {
   if (version.n_imports === 0) {
     const parts = [version.hits != null ? tn("{n} Treffer gemeldet", "{n} Treffer gemeldet", version.hits) : null, t("noch nichts importiert")];
-    return <span className="muted">{parts.filter(Boolean).join(" · ")}</span>;
+    return <span className="muted">{parts.filter(Boolean).join(", ")}</span>;
   }
   const imported = version.n_imports > 1
     ? t("{records} importiert ({files} Dateien)", { records: version.n_records, files: version.n_imports })
@@ -42,7 +42,7 @@ function HitCount({ version }: { version: SearchVersion }) {
     imported,
     differs ? t("weicht ab") : null,
   ];
-  return <span className={differs ? "hits-differ" : "muted"}>{parts.filter(Boolean).join(" · ")}</span>;
+  return <span className={differs ? "hits-differ" : "muted"}>{parts.filter(Boolean).join(", ")}</span>;
 }
 
 function VersionBody({ version, review }: { version: SearchVersion; review: ReviewDetail }) {
@@ -75,7 +75,7 @@ function VersionBody({ version, review }: { version: SearchVersion; review: Revi
       {(version.limits || version.hit_limit != null) && (
         <p className="muted">
           {version.limits && t("Grenzen: {limits}", { limits: version.limits })}
-          {version.limits && version.hit_limit != null && " · "}
+          {version.limits && version.hit_limit != null && ", "}
           {version.hit_limit != null && tn("übernommen höchstens {n} Treffer", "übernommen höchstens {n} Treffer", version.hit_limit)}
         </p>
       )}

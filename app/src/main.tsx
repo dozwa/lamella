@@ -1,6 +1,10 @@
 // Start der Oberfläche. Erst die Einstellungen, dann alles andere: Die Sprache steht in den Einstellungen
 // und muss feststehen, bevor ein Modul mit Texten lädt. Deshalb kommt die App erst danach dazu.
 
+import "@fontsource-variable/literata/wght.css";
+import "@fontsource-variable/literata/wght-italic.css";
+import "@fontsource-variable/hanken-grotesk/wght.css";
+import "@fontsource-variable/hanken-grotesk/wght-italic.css";
 import { loadSettings, presetSettings } from "./settings";
 import "./styles.css";
 

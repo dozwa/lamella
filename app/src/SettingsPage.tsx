@@ -14,10 +14,10 @@ import {
 } from "./settings";
 import { allowed, SHORTCUT_ACTIONS, ShortcutAction, shortcutLabel, shortcutOf } from "./shortcuts";
 import { useRefreshSidebar } from "./shared";
-import { Avatar, Banner, Group, Icon, PageHeader, Pill, Row, Segmented } from "./ui";
+import { Avatar, Banner, Group, Icon, PageHeader, Pill, Row, Segmented, Working } from "./ui";
 
 const ACCENT_LABEL: Record<(typeof ACCENTS)[number], string> = {
-  system: t("Wie im System"), blue: t("Blau"), purple: t("Violett"), pink: t("Pink"), red: t("Rot"),
+  system: t("Tinte"), purple: t("Violett"), pink: t("Pink"), red: t("Rot"),
   orange: t("Orange"), green: t("Grün"), graphite: t("Graphit"),
 };
 const COLOR_LABEL: Record<(typeof PROJECT_COLORS)[number], string> = {
@@ -317,7 +317,7 @@ function AiRows({ value, onChange, onError }: { value: Ai; onChange: (next: Ai) 
       <ApiKeySetting onError={onError} />
       {/* Die Probe steht bei Adresse, Modell und Schlüssel, die sie prüft. */}
       <Setting label={t("Verbindung")} hint={test && test !== "running" ? <span className={test.ok ? "test-ok" : "test-failed"}>{test.text}</span> : t("Schickt eine kurze Probe mit den Werten oben.")}>
-        <button className="small" disabled={test === "running" || !value.enabled} onClick={runTest}>{test === "running" ? t("Probe läuft …") : t("Verbindung testen")}</button>
+        {test === "running" ? <Working>{t("Probe läuft …")}</Working> : <button className="small" disabled={!value.enabled} onClick={runTest}>{t("Verbindung testen")}</button>}
       </Setting>
       <Switch label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Zeitschrift und DOI. Ausgeschaltet urteilt die KI nur nach Titel, Abstract, Schlagwörtern und Jahr.")} checked={value.publication} onChange={(publication) => set({ publication })} />
       <PromptSetting label={t("Prompt fürs Screening")} value={value.prompt} onSave={(prompt) => set({ prompt })} onError={onError} />
@@ -451,14 +451,16 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
       <Group
         title={t("Tastenkürzel")}
         action={<Reset onClick={() => change({ shortcuts: DEFAULTS.shortcuts })} />}
-        footer={t("Zum Ändern auf ein Kürzel klicken und die neue Taste oder Kombination drücken, etwa ⌥M. Die Tasten 1 bis 9 wählen den Ausschlussgrund und Esc beendet den Fokusmodus; beide sind fest. Beim Tippen in einem Feld gelten nur Kürzel mit ⌃ oder ⌘.")}
+        footer={t("Zum Ändern auf ein Kürzel klicken und die neue Taste oder Kombination drücken, etwa ⌥M.")}
+        more={t("Die Tasten 1 bis 9 wählen den Ausschlussgrund und Esc beendet den Fokusmodus; beide sind fest. Beim Tippen in einem Feld gelten nur Kürzel mit ⌃ oder ⌘.")}
       >
         <ShortcutRows value={settings.shortcuts} onChange={(shortcuts) => change({ shortcuts })} onError={setError} />
       </Group>
 
       <Group
         title={t("KI-Unterstützung")}
-        footer={t("Für einen Vorschlag im Screening gehen Titel, Abstract und Schlagwörter des Eintrags sowie Titel, Fragestellung und Kriterien des Reviews an die eingetragene Adresse. Für einen Vorschlag zur Extraktion gehen der Text des Volltexts und die Felder des Formulars dorthin. Bei einem lokalen Modell bleibt alles auf diesem Rechner. Jeder Vorschlag wird im Log vermerkt; die Entscheidung trifft immer ein Mensch.")}
+        footer={t("Für einen Vorschlag im Screening gehen Titel, Abstract und Schlagwörter des Eintrags sowie Titel, Fragestellung und Kriterien des Reviews an die eingetragene Adresse. Für einen Vorschlag zur Extraktion gehen der Text des Volltexts und die Felder des Formulars dorthin.")}
+        more={t("Bei einem lokalen Modell bleibt alles auf diesem Rechner. Jeder Vorschlag wird im Log vermerkt; die Entscheidung trifft immer ein Mensch.")}
       >
         <AiRows value={settings.ai} onChange={(ai) => change({ ai })} onError={setError} />
       </Group>
@@ -475,7 +477,8 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
 
       <Group
         title={t("Zeitstempel")}
-        footer={t("Ein Zeitstempeldienst nach RFC 3161 bestätigt von außen, wann der Stand eines Reviews vorlag. Die App bringt keinen Dienst mit: Eingetragen wird etwa der Dienst der eigenen Einrichtung oder ihres Forschungsnetzes. An den Dienst geht nur ein Hash, kein Inhalt. Gestempelt wird in Reviews, die du leitest; im Log steht nur der Name des Dienstes.")}
+        footer={t("Ein Zeitstempeldienst nach RFC 3161 bestätigt von außen, wann der Stand eines Reviews vorlag. Die App bringt keinen Dienst mit: Eingetragen wird etwa der Dienst der eigenen Einrichtung oder ihres Forschungsnetzes. An den Dienst geht nur ein Hash, kein Inhalt.")}
+        more={t("Gestempelt wird in Reviews, die du leitest; im Log steht nur der Name des Dienstes.")}
       >
         <TextSetting label={t("Adresse des Dienstes")} hint={t("Vollständig mit http:// oder https://. Leer: keine Zeitstempel.")} value={settings.timestamp_url} placeholder="https://…" mono onSave={(timestamp_url) => change({ timestamp_url })} />
       </Group>

@@ -143,7 +143,7 @@ export function GuidanceTab({ review }: { review: ReviewDetail }) {
     [
       ...e.stations.map((key) => stations.find((s) => s.key === key)?.label).filter(Boolean),
       ...e.areas.map((a) => (a === "sources" && review.workflow.terms.sources ? capital(review.workflow.terms.sources) : undefined) ?? AREA_LABEL[a] ?? a),
-    ].filter((label, i, all) => all.indexOf(label) === i).join(" · ");
+    ].filter((label, i, all) => all.indexOf(label) === i).join(", ");
 
   return (
     <>
@@ -167,7 +167,7 @@ export function GuidanceTab({ review }: { review: ReviewDetail }) {
               <strong>{s.citation}</strong>
               <span className="muted">
                 {s.license
-                  ? t("Abgerufen am {date} · Lizenz des Originals: {license}", { date: formatDate(s.accessed), license: s.license })
+                  ? t("Abgerufen am {date}, Lizenz des Originals: {license}", { date: formatDate(s.accessed), license: s.license })
                   : t("Abgerufen am {date}", { date: formatDate(s.accessed) })}
               </span>
             </div>

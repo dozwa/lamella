@@ -94,7 +94,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
       </Group>
       {fields.map((f, i) => (
         <fieldset className="field-draft" key={i}>
-          <legend>{t("Feld {n}", { n: i + 1 })}{f.fixed && <small> · {t("Schlüssel {key}", { key: f.key })}</small>}</legend>
+          <legend>{t("Feld {n}", { n: i + 1 })}{f.fixed && <small>, {t("Schlüssel {key}", { key: f.key })}</small>}</legend>
           <div className="field-draft-grid">
             <label>
               {t("Name")}
@@ -122,7 +122,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
                   onChange={(e) => setRepeat(f.group, e.target.checked)}
                 />{" "}
                 {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
-                {f.repeat && <small> · {t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+                {f.repeat && <small>, {t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
               </label>
             )}
             {f.repeat && firstOf(i) && (
@@ -210,7 +210,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
   const [history, setHistory] = useState(false);
   return (
     <Group
-      title={t("{name} · Version {version} · {purpose}", { name: current.name, version: current.version, purpose: PURPOSE_LABEL[form.purpose] ?? form.purpose })}
+      title={t("{name}, Version {version}, {purpose}", { name: current.name, version: current.version, purpose: PURPOSE_LABEL[form.purpose] ?? form.purpose })}
       action={
         manage && (
           <span className="inline-actions">
@@ -236,7 +236,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
                 {f.label} {f.required && <Pill tone="blue">{t("Pflicht")}</Pill>}
                 {f.judgement && <> <Pill tone="violet">{JUDGEMENT_LABEL[f.judgement]}</Pill></>}
                 {f.description && <div className="muted small-text">{f.description}</div>}
-                {f.options && f.options.length > 0 && <div className="muted small-text">{f.options.join(" · ")}</div>}
+                {f.options && f.options.length > 0 && <div className="muted small-text">{f.options.join(", ")}</div>}
               </td>
               <td>{FIELD_TYPE_LABEL[f.type] ?? f.type}</td>
               <td>{f.group}{f.repeat && <> <Pill tone="gray">{t("wiederholbar")}</Pill></>}{f.overlap && <> <Pill tone="blue">{t("Primärstudien")}</Pill></>}</td>
@@ -253,7 +253,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
       {history && form.versions.map((v) => (
         <Row key={v.version}>
           <span>
-            {tn("Version {version} · {date} · {n} Feld", "Version {version} · {date} · {n} Felder", v.fields.length, { version: v.version, date: formatDate(v.published_at.slice(0, 10)) })}
+            {tn("Version {version}, {date}, {n} Feld", "Version {version}, {date}, {n} Felder", v.fields.length, { version: v.version, date: formatDate(v.published_at.slice(0, 10)) })}
             {v.confirmed && <> <Pill tone="green">{t("bestätigt")}</Pill></>}
             {v.after_confirmation && <> <Pill tone="yellow">{t("nach der Bestätigung")}</Pill></>}
           </span>

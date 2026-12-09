@@ -221,8 +221,8 @@ export function FormStagePage() {
           : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${mineTotal}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : verifying ? t("fertig gemeldet oder geprüft") : t("fertig gemeldet")} />}
         {counts ? (
           <>
-            <Stat label={t("Abgeglichen")} value={`${counts.done} / ${rows.length}`} detail={[counts.open && t("{n} offen", { n: counts.open }), counts.extracted && t("{n} zu prüfen", { n: counts.extracted }), counts.incomplete && t("{n} unvollständig", { n: counts.incomplete })].filter(Boolean).join(" · ") || t("alle fertig")} />
-            <Stat label={t("Abweichungen")} value={counts.conflict} tone={counts.conflict > 0 ? "exc" : undefined} detail={t("Quellen mit ungeklärtem Feld")} />
+            <Stat label={t("Abgeglichen")} value={`${counts.done} / ${rows.length}`} detail={[counts.open && t("{n} offen", { n: counts.open }), counts.extracted && t("{n} zu prüfen", { n: counts.extracted }), counts.incomplete && t("{n} unvollständig", { n: counts.incomplete })].filter(Boolean).join(", ") || t("alle fertig")} />
+            <Stat label={t("Abweichungen")} value={counts.conflict} tone={counts.conflict > 0 ? "wait" : undefined} detail={t("Quellen mit ungeklärtem Feld")} />
           </>
         ) : (
           <Stat label={t("Abgleich")} value={<Icon name="lock" size={20} />} detail={t("sichtbar nach dem Entblinden")} />
@@ -231,7 +231,7 @@ export function FormStagePage() {
           <Stat
             label={t("Zeit je Quelle")}
             value={minutes(Math.round(view.times.reduce((sum, x) => sum + x.seconds * x.n, 0) / view.times.reduce((sum, x) => sum + x.n, 0)))}
-            detail={view.times.map((x) => `${typeLabel(view.source_types, x.source_type) || t("ohne Quellenart")} ${minutes(x.seconds)}`).join(" · ")}
+            detail={view.times.map((x) => `${typeLabel(view.source_types, x.source_type) || t("ohne Quellenart")} ${minutes(x.seconds)}`).join(", ")}
           />
         )}
       </div>
@@ -271,7 +271,7 @@ export function FormStagePage() {
                   <td className="form-source">
                     <Link to={entry(row.record_id, row.stage_id ?? stageId)}>{row.title || t("(ohne Titel)")}</Link>
                     <div className="muted small-text">
-                      {[row.authors.split(";")[0], row.year, row.label, typeLabel(view.source_types, row.source_type), row.subset !== null ? t("Teilmenge {n}", { n: row.subset }) : null, row.n_records > 1 ? t("{n} Einträge", { n: row.n_records }) : null].filter(Boolean).join(" · ")}
+                      {[row.authors.split(";")[0], row.year, row.label, typeLabel(view.source_types, row.source_type), row.subset !== null ? t("Teilmenge {n}", { n: row.subset }) : null, row.n_records > 1 ? t("{n} Einträge", { n: row.n_records }) : null].filter(Boolean).join(", ")}
                     </div>
                   </td>
                   {view.all_rounds && <td className="num">{row.round ?? ""}</td>}
@@ -293,7 +293,7 @@ export function FormStagePage() {
       {frequencies.map((f) => {
         const max = Math.max(1, ...f.counts.map((c) => c.n));
         return (
-          <Group key={f.field} title={t("Häufigkeiten: {label}", { label: f.label })} footer={[f.n_empty > 0 && t("{n} ohne Angabe", { n: f.n_empty }), f.n_open > 0 && t("{n} mit offener Abweichung", { n: f.n_open })].filter(Boolean).join(" · ") || undefined}>
+          <Group key={f.field} title={t("Häufigkeiten: {label}", { label: f.label })} footer={[f.n_empty > 0 && t("{n} ohne Angabe", { n: f.n_empty }), f.n_open > 0 && t("{n} mit offener Abweichung", { n: f.n_open })].filter(Boolean).join(", ") || undefined}>
             {f.counts.map((c) => (
               <Row key={c.option}>
                 <span>{c.option}</span>
@@ -955,7 +955,7 @@ export function FormEntryPage() {
                 <article className={i === 0 ? "record record-large" : "record"} key={r.id}>
                   {i > 0 && <p className="muted small-text">{t("Weiterer Eintrag dieser {source}", { source })}</p>}
                   <h2>{r.title ? <TermText text={r.title} hits={entry.hits[r.id]?.title} glossary={glossary} /> : t("(ohne Titel)")}</h2>
-                  <p className="record-meta">{[r.authors, r.journal, r.year].filter(Boolean).join(" · ")}</p>
+                  <p className="record-meta">{[r.authors, r.journal, r.year].filter(Boolean).join(", ")}</p>
                   {r.abstract ? <p className="abstract"><TermText text={r.abstract} hits={entry.hits[r.id]?.abstract} glossary={glossary} /></p> : <p className="abstract missing">{t("Kein Abstract vorhanden.")}</p>}
                 </article>
               ))}
@@ -967,7 +967,7 @@ export function FormEntryPage() {
         <aside className="screening-criteria form-panel" aria-label={t("Formular")}>
           <h2>{form.name} <small>{t("Version {version}", { version: form.version })}</small></h2>
           <p className="muted small-text">
-            {[entry.label, typeLabel(entry.source_types, entry.source_type)].filter(Boolean).join(" · ")}
+            {[entry.label, typeLabel(entry.source_types, entry.source_type)].filter(Boolean).join(", ")}
           </p>
           {aiOn && (
             <div className="form-ai">

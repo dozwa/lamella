@@ -1,6 +1,6 @@
 // Bausteine der Oberfläche: Icons, Kopfzeilen, Gruppen, Statuspillen, Kennzahlen.
 
-import React, { createContext, useContext, useEffect, useRef } from "react";
+import React, { createContext, useContext, useEffect, useRef, useId, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { formatPercent, LanguageCode, LANGUAGES, t } from "./i18n";
@@ -39,7 +39,7 @@ const ICONS: Record<string, React.ReactNode> = {
 export function Icon({ name, size = 16 }: { name: keyof typeof ICONS | string; size?: number }) {
   return (
     <svg
-      className="icon"
+      className={name === "spark" ? "icon icon-ai" : "icon"}
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -77,9 +77,12 @@ export function PageHeader({ title, subtitle, children, back, help }: {
   );
 }
 
-export function Group({ title, footer, children, action }: {
+export function Group({ title, footer, more, children, action }: {
   title?: string;
+  /** Was man zum richtigen Handeln wissen muss: ein Satz, höchstens zwei. */
   footer?: React.ReactNode;
+  /** Was man einmal wissen oder nachschlagen will; öffnet sich hinter „Mehr“. */
+  more?: React.ReactNode;
   children: React.ReactNode;
   action?: React.ReactNode;
 }) {
@@ -92,7 +95,7 @@ export function Group({ title, footer, children, action }: {
         </div>
       )}
       <div className="group-body">{children}</div>
-      {footer && <p className="group-foot">{footer}</p>}
+      {footer && <p className="group-foot">{more ? <More as="span" className="" more={more}>{footer}</More> : footer}</p>}
     </section>
   );
 }
@@ -152,13 +155,20 @@ export function Banner({ kind, children, onClose }: { kind: "error" | "notice" |
 const InModal = createContext(false);
 
 /**
- * Dialog über der Seite. Solange er offen ist, gehören ihm die Tasten: Esc schließt, die Eingabetaste löst
- * `onEnter` aus, und die Kürzel der Seite darunter ruhen.
+ * Dialog über dem Fenster: eine Aufgabe mit Anfang und Ende (docs/INTERFACE.md). Das Fenster darunter ist
+ * abgedunkelt und ruht. Solange er offen ist, gehören ihm die Tasten: Esc ist „Abbrechen“, die Eingabetaste
+ * löst `onEnter` aus, und die Kürzel der Seite darunter ruhen. Der Fokus geht beim Öffnen in den Dialog,
+ * bleibt darin und kehrt beim Schließen dorthin zurück, woher er kam. In `footer` steht der eine gefüllte
+ * Knopf, benannt nach dem, was er tut, daneben „Abbrechen“; ein Dialog, der eine Liste verwaltet, in der
+ * jede Änderung sofort gilt, hat stattdessen nur „Fertig“.
  */
-export function Modal({ title, onClose, onEnter, children, footer, wide = false }: {
+export function Modal({ title, onClose, onEnter, children, footer, wide = false, className = "", mark }: {
   title: string;
   /** Breiter, etwa für Listen mit Einzelansicht daneben. */
   wide?: boolean;
+  className?: string;
+  /** Zeichen vor dem Titel, etwa der Haken einer Meldung. */
+  mark?: React.ReactNode;
   onClose: () => void;
   onEnter?: () => void;
   children: React.ReactNode;
@@ -166,31 +176,157 @@ export function Modal({ title, onClose, onEnter, children, footer, wide = false 
 }) {
   const actions = useRef({ onClose, onEnter });
   actions.current = { onClose, onEnter };
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const inside = () => Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.offsetParent !== null);
+    // Das erste Feld bekommt den Fokus; gibt es keines, der Titel, damit der Dialog von oben gelesen wird.
+    const first = box.current?.querySelector<HTMLElement>(".modal-body input:not([type=hidden]), .modal-body textarea, .modal-body select");
+    (first ?? box.current?.querySelector<HTMLElement>("h2"))?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       event.stopPropagation();
       if (event.key === "Escape") {
         event.preventDefault();
         actions.current.onClose();
-      } else if (event.key === "Enter" && actions.current.onEnter && !(event.target instanceof HTMLTextAreaElement)) {
+      } else if (event.key === "Enter" && actions.current.onEnter && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLButtonElement)) {
         event.preventDefault();
         actions.current.onEnter();
+      } else if (event.key === "Tab") {
+        const list = inside();
+        if (list.length === 0) return;
+        const at = list.indexOf(document.activeElement as HTMLElement);
+        if (event.shiftKey && at <= 0) {
+          event.preventDefault();
+          list[list.length - 1].focus();
+        } else if (!event.shiftKey && (at === -1 || at === list.length - 1)) {
+          event.preventDefault();
+          list[0].focus();
+        }
       }
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      before?.focus({ preventScroll: true });
+    };
   }, []);
-  return (
-    <div className="modal-layer" onClick={onClose}>
-      <div className={wide ? "modal modal-wide" : "modal"} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div className="modal-layer">
+      <div ref={box} className={["modal", wide ? "modal-wide" : "", className].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-label={title}>
         <header>
-          <strong>{title}</strong>
-          <button className="plain" onClick={onClose} aria-label={t("Schließen")}><Icon name="x" size={14} /></button>
+          {mark}
+          <h2 tabIndex={-1}>{title}</h2>
         </header>
         <div className="modal-body"><InModal.Provider value={true}>{children}</InModal.Provider></div>
         {footer && <footer>{footer}</footer>}
       </div>
+    </div>,
+    document.body,
+  );
+}
+
+const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
+const TICK = <path d="M4 12.5l5.2 5.2L20 6.5" />;
+
+/**
+ * Meldung für etwas, das geklappt hat und einen nächsten Schritt hat: Sie bleibt, bis sie geschlossen wird,
+ * sagt im Titel mit dem Wort des Knopfes, was getan wurde („Exportieren“ ergibt „Exportiert“), und bietet den
+ * nächsten Schritt als Knopf an. Ein Fehler wird nie so gezeigt: Er bleibt, wo er geschah, als Fehler markiert.
+ */
+export function Done({ title, actions, onClose, children }: {
+  title: string;
+  /** Die nächsten Schritte als Knöpfe; „Schließen“ kommt dahinter. */
+  actions?: React.ReactNode;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Modal
+      title={title}
+      className="done"
+      onClose={onClose}
+      onEnter={onClose}
+      mark={<svg className="done-mark" viewBox="0 0 24 24" aria-hidden="true">{TICK}</svg>}
+      footer={<>{actions}<button className="primary" onClick={onClose}>{t("Schließen")}</button></>}
+    >
+      <div role="status">{children}</div>
+    </Modal>
+  );
+}
+
+/**
+ * Kurze Bestätigung für etwas, das geklappt hat und nichts weiter braucht („Kopiert.“): der Haken in Grün
+ * neben wenigen Worten, einem Screenreader gesagt, und nach einem Moment von selbst wieder weg. Mit `stays`
+ * bleibt sie, wenn sie auch etwas zu lesen gibt (wohin eine Datei ging). Ein Fehler wird nie so gezeigt.
+ */
+export function Confirmed({ children, onGone, stays = false }: { children: React.ReactNode; onGone?: () => void; stays?: boolean }) {
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (stays) return;
+    const waiting = window.setTimeout(() => gone.current?.(), 4000);
+    return () => window.clearTimeout(waiting);
+  }, [stays]);
+  return (
+    <span className="confirmed" role="status">
+      <svg viewBox="0 0 24 24" aria-hidden="true">{TICK}</svg>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Arbeitszeichen für alles, was länger als eine Sekunde dauert: eine Linie, die weiter gezogen wird, in Worten,
+ * was getan wird, wie weit es ist, wo sich zählen lässt, und ein Weg, es anzuhalten, wo es lange dauern kann.
+ * Ein ausgegrauter Knopf allein sagt „geht nicht“, nicht „arbeitet“. Mit `ai` arbeitet die KI: blauer Punkt.
+ */
+export function Working({ children, done, total, count, onStop, ai = false }: {
+  children: React.ReactNode;
+  done?: number;
+  total?: number;
+  /** Die Zählung in Worten, statt „3 von 10“. */
+  count?: string;
+  onStop?: () => void;
+  ai?: boolean;
+}) {
+  const counted = done !== undefined && total !== undefined && total > 0;
+  const said = count ?? (counted ? t("{done} von {total}", { done: done!, total: total! }) : undefined);
+  return (
+    <div className={ai ? "working ai" : "working"} role="status">
+      <span className="working-text">
+        {children}
+        {said !== undefined && <span className="working-count"> {said}</span>}
+      </span>
+      {onStop && <button className="link" onClick={onStop}>{t("Anhalten")}</button>}
+      {/* Bis das Erste getan ist, bewegt sich die Linie weiter: Ein Balken, der bei null steht, sagte „hängt“. */}
+      {counted && done! > 0 ? <progress value={done} max={total} aria-label={said} /> : <span className="working-line" aria-hidden="true" />}
     </div>
+  );
+}
+
+/**
+ * Erklärung mit zweiter Ebene: der eine Weg, auf Wunsch mehr zu zeigen. Die erste Zeile steht immer da und
+ * sagt, was man zum richtigen Handeln wissen muss (was an wen geht, was sich nicht zurücknehmen lässt): ein
+ * Satz, höchstens zwei. `more` hält, was man einmal wissen oder nachschlagen will. Wozu jemand zustimmt, steht
+ * nie dahinter. Geschlossen ist es bei jedem Zeichnen; eine dritte Ebene gibt es im Fenster nicht.
+ */
+export function More({ children, more, as: Tag = "p", className = "muted" }: {
+  children: React.ReactNode;
+  more: React.ReactNode;
+  as?: "p" | "small" | "span";
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <Tag className={[className, "more"].filter(Boolean).join(" ")}>
+      {children}{" "}
+      <button type="button" className="link more-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {open ? t("Weniger") : t("Mehr")}
+      </button>
+      <span id={id} className="more-text" hidden={!open}>{more}</span>
+    </Tag>
   );
 }
 

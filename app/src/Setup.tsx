@@ -209,7 +209,8 @@ function SubsetsStep({ review, setup, run }: { review: ReviewDetail; setup: Setu
   return (
     <Group
       title={t("Teilmengen")}
-      footer={t("Eine Vorgabe teilt jede Runde der Station beim Öffnen in Teile und verteilt die gewählten Personen reihum, je Teil so viele, wie die Runde Stimmen braucht. Stichproben wie der Pilot bleiben ungeteilt. An der offenen Stufe lässt sich die Aufteilung weiter ändern.")}
+      footer={t("Eine Vorgabe teilt jede Runde der Station beim Öffnen in Teile und verteilt die gewählten Personen reihum, je Teil so viele, wie die Runde Stimmen braucht.")}
+        more={t("Stichproben wie der Pilot bleiben ungeteilt. An der offenen Stufe lässt sich die Aufteilung weiter ändern.")}
     >
       {stations.length === 0 && <p className="muted">{t("Der Ablauf hat keine Station mit Stufen außer Stichproben.")}</p>}
       {stations.map((s) => <SubsetPlanEditor key={`${s.key}-${setup.version}`} review={review} station={s} run={run} />)}
@@ -234,8 +235,8 @@ function OverviewStep({ setup, goTo }: { setup: SetupView; goTo: (step: number) 
               <span className="check-mark"><Icon name={step.done ? "check" : "x"} size={11} /></span>
               <span>
                 <button className="link-button" disabled={!setup.editable} onClick={() => goTo(index)}>{STEPS[index]?.label ?? step.key}</button>
-                {step.optional && <small> · {t("optional")}</small>}
-                {step.detail && <small> · {step.detail}</small>}
+                {step.optional && <small>, {t("optional")}</small>}
+                {step.detail && <small>, {step.detail}</small>}
               </span>
             </li>
           );

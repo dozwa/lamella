@@ -4,7 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, errorText, Person, safeFileName } from "./api";
 import { t } from "./i18n";
 import { folder, inFolder } from "./settings";
-import { Banner, Icon, Modal } from "./ui";
+import { Banner, Icon, Modal, Working } from "./ui";
 
 /** Kürzer darf das Passwort einer Sicherung nicht sein (wie im Kern). */
 const MIN_PASSWORD = 10;
@@ -43,7 +43,7 @@ export function BackupDialog({ me, onClose, onDone }: { me: Person; onClose: () 
       footer={
         <>
           <button onClick={onClose}>{t("Abbrechen")}</button>
-          <button className="primary" disabled={!!problem || busy} onClick={submit}>{busy ? t("Sichert …") : t("Sicherung speichern …")}</button>
+          {busy ? <Working>{t("Sichert …")}</Working> : <button className="primary" disabled={!!problem || busy} onClick={submit}>{t("Sicherung speichern …")}</button>}
         </>
       }
     >
@@ -113,7 +113,7 @@ export function RestoreForm({ onDone, onCancel }: { onDone: (me: Person) => void
       )}
       <p className="hint"><Icon name="key" size={14} /><span>{t("Arbeite danach nur noch auf diesem Rechner unter dieser Identität. Deine Reviews holst du über ein Paket der Leitung oder den gemeinsamen Ordner.")}</span></p>
       {error && <Banner kind="error">{error}</Banner>}
-      <button className="primary large" type="submit" disabled={!file || !password || busy}>{busy ? t("Stellt wieder her …") : t("Wiederherstellen")}</button>
+      {busy ? <Working>{t("Stellt wieder her …")}</Working> : <button className="primary large" type="submit" disabled={!file || !password || busy}>{t("Wiederherstellen")}</button>}
       <button type="button" className="link" onClick={onCancel}>{t("Zurück: neue Identität anlegen")}</button>
     </form>
   );

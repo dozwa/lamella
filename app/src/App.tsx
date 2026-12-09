@@ -16,7 +16,7 @@ import { folder, inFolder } from "./settings";
 import { SettingsPage } from "./SettingsPage";
 import { StagePage } from "./StagePages";
 import { inFlowOrder, isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext, useRefreshSidebar } from "./shared";
-import { Avatar, Banner, Icon, Modal } from "./ui";
+import { Avatar, Banner, Icon, Modal, Working } from "./ui";
 
 /** Aktionen, die von überall erreichbar sind. */
 function useGlobalActions(me: Person, onDone: (message: string, reviewId?: string) => void, onError: (e: string) => void) {
@@ -278,9 +278,9 @@ function Examples({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <button onClick={onClose} disabled={busy}>{t("Abbrechen")}</button>
-          <button className="primary" onClick={create} disabled={busy || chosen.length === 0}>
-            {busy ? t("Wird angelegt …") : t("Anlegen")}
-          </button>
+          {busy
+            ? <Working>{t("Legt die Beispiele an …")}</Working>
+            : <button className="primary" onClick={create} disabled={chosen.length === 0}>{t("Anlegen")}</button>}
         </>
       }
     >
@@ -301,7 +301,7 @@ function Examples({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Home({ me, onImport, onIdentity }: { me: Person; onImport: () => void; onIdentity: () => void }) {
+function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: ReviewListItem[] | null; onImport: () => void; onIdentity: () => void }) {
   const [examples, setExamples] = useState(false);
   const steps = [
     [t("Identität teilen"), t("Jede Person schickt ihre Identitätsdatei an die Leitung.")],
@@ -313,48 +313,69 @@ function Home({ me, onImport, onIdentity }: { me: Person; onImport: () => void; 
 
   return (
     <div className="home">
-      <div className="hero">
+      <header className="home-head">
         <h1>{t("Hallo {name}", { name: me.name.split(" ")[0] })}</h1>
-        <p className="subtitle">{t("Alle Entscheidungen werden signiert und lückenlos protokolliert. Zusammengearbeitet wird über Dateien.")}</p>
-      </div>
-      <div className="action-cards">
-        <div className="action-card">
-          <div className="action-icon"><Icon name="plus" size={20} /></div>
-          <h2>{t("Neues Review")}</h2>
-          <p>{t("Du leitest das Review: Typ wählen, Treffer importieren, Team einladen.")}</p>
-          <div className="inline-actions">
-            <NavLink className="button primary" to="/neu">{t("Review anlegen …")}</NavLink>
+        <NavLink className="button primary" to="/neu">{t("Review anlegen …")}</NavLink>
+      </header>
+
+      <section className="home-part">
+        <h2>{t("Deine Reviews")}</h2>
+        {reviews !== null && reviews.length === 0 && (
+          <p className="muted">{t("Noch keines. Lege eines an, lies das Paket einer Leitung ein oder sieh dir zuerst ein Beispiel an.")}</p>
+        )}
+        {reviews !== null && reviews.length > 0 && (
+          <ul className="review-list">
+            {reviews.map((r) => (
+              <li key={r.id}>
+                <NavLink to={`/reviews/${r.id}`}>
+                  <span className={r.color ? `tag-dot tag-${r.color}` : "tag-dot tag-none"} />
+                  <span className="review-title">{r.title}</span>
+                  {r.role && <span className="muted">{ROLE_LABEL[r.role]}</span>}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="home-part">
+        <h2>{t("Weitere Wege")}</h2>
+        <dl className="ways">
+          <div>
+            <dt>{t("Bei einem Review mitmachen")}</dt>
+            <dd>
+              <p>{t("Schick zuerst deine Identitätsdatei an die Leitung. Das Paket, das du dann bekommst, liest du hier ein.")}</p>
+              <div className="inline-actions">
+                <button onClick={onIdentity}>{t("Identitätsdatei speichern")}</button>
+                <button onClick={onImport}>{t("Paket einlesen")}</button>
+              </div>
+            </dd>
           </div>
-        </div>
-        <div className="action-card">
-          <div className="action-icon"><Icon name="download" size={20} /></div>
-          <h2>{t("Bei einem Review mitmachen")}</h2>
-          <p>{t("Schick zuerst deine Identitätsdatei an die Leitung. Das Paket, das du dann bekommst, liest du hier ein.")}</p>
-          <div className="inline-actions">
-            <button onClick={onIdentity}>{t("Identitätsdatei speichern")}</button>
-            <button className="primary" onClick={onImport}>{t("Paket einlesen")}</button>
+          <div>
+            <dt>{t("Erst einmal ausprobieren")}</dt>
+            <dd>
+              <p>{t("Beispiel-Reviews in verschiedenen Ständen, vom frisch eingerichteten bis zum fertigen Bericht, und eines zum Zusammenarbeiten.")}</p>
+              <div className="inline-actions">
+                <button onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
+              </div>
+            </dd>
           </div>
-        </div>
-        <div className="action-card">
-          <div className="action-icon"><Icon name="book" size={20} /></div>
-          <h2>{t("Erst einmal ausprobieren")}</h2>
-          <p>{t("Beispiel-Reviews in verschiedenen Ständen, vom frisch eingerichteten bis zum fertigen Bericht, und eines zum Zusammenarbeiten.")}</p>
-          <div className="inline-actions">
-            <button onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
-          </div>
-        </div>
-      </div>
+        </dl>
+      </section>
       {examples && <Examples onClose={() => setExamples(false)} />}
-      <h2 className="section-title">{t("So funktioniert’s")}</h2>
-      <ol className="steps">
-        {steps.map(([title, text], i) => (
-          <li key={title}>
-            <span className="step-num">{i + 1}</span>
-            <strong>{title}</strong>
-            <span>{text}</span>
-          </li>
-        ))}
-      </ol>
+
+      <section className="home-part">
+        <h2>{t("So läuft ein Review")}</h2>
+        <p className="muted">{t("Alle Entscheidungen werden signiert und lückenlos protokolliert. Zusammengearbeitet wird über Dateien.")}</p>
+        <ol className="steps">
+          {steps.map(([title, text]) => (
+            <li key={title}>
+              <strong>{title}</strong>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }
@@ -431,7 +452,7 @@ function Shell({ me }: { me: Person }) {
             {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
             {notice.text && notice.at === here && <Banner kind="notice" onClose={() => setNotice("")}>{notice.text}</Banner>}
             <Routes>
-              <Route path="/" element={<Home me={me} onImport={actions.importBundle} onIdentity={actions.exportIdentity} />} />
+              <Route path="/" element={<Home me={me} reviews={reviews} onImport={actions.importBundle} onIdentity={actions.exportIdentity} />} />
               <Route path="/neu" element={<NewReviewPage />} />
               <Route path="/settings" element={<SettingsPage me={me} onIdentity={actions.exportIdentity} />} />
               <Route path="/reviews/:reviewId" element={<ReviewPage />} />

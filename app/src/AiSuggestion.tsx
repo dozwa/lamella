@@ -7,7 +7,7 @@ import React, { useEffect, useState } from "react";
 import { api, Criterion, Suggestion } from "./api";
 import { DECISION_LABEL } from "./StagePages";
 import { t, tn } from "./i18n";
-import { Banner, Icon, Kbd, Modal } from "./ui";
+import { Banner, Icon, Kbd, Modal, Working } from "./ui";
 
 /** Was der Dialog gerade zeigt. `prompt` fehlt, wenn ein früherer Vorschlag noch einmal angesehen wird. */
 export type AiState =
@@ -17,10 +17,10 @@ export type AiState =
 
 const OUTCOME_LABEL: Record<string, string> = { accepted: t("übernommen"), declined: t("abgelehnt") };
 
-/** Entscheidung und Grund eines Vorschlags in einem Wort, etwa „Exclude · E2“. */
+/** Entscheidung und Grund eines Vorschlags in einem Wort, etwa „Exclude, E2“. */
 export function suggestionLabel(suggestion: Suggestion): string {
   const decision = DECISION_LABEL[suggestion.suggested] ?? suggestion.suggested;
-  return suggestion.reason ? `${decision} · ${suggestion.reason}` : decision;
+  return suggestion.reason ? `${decision}, ${suggestion.reason}` : decision;
 }
 
 /**
@@ -39,9 +39,7 @@ export function AiWait({ reviewId, kind, text, fallback }: { reviewId: string; k
   }, [reviewId, kind]);
   return (
     <>
-      <p className="ai-wait">
-        <span className="spinner" aria-hidden="true" /> {text} <span className="ai-elapsed">{t("{n} s", { n: seconds })}</span>
-      </p>
+      <Working ai count={t("{n} s", { n: seconds })}>{text}</Working>
       <p className="muted">
         {expected
           ? tn("Die bisher {n} Anfrage in diesem Review brauchte {seconds} s.", "Die bisher {n} Anfragen in diesem Review brauchten meist etwa {seconds} s.", expected.requests, { seconds: expected.seconds })
@@ -114,7 +112,7 @@ export function AiDialog({ reviewId, state, model, reasons, required, busy, onAc
       {open && !canAccept && <p className="reason-hint">{t("Diese Stufe verlangt zu jedem Ausschluss einen Hauptgrund, und die KI nennt keinen gültigen. Lehne ab und entscheide selbst.")}</p>}
       <p className="ai-meta">
         {t("Modell: {model}", { model: suggestion.model })}
-        {suggestion.outcome && ` · ${OUTCOME_LABEL[suggestion.outcome] ?? suggestion.outcome}`}
+        {suggestion.outcome && `, ${OUTCOME_LABEL[suggestion.outcome] ?? suggestion.outcome}`}
       </p>
       {prompt && (
         <details className="ai-prompt">
@@ -134,7 +132,7 @@ export function AiLine({ suggestion, onShow }: { suggestion: Suggestion; onShow:
       <Icon name="spark" size={13} />
       <span>
         {t("KI-Vorschlag: {decision}", { decision: suggestionLabel(suggestion) })}
-        {" · "}
+        {", "}
         {suggestion.outcome ? OUTCOME_LABEL[suggestion.outcome] ?? suggestion.outcome : t("noch offen")}
       </span>
       <button className="link" onClick={onShow}>{t("Ansehen")}</button>
