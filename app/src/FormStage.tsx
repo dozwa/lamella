@@ -156,7 +156,8 @@ export function FormStagePage() {
     }
     const gate = await api.gate(reviewId, stageId).catch(() => null);
     let text = t("Danach sind keine Werte mehr möglich, auch keine nachgereichten. Der Stand wird als Snapshot festgehalten.");
-    if (gate) text += "\n\n" + (gate.passed ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate) }) : t("Das Gate der Station ist nicht erfüllt: {gate}.", { gate: gateText(gate) }));
+    const appraisal = form.purpose === "appraisal";
+    if (gate) text += "\n\n" + (gate.passed ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate, appraisal) }) : t("Das Gate der Station ist nicht erfüllt: {gate}.", { gate: gateText(gate, appraisal) }));
     if (differing > 0) text += "\n\n" + t("Quellen mit offenen Abweichungen: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: differing });
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
     if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) refreshSidebar();

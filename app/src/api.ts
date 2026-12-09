@@ -1115,8 +1115,8 @@ export function term(terms: Record<string, string> | undefined, key: string, fal
   return terms?.[key] || fallback;
 }
 
-/** Ergebnis eines Gates in einem Satz je Prüfung. */
-export function gateText(gate: GateResult): string {
+/** Ergebnis eines Gates in einem Satz je Prüfung; `appraisal` für eine Bewertungsstation. */
+export function gateText(gate: GateResult, appraisal = false): string {
   return gate.checks
     .map((c) => {
       if (c.check === "agreement_min") {
@@ -1129,7 +1129,10 @@ export function gateText(gate: GateResult): string {
       if (c.check === "no_open_conflicts") return tn("{n} offener Konflikt", "{n} offene Konflikte", c.numerator);
       // Gates der Formular-Stationen
       if (c.check === "form_confirmed") return c.passed ? t("Formular bestätigt") : t("Formular noch nicht bestätigt");
-      if (c.check === "all_extracted") return t("{n} von {total} extrahiert", { n: c.numerator, total: c.denominator });
+      if (c.check === "all_extracted") {
+        const counts = { n: c.numerator, total: c.denominator };
+        return appraisal ? t("{n} von {total} bewertet", counts) : t("{n} von {total} extrahiert", counts);
+      }
       if (c.check === "no_open_differences") return tn("{n} Quelle mit offener Abweichung", "{n} Quellen mit offener Abweichung", c.numerator);
       if (c.check === "all_sources_assigned") return tn("{n} Quelle ohne Runde", "{n} Quellen ohne Runde", c.numerator);
       return c.passed ? t("{check} erfüllt", { check: c.check }) : t("{check} nicht erfüllt", { check: c.check });

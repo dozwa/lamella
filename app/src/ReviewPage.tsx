@@ -290,7 +290,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                         </p>
                         {round.gate && (
                           <p className={round.gate.passed ? "gate-line ok" : "gate-line bad"}>
-                            <Icon name={round.gate.passed ? "check" : "x"} size={12} /> {round.gate.passed ? t("Gate beim Schließen erfüllt: {result}", { result: gateText(round.gate) }) : t("Gate beim Schließen nicht erfüllt: {result}", { result: gateText(round.gate) })}
+                            <Icon name={round.gate.passed ? "check" : "x"} size={12} /> {round.gate.passed ? t("Gate beim Schließen erfüllt: {result}", { result: gateText(round.gate, station.form === "appraisal") }) : t("Gate beim Schließen nicht erfüllt: {result}", { result: gateText(round.gate, station.form === "appraisal") })}
                           </p>
                         )}
                         <div className="stage-card-actions">

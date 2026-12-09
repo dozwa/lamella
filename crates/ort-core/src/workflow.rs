@@ -830,7 +830,11 @@ impl Workflow {
                 (tr!("Alle {} einer Runde zugeteilt", sources), Some(left == 0), tr!("{} ohne Runde", left))
             }
             ("all_extracted", r) => (
-                tr!("Alle {} extrahiert", sources),
+                if station.form.as_deref() == Some("appraisal") {
+                    tr!("Alle {} bewertet", sources)
+                } else {
+                    tr!("Alle {} extrahiert", sources)
+                },
                 r.map(|r| r.passed),
                 r.map(|r| tr!("{} von {}", r.numerator, r.denominator)).unwrap_or_default(),
             ),

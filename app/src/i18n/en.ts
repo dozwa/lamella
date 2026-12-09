@@ -394,6 +394,7 @@ export const en = {
   "wie im Programm": "same as the app",
   "Wie im System": "Same as the system",
   "Zurücksetzen": "Reset",
+  "{n} von {total} bewertet": "{n} of {total} appraised",
   "{n} von {total} extrahiert": "{n} of {total} extracted",
   "{n} Quelle mit offener Abweichung": { one: "{n} source with an open difference", other: "{n} sources with an open difference" },
   "{n} Quelle ohne Runde": { one: "{n} source without a round", other: "{n} sources without a round" },

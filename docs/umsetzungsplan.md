@@ -639,6 +639,10 @@ Prüfung: Ein Review je Vorlage läuft im Ablauftest ohne Änderung am Kern durc
 
 ### 10 Systematic Review (L)
 
+Stand 09.12.2026 umgesetzt (siehe „Extraktion ausbauen“), offen ist nur die Frage nach einem RevMan-Format. Die
+Prüfung deckt `entries_of_repeatable_sections_match_by_their_label` ab: „12,50“ und „-0.250“ stehen nach Abgabe,
+Einlesen und Paket zeichengleich in JSON und Langformat, auch bei der Person, die das Paket bekommt.
+
 - Vorlage mit PICO, `unanimous` nicht abwählbar, Bewertung als Pflichtstation, PRISMA 2020, Begriff „Studien“.
 - Bewertungsformulare mit Urteil und Begründung je Domäne. Lizenz der Instrumente (RoB 2, ROBINS-I) vor dem
   Mitliefern prüfen; notfalls nur die Struktur mitliefern.

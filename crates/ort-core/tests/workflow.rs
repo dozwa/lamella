@@ -2231,7 +2231,7 @@ fn entries_of_repeatable_sections_match_by_their_label() {
     for (reviewer, order) in [(&t.r1, ["Intervention", "Kontrolle"]), (&t.r2, ["kontrolle", "intervention"])] {
         for (i, label) in order.iter().enumerate() {
             let n = if label.to_lowercase() == "intervention" { 40 } else { 38 };
-            arm(reviewer, &pilot.id, a, i as i64 + 1, label, n, "12,5");
+            arm(reviewer, &pilot.id, a, i as i64 + 1, label, n, if n == 40 { "12,50" } else { "-0.250" });
         }
         reviewer.record_form_value(&pilot.id, a, "country", &json!("Polen")).unwrap();
         reviewer.complete_form_entry(&pilot.id, a, None).unwrap();
@@ -2277,14 +2277,16 @@ fn entries_of_repeatable_sections_match_by_their_label() {
     let long = t.owner.form_file(&pilot.id, "long").unwrap();
     assert_eq!(long.filename, "extraktion-gruppen.csv");
     assert!(long.content.lines().next().unwrap().ends_with("section,instance,Teilnehmende,Dosis"));
-    assert!(long.content.contains(",Arme,Intervention,40,\"12,5\""), "{}", long.content);
+    assert!(long.content.contains(",Arme,Intervention,40,\"12,50\""), "{}", long.content);
+    assert!(long.content.contains(",Arme,Kontrolle,38,-0.250"), "{}", long.content);
     assert_eq!(long.content.lines().filter(|l| l.contains(",Arme,")).count(), 3, "zwei Arme bei a, einer bei b");
     let data: Value = serde_json::from_str(&t.owner.form_file(&pilot.id, "json").unwrap().content).unwrap();
     let first = data["sources"].as_array().unwrap().iter().find(|s| s["record_id"] == a.as_str()).unwrap();
-    assert_eq!(first["values"]["dose"][0], json!({"instance": "Intervention", "value": "12,5"}));
-    // Was die Leitung geklärt hat, kommt bei allen an.
+    assert_eq!(first["values"]["dose"][0], json!({"instance": "Intervention", "value": "12,50"}));
+    // Was die Leitung geklärt hat, kommt bei allen an, Dezimalwerte zeichengleich auch nach dem Paket.
     send_package(&t.owner, &t.r1);
     assert_eq!(placebo(&t.r1).0, "done");
+    assert_eq!(t.r1.form_file(&pilot.id, "long").unwrap().content, long.content);
     assert!(t.r1.verify_chain().unwrap().ok);
 }
 
@@ -2917,6 +2919,13 @@ fn same_walk_runs_with_the_systematic_template() {
     let stations = t.owner.stations().unwrap();
     assert!(stations.iter().all(|s| s.available), "die Vorlage braucht keinen neuen Baustein");
     assert!(stations.iter().filter(|s| s.kind != "report").all(|s| s.blocking && s.state == "done"));
+    // Die Bewertungsstation prüft, ob alle Studien bewertet sind, die Extraktion, ob alle extrahiert sind.
+    let label = |key: &str| {
+        let station = stations.iter().find(|s| s.key == key).unwrap();
+        station.checks.iter().find(|c| c.check == "all_extracted").unwrap().label.clone()
+    };
+    assert_eq!(label("appraisal"), "Alle Studien bewertet");
+    assert_eq!(label("extraction"), "Alle Studien extrahiert");
     let stages = t.owner.detail().unwrap().stages;
     for stage in stages.iter().filter(|s| s.station.is_some()) {
         assert_eq!(stage.decision_rule, "unanimous", "{:?}", stage.station);
