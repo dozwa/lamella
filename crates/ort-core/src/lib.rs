@@ -21,6 +21,7 @@
 
 pub mod agreement;
 pub mod ai;
+pub mod appraisal;
 pub mod canonical;
 pub mod catalog;
 pub mod criteria;
@@ -36,6 +37,7 @@ pub mod guidance;
 pub mod highlights;
 pub mod i18n;
 pub mod import;
+pub mod instruments;
 pub mod matching;
 pub mod projection;
 pub mod protocol;

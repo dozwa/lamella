@@ -637,6 +637,8 @@ mod tests {
             analysis: String::new(),
             options: options.iter().map(|o| o.to_string()).collect(),
             repeat: false,
+            judgement: String::new(),
+            unrated: Vec::new(),
         }
     }
 

@@ -1,0 +1,111 @@
+{
+  "key": "jbi_checklist",
+  "purpose": "appraisal",
+  "name": "JBI-Checkliste (Gerüst)",
+  "source": "Leeres Gerüst für eine JBI-Checkliste zur kritischen Bewertung. Die Fragen stehen nicht in der App: Benenne die Felder nach den Fragen der Checkliste, die zum Studiendesign passt, und lege für jede weitere Frage ein Feld an.",
+  "url": "https://jbi.global/critical-appraisal-tools",
+  "fields": [
+    {
+      "key": "checklist",
+      "label": "Checkliste und Version",
+      "description": "Etwa die Checkliste für Kohortenstudien mit ihrem Stand.",
+      "type": "text",
+      "required": true,
+      "group": "Checkliste",
+      "analysis": ""
+    },
+    {
+      "key": "q1",
+      "label": "Frage 1",
+      "description": "Namen durch die Frage der Checkliste ersetzen.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q2",
+      "label": "Frage 2",
+      "description": "Namen durch die Frage der Checkliste ersetzen.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q3",
+      "label": "Frage 3",
+      "description": "Namen durch die Frage der Checkliste ersetzen.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "questions_note",
+      "label": "Anmerkungen zu den Fragen",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Fragen",
+      "analysis": ""
+    },
+    {
+      "key": "overall",
+      "label": "Gesamturteil",
+      "description": "Wie das Team die Fragen zu einem Urteil zusammenfasst, steht im Protokoll.",
+      "type": "choice",
+      "required": true,
+      "group": "Gesamturteil",
+      "analysis": "",
+      "options": [
+        "Geringe Bedenken",
+        "Einige Bedenken",
+        "Erhebliche Bedenken"
+      ],
+      "judgement": "overall"
+    },
+    {
+      "key": "overall_note",
+      "label": "Begründung des Gesamturteils",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Gesamturteil",
+      "analysis": ""
+    }
+  ]
+}

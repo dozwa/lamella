@@ -141,11 +141,15 @@ fn finished_example_has_a_complete_report() {
     let included = report.flow.included.unwrap();
     assert!((5..40).contains(&included), "{included} eingeschlossen");
     assert!(!report.protocol.deviations.is_empty(), "die Kriterien wurden nach der Registrierung geschärft");
-    // Das Beispiel-Formular hat keinen wiederholbaren Abschnitt; dann gibt es das Langformat nicht.
-    for (file, _) in REPORT_FILES.iter().filter(|(file, _)| *file != "groups") {
+    // Das Beispiel-Formular hat keinen wiederholbaren Abschnitt und die JBI-Vorlage keine Bewertung; dann
+    // gibt es Langformat und Bewertungsdateien nicht.
+    let absent = ["groups", "appraisal", "appraisal_traffic", "appraisal_domains"];
+    for (file, _) in REPORT_FILES.iter().filter(|(file, _)| !absent.contains(file)) {
         assert!(!m.review.report_file(file).unwrap().content.is_empty(), "{file}");
     }
-    assert!(matches!(m.review.report_file("groups"), Err(ort_core::error::Error::Invalid(_))));
+    for file in absent {
+        assert!(matches!(m.review.report_file(file), Err(ort_core::error::Error::Invalid(_))), "{file}");
+    }
     assert_eq!(report.table.n_sources, report.flow.included_sources.unwrap());
     assert_eq!(report.table.n_charted, report.table.n_sources, "jede Quelle ist extrahiert");
 }

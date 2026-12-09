@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from "react";
 
-import { api, canManage, errorText, FIELD_TYPE_LABEL, FieldType, Form, FormField, FormsView, ReviewDetail } from "./api";
+import { api, canManage, errorText, FIELD_TYPE_LABEL, FieldType, Form, FormField, FormStarter, FormsView, ReviewDetail } from "./api";
 import { formatDate, t, tn } from "./i18n";
 import { Banner, Empty, Group, Icon, Pill, Row } from "./ui";
 
@@ -16,6 +16,8 @@ interface Draft extends FormField {
 }
 
 const latest = (form: Form) => form.versions[form.versions.length - 1];
+const PURPOSE_LABEL: Record<string, string> = { charting: t("Extraktion"), appraisal: t("Bewertung") };
+const JUDGEMENT_LABEL: Record<string, string> = { domain: t("Urteil einer Domäne"), overall: t("Gesamturteil") };
 const hasOptions = (type: FieldType) => type === "choice" || type === "multi_choice";
 
 /** Schlüssel aus dem Namen: Kleinbuchstaben, Ziffern, Unterstriche. */
@@ -71,7 +73,10 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
       taken.push(key);
       const options = hasOptions(f.type) ? f.optionsText.split("\n").map((o) => o.trim()).filter(Boolean) : [];
       const repeat = Boolean(f.repeat && f.group.trim());
-      return { key, label: f.label, description: f.description, type: f.type, required: f.required, group: f.group, repeat, analysis: f.analysis, options };
+      // Ein Urteil gibt es nur bei einer Auswahl mit genau einem Wert.
+      const judgement = f.type === "choice" ? f.judgement ?? "" : "";
+      const unrated = judgement ? (f.unrated ?? []).filter((u) => options.includes(u)) : [];
+      return { key, label: f.label, description: f.description, type: f.type, required: f.required, group: f.group, repeat, analysis: f.analysis, options, judgement, unrated };
     });
     onSave({ form_id: form?.id, purpose, name, fields: out, change_note: note });
   }
@@ -128,9 +133,34 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
             </label>
             {hasOptions(f.type) && (
               <label className="wide">
-                {t("Auswahlwerte, einer je Zeile")}
+                {f.judgement ? t("Stufen, einer je Zeile, von geringem zu hohem Risiko") : t("Auswahlwerte, einer je Zeile")}
                 <textarea rows={4} value={f.optionsText} onChange={(e) => change(i, { optionsText: e.target.value })} required />
               </label>
+            )}
+            {purpose === "appraisal" && f.type === "choice" && (
+              <label>
+                {t("Urteil")}
+                <select value={f.judgement ?? ""} onChange={(e) => change(i, { judgement: e.target.value as FormField["judgement"] })}>
+                  <option value="">{t("kein Urteil")}</option>
+                  <option value="domain">{JUDGEMENT_LABEL.domain}</option>
+                  <option value="overall">{JUDGEMENT_LABEL.overall}</option>
+                </select>
+              </label>
+            )}
+            {f.judgement && f.type === "choice" && (
+              <div className="wide check-list" role="group" aria-label={t("Werte ohne Einstufung")}>
+                <span className="muted small-text">{t("Werte ohne Einstufung (grau in der Ampel):")}</span>
+                {f.optionsText.split("\n").map((o) => o.trim()).filter(Boolean).map((o) => (
+                  <label key={o} className="check">
+                    <input
+                      type="checkbox"
+                      checked={(f.unrated ?? []).includes(o)}
+                      onChange={(e) => change(i, { unrated: e.target.checked ? [...(f.unrated ?? []), o] : (f.unrated ?? []).filter((u) => u !== o) })}
+                    />{" "}
+                    {o}
+                  </label>
+                ))}
+              </div>
             )}
           </div>
           <div className="field-draft-actions">
@@ -168,7 +198,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
   const [history, setHistory] = useState(false);
   return (
     <Group
-      title={t("{name} · Version {version}", { name: current.name, version: current.version })}
+      title={t("{name} · Version {version} · {purpose}", { name: current.name, version: current.version, purpose: PURPOSE_LABEL[form.purpose] ?? form.purpose })}
       action={
         manage && (
           <span className="inline-actions">
@@ -192,6 +222,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
             <tr key={f.key}>
               <td>
                 {f.label} {f.required && <Pill tone="blue">{t("Pflicht")}</Pill>}
+                {f.judgement && <> <Pill tone="violet">{JUDGEMENT_LABEL[f.judgement]}</Pill></>}
                 {f.description && <div className="muted small-text">{f.description}</div>}
                 {f.options && f.options.length > 0 && <div className="muted small-text">{f.options.join(" · ")}</div>}
               </td>
@@ -221,6 +252,24 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
   );
 }
 
+/** Ein Startformular oder mitgeliefertes Instrument zum Übernehmen, mit Quelle des Originals. */
+function StarterRow({ starter, onUse }: { starter: FormStarter; onUse: () => void }) {
+  return (
+    <Row>
+      <span>
+        <strong>{starter.name}</strong> <Pill tone="gray">{PURPOSE_LABEL[starter.purpose] ?? starter.purpose}</Pill>
+        {starter.source && <div className="muted small-text">{starter.source}</div>}
+        {starter.url && (
+          <div className="small-text">
+            <button className="link" onClick={() => api.openUrl(starter.url!).catch(() => undefined)}>{t("Original öffnen")} ↗</button>
+          </div>
+        )}
+      </span>
+      <button className="small" onClick={onUse}>{t("Übernehmen")}</button>
+    </Row>
+  );
+}
+
 export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
   const manage = canManage(review.role);
   const [view, setView] = useState<FormsView | null>(null);
@@ -234,6 +283,8 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
   }, [review]);
 
   if (!view) return error ? <Banner kind="error">{error}</Banner> : null;
+  const appraisal = review.workflow.stations.some((s) => s.form === "appraisal");
+  const start = (s: FormStarter) => setEditing({ form: null, name: s.name, purpose: s.purpose, fields: s.fields.map((f) => toDraft(f, false)) });
 
   if (editing) {
     return (
@@ -262,8 +313,8 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
           </p>
           {manage && (
             <div className="inline-actions center">
-              {view.starters.map((s) => (
-                <button key={s.purpose} className="primary" onClick={() => setEditing({ form: null, name: s.name, purpose: s.purpose, fields: s.fields.map((f) => toDraft(f, false)) })}>
+              {view.starters.filter((s) => !s.key).map((s) => (
+                <button key={s.purpose} className="primary" onClick={() => start(s)}>
                   {t("Mit dem Formular der Vorlage beginnen")}
                 </button>
               ))}
@@ -271,6 +322,17 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
             </div>
           )}
         </Empty>
+      )}
+      {manage && view.forms.length > 0 && (view.starters.length > 0 || appraisal) && (
+        <Group title={t("Weiteres Formular")} footer={t("Mitgelieferte Instrumente sind nur Gerüste: Domänen und Stufen. Signalfragen und Entscheidungsregeln stehen im Original.")}>
+          {view.starters.map((s) => <StarterRow key={s.key ?? s.purpose} starter={s} onUse={() => start(s)} />)}
+          {appraisal && (
+            <Row>
+              <span>{t("Leeres Bewertungsformular")}</span>
+              <button className="small" onClick={() => setEditing({ form: null, name: t("Bewertung"), purpose: "appraisal", fields: [] })}>{t("Anlegen")}</button>
+            </Row>
+          )}
+        </Group>
       )}
       {view.forms.map((form) => (
         <FormCard

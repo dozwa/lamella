@@ -129,7 +129,7 @@
         "Mindestens die wichtigsten Endpunkte bewerten.",
         "Eine Person bewertet, eine zweite prüft die Urteile."
       ],
-      "stations": ["extraction"],
+      "stations": ["appraisal"],
       "areas": ["forms"]
     },
     {

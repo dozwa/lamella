@@ -21,6 +21,8 @@ import {
   ReviewDetail,
   RULE_LABEL,
   safeFileName,
+  Form,
+  SchemaElement,
   Search,
   Stage,
   StageDefaults,
@@ -421,6 +423,20 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   // Eine Stichprobe darf auch als Liste kommen, etwa ein in einem anderen Programm gezogener Pilot.
   const sampleStation = defaults.scope === "sample" && !isForm;
   const missingList = (scope === "list" && !listed?.ids.length) || (single && !isForm && verifyScope === "list" && !verifyListed?.ids.length);
+  // Formular-Stufen: welches Formular (bei mehreren mit dem Zweck der Station) und welche Quellenarten.
+  const [forms, setForms] = useState<Form[]>([]);
+  const [formId, setFormId] = useState("");
+  const [types, setTypes] = useState<SchemaElement[]>([]);
+  const [chosenTypes, setChosenTypes] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isForm) return;
+    api.forms(review.id).then((view) => {
+      const fitting = view.forms.filter((f) => f.purpose === (station.form ?? "charting"));
+      setForms(fitting);
+      if (fitting.length === 1) setFormId(fitting[0].id);
+    }).catch(() => undefined);
+    api.sources(review.id).then((list) => setTypes(list.source_types)).catch(() => undefined);
+  }, [review.id, isForm, station.form]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -442,6 +458,8 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       carry_ai: !isForm && defaults.round > 1 && carryAi,
       ai_second_vote: aiSecondVote,
       roles: single && !isForm && roles.first.length > 0 ? roles : null,
+      form_id: isForm && formId ? formId : null,
+      source_types: isForm ? chosenTypes : [],
     });
   }
 
@@ -462,6 +480,35 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
             {!isForm && (!scopeFixed || !sampleStation) && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
           </select>
         </Row>
+        {isForm && forms.length > 1 && (
+          <Row>
+            <label htmlFor="stage-form">{t("Formular")}</label>
+            <select id="stage-form" value={formId} onChange={(e) => setFormId(e.target.value)} required>
+              <option value="">{t("Bitte wählen")}</option>
+              {forms.map((f) => <option key={f.id} value={f.id}>{f.versions[f.versions.length - 1].name}</option>)}
+            </select>
+          </Row>
+        )}
+        {isForm && types.length > 0 && (
+          <Row>
+            <label>
+              {t("Quellenarten")}
+              <small>{t("Ohne Wahl alle. Mit Wahl etwa je Studiendesign ein eigenes Instrument in einer eigenen Runde.")}</small>
+            </label>
+            <div className="check-list">
+              {types.map((type) => (
+                <label key={type.key} className="check">
+                  <input
+                    type="checkbox"
+                    checked={chosenTypes.includes(type.key)}
+                    onChange={(e) => setChosenTypes(e.target.checked ? [...chosenTypes, type.key] : chosenTypes.filter((k) => k !== type.key))}
+                  />{" "}
+                  {type.label}
+                </label>
+              ))}
+            </div>
+          </Row>
+        )}
         {scope === "list" && (
           <Row>
             <label>

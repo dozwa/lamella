@@ -165,6 +165,8 @@ pub struct StageConfig {
     /// Formular einer Formular-Stufe; Screening-Stufen haben keines.
     pub form_id: Option<Uuid>,
     pub form_version: Option<i64>,
+    /// Formular-Stufe nur für Quellen dieser Quellenarten (etwa RoB 2 für RCTs); leer = alle.
+    pub source_types: Vec<String>,
 }
 
 impl StageConfig {
@@ -413,6 +415,11 @@ impl StageState {
             reason_required: p.get("reason_required").and_then(Value::as_bool).unwrap_or(false),
             form_id: s("form_id").and_then(|id| Uuid::parse_str(&id).ok()),
             form_version: i("form_version"),
+            source_types: p
+                .get("source_types")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default(),
         };
         let mut state = StageState {
             config,

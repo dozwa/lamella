@@ -196,6 +196,9 @@ pub struct Template {
     /// Startformulare; die Leitung veröffentlicht daraus das erste Formular.
     #[serde(default)]
     pub forms: Vec<Starter>,
+    /// Mitgelieferte Instrumente der Bewertung, die die Vorlage anbietet (Schlüssel aus `instruments`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instruments: Vec<String>,
     #[serde(default)]
     pub report: Value,
 }
@@ -326,6 +329,9 @@ impl Template {
         for starter in &self.forms {
             check_starter(starter)?;
         }
+        if let Some(unknown) = self.instruments.iter().find(|k| crate::instruments::get(k).is_none()) {
+            return Err(tr!("Unbekanntes Instrument „{}“.", unknown));
+        }
         Ok(())
     }
 
@@ -425,10 +431,10 @@ fn shown_term(term: &str) -> &str {
 }
 
 fn starter_texts_mut(starter: &mut Starter) -> Vec<&mut String> {
-    let mut out = vec![&mut starter.name];
+    let mut out = vec![&mut starter.name, &mut starter.source];
     for field in &mut starter.fields {
         out.extend([&mut field.label, &mut field.description, &mut field.group, &mut field.analysis]);
-        out.extend(field.options.iter_mut());
+        out.extend(field.options.iter_mut().chain(field.unrated.iter_mut()));
     }
     out
 }
@@ -664,6 +670,9 @@ pub struct StationView {
     pub overridden: Option<String>,
     pub free_rounds: bool,
     pub defaults: Option<StageDefaults>,
+    /// Zweck des Formulars einer `form`-Station (`charting`, `appraisal`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
 }
 
 impl Workflow {
@@ -949,6 +958,7 @@ impl Workflow {
                 rounds,
                 overridden,
                 free_rounds: station.free_rounds,
+                form: (station.kind == "form").then(|| station.form.clone().unwrap_or_else(|| "charting".into())),
                 defaults,
             });
             if blocking && !done {
@@ -1031,6 +1041,12 @@ mod tests {
                 texts.extend(t.texts_mut().into_iter().map(|text| text.clone()).filter(|text| !text.is_empty()));
                 for text in texts.into_iter().filter(|text| !catalog.contains_key(text)) {
                     missing.push(format!("{} [{}]: {text}", t.key, language.code));
+                }
+            }
+            for mut starter in crate::instruments::all() {
+                let texts: Vec<String> = starter_texts_mut(&mut starter).into_iter().map(|t| t.clone()).collect();
+                for text in texts.into_iter().filter(|t| !t.is_empty() && !catalog.contains_key(t)) {
+                    missing.push(format!("{} [{}]: {text}", starter.key, language.code));
                 }
             }
         }

@@ -135,6 +135,9 @@ pub struct Evidence {
     pub analysis_planned: bool,
     pub n_charted: i64,
     pub has_choice_fields: bool,
+    /// Eine Bewertungsstation hat eine Stufe; Urteile abgeglichen.
+    pub appraisal_started: bool,
+    pub n_appraised: i64,
     /// Limitationen und Abweichungen im Methodentext.
     pub n_limitations: i64,
 }
@@ -239,6 +242,16 @@ pub fn checklist(workflow: &Workflow, have: &Evidence) -> Option<Checklist> {
                     have.form_published,
                     tr!("Die Felder des Formulars stehen im Methodentext."),
                     tr!("Formular veröffentlichen."),
+                ),
+                12 if have.appraisal_started => {
+                    ("ready", tr!("Instrumente und Vorgehen der Bewertung stehen im Methodentext."))
+                }
+                16 if have.n_appraised > 0 => {
+                    ("ready", tr!("Die Urteile je Quelle und Domäne stehen in bewertung.csv und in der Ampel."))
+                }
+                16 if have.appraisal_started => (
+                    "open",
+                    tr!("Entsteht, sobald Urteile abgeglichen sind."),
                 ),
                 12 | 16 => (
                     "optional",

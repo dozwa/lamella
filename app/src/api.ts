@@ -372,6 +372,8 @@ export interface Station {
   overridden: string | null;
   free_rounds: boolean;
   defaults: StageDefaults | null;
+  /** Zweck des Formulars einer Formular-Station: `charting` oder `appraisal`. */
+  form?: string;
 }
 
 export interface Workflow {
@@ -1093,6 +1095,8 @@ export interface StageParams {
   carry_ai?: boolean;
   ai_second_vote?: boolean | null;
   roles?: Roles | null;
+  /** Formular-Stufe nur für Quellen dieser Quellenarten. */
+  source_types?: string[];
 }
 
 export const RULE_LABEL: Record<string, string> = {
@@ -1234,6 +1238,9 @@ export interface Report {
   /** Fehlt, wenn die Vorlage keine Checkliste nennt. */
   checklist: Checklist | null;
   table: { n_sources: number; n_charted: number; n_fields: number; n_sections: number };
+  /** Ampel der Bewertung und Zusammenfassung je Domäne; fehlen ohne Urteile. */
+  appraisal_svg: string | null;
+  appraisal_domains_svg: string | null;
 }
 
 export interface Registration {
@@ -1319,6 +1326,10 @@ export interface FormField {
   options?: string[];
   /** Feld eines wiederholbaren Abschnitts (je Arm, Zeitpunkt, Endpunkt); das erste Feld ist die Bezeichnung. */
   repeat?: boolean;
+  /** Urteil einer Domäne oder Gesamturteil (nur Auswahl); Werte von geringem zu hohem Risiko. */
+  judgement?: "" | "domain" | "overall";
+  /** Auswahlwerte eines Urteils ohne Einstufung (unklar, keine Angabe). */
+  unrated?: string[];
 }
 
 export interface FormVersion {
@@ -1339,8 +1350,13 @@ export interface Form {
 }
 
 export interface FormStarter {
+  /** Schlüssel eines mitgelieferten Instruments; fehlt bei Startformularen der Vorlage. */
+  key?: string;
   purpose: string;
   name: string;
+  /** Woher das Gerüst stammt; Signalfragen und Regeln stehen im Original unter `url`. */
+  source?: string;
+  url?: string;
   fields: FormField[];
 }
 
@@ -1465,7 +1481,8 @@ export function showValue(value: FormValue | undefined): string {
 }
 
 export type ReportFileKind =
-  | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups";
+  | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains";
 
 export interface Demo {
   key: string;

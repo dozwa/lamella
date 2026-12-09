@@ -507,7 +507,7 @@ Stand 20.11.2026: umgesetzt für Formular-Stufen. Festlegungen beim Bau:
 
 ## Extraktion ausbauen (nach Meilenstein 9)
 
-Stand 09.12.2026, Stufen 1 und 2 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
+Stand 09.12.2026, Stufen 1 bis 3 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
 Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systematic Review.
 
 - Stufe 1: `FormValueRecorded` trägt optional `source` (`{page, highlight?}`), die Stelle im Volltext. Eine
@@ -528,6 +528,20 @@ Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systema
   Bezeichnung, sonst in einen neuen, und die Bezeichnung kommt mit, sobald ein Feld des Eintrags gewählt ist.
   Spec-Versionen: `FormVersionPublished`, `FormConsensusRecorded`, `AiExtractionReceived`, `AiExtractionResolved`
   auf 2 (ältere Ereignisse gelten unverändert).
+- Stufe 3: Bewertung. Lizenzen geprüft: RoB 2 und ROBINS-I stehen unter CC BY-NC-ND 4.0, die JBI-Checklisten
+  sind nur für die Forschung freigegeben. Entscheidung: Die App liefert nur Gerüste (`instruments/*.json`:
+  allgemein, RoB 2 und ROBINS-I je Ergebnis wiederholbar, JBI als leeres Gerüst) mit Domänen, Urteilsstufen,
+  kurzen eigenen Hinweisen und Quelle mit Adresse; Signalfragen und Entscheidungsregeln stehen nur im
+  Original. Ein Feld kann ein Urteil sein (`judgement`: `domain` oder `overall`, nur bei Auswahl, Stufen von
+  gering nach hoch, `unrated` für unklar/keine Angabe; ein Gesamturteil je Formular bzw. je Eintrag). Eine
+  Station mit `form: appraisal` arbeitet mit Bewertungsformularen; mehrere nebeneinander, je Runde eines,
+  und `OpenStage.source_types` (im Ereignis `source_types`) gibt einer Runde nur Quellen bestimmter
+  Quellenarten. Der Bericht trennt Charting (Tabelle der Quellen) von Bewertung: Methodentext mit
+  Instrumenten je Quellenart, Regeln je Runde, Domänen und Verteilung der Urteile; Dateien `bewertung.csv`
+  (je Quelle, Eintrag und Domäne eine Zeile), `bewertung-ampel.svg` und `bewertung-domaenen.svg` (feste
+  Farben mit Zeichen + − × ! ?, PNG über die Oberfläche). PRISMA-ScR-Punkte 12 und 16 gelten mit einer
+  Bewertungsstation als belegt. Der Rapid Review hat die Station `appraisal` nach der Extraktion; das
+  Startformular der Extraktion hat keinen Abschnitt zum Verzerrungsrisiko mehr.
 
 ## Suche, Dubletten und Diagramm: Nachträge (nach Meilenstein 9)
 

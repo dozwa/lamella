@@ -81,7 +81,17 @@ pub struct Field {
     /// Personen einander zugeordnet.
     #[serde(default, skip_serializing_if = "is_false")]
     pub repeat: bool,
+    /// Bei Bewertungen: Das Feld ist das Urteil einer Domäne (`domain`) oder das Gesamturteil (`overall`).
+    /// Nur bei `choice`; die Auswahlwerte stehen in der Reihenfolge von geringem zu hohem Risiko.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub judgement: String,
+    /// Auswahlwerte eines Urteils, die kein Risiko einstufen (unklar, keine Angabe, nicht zutreffend).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unrated: Vec<String>,
 }
+
+/// Arten eines Urteils, siehe [`Field::judgement`].
+pub const JUDGEMENTS: [&str; 2] = ["domain", "overall"];
 
 fn is_false(value: &bool) -> bool {
     !*value
@@ -90,6 +100,20 @@ fn is_false(value: &bool) -> bool {
 impl Field {
     fn has_options(&self) -> bool {
         matches!(self.kind.as_str(), "choice" | "multi_choice")
+    }
+
+    /// Stufe eines Urteils: 0 für den geringsten Wert, aufsteigend; `None` für unbewertete Werte und
+    /// Felder ohne Urteil.
+    pub fn level(&self, value: &str) -> Option<usize> {
+        if self.judgement.is_empty() || self.unrated.iter().any(|u| u == value) {
+            return None;
+        }
+        self.options.iter().filter(|o| !self.unrated.contains(o)).position(|o| o == value)
+    }
+
+    /// Zahl der Stufen eines Urteils ohne die unbewerteten Werte.
+    pub fn levels(&self) -> usize {
+        self.options.iter().filter(|o| !self.unrated.contains(o)).count()
     }
 }
 
@@ -123,11 +147,19 @@ pub fn instance_key(label: &str) -> String {
     crate::thesaurus::label_key(label).unwrap_or_else(|| label.trim().to_lowercase())
 }
 
-/// Startformular einer Vorlage.
+/// Startformular einer Vorlage oder ein mitgeliefertes Instrument der Bewertung.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Starter {
+    /// Schlüssel eines mitgelieferten Instruments; leer bei Startformularen einer Vorlage.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
     pub purpose: String,
     pub name: String,
+    /// Woher das Gerüst stammt und wo das Original steht (Signalfragen, Entscheidungsregeln).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
     pub fields: Vec<Field>,
 }
 
@@ -163,8 +195,39 @@ pub fn check_fields(fields: &[Field]) -> Check {
                 return Err(tr!("Feld „{}“: Die Auswahlwerte müssen verschieden und nicht leer sein.", f.label));
             }
         }
+        check_judgement(f)?;
     }
-    check_sections(fields)
+    check_sections(fields)?;
+    // Ein Gesamturteil je Formular, in wiederholbaren Abschnitten eines je Eintrag.
+    let overall = |list: Vec<&Field>| list.iter().filter(|f| f.judgement == "overall").count() <= 1;
+    if !overall(fields.iter().filter(|f| !f.repeat).collect())
+        || !sections(fields).into_iter().all(|s| overall(s.fields))
+    {
+        return Err(tr!("Ein Formular hat höchstens ein Gesamturteil, ein wiederholbarer Abschnitt eines je Eintrag."));
+    }
+    Ok(())
+}
+
+fn check_judgement(f: &Field) -> Check {
+    if f.judgement.is_empty() {
+        return match f.unrated.is_empty() {
+            true => Ok(()),
+            false => Err(tr!("Feld „{}“: Unbewertete Werte gibt es nur bei einem Urteil.", f.label)),
+        };
+    }
+    if !JUDGEMENTS.contains(&f.judgement.as_str()) {
+        return Err(tr!("Feld „{}“: unbekannte Art des Urteils „{}“.", f.label, f.judgement));
+    }
+    if f.kind != "choice" {
+        return Err(tr!("Feld „{}“: Ein Urteil ist eine Auswahl mit genau einem Wert.", f.label));
+    }
+    if f.unrated.iter().any(|u| !f.options.contains(u)) {
+        return Err(tr!("Feld „{}“: Unbewertete Werte müssen Auswahlwerte sein.", f.label));
+    }
+    if f.levels() < 2 {
+        return Err(tr!("Feld „{}“: Ein Urteil braucht mindestens zwei Stufen.", f.label));
+    }
+    Ok(())
 }
 
 /// Regeln wiederholbarer Abschnitte: unter einer Überschrift, zusammenhängend, alle Felder des Abschnitts
@@ -1130,6 +1193,19 @@ impl Review {
             starters = crate::workflow::builtin_template(&template.key).map(|t| t.forms).unwrap_or_default();
         }
         starters.retain(|s| !forms.iter().any(|f| f.purpose == s.purpose));
+        // Instrumente der Bewertung: alle, die die Vorlage nennt, solange keines unter demselben Namen
+        // veröffentlicht ist. Mehrere Bewertungsformulare nebeneinander sind üblich (je Studiendesign).
+        let mut instruments = template.instruments.clone();
+        if instruments.is_empty() {
+            instruments = crate::workflow::builtin_template(&template.key).map(|t| t.instruments).unwrap_or_default();
+        }
+        let appraisal = template.stations.iter().any(|s| s.form.as_deref() == Some("appraisal"));
+        let named = |name: &str| forms.iter().any(|f| f.current().name == name);
+        for starter in instruments.iter().filter(|_| appraisal).filter_map(|k| crate::instruments::get(k)) {
+            if !named(&starter.name) && !named(&crate::workflow::localized_starter(&starter).name) {
+                starters.push(starter);
+            }
+        }
         // Angeboten wird das Startformular in der geltenden Sprache; die Leitung veröffentlicht es so.
         let starters = starters.iter().map(crate::workflow::localized_starter).collect();
         Ok(FormsView { forms, starters, term: template.term("extraction").to_string() })
@@ -1151,6 +1227,7 @@ impl Review {
                     true => f.options.iter().map(|o| o.trim().to_string()).collect(),
                     false => Vec::new(),
                 };
+                f.unrated = f.unrated.iter().map(|o| o.trim().to_string()).collect();
                 f
             })
             .collect();
@@ -1247,9 +1324,22 @@ impl Review {
 
     /// Haupteinträge der eingeschlossenen Quellen für eine Formular-Stufe. Eine Stichprobe zieht je
     /// Quellenart `per_type` Quellen; mit Seed lässt sie sich nachrechnen.
-    pub(crate) fn form_stage_ids(&self, per_type: Option<i64>, seed: &mut Option<i64>) -> Result<Vec<String>> {
+    pub(crate) fn form_stage_ids(
+        &self,
+        per_type: Option<i64>,
+        seed: &mut Option<i64>,
+        types: &[String],
+    ) -> Result<Vec<String>> {
         let studies = self.studies()?;
-        let units = crate::sources::units(&self.selection()?.included, &studies);
+        let mut units = crate::sources::units(&self.selection()?.included, &studies);
+        // Nur Quellen der genannten Quellenarten, etwa RCTs für RoB 2.
+        let types: BTreeSet<&str> = types.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+        if !types.is_empty() {
+            units.retain(|u| types.contains(u.source_type.as_str()));
+            if units.is_empty() {
+                return Err(invalid(tr!("Keine eingeschlossene Quelle hat eine der gewählten Quellenarten.")));
+            }
+        }
         let Some(per_type) = per_type else {
             let mut ids: Vec<String> = units.iter().map(|u| u.primary.to_string()).collect();
             ids.sort();
@@ -2044,7 +2134,30 @@ mod tests {
                 _ => Vec::new(),
             },
             repeat: false,
+            judgement: String::new(),
+            unrated: Vec::new(),
         }
+    }
+
+    #[test]
+    fn judgements_are_choices_with_levels_and_one_overall() {
+        let judged = |judgement: &str, options: &[&str], unrated: &[&str]| Field {
+            judgement: judgement.into(),
+            options: options.iter().map(|o| o.to_string()).collect(),
+            unrated: unrated.iter().map(|o| o.to_string()).collect(),
+            ..field("d", "choice", true)
+        };
+        let ok = |fields: Vec<Field>| check_fields(&fields).is_ok();
+        assert!(ok(vec![judged("domain", &["niedrig", "hoch", "unklar"], &["unklar"])]));
+        assert!(!ok(vec![Field { judgement: "domain".into(), ..field("d", "text", true) }]), "nur Auswahl");
+        assert!(!ok(vec![judged("domain", &["niedrig", "unklar"], &["unklar"])]), "zwei Stufen nötig");
+        assert!(!ok(vec![judged("domain", &["a", "b"], &["c"])]), "unbewertet ist ein Auswahlwert");
+        assert!(!ok(vec![judged("gut", &["a", "b"], &[])]));
+        assert!(!ok(vec![judged("", &["a", "b"], &["a"])]), "unbewertet nur bei einem Urteil");
+        let overall = |key: &str| Field { key: key.into(), ..judged("overall", &["a", "b"], &[]) };
+        assert!(!ok(vec![overall("o1"), overall("o2")]), "ein Gesamturteil je Formular");
+        let level = judged("domain", &["niedrig", "unklar", "hoch"], &["unklar"]);
+        assert_eq!((level.level("hoch"), level.level("unklar"), level.levels()), (Some(1), None, 2));
     }
 
     #[test]

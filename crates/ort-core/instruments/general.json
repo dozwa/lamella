@@ -1,0 +1,111 @@
+{
+  "key": "general",
+  "purpose": "appraisal",
+  "name": "Allgemeine Bewertung",
+  "source": "Freies Gerüst: Domänen nach dem Instrument benennen, das im Protokoll steht; weitere Domänen als Felder anlegen.",
+  "fields": [
+    {
+      "key": "instrument",
+      "label": "Instrument",
+      "description": "Name und Version des Instruments.",
+      "type": "text",
+      "required": true,
+      "group": "Instrument",
+      "analysis": ""
+    },
+    {
+      "key": "domain_1",
+      "label": "Domäne 1",
+      "description": "Namen durch die Domäne des Instruments ersetzen.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringes Risiko",
+        "Mittleres Risiko",
+        "Hohes Risiko",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "domain_2",
+      "label": "Domäne 2",
+      "description": "Namen durch die Domäne des Instruments ersetzen.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringes Risiko",
+        "Mittleres Risiko",
+        "Hohes Risiko",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "domain_3",
+      "label": "Domäne 3",
+      "description": "Namen durch die Domäne des Instruments ersetzen.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringes Risiko",
+        "Mittleres Risiko",
+        "Hohes Risiko",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "domains_note",
+      "label": "Begründung",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Domänen",
+      "analysis": ""
+    },
+    {
+      "key": "overall",
+      "label": "Gesamturteil",
+      "description": "",
+      "type": "choice",
+      "required": true,
+      "group": "Gesamturteil",
+      "analysis": "",
+      "options": [
+        "Geringes Risiko",
+        "Mittleres Risiko",
+        "Hohes Risiko",
+        "Unklar"
+      ],
+      "judgement": "overall",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "overall_note",
+      "label": "Begründung des Gesamturteils",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Gesamturteil",
+      "analysis": ""
+    }
+  ]
+}

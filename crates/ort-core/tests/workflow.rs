@@ -2213,7 +2213,8 @@ fn repeatable_sections_follow_their_rules() {
     assert_eq!(send_return(&t.r1, &t.owner).rejected, Vec::<String>::new());
 
     // Beim Einlesen gilt dieselbe Regel: Eine Nummer an einem gewöhnlichen Feld wird abgewiesen.
-    let payload = json!({"record_id": record, "field": "country", "group_index": 3, "value": "Polen", "form_version": 1});
+    let payload =
+        json!({"record_id": record, "field": "country", "group_index": 3, "value": "Polen", "form_version": 1});
     t.r2.store().append(t.r2.me(), "FormValueRecorded", Some(pilot.id), payload).unwrap();
     let report = merge(&t.owner, &wire(&export_return(&t.r2).unwrap())).unwrap();
     assert!(report.rejected.iter().any(|r| r.contains("nicht wiederholbar")), "{:?}", report.rejected);
@@ -2325,6 +2326,121 @@ fn ai_extraction_fills_repeatable_sections_per_entry() {
     assert_eq!(changed, 4, "Land, App mit Teilnehmenden, Dosis der Warteliste");
     let report = send_return(&t.r1, &t.owner);
     assert_eq!(report.rejected.len(), 0, "{:?}", report.rejected);
+}
+
+/// Füllt ein Bewertungsformular: Urteile auf der Stufe `level` (soweit vorhanden), Texte mit „x“,
+/// in wiederholbaren Abschnitten einen Eintrag mit der Bezeichnung `entry`.
+fn appraise(review: &Review, stage: &Uuid, record: &str, level: usize, entry: &str) {
+    let fields = review.form_entry(stage, record).unwrap().form.fields;
+    for field in &fields {
+        let index = i64::from(field.repeat);
+        let first = ort_core::forms::section_of(&fields, &field.key).is_some_and(|s| s.id == field.key);
+        let value = match field.kind.as_str() {
+            "choice" if !field.judgement.is_empty() => json!(field.options[level.min(field.levels() - 1)]),
+            "choice" => json!(field.options[0]),
+            _ if first => json!(entry),
+            _ => json!("x"),
+        };
+        review.record_form_value_at(stage, record, &field.key, index, &value, None).unwrap();
+    }
+    review.complete_form_entry(stage, record, Some(30)).unwrap();
+}
+
+#[test]
+fn appraisal_runs_per_study_design_and_the_report_draws_it() {
+    let t = walk_to("rapid_review", Some("appraisal"));
+    let list = t.owner.sources().unwrap();
+    let ids: Vec<Uuid> = list.sources.iter().map(|s| s.id).collect();
+    t.owner.set_source_type(&ids[..2], "rct").unwrap();
+    t.owner.set_source_type(&ids[2..], "nrsi").unwrap();
+    let before = t.owner.report().unwrap();
+    assert!(before.appraisal_svg.is_none());
+    // Mehrere Instrumente stehen bereit; je Studiendesign eines.
+    let starters = t.owner.forms().unwrap().starters;
+    let instrument = |key: &str| starters.iter().find(|s| s.key == key).unwrap().clone();
+    let rob2 = t.owner.publish_form(&serde_json::to_value(instrument("rob2")).unwrap()).unwrap();
+    let robins = t.owner.publish_form(&serde_json::to_value(instrument("robins_i")).unwrap()).unwrap();
+    assert!(
+        t.owner.forms().unwrap().starters.iter().all(|s| s.key != "rob2"),
+        "veröffentlicht wird nicht noch einmal angeboten"
+    );
+    let ambiguous = t.owner.stage_defaults("appraisal").unwrap();
+    assert!(matches!(t.owner.open_stage(&ambiguous), Err(Error::Invalid(_))), "welches Formular?");
+
+    // Runde 1: RoB 2 für RCTs, eine Person bewertet, eine zweite prüft.
+    let first = open(&t, "appraisal", |p| {
+        p.form_id = Some(rob2.id);
+        p.source_types = vec!["rct".into()];
+    });
+    assert_eq!(first.n_records, 2);
+    for record in sources_of(&t.r1, &first.id) {
+        appraise(&t.r1, &first.id, &record, 0, "Schmerz nach 12 Wochen");
+    }
+    send_return(&t.r1, &t.owner);
+    send_package(&t.owner, &t.r2);
+    for record in sources_of(&t.r2, &first.id) {
+        t.r2.complete_form_entry(&first.id, &record, None).unwrap();
+    }
+    send_return(&t.r2, &t.owner);
+    t.owner.close_stage(&first.id).unwrap();
+
+    // Runde 2: ROBINS-I für die übrigen, doppelt und verblindet; Einträge über die Bezeichnung abgeglichen.
+    let second = open(&t, "appraisal", |p| {
+        p.form_id = Some(robins.id);
+        p.source_types = vec!["nrsi".into()];
+        p.decision_rule = Some("unanimous".into());
+        p.verify = None;
+        p.min_reviewers = 2;
+        p.blind = true;
+    });
+    assert_eq!(second.n_records, 2);
+    for (reviewer, entry) in [(&t.r1, "Sturz nach 1 Jahr"), (&t.r2, "sturz nach 1 Jahr")] {
+        for record in sources_of(reviewer, &second.id) {
+            appraise(reviewer, &second.id, &record, 2, entry);
+        }
+        send_return(reviewer, &t.owner);
+    }
+    // Verblindet erscheint nichts aus Runde 2.
+    let blind = t.owner.report_file("appraisal").unwrap().content;
+    assert_eq!(blind.lines().filter(|l| l.contains("ROBINS-I")).count(), 0, "{blind}");
+    assert_eq!(blind.lines().filter(|l| l.contains("RoB 2")).count(), 2 * 6);
+    t.owner.unblind_stage(&second.id).unwrap();
+    t.owner.close_stage(&second.id).unwrap();
+    assert_eq!(station(&t.owner, "appraisal").state, "done");
+
+    let report = t.owner.report().unwrap();
+    // Die Tabelle der Quellen bleibt beim Charting.
+    assert!(report.table.n_fields > 0 && report.table.n_charted == 4);
+    let csv = t.owner.report_file("appraisal").unwrap();
+    assert_eq!(csv.filename, "bewertung.csv");
+    assert_eq!(csv.content.lines().filter(|l| l.contains("ROBINS-I")).count(), 2 * 8);
+    assert!(
+        csv.content.contains("Sturz nach 1 Jahr,done,D1 Störfaktoren,domain,Schwerwiegendes Risiko"),
+        "{}",
+        csv.content
+    );
+    assert!(csv.content.contains("Schmerz nach 12 Wochen,done,Gesamturteil,overall,Niedriges Risiko"));
+    let svg = report.appraisal_svg.unwrap();
+    for name in ["RoB 2 (randomisierte Studien)", "D5", "Gesamt", "Sturz nach 1 Jahr", "Kritisches Risiko"] {
+        assert!(svg.contains(name), "{name}");
+    }
+    assert_eq!(
+        svg.matches("<circle").count(),
+        2 * 6 + 2 * 8 + 3 + 5,
+        "je Quelle und Urteil ein Kreis, dazu die Legenden"
+    );
+    let domains = t.owner.report_file("appraisal_domains").unwrap().content;
+    assert!(domains.contains("+ 100 %") && domains.contains("× 100 %"), "{domains}");
+    let methods = &report.methods;
+    assert!(methods.contains("## Bewertung des Verzerrungsrisikos"));
+    assert!(
+        methods.contains("„RoB 2 (randomisierte Studien)“ (Version 1) für Randomisierte kontrollierte Studie"),
+        "{methods}"
+    );
+    assert!(methods.contains("- D1 Störfaktoren: Schwerwiegendes Risiko 2"), "{methods}");
+    assert!(methods.contains("bewertete nur eine Person jede Studie"));
+    assert!(!methods.contains("Signalfrage"), "die Signalfragen stehen nur im Original");
+    assert!(report.checklist.is_none(), "der Rapid Review nennt keine Checkliste");
 }
 
 #[test]
@@ -2672,9 +2788,18 @@ fn form_events_are_checked_when_a_file_is_read() {
 /// Derselbe Ablauf für jede Vorlage: Stationen der Reihe nach, bis alle abgeschlossen sind, die die
 /// App bearbeiten kann. Im Test steht kein Schlüssel einer Station.
 fn walk(template: &str) -> Team {
+    let t = walk_to(template, None);
+    walk_end(template, t)
+}
+
+/// Der Ablauf bis vor die Station `stop`; ohne Angabe durch alle Stationen.
+fn walk_to(template: &str, stop: Option<&str>) -> Team {
     let t = Team::with_template(Some(template));
     let stations = t.owner.stations().unwrap();
     for planned in stations.iter().filter(|s| s.available) {
+        if stop == Some(planned.key.as_str()) {
+            return t;
+        }
         let now = station(&t.owner, &planned.key);
         assert_ne!(now.state, "locked", "{template}: {} ist gesperrt durch {:?}", now.label, now.blocked_by);
         match now.kind.as_str() {
@@ -2712,7 +2837,12 @@ fn walk(template: &str) -> Team {
                 assert_eq!(station(&t.owner, &now.key).state, "done", "{template}: {}", now.label);
             }
             "form" => {
-                if let Some(starter) = t.owner.forms().unwrap().starters.first() {
+                // Das erste Startformular mit dem Zweck der Station, solange es dafür noch keines gibt.
+                let purpose = builtin_template(template).unwrap().station(&now.key).unwrap().form.clone();
+                let purpose = purpose.unwrap_or_else(|| "charting".into());
+                let forms = t.owner.forms().unwrap();
+                if !forms.forms.iter().any(|f| f.purpose == purpose) {
+                    let starter = forms.starters.iter().find(|s| s.purpose == purpose).unwrap();
                     t.owner.publish_form(&serde_json::to_value(starter).unwrap()).unwrap();
                 }
                 let stage = open(&t, &now.key, |_| {});
@@ -2732,7 +2862,9 @@ fn walk(template: &str) -> Team {
                                 "multi_choice" => json!([field.options[0]]),
                                 _ => json!("x"),
                             };
-                            reviewer.record_form_value(&stage.id, &record, &field.key, &value).unwrap();
+                            // Wiederholbare Abschnitte bekommen einen Eintrag.
+                            let index = i64::from(field.repeat);
+                            reviewer.record_form_value_at(&stage.id, &record, &field.key, index, &value, None).unwrap();
                         }
                         reviewer.complete_form_entry(&stage.id, &record, extracts.then_some(60)).unwrap();
                     }
@@ -2752,6 +2884,10 @@ fn walk(template: &str) -> Team {
             other => panic!("{template}: Station der Art {other} gilt als verfügbar"),
         }
     }
+    t
+}
+
+fn walk_end(template: &str, t: Team) -> Team {
     // Am Ende geht das Flussdiagramm auf, und nichts ist mehr offen.
     let report = t.owner.report().unwrap();
     assert_eq!(report.problems, Vec::<String>::new(), "{template}");
@@ -2808,7 +2944,7 @@ fn rapid_review_runs_with_the_same_parts_and_names_its_shortcuts() {
     assert!(report.methods.contains("Der Ablauf folgte der Vorlage „Rapid Review“"));
     assert!(report.methods.contains("Für den Übergang waren mindestens 80 % Übereinstimmung verlangt."));
     let limitations = report.methods.split("## Abweichungen und Limitationen").nth(1).unwrap();
-    for label in ["Titel/Abstract", "Volltext-Screening", "Datenextraktion und Bewertung"] {
+    for label in ["Titel/Abstract", "Volltext-Screening", "Datenextraktion", "Bewertung des Verzerrungsrisikos"] {
         assert!(limitations.contains(&format!("- In „{label}“")), "{label} fehlt in:\n{limitations}");
     }
     assert!(!limitations.contains("- In „Pilot und doppelte Bewertung“"));

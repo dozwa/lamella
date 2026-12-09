@@ -1024,6 +1024,7 @@ fn stage_instance_opened(p: &Value) -> Check {
     })?;
     optional(p, "form_id", uuid)?;
     optional(p, "form_version", |p, key| integer(p, key, 1))?;
+    optional(p, "source_types", text_list)?;
     optional(p, "list_origin", is_text)?;
     optional(p, "carried", |p, key| integer(p, key, 1))?;
     optional(p, "ai_second_vote", |p, key| match p[key].is_boolean() {

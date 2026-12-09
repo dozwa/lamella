@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 11] = [
+pub const REPORT_FILES: [(&str, &str); 14] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -43,6 +43,9 @@ pub const REPORT_FILES: [(&str, &str); 11] = [
     ("checklist", "checkliste.md"),
     ("glossary", "glossar.md"),
     ("groups", "tabelle-gruppen.csv"),
+    ("appraisal", "bewertung.csv"),
+    ("appraisal_traffic", "bewertung-ampel.svg"),
+    ("appraisal_domains", "bewertung-domaenen.svg"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -238,6 +241,9 @@ pub struct Report {
     /// Checkliste des Berichts mit Stand je Punkt; fehlt, wenn die Vorlage keine nennt.
     pub checklist: Option<Checklist>,
     pub table: TableInfo,
+    /// Ampel der Bewertung und Zusammenfassung je Domäne als SVG; fehlen ohne Urteile.
+    pub appraisal_svg: Option<String>,
+    pub appraisal_domains_svg: Option<String>,
 }
 
 /// Umfang der Tabelle der eingeschlossenen Quellen.
@@ -332,6 +338,11 @@ fn stages_of<'a>(workflow: &Workflow, stages: &'a [StageState], station: &Statio
 
 fn is_sample(station: &Station) -> bool {
     station.input.as_ref().is_some_and(|i| i.scope == "sample")
+}
+
+/// Ob eine Formular-Station bewertet (Verzerrungsrisiko) statt zu extrahieren.
+fn is_appraisal(station: &Station) -> bool {
+    station.form.as_deref() == Some("appraisal")
 }
 
 fn units<'a>(workflow: &Workflow, stages: &'a [StageState]) -> Vec<Unit<'a>> {
@@ -612,6 +623,51 @@ impl Review {
             protocol,
             checklist,
             table,
+            appraisal_svg: self.appraisal_file(&data, "appraisal_traffic").ok(),
+            appraisal_domains_svg: self.appraisal_file(&data, "appraisal_domains").ok(),
+        })
+    }
+
+    /// Urteile aller Bewertungsstationen ohne Pilot, je Formular zusammengefasst (späteste Runde je Quelle).
+    fn appraisal_blocks(&self, data: &Data) -> Result<Vec<crate::appraisal::Block>> {
+        let mut blocks = Vec::new();
+        for station in data.workflow.template.stations.iter().filter(|s| is_appraisal(s) && !is_sample(s)) {
+            let mut stages = stages_of(&data.workflow, &data.stages, station);
+            stages.sort_by_key(|stage| stage.config.round);
+            for stage in stages {
+                blocks.extend(self.appraisal_block(stage)?);
+            }
+        }
+        Ok(crate::appraisal::merge(blocks))
+    }
+
+    /// Dateien der Bewertung: `appraisal` (CSV), `appraisal_traffic` (Ampel), `appraisal_domains`.
+    fn appraisal_file(&self, data: &Data, kind: &str) -> Result<String> {
+        let blocks = self.appraisal_blocks(data)?;
+        if blocks.iter().all(|b| b.rows.is_empty()) {
+            return Err(invalid(tr!("Es gibt noch keine Urteile einer Bewertung.")));
+        }
+        let mut names: BTreeMap<Uuid, (String, String, String)> = BTreeMap::new();
+        for id in blocks.iter().flat_map(|b| b.rows.iter().map(|r| r.record_id)) {
+            if let Some(r) = self.store.record(&id)? {
+                names.insert(id, (r.authors, r.year.map(|y| y.to_string()).unwrap_or_default(), r.title));
+            }
+        }
+        let name = |id: &Uuid| names.get(id).cloned().unwrap_or_default();
+        let label = |id: &Uuid| {
+            let (authors, year, title) = name(id);
+            let first =
+                authors.split(';').next().unwrap_or_default().split(',').next().unwrap_or_default().trim().to_string();
+            match (first.is_empty(), year.is_empty()) {
+                (false, false) => format!("{first} {year}"),
+                (false, true) => first,
+                _ => title,
+            }
+        };
+        Ok(match kind {
+            "appraisal" => crate::appraisal::csv(&blocks, &name),
+            "appraisal_traffic" => crate::appraisal::traffic_svg(&blocks, &label),
+            _ => crate::appraisal::domains_svg(&blocks),
         })
     }
 
@@ -648,7 +704,14 @@ impl Review {
             selection_started: data.stages.iter().any(|s| s.config.form_id.is_none()),
             has_levels: !data.flow.levels.is_empty(),
             form_published: !forms.list.is_empty(),
-            charting_started: !charting.is_empty(),
+            charting_started: charting.iter().any(|c| !is_appraisal(c.station)),
+            appraisal_started: charting.iter().any(|c| is_appraisal(c.station)),
+            n_appraised: self
+                .appraisal_blocks(data)?
+                .iter()
+                .flat_map(|b| &b.rows)
+                .filter(|r| r.status == "done")
+                .count() as i64,
             analysis_planned: fields().any(|f| !f.analysis.trim().is_empty()),
             n_charted: table.n_charted,
             has_choice_fields: fields().any(|f| matches!(f.kind.as_str(), "choice" | "multi_choice")),
@@ -717,10 +780,11 @@ impl Review {
             "search" => self.search_appendix()?,
             "table" => self.table_csv(&data, &self.charting(&data))?,
             "deviations" => deviations_markdown(&self.protocol()?),
+            "appraisal" | "appraisal_traffic" | "appraisal_domains" => self.appraisal_file(&data, kind)?,
             // Langformat der wiederholbaren Abschnitte aus derselben Station wie die Tabelle der Quellen.
             "groups" => {
                 let charting = self.charting(&data);
-                let main = charting.iter().rev().find(|c| !is_sample(c.station));
+                let main = charting.iter().rev().find(|c| !is_sample(c.station) && !is_appraisal(c.station));
                 let stage = main.and_then(|c| c.stages.last()).map(|(stage, _)| stage.config.id);
                 let stage = stage.ok_or_else(|| invalid(tr!("Es gibt noch keine Formular-Stufe.")))?;
                 // Ohne wiederholbaren Abschnitt oder solange die Stufe verblindet ist, gibt es die Datei nicht.
@@ -1017,6 +1081,9 @@ impl Review {
         for chart in charting {
             out.push_str(&format!("\n## {}\n\n", i18n::text(&chart.station.label)));
             out.push_str(&charting_text(data, chart, &mut limitations));
+            if is_appraisal(chart.station) && !is_sample(chart.station) {
+                out.push_str(&appraisal_results(&self.appraisal_blocks(data)?, &flow.sources_term));
+            }
             let stages: Vec<&StageState> = chart.stages.iter().map(|(stage, _)| *stage).collect();
             out.push_str(&subsets_text(&stages, &flow.sources_term));
         }
@@ -1647,7 +1714,7 @@ fn extraction_ai_text(data: &Data, label: &str, chart: &ChartStation, limitation
 /// Felder und Zeilen der Tabelle der eingeschlossenen Quellen. Die Werte kommen aus der letzten
 /// Formular-Station, die alle Quellen bearbeitet; für eine Quelle gilt ihre späteste Runde.
 fn table_rows<'a>(data: &'a Data, charting: &[ChartStation]) -> (Vec<Field>, Vec<TableRow<'a>>) {
-    let main = charting.iter().rev().find(|c| !is_sample(c.station));
+    let main = charting.iter().rev().find(|c| !is_sample(c.station) && !is_appraisal(c.station));
     let fields = main.and_then(|c| c.stages.last()).map(|(_, s)| s.columns.clone()).unwrap_or_default();
     let mut found: BTreeMap<Uuid, (&'static str, Vec<String>)> = BTreeMap::new();
     for (_, summary) in main.into_iter().flat_map(|c| &c.stages) {
@@ -1670,8 +1737,7 @@ fn table_rows<'a>(data: &'a Data, charting: &[ChartStation]) -> (Vec<Field>, Vec
 fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String>) -> String {
     let (source, sources) = (&data.flow.source_term, &data.flow.sources_term);
     let label = i18n::text(&chart.station.label);
-    let Some((last, summary)) = chart.stages.last() else { return String::new() };
-    let config = &last.config;
+    let Some((_, summary)) = chart.stages.last() else { return String::new() };
     let mut out = String::new();
     if is_sample(chart.station) {
         out.push_str(&match chart.stages.len() {
@@ -1689,6 +1755,30 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
             true => tr!("Danach bestätigte die Leitung das Formular. "),
             false => tr!("Das Formular ist noch nicht bestätigt. "),
         });
+    } else if is_appraisal(chart.station) {
+        // Je Runde ein Formular, oft je Studiendesign ein anderes Instrument.
+        let used: Vec<String> = chart
+            .stages
+            .iter()
+            .map(|(stage, s)| {
+                let types = &stage.config.source_types;
+                let known = &data.workflow.template.source_types;
+                let names: Vec<String> = types
+                    .iter()
+                    .map(|t| i18n::text(known.iter().find(|k| k.key == *t).map_or(t.as_str(), |k| k.label.as_str())))
+                    .collect();
+                match names.is_empty() {
+                    true => tr!("„{}“ (Version {})", s.form_name, s.form_version),
+                    false => tr!("„{}“ (Version {}) für {}", s.form_name, s.form_version, names.join(", ")),
+                }
+            })
+            .fold(Vec::new(), |mut list, item| {
+                if !list.contains(&item) {
+                    list.push(item);
+                }
+                list
+            });
+        out.push_str(&tr!("Bewertet wurde mit {}. ", used.join("; ")));
     } else {
         out.push_str(&tr!(
             "Extrahiert wurde mit dem Formular „{}“ (Version {}). ",
@@ -1696,43 +1786,89 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
             summary.form_version
         ));
     }
-    match (config.decision_rule.as_str(), config.min_reviewers.max(1), config.blind) {
-        ("single_verified", _, _) => {
-            out.push_str(&tr!(
-                "Eine Person extrahierte jede {}; eine zweite prüfte die Angaben und berichtigte sie. ",
-                source
-            ));
-            limitations.push(tr!(
-                "- In „{}“ extrahierte nur eine Person jede {}; eine zweite prüfte die Angaben. Das weicht von zwei unabhängigen Extraktionen ab.\n",
-                label,
-                source
-            ));
+    let appraisal = is_appraisal(chart.station);
+    // Je verschiedener Regel der Runden ein Satz; Runden können unterschiedlich laufen.
+    let mut rules: Vec<(&str, i64, bool)> = Vec::new();
+    for (stage, _) in &chart.stages {
+        let c = &stage.config;
+        let rule = (c.decision_rule.as_str(), c.min_reviewers.max(1), c.blind);
+        if !rules.contains(&rule) {
+            rules.push(rule);
         }
-        (_, 1, _) => {
-            out.push_str(&tr!("Jede {} wurde von einer Person extrahiert. ", source));
-            limitations.push(tr!(
-                "- In „{}“ extrahierte nur eine Person jede {}, ohne Prüfung durch eine zweite.\n",
-                label,
-                source
-            ));
-        }
-        (_, n, true) => out.push_str(&tr!(
-            "Jede {} wurde von mindestens {} Personen unabhängig extrahiert; die Angaben der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Feld geklärt. ",
-            source,
-            n
-        )),
-        (_, n, false) => {
-            out.push_str(&tr!(
-                "Jede {} wurde von mindestens {} Personen extrahiert; die Angaben waren gegenseitig sichtbar. Abweichungen wurden je Feld geklärt. ",
+    }
+    for rule in rules {
+        match rule {
+            ("single_verified", _, _) if appraisal => {
+                out.push_str(&tr!("Eine Person bewertete jede {}; eine zweite prüfte die Urteile und berichtigte sie. ", source));
+                limitations.push(tr!(
+                    "- In „{}“ bewertete nur eine Person jede {}; eine zweite prüfte die Urteile. Das weicht von zwei unabhängigen Bewertungen ab.\n",
+                    label,
+                    source
+                ));
+            }
+            (_, 1, _) if appraisal => {
+                out.push_str(&tr!("Jede {} wurde von einer Person bewertet. ", source));
+                limitations.push(tr!("- In „{}“ bewertete nur eine Person jede {}, ohne Prüfung durch eine zweite.\n", label, source));
+            }
+            (_, n, true) if appraisal => out.push_str(&tr!(
+                "Jede {} wurde von mindestens {} Personen unabhängig bewertet; die Urteile der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Domäne geklärt. ",
                 source,
                 n
-            ));
-            limitations.push(tr!("- In „{}“ waren die Angaben nicht verblindet.\n", label));
+            )),
+            (_, n, false) if appraisal => {
+                out.push_str(&tr!(
+                    "Jede {} wurde von mindestens {} Personen bewertet; die Urteile waren gegenseitig sichtbar. Abweichungen wurden je Domäne geklärt. ",
+                    source,
+                    n
+                ));
+                limitations.push(tr!("- In „{}“ waren die Urteile nicht verblindet.\n", label));
+            }
+            ("single_verified", _, _) => {
+                out.push_str(&tr!(
+                    "Eine Person extrahierte jede {}; eine zweite prüfte die Angaben und berichtigte sie. ",
+                    source
+                ));
+                limitations.push(tr!(
+                    "- In „{}“ extrahierte nur eine Person jede {}; eine zweite prüfte die Angaben. Das weicht von zwei unabhängigen Extraktionen ab.\n",
+                    label,
+                    source
+                ));
+            }
+            (_, 1, _) => {
+                out.push_str(&tr!("Jede {} wurde von einer Person extrahiert. ", source));
+                limitations.push(tr!(
+                    "- In „{}“ extrahierte nur eine Person jede {}, ohne Prüfung durch eine zweite.\n",
+                    label,
+                    source
+                ));
+            }
+            (_, n, true) => out.push_str(&tr!(
+                "Jede {} wurde von mindestens {} Personen unabhängig extrahiert; die Angaben der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Feld geklärt. ",
+                source,
+                n
+            )),
+            (_, n, false) => {
+                out.push_str(&tr!(
+                    "Jede {} wurde von mindestens {} Personen extrahiert; die Angaben waren gegenseitig sichtbar. Abweichungen wurden je Feld geklärt. ",
+                    source,
+                    n
+                ));
+                limitations.push(tr!("- In „{}“ waren die Angaben nicht verblindet.\n", label));
+            }
         }
     }
     out.push('\n');
     out.push_str(&extraction_ai_text(data, &label, chart, limitations));
-    if !is_sample(chart.station) {
+    if !is_sample(chart.station) && appraisal {
+        // Die Domänen ohne Wortlaut der Signalfragen; die Stufen in der Reihenfolge des Formulars.
+        let judged: Vec<&Field> = summary.fields.iter().filter(|f| !f.judgement.is_empty()).collect();
+        if !judged.is_empty() {
+            out.push_str(&tr!("\nBeurteilt wurden:\n\n"));
+            for field in judged {
+                out.push_str(&format!("- {} ({})\n", field.label, field.options.join(", ")));
+            }
+        }
+    } else if !is_sample(chart.station) {
         out.push_str(&match summary.fields.len() {
             1 => tr!("\nErhoben wurde 1 Angabe:\n\n"),
             n => tr!("\nErhoben wurden {} Angaben:\n\n", n),
@@ -1790,6 +1926,33 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
             out.push_str(&tr!("Die Stufe ist noch offen. "));
         }
         out.push('\n');
+    }
+    out
+}
+
+/// Verteilung der abgeglichenen Urteile je Formular und Domäne für den Methodentext.
+fn appraisal_results(blocks: &[crate::appraisal::Block], sources: &str) -> String {
+    let mut out = String::new();
+    for block in blocks.iter().filter(|b| b.rows.iter().any(|r| r.status == "done")) {
+        let done: Vec<_> = block.rows.iter().filter(|r| r.status == "done").collect();
+        out.push_str(&tr!(
+            "\nErgebnis mit „{}“ über {} abgeglichene Bewertungen der {}:\n\n",
+            block.form_name,
+            done.len(),
+            sources
+        ));
+        for (i, field) in block.fields.iter().enumerate() {
+            let counts: Vec<String> = field
+                .options
+                .iter()
+                .map(|o| (o, done.iter().filter(|r| r.values.get(i).and_then(|v| v.as_deref()) == Some(o)).count()))
+                .filter(|(_, n)| *n > 0)
+                .map(|(o, n)| format!("{o} {n}"))
+                .collect();
+            if !counts.is_empty() {
+                out.push_str(&format!("- {}: {}\n", field.label, counts.join(", ")));
+            }
+        }
     }
     out
 }
@@ -2092,7 +2255,7 @@ fn wrap(text: &str, chars: usize) -> Vec<String> {
     out
 }
 
-fn xml(text: &str) -> String {
+pub(crate) fn xml(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 

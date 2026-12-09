@@ -166,9 +166,7 @@
         "Assess at least the most important outcomes.",
         "One person assesses, a second checks the judgements."
       ],
-      "stations": [
-        "extraction"
-      ],
+      "stations": ["appraisal"],
       "areas": [
         "forms"
       ]

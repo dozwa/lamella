@@ -1,0 +1,267 @@
+{
+  "key": "robins_i",
+  "purpose": "appraisal",
+  "name": "ROBINS-I (nicht randomisierte Studien zu Interventionen)",
+  "source": "Gerüst nach ROBINS-I (Sterne et al. 2016, BMJ 355:i4919): Domänen und Urteilsstufen. Signalfragen, Entscheidungsregeln und Erläuterungen stehen nur im Original.",
+  "url": "https://www.bristol.ac.uk/population-health-sciences/centres/beam-centre/barr/riskofbias/robins-i/",
+  "fields": [
+    {
+      "key": "result",
+      "label": "Ergebnis",
+      "description": "Der Endpunkt mit Zeitpunkt, für den das Urteil gilt.",
+      "type": "text",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d1_confounding",
+      "label": "D1 Störfaktoren",
+      "description": "Ob Einflüsse auf Intervention und Ergebnis zugleich bestehen und wie die Auswertung sie berücksichtigt.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d1_confounding_note",
+      "label": "Begründung: D1 Störfaktoren",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d2_selection",
+      "label": "D2 Auswahl der Teilnehmenden",
+      "description": "Ob Aufnahme in die Studie oder Beginn der Beobachtung mit Intervention und Ergebnis zusammenhängen.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d2_selection_note",
+      "label": "Begründung: D2 Auswahl der Teilnehmenden",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d3_classification",
+      "label": "D3 Einordnung der Intervention",
+      "description": "Ob klar und unabhängig vom Ergebnis festgelegt ist, wer welche Intervention erhielt.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d3_classification_note",
+      "label": "Begründung: D3 Einordnung der Intervention",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d4_deviations",
+      "label": "D4 Abweichungen von der vorgesehenen Intervention",
+      "description": "Ob die Gruppen anders behandelt wurden als vorgesehen.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d4_deviations_note",
+      "label": "Begründung: D4 Abweichungen von der vorgesehenen Intervention",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d5_missing",
+      "label": "D5 Fehlende Daten",
+      "description": "Ob Daten fehlen und ob das Fehlen das Ergebnis verzerren kann.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d5_missing_note",
+      "label": "Begründung: D5 Fehlende Daten",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d6_measurement",
+      "label": "D6 Messung des Ergebnisses",
+      "description": "Ob die Messung in den Gruppen vergleichbar und unbeeinflusst war.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d6_measurement_note",
+      "label": "Begründung: D6 Messung des Ergebnisses",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d7_reporting",
+      "label": "D7 Auswahl des berichteten Ergebnisses",
+      "description": "Ob das berichtete Ergebnis aus mehreren ausgewählt sein kann.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d7_reporting_note",
+      "label": "Begründung: D7 Auswahl des berichteten Ergebnisses",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "overall",
+      "label": "Gesamturteil",
+      "description": "Im Original folgt das Gesamturteil aus den Domänen.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Moderates Risiko",
+        "Schwerwiegendes Risiko",
+        "Kritisches Risiko",
+        "Keine Angabe"
+      ],
+      "judgement": "overall",
+      "unrated": [
+        "Keine Angabe"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "overall_note",
+      "label": "Begründung des Gesamturteils",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    }
+  ]
+}

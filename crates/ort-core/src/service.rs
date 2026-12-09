@@ -677,6 +677,9 @@ pub struct OpenStage {
     /// Bei „eine Stimme, zweite Person prüft“: wer die erste Stimme gibt und wer prüft.
     #[serde(default)]
     pub roles: Option<Roles>,
+    /// Formular-Stufe nur für Quellen dieser Quellenarten, etwa ein Instrument je Studiendesign.
+    #[serde(default)]
+    pub source_types: Vec<String>,
 }
 
 /// Änderungen an den Regeln einer offenen Runde; was fehlt, bleibt. `maybe_as` leer = eigene Kategorie,
@@ -716,6 +719,7 @@ impl Default for OpenStage {
             carry_ai: false,
             ai_second_vote: None,
             roles: None,
+            source_types: Vec::new(),
         }
     }
 }
@@ -1041,6 +1045,7 @@ impl Review {
             carry_ai: false,
             ai_second_vote: Some(d.rules.ai_second_vote.value),
             roles: None,
+            source_types: Vec::new(),
         })
     }
 
@@ -2004,7 +2009,7 @@ impl Review {
         let ids: Vec<String> = match params.scope.as_str() {
             "all" | "sample" if is_form => {
                 let per_type = sample_scope.then(|| params.sample_size.unwrap_or(PILOT_PER_TYPE));
-                self.form_stage_ids(per_type, &mut seed)?
+                self.form_stage_ids(per_type, &mut seed, &params.source_types)?
             }
             _ if is_form => return Err(invalid(tr!("Eine Formular-Stufe bekommt alle Quellen oder eine Stichprobe."))),
             "list" => {
@@ -2150,6 +2155,12 @@ impl Review {
         if let Some(form) = &form {
             payload["form_id"] = json!(form.id);
             payload["form_version"] = json!(form.current().version);
+            let mut types: Vec<&str> = params.source_types.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+            types.sort();
+            types.dedup();
+            if !types.is_empty() {
+                payload["source_types"] = json!(types);
+            }
         }
         self.append("StageInstanceOpened", Some(stage_id), payload)?;
         if params.carry_ai {

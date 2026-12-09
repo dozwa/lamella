@@ -265,6 +265,11 @@ in der Veröffentlichung oder der Registrierung genannt sein.
   Häufigkeiten und Export gelten wahlweise je Stufe oder über alle Runden der Station mit demselben Formular; dann
   gilt je Quelle die späteste Runde, und die Spalten folgen der neuesten Formularversion. Reviews, die vor diesem Stand mit der
   JBI-Vorlage angelegt wurden, haben für die Charting-Stationen kein Gate im Log; das Charting geht dort trotzdem.
+- **Bewertung:** Mitgeliefert sind nur Gerüste der Instrumente (RoB 2 und ROBINS-I je Ergebnis, ein leeres
+  JBI-Gerüst, ein allgemeines Formular): Domänen, Urteilsstufen, kurze eigene Hinweise und die Adresse des
+  Originals. Signalfragen und Entscheidungsregeln gibt die App wegen der Lizenzen (CC BY-NC-ND 4.0 bzw. nur
+  für die Forschung) nicht wieder; das Team bewertet mit dem Original daneben. Ein Gesamturteil errechnet die
+  App nicht, es ist ein eigenes Feld. Je Studiendesign läuft eine eigene Runde mit eigenem Formular.
 - **Sprachen:** Die App spricht Deutsch und Englisch (britisch). Die Sprache ist eine Einstellung der Person
   (Auswahl in den Einstellungen, sonst die Sprache des Systems) und steht nie im Log. Übersetzt wird, was
   die App selbst sagt: Oberfläche, Fehlermeldungen, Texte der mitgelieferten Vorlagen, Leitlinien,

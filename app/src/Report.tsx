@@ -25,6 +25,9 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   deviations: { name: "protokoll-abweichungen.md", type: "Markdown", extension: "md" },
   checklist: { name: "checkliste.md", type: "Markdown", extension: "md" },
   groups: { name: "tabelle-gruppen.csv", type: "CSV", extension: "csv" },
+  appraisal: { name: "bewertung.csv", type: "CSV", extension: "csv" },
+  appraisal_traffic: { name: "bewertung-ampel.svg", type: "SVG", extension: "svg" },
+  appraisal_domains: { name: "bewertung-domaenen.svg", type: "SVG", extension: "svg" },
 };
 
 const DEVIATION_LABEL: Record<string, string> = {
@@ -278,11 +281,14 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
     if (path) await run(() => api.exportReport(review.id, kind, path, lang), t("Datei gespeichert."));
   }
 
-  async function savePng() {
+  /** Speichert eine Grafik des Berichts als PNG, gezeichnet aus dem SVG des Kerns. */
+  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" = "diagram") {
     if (!report) return;
-    const name = tIn(lang, FILES.diagram.name).replace(/\.svg$/, ".png");
+    const svg = kind === "diagram" ? report.svg : kind === "appraisal_traffic" ? report.appraisal_svg : report.appraisal_domains_svg;
+    if (!svg) return;
+    const name = tIn(lang, FILES[kind].name).replace(/\.svg$/, ".png");
     const path = await save({ defaultPath: await inFolder("export", name, review.id), filters: [{ name: "PNG", extensions: ["png"] }] });
-    if (path) await run(async () => api.exportReportPng(path, await svgToPng(report.svg)), t("Datei gespeichert."));
+    if (path) await run(async () => api.exportReportPng(path, await svgToPng(svg)), t("Datei gespeichert."));
   }
 
   if (error) return <Banner kind="error">{error}</Banner>;
@@ -348,7 +354,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
           <span className="inline-actions">
             <LanguageSelect value={lang} label={t("Sprache der Ausgabe")} onChange={setLang} />
             <button className="small" onClick={() => saveFile("diagram")}><Icon name="download" size={13} /> {t("Als SVG speichern")}</button>
-            <button className="small" onClick={savePng}><Icon name="download" size={13} /> {t("Als PNG speichern")}</button>
+            <button className="small" onClick={() => savePng()}><Icon name="download" size={13} /> {t("Als PNG speichern")}</button>
           </span>
         }
         footer={t("Eine Ebene ist eine Station mit allen Runden; für einen Eintrag gilt die letzte Runde. Stichproben wie der Pilot sortieren nichts aus und stehen deshalb nicht im Diagramm. Einträge in einer verblindeten Stufe zählen als offen.")}
@@ -441,6 +447,43 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
           </div>
         )}
       </Group>
+
+      {report.appraisal_svg && (
+        <Group
+          title={t("Bewertung des Verzerrungsrisikos")}
+          footer={t("Abgeglichene Urteile je Quelle und Domäne; für eine Quelle gilt ihre späteste Runde. Verblindete Runden fehlen.")}
+        >
+          {/* Das SVG baut der Kern mit festen Farben auf Weiß; Texte aus dem Review sind dort maskiert. */}
+          <div className="appraisal-plot" dangerouslySetInnerHTML={{ __html: report.appraisal_svg }} />
+          <div className="report-file">
+            <div>
+              <strong>{t("Ampel je Quelle und Domäne")}</strong>
+              <span className="muted">{t("Farbe und Zeichen je Urteil, mit Legende")}</span>
+            </div>
+            <span className="inline-actions">
+              <button className="small" onClick={() => saveFile("appraisal_traffic")}><Icon name="download" size={13} /> SVG</button>
+              <button className="small" onClick={() => savePng("appraisal_traffic")}><Icon name="download" size={13} /> PNG</button>
+            </span>
+          </div>
+          <div className="report-file">
+            <div>
+              <strong>{t("Zusammenfassung je Domäne")}</strong>
+              <span className="muted">{t("Anteil jeder Stufe an den Urteilen einer Domäne")}</span>
+            </div>
+            <span className="inline-actions">
+              <button className="small" onClick={() => saveFile("appraisal_domains")}><Icon name="download" size={13} /> SVG</button>
+              <button className="small" onClick={() => savePng("appraisal_domains")}><Icon name="download" size={13} /> PNG</button>
+            </span>
+          </div>
+          <div className="report-file">
+            <div>
+              <strong>{t("Urteile als Tabelle")}</strong>
+              <span className="muted">{t("CSV, je Quelle, Eintrag und Domäne eine Zeile")}</span>
+            </div>
+            <button className="small" onClick={() => saveFile("appraisal")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
+          </div>
+        </Group>
+      )}
 
       <ProtocolGroup
         protocol={report.protocol}

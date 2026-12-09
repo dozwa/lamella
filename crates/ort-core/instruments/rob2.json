@@ -1,0 +1,189 @@
+{
+  "key": "rob2",
+  "purpose": "appraisal",
+  "name": "RoB 2 (randomisierte Studien)",
+  "source": "Gerüst nach RoB 2 (Sterne et al. 2019, BMJ 366:l4898): Domänen und Urteilsstufen. Signalfragen, Entscheidungsregeln und Erläuterungen stehen nur im Original.",
+  "url": "https://methods.cochrane.org/bias/resources/rob-2",
+  "fields": [
+    {
+      "key": "result",
+      "label": "Ergebnis",
+      "description": "Der Endpunkt mit Zeitpunkt, für den das Urteil gilt, etwa „Schmerz nach 12 Wochen“.",
+      "type": "text",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "effect",
+      "label": "Effekt von Interesse",
+      "description": "Welcher Effekt bewertet wird; das bestimmt die Fragen zu Domäne 2.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Zuweisung zur Intervention",
+        "Einhaltung der Intervention"
+      ],
+      "repeat": true
+    },
+    {
+      "key": "d1_randomisation",
+      "label": "D1 Randomisierung",
+      "description": "Wie die Gruppen gebildet und die Zuteilung verborgen wurden.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Einige Bedenken",
+        "Hohes Risiko"
+      ],
+      "judgement": "domain",
+      "repeat": true
+    },
+    {
+      "key": "d1_randomisation_note",
+      "label": "Begründung: D1 Randomisierung",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d2_deviations",
+      "label": "D2 Abweichungen von der vorgesehenen Intervention",
+      "description": "Ob die Gruppen anders behandelt wurden als geplant und wie die Auswertung damit umgeht.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Einige Bedenken",
+        "Hohes Risiko"
+      ],
+      "judgement": "domain",
+      "repeat": true
+    },
+    {
+      "key": "d2_deviations_note",
+      "label": "Begründung: D2 Abweichungen von der vorgesehenen Intervention",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d3_missing",
+      "label": "D3 Fehlende Ergebnisdaten",
+      "description": "Ob für das Ergebnis Daten fehlen und ob das Fehlen mit dem Ergebnis zusammenhängen kann.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Einige Bedenken",
+        "Hohes Risiko"
+      ],
+      "judgement": "domain",
+      "repeat": true
+    },
+    {
+      "key": "d3_missing_note",
+      "label": "Begründung: D3 Fehlende Ergebnisdaten",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d4_measurement",
+      "label": "D4 Messung des Ergebnisses",
+      "description": "Ob die Messung angemessen war und von der Kenntnis der Gruppe beeinflusst sein kann.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Einige Bedenken",
+        "Hohes Risiko"
+      ],
+      "judgement": "domain",
+      "repeat": true
+    },
+    {
+      "key": "d4_measurement_note",
+      "label": "Begründung: D4 Messung des Ergebnisses",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "d5_reporting",
+      "label": "D5 Auswahl des berichteten Ergebnisses",
+      "description": "Ob das berichtete Ergebnis aus mehreren Messungen oder Auswertungen ausgewählt sein kann.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Einige Bedenken",
+        "Hohes Risiko"
+      ],
+      "judgement": "domain",
+      "repeat": true
+    },
+    {
+      "key": "d5_reporting_note",
+      "label": "Begründung: D5 Auswahl des berichteten Ergebnisses",
+      "description": "Kurz: worauf sich das Urteil stützt, mit Seite im Volltext.",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    },
+    {
+      "key": "overall",
+      "label": "Gesamturteil",
+      "description": "Im Original folgt das Gesamturteil aus den Domänen; mindestens so hoch wie die höchste Domäne.",
+      "type": "choice",
+      "required": true,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Einige Bedenken",
+        "Hohes Risiko"
+      ],
+      "judgement": "overall",
+      "repeat": true
+    },
+    {
+      "key": "overall_note",
+      "label": "Begründung des Gesamturteils",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Bewertung je Ergebnis",
+      "analysis": "",
+      "repeat": true
+    }
+  ]
+}
