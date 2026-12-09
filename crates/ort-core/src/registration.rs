@@ -654,14 +654,15 @@ impl Review {
             put("exclusion_criteria", text);
         }
         put("screener_instructions", criteria.guidance.clone());
-        let reliability = per_station("screening", &|s, r| {
-            let threshold = s.gate.iter().find(|g| g.check == "agreement_min").and_then(|g| g.percent);
-            match threshold {
-                Some(p) => {
-                    tr!("{}: {}; weiter ab {} Übereinstimmung", i18n::text(&s.label), rule_text(r, false), percent(p))
-                }
-                None => named(s, rule_text(r, false)),
-            }
+        let reliability = per_station("screening", &|s, r| match s.gate.iter().find(|g| g.check == "agreement_min") {
+            Some(g) if g.metric() == "percent" && g.bound.is_none() => tr!(
+                "{}: {}; weiter ab {} Übereinstimmung",
+                i18n::text(&s.label),
+                rule_text(r, false),
+                percent(g.percent.unwrap_or(100))
+            ),
+            Some(g) => tr!("{}: {}; weiter bei {}", i18n::text(&s.label), rule_text(r, false), g.requirement()),
+            None => named(s, rule_text(r, false)),
         });
         if !reliability.is_empty() {
             put(

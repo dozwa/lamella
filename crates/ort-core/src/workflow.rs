@@ -124,13 +124,82 @@ pub struct RuleOverrides {
     pub ai_second_vote: Option<Rule<bool>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct GateCheck {
     pub check: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub percent: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub n: Option<i64>,
+    /// Maßzahl von `agreement_min` (`AGREEMENT_METRICS`); ohne Angabe die Prozent-Übereinstimmung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metric: Option<String>,
+    /// Schwelle einer anderen Maßzahl als Prozent in Hundertsteln, z. B. 80 für 0,80.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_x100: Option<i64>,
+    /// `lower`: Geprüft wird die untere Grenze des 95-%-Bootstrap-Intervalls statt des Punktwerts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<String>,
+}
+
+/// Maßzahlen der Übereinstimmung für `agreement_min`. Cohens Kappa und PABAK gelten je Paar; das Gate
+/// nimmt das schwächste Paar.
+pub const AGREEMENT_METRICS: [&str; 5] = ["percent", "alpha", "cohen", "fleiss", "pabak"];
+/// Bootstrap für die untere Grenze eines Gates: fester Seed und feste Zahl an Wiederholungen, damit
+/// jeder Rechner dasselbe Ergebnis erhält. Beide stehen auch im `GateEvaluated`.
+pub const GATE_SEED: u64 = 20_240_101;
+pub const GATE_BOOT: usize = 1000;
+
+impl GateCheck {
+    /// Maßzahl, ohne Angabe `percent`.
+    pub fn metric(&self) -> &str {
+        self.metric.as_deref().unwrap_or("percent")
+    }
+
+    /// Schwelle in Zehntausendsteln: 80 % → 8000, Kappa 0,80 → 8000.
+    pub fn threshold_x10000(&self) -> i64 {
+        match self.metric() {
+            "percent" => self.percent.unwrap_or(100) * 100,
+            _ => self.min_x100.unwrap_or(100) * 100,
+        }
+    }
+
+    /// Was das Gate verlangt, als Satzteil: „Übereinstimmung mindestens 80 %“, „Cohens Kappa mindestens
+    /// 0,80 (untere Grenze des 95-%-Intervalls)“.
+    pub fn requirement(&self) -> String {
+        let text = match self.metric() {
+            "percent" => tr!("Übereinstimmung mindestens {} %", self.percent.unwrap_or(100)),
+            metric => tr!("{} mindestens {}", metric_name(metric), hundredths(self.min_x100.unwrap_or(100))),
+        };
+        match self.bound.as_deref() {
+            Some("lower") => tr!("{} (untere Grenze des 95-%-Intervalls)", text),
+            _ => text,
+        }
+    }
+}
+
+/// Name einer Maßzahl der Übereinstimmung.
+pub fn metric_name(metric: &str) -> String {
+    match metric {
+        "alpha" => tr!("Krippendorffs Alpha"),
+        "cohen" => tr!("Cohens Kappa"),
+        "fleiss" => tr!("Fleiss’ Kappa"),
+        "pabak" => tr!("PABAK"),
+        _ => tr!("Übereinstimmung"),
+    }
+}
+
+/// Hundertstel als Dezimalzahl mit zwei Stellen: 80 → „0,80“, -5 → „-0,05“.
+fn hundredths(x100: i64) -> String {
+    let sign = if x100 < 0 { "-" } else { "" };
+    let a = x100.abs();
+    tr!("{}{},{}", sign, a / 100, format!("{:02}", a % 100))
+}
+
+/// Zehntausendstel als Dezimalzahl mit zwei Stellen, gerundet: 7449 → „0,74“.
+fn x10000_text(x10000: i64) -> String {
+    let rounded = if x10000 < 0 { -((-x10000 + 50) / 100) } else { (x10000 + 50) / 100 };
+    hundredths(rounded)
 }
 
 /// Eingangsmenge einer Stufe: alle Einträge, eine Stichprobe oder die Eingeschlossenen einer Station.
@@ -287,8 +356,8 @@ impl Template {
                 if !allowed.contains(&g.check.as_str()) {
                     return Err(tr!("Station „{}“: unbekannte Prüfung „{}“.", name, g.check));
                 }
-                if g.check == "agreement_min" && !g.percent.is_some_and(|p| (1..=100).contains(&p)) {
-                    return Err(tr!("Station „{}“: Die Schwelle muss zwischen 1 und 100 Prozent liegen.", name));
+                if g.check == "agreement_min" {
+                    check_agreement(g).map_err(|e| tr!("Station „{}“: {}", name, e))?;
                 }
                 if g.check == "min_writers" && !g.n.is_some_and(|n| n >= 1) {
                     return Err(tr!("Station „{}“: Die Mindestzahl an Personen fehlt.", name));
@@ -491,18 +560,54 @@ pub fn template_infos() -> Vec<TemplateInfo> {
 
 // ---------------------------------------------------------------- Gates
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Regeln für `agreement_min`: bekannte Maßzahl, Schwelle im Bereich, `bound` leer oder `lower`.
+pub fn check_agreement(g: &GateCheck) -> Result<(), String> {
+    let metric = g.metric();
+    if !AGREEMENT_METRICS.contains(&metric) {
+        return Err(tr!("Unbekannte Maßzahl „{}“.", metric));
+    }
+    if metric == "percent" {
+        if !g.percent.is_some_and(|p| (1..=100).contains(&p)) {
+            return Err(tr!("Die Schwelle muss zwischen 1 und 100 Prozent liegen."));
+        }
+    } else if !g.min_x100.is_some_and(|p| (1..=100).contains(&p)) {
+        return Err(tr!("Die Schwelle muss zwischen 0,01 und 1 liegen."));
+    }
+    if g.bound.as_deref().is_some_and(|b| b != "lower") {
+        return Err(tr!("Unbekannte Grenze „{}“.", g.bound.as_deref().unwrap_or_default()));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CheckResult {
     pub check: String,
     pub passed: bool,
     pub numerator: i64,
     pub denominator: i64,
-    /// Schwelle in Prozent, nur bei `agreement_min`.
+    /// Schwelle in Prozent, nur bei `agreement_min` mit der Prozent-Übereinstimmung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threshold_percent: Option<i64>,
     /// Anteil in Hundertstel Prozent, abgerundet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub percent_x100: Option<i64>,
+    /// Andere Maßzahl als Prozent (`AGREEMENT_METRICS`); ältere Ergebnisse haben keine und gelten als Prozent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metric: Option<String>,
+    /// Punktwert der Maßzahl in Zehntausendsteln, gerundet; fehlt, wenn er nicht bestimmbar ist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_x10000: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold_x10000: Option<i64>,
+    /// `lower`: Geprüft wurde die untere Grenze des 95-%-Intervalls (`ci_low_x10000`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci_low_x10000: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n_boot: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -519,18 +624,7 @@ pub fn evaluate_gate(station: &Station, stage: &StageState, assigned: &[String])
         .gate
         .iter()
         .map(|g| match g.check.as_str() {
-            "agreement_min" => {
-                let (agree, n) = agreement::agreement_counts(&stage.stage_votes(&MaybeMode::Stage));
-                let threshold = g.percent.unwrap_or(100);
-                CheckResult {
-                    check: g.check.clone(),
-                    passed: n > 0 && agree * 100 >= threshold * n,
-                    numerator: agree,
-                    denominator: n,
-                    threshold_percent: Some(threshold),
-                    percent_x100: (n > 0).then(|| agree * 10_000 / n),
-                }
-            }
+            "agreement_min" => agreement_check(g, stage),
             "all_decided" => {
                 let decided = assigned.iter().filter(|r| finals.get(*r).is_some_and(|d| d.decision.is_some())).count();
                 CheckResult {
@@ -538,8 +632,7 @@ pub fn evaluate_gate(station: &Station, stage: &StageState, assigned: &[String])
                     passed: decided as i64 == total,
                     numerator: decided as i64,
                     denominator: total,
-                    threshold_percent: None,
-                    percent_x100: None,
+                    ..Default::default()
                 }
             }
             _ => {
@@ -550,13 +643,103 @@ pub fn evaluate_gate(station: &Station, stage: &StageState, assigned: &[String])
                     passed: open == 0,
                     numerator: open as i64,
                     denominator: total,
-                    threshold_percent: None,
-                    percent_x100: None,
+                    ..Default::default()
                 }
             }
         })
         .collect();
     GateResult { passed: checks.iter().all(|c| c.passed), checks }
+}
+
+/// `agreement_min` für eine Stufe. Prozent bleibt bei Zähler und Nenner wie bisher; andere Maßzahlen
+/// rechnen über `agreement` und stehen gerundet in Zehntausendsteln im Ergebnis.
+fn agreement_check(g: &GateCheck, stage: &StageState) -> CheckResult {
+    let votes = stage.stage_votes(&MaybeMode::Stage);
+    let (agree, n) = agreement::agreement_counts(&votes);
+    let base = CheckResult { check: g.check.clone(), numerator: agree, denominator: n, ..Default::default() };
+    let metric = g.metric();
+    if metric == "percent" && g.bound.is_none() {
+        let threshold = g.percent.unwrap_or(100);
+        return CheckResult {
+            passed: n > 0 && agree * 100 >= threshold * n,
+            threshold_percent: Some(threshold),
+            percent_x100: (n > 0).then(|| agree * 10_000 / n),
+            ..base
+        };
+    }
+    // Cohen und PABAK: das schwächste Paar zählt, auch für den Bootstrap.
+    let weakest = || {
+        agreement::cohen_pairs(&votes)
+            .into_iter()
+            .filter_map(|p| {
+                let v = if metric == "pabak" { p.pabak } else { p.kappa };
+                v.filter(|v| v.is_finite()).map(|v| (v, p.rater_a, p.rater_b))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let (value, chosen) = match metric {
+        "percent" => (agreement::percent_agreement(&votes).percent_agreement, None),
+        "alpha" => (agreement::krippendorff_alpha(&votes).alpha, Some(agreement::Metric::Alpha)),
+        "fleiss" => {
+            let raters = stage.config.min_reviewers.max(2) as usize;
+            (agreement::fleiss_kappa(&votes, raters).kappa, Some(agreement::Metric::Fleiss(raters)))
+        }
+        _ => match weakest() {
+            Some((v, a, b)) => (
+                Some(v),
+                Some(if metric == "pabak" { agreement::Metric::Pabak(a, b) } else { agreement::Metric::Cohen(a, b) }),
+            ),
+            None => (None, None),
+        },
+    };
+    let value = value.filter(|v| v.is_finite());
+    let threshold = g.threshold_x10000();
+    let x10000 = |v: f64| (v * 10_000.0).round() as i64;
+    let mut result = CheckResult {
+        metric: (metric != "percent").then(|| metric.to_string()),
+        value_x10000: value.map(x10000),
+        threshold_x10000: Some(threshold),
+        threshold_percent: (metric == "percent").then(|| g.percent.unwrap_or(100)),
+        percent_x100: (metric == "percent" && n > 0).then(|| agree * 10_000 / n),
+        ..base
+    };
+    let tested = if g.bound.as_deref() == Some("lower") {
+        let metric = chosen.unwrap_or(agreement::Metric::Percent);
+        let estimate = agreement::bootstrap(&votes, &metric, GATE_BOOT, GATE_SEED, 0.95);
+        let low = value.and(estimate.ci_low.filter(|v| v.is_finite()));
+        result.bound = Some("lower".into());
+        result.ci_low_x10000 = low.map(x10000);
+        result.n_boot = Some(GATE_BOOT as i64);
+        result.seed = Some(GATE_SEED as i64);
+        result.ci_low_x10000
+    } else {
+        result.value_x10000
+    };
+    result.passed = n > 0 && tested.is_some_and(|v| v >= threshold);
+    result
+}
+
+/// Ergebnis von `agreement_min` in Worten: Wert, Zahl der doppelt bewerteten Einträge und, beim
+/// Bootstrap, die untere Grenze.
+fn agreement_detail(r: &CheckResult, records: &str) -> String {
+    if r.denominator == 0 {
+        return tr!("keine doppelt bewerteten {}", records);
+    }
+    let percent = r.metric.is_none();
+    let show = |x10000: i64| if percent { tr!("{} %", tenths(x10000)) } else { x10000_text(x10000) };
+    let value = match (r.metric.as_deref(), r.percent_x100.or(r.value_x10000)) {
+        (None, Some(v)) => show(v),
+        (Some(m), Some(v)) => tr!("{} {}", metric_name(m), show(v)),
+        (m, None) => tr!("{} nicht bestimmbar", metric_name(m.unwrap_or("percent"))),
+    };
+    let mut text = tr!("{} bei {} doppelt bewerteten {}n", value, r.denominator, records);
+    if r.bound.as_deref() == Some("lower") {
+        text.push_str(&match r.ci_low_x10000 {
+            Some(low) => tr!(", untere Grenze {}", show(low)),
+            None => tr!(", untere Grenze nicht bestimmbar"),
+        });
+    }
+    text
 }
 
 /// Eine Zahl in Hundertstel als Text mit einer Nachkommastelle, z. B. 6800 → „68,0“.
@@ -799,16 +982,13 @@ impl Workflow {
     fn screening_check(&self, g: &GateCheck, result: Option<&CheckResult>) -> CheckView {
         let records = self.template.term("records");
         let label = match g.check.as_str() {
-            "agreement_min" => tr!("Übereinstimmung mindestens {} %", g.percent.unwrap_or(100)),
+            "agreement_min" => g.requirement(),
             "all_decided" => tr!("Alle {} entschieden", records),
             _ => tr!("Keine offenen Konflikte"),
         };
         let detail = match (g.check.as_str(), result) {
             (_, None) => String::new(),
-            ("agreement_min", Some(r)) => match r.percent_x100 {
-                Some(p) => tr!("{} % bei {} doppelt bewerteten {}n", tenths(p), r.denominator, records),
-                None => tr!("keine doppelt bewerteten {}", records),
-            },
+            ("agreement_min", Some(r)) => agreement_detail(r, records),
             ("all_decided", Some(r)) => tr!("{} von {}", r.numerator, r.denominator),
             (_, Some(r)) => tr!("{} offen", r.numerator),
         };
@@ -1007,7 +1187,8 @@ mod tests {
         let pilot = rapid.station("pilot_title_abstract").unwrap();
         let rules = rapid.rules_for(pilot);
         assert_eq!((rules.decision_rule.value.as_str(), rules.decision_rule.editable), ("unanimous", false));
-        assert_eq!((rules.min_reviewers.value, rules.blind.value, pilot.gate[0].percent), (2, true, Some(80)));
+        assert_eq!((rules.min_reviewers.value, rules.blind.value, pilot.gate[0].metric()), (2, true, "cohen"));
+        assert_eq!(pilot.gate[0].requirement(), "Cohens Kappa mindestens 0,80");
         for free in &templates[3..] {
             assert!(free.stations.iter().all(|s| s.gate.is_empty()), "{} sperrt nichts", free.key);
             assert_eq!(free.rules.min_reviewers.value, 1);
@@ -1095,5 +1276,43 @@ mod tests {
         assert_eq!(tenths(7496), "75,0");
         assert_eq!(tenths(10000), "100,0");
         assert_eq!(tenths(333), "3,3");
+    }
+
+    #[test]
+    fn agreement_gate_names_a_known_measure_and_threshold() {
+        let gate = |metric: &str, percent: Option<i64>, min: Option<i64>, bound: Option<&str>| GateCheck {
+            check: "agreement_min".into(),
+            metric: (!metric.is_empty()).then(|| metric.into()),
+            percent,
+            min_x100: min,
+            bound: bound.map(Into::into),
+            n: None,
+        };
+        assert!(check_agreement(&gate("", Some(75), None, None)).is_ok());
+        assert!(check_agreement(&gate("cohen", None, Some(80), Some("lower"))).is_ok());
+        assert!(check_agreement(&gate("kappa", None, Some(80), None)).is_err(), "unbekannte Maßzahl");
+        assert!(check_agreement(&gate("alpha", Some(80), None, None)).is_err(), "Schwelle in Hundertsteln fehlt");
+        assert!(check_agreement(&gate("alpha", None, Some(101), None)).is_err());
+        assert!(check_agreement(&gate("", Some(0), None, None)).is_err());
+        assert!(check_agreement(&gate("pabak", None, Some(60), Some("upper"))).is_err());
+        assert_eq!(gate("", Some(75), None, None).requirement(), "Übereinstimmung mindestens 75 %");
+        assert_eq!(
+            gate("alpha", None, Some(67), Some("lower")).requirement(),
+            "Krippendorffs Alpha mindestens 0,67 (untere Grenze des 95-%-Intervalls)"
+        );
+        assert_eq!(
+            (x10000_text(7449), x10000_text(-512), hundredths(5)),
+            ("0,74".into(), "-0,05".into(), "0,05".into())
+        );
+    }
+
+    /// Ergebnisse von Gates aus älteren Versionen kennen keine Maßzahl und gelten als Prozent.
+    #[test]
+    fn older_gate_results_read_as_percent() {
+        let old = serde_json::json!({"check": "agreement_min", "passed": true, "numerator": 3, "denominator": 4,
+            "threshold_percent": 75, "percent_x100": 7500});
+        let result: CheckResult = serde_json::from_value(old).unwrap();
+        assert_eq!((result.metric.as_deref(), result.value_x10000, result.bound.as_deref()), (None, None, None));
+        assert_eq!(agreement_detail(&result, "Einträge"), "75,0 % bei 4 doppelt bewerteten Einträgen");
     }
 }

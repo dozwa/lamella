@@ -18,7 +18,7 @@ use ort_core::service::{
     AiScreeningMeta, ExtendSpec, ImportSource, OpenStage, PairDecision, RecordFilter, RuleChanges, StageView,
 };
 use ort_core::subsets::SubsetAssignment;
-use ort_core::workflow::{builtin_template, Rule, RuleOverrides, StationView, VerifyRule};
+use ort_core::workflow::{builtin_template, GateCheck, Rule, RuleOverrides, StationView, VerifyRule};
 use ort_core::Review;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -190,6 +190,79 @@ fn pilot_below_75_percent_locks_title_abstract_and_a_new_round_opens_it() {
     send_package(&t.owner, &t.r1);
     assert_eq!(states(&t.r1)["pilot_title_abstract"], "done");
     assert_eq!(states(&t.r1)["title_abstract"], "running");
+    assert!(t.r1.verify_chain().unwrap().ok);
+}
+
+/// Die Leitung stellt das Gate des Piloten auf Cohens Kappa um: 75 % Übereinstimmung reichen dann
+/// nicht mehr. Krippendorffs Alpha mit unterer Grenze rechnet mit festem Seed auf jedem Rechner gleich.
+#[test]
+fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
+    let t = jbi_team_with_protocol();
+    let rules = t.owner.rules().unwrap();
+    let pilot_rules = rules.stations.iter().find(|s| s.key == "pilot_title_abstract").unwrap();
+    assert_eq!(pilot_rules.agreement.as_ref().map(|g| g.metric()), Some("percent"));
+    assert!(rules.stations.iter().find(|s| s.key == "title_abstract").unwrap().agreement.is_none());
+    let overrides: BTreeMap<String, RuleOverrides> =
+        rules.stations.iter().map(|s| (s.key.clone(), s.overrides.clone())).collect();
+    let gate = |metric: &str, min: i64, bound: Option<&str>| GateCheck {
+        check: "agreement_min".into(),
+        metric: Some(metric.into()),
+        min_x100: Some(min),
+        bound: bound.map(Into::into),
+        ..Default::default()
+    };
+    let set = |review: &Review, key: &str, g: GateCheck| {
+        let agreements = BTreeMap::from([(key.to_string(), g)]);
+        review.set_rules(&rules.defaults, &overrides, &agreements, "Protokoll 1.1: Kappa statt Prozent")
+    };
+    assert!(matches!(set(&t.r1, "pilot_title_abstract", gate("cohen", 80, None)), Err(Error::Forbidden(_))));
+    assert!(matches!(set(&t.owner, "title_abstract", gate("cohen", 80, None)), Err(Error::Invalid(_))), "kein Gate");
+    assert!(matches!(set(&t.owner, "pilot_title_abstract", gate("cohen", 0, None)), Err(Error::Invalid(_))));
+    set(&t.owner, "pilot_title_abstract", gate("cohen", 80, None)).unwrap();
+    assert_eq!(station(&t.owner, "pilot_title_abstract").checks[0].label, "Cohens Kappa mindestens 0,80");
+
+    // 3 von 4 gleich wären 75 %, Kappa ist aber nur 0,50.
+    let pilot = open(&t, "pilot_title_abstract", |_| {});
+    vote_all(
+        &t,
+        &pilot.id,
+        &["include", "include", "include", "exclude"],
+        &["include", "include", "exclude", "exclude"],
+    );
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    let gate_result = t.owner.close_stage(&pilot.id).unwrap().gate.unwrap();
+    let c = &gate_result.checks[0];
+    assert!(!gate_result.passed);
+    assert_eq!((c.metric.as_deref(), c.value_x10000, c.threshold_x10000), (Some("cohen"), Some(5000), Some(8000)));
+    assert_eq!((c.numerator, c.denominator, c.threshold_percent), (3, 4, None));
+    let view = station(&t.owner, "pilot_title_abstract");
+    assert_eq!(view.checks[0].detail, "Cohens Kappa 0,50 bei 4 doppelt bewerteten Einträgen");
+    assert_eq!(states(&t.owner)["title_abstract"], "locked");
+
+    // Runde 2 mit Alpha und unterer Grenze: gleich gewertet, das Ergebnis lässt sich nachrechnen.
+    set(&t.owner, "pilot_title_abstract", gate("alpha", 60, Some("lower"))).unwrap();
+    let second = open(&t, "pilot_title_abstract", |_| {});
+    let plan = ["include", "exclude", "include", "include"];
+    vote_all(&t, &second.id, &plan, &plan);
+    t.owner.unblind_stage(&second.id).unwrap();
+    let preview = t.owner.gate_preview(&second.id).unwrap().unwrap();
+    assert_eq!(t.owner.gate_preview(&second.id).unwrap().unwrap(), preview, "fester Seed, gleiches Ergebnis");
+    let c = &preview.checks[0];
+    assert_eq!((c.bound.as_deref(), c.n_boot, c.seed), (Some("lower"), Some(1000), Some(20_240_101)));
+    assert_eq!((c.value_x10000, c.ci_low_x10000), (Some(10_000), Some(10_000)));
+    assert!(t.owner.close_stage(&second.id).unwrap().gate.unwrap().passed);
+    let view = station(&t.owner, "pilot_title_abstract");
+    assert_eq!(view.state, "done");
+    assert_eq!(
+        view.checks[0].detail,
+        "Krippendorffs Alpha 1,00 bei 4 doppelt bewerteten Einträgen, untere Grenze 1,00"
+    );
+
+    // Der Methodentext nennt die verlangte Maßzahl; das Ergebnis kommt mit dem Paket bei allen an.
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("Krippendorffs Alpha mindestens 0,60 (untere Grenze des 95-%-Intervalls)"), "{methods}");
+    send_package(&t.owner, &t.r1);
+    assert_eq!(states(&t.r1)["title_abstract"], "open");
     assert!(t.r1.verify_chain().unwrap().ok);
 }
 
@@ -740,11 +813,21 @@ fn consensus_rules_are_set_for_the_project_and_per_station() {
             ..Default::default()
         },
     );
-    assert!(matches!(t.r1.set_rules(&defaults, &stations, "Protokoll 4.2"), Err(Error::Forbidden(_))));
-    assert!(matches!(t.owner.set_rules(&defaults, &stations, " "), Err(Error::Invalid(_))), "Begründung fehlt");
-    let version = t.owner.set_rules(&defaults, &stations, "Protokoll 4.2: eine Person, zweite prüft").unwrap();
+    assert!(matches!(
+        t.r1.set_rules(&defaults, &stations, &BTreeMap::new(), "Protokoll 4.2"),
+        Err(Error::Forbidden(_))
+    ));
+    assert!(
+        matches!(t.owner.set_rules(&defaults, &stations, &BTreeMap::new(), " "), Err(Error::Invalid(_))),
+        "Begründung fehlt"
+    );
+    let version =
+        t.owner.set_rules(&defaults, &stations, &BTreeMap::new(), "Protokoll 4.2: eine Person, zweite prüft").unwrap();
     assert_eq!(version, view.version + 1);
-    assert!(matches!(t.owner.set_rules(&defaults, &stations, "noch mal"), Err(Error::Invalid(_))), "nichts geändert");
+    assert!(
+        matches!(t.owner.set_rules(&defaults, &stations, &BTreeMap::new(), "noch mal"), Err(Error::Invalid(_))),
+        "nichts geändert"
+    );
 
     let after = t.owner.rules().unwrap();
     let ta = after.stations.iter().find(|s| s.key == "title_abstract").unwrap();
@@ -766,7 +849,10 @@ fn consensus_rules_are_set_for_the_project_and_per_station() {
         "charting".to_string(),
         RuleOverrides { decision_rule: Some(Rule { value: "liberal".into(), editable: true }), ..Default::default() },
     );
-    assert!(matches!(t.owner.set_rules(&defaults, &form_rule, "x"), Err(Error::Invalid(_))), "liberal im Formular");
+    assert!(
+        matches!(t.owner.set_rules(&defaults, &form_rule, &BTreeMap::new(), "x"), Err(Error::Invalid(_))),
+        "liberal im Formular"
+    );
 }
 
 #[test]
@@ -855,7 +941,7 @@ fn roles_and_rule_changes_in_a_running_round() {
             ..Default::default()
         },
     );
-    t.owner.set_rules(&defaults, &stations, "Protokoll").unwrap();
+    t.owner.set_rules(&defaults, &stations, &BTreeMap::new(), "Protokoll").unwrap();
     let d = t.owner.stage_defaults("title_abstract").unwrap();
     assert_eq!(d.verify.as_ref().map(|v| (v.scope.as_str(), v.percent)), Some(("sample", Some(100))));
     let mut params = d.clone();
@@ -2829,7 +2915,11 @@ fn walk_to(template: &str, stop: Option<&str>) -> Team {
                 let stage = open(&t, &now.key, |_| {});
                 assert_eq!(stage.station.as_deref(), Some(now.key.as_str()));
                 let n = stage.n_records as usize;
-                vote_all(&t, &stage.id, &vec!["include"; n], &vec!["include"; n]);
+                // In einer Stichprobe schließen beide den ersten Eintrag aus: Ohne Streuung wäre Kappa
+                // nicht bestimmbar, und ein Gate mit Kappa käme nie durch.
+                let first = if stage.scope.as_deref() == Some("sample") { "exclude" } else { "include" };
+                let plan: Vec<&str> = (0..n).map(|i| if i == 0 { first } else { "include" }).collect();
+                vote_all(&t, &stage.id, &plan, &plan);
                 if stage.blind_active {
                     t.owner.unblind_stage(&stage.id).unwrap();
                 }
@@ -2984,7 +3074,11 @@ fn rapid_review_runs_with_the_same_parts_and_names_its_shortcuts() {
     // Jede Abkürzung steht bei den Limitationen; die Begriffe kommen aus der Vorlage.
     let report = t.owner.report().unwrap();
     assert!(report.methods.contains("Der Ablauf folgte der Vorlage „Rapid Review“"));
-    assert!(report.methods.contains("Für den Übergang waren mindestens 80 % Übereinstimmung verlangt."));
+    assert!(
+        report.methods.contains("Für den Übergang war verlangt: Cohens Kappa mindestens 0,80."),
+        "{}",
+        report.methods
+    );
     let limitations = report.methods.split("## Abweichungen und Limitationen").nth(1).unwrap();
     for label in ["Titel/Abstract", "Volltext-Screening", "Datenextraktion", "Bewertung des Verzerrungsrisikos"] {
         assert!(limitations.contains(&format!("- In „{label}“")), "{label} fehlt in:\n{limitations}");

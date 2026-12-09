@@ -1,7 +1,7 @@
 // Konsens-Regeln: Vorgaben für das ganze Projekt, Abweichungen je Station, und je Regel, ob eine
 // Runde beim Öffnen davon abweichen darf. Gespeichert wird eine neue Version der Vorlage im Log.
 import React, { useEffect, useState } from "react";
-import { api, canManage, canVote, CONFLICT_LABEL, errorText, Member, ReviewDetail, Roles, Rule, RuleChanges, RuleOverrides, Rules, RulesView, RULE_LABEL, Stage, VerifyRule } from "./api";
+import { AgreementGate, AgreementMetric, agreementRequirement, api, canManage, canVote, CONFLICT_LABEL, errorText, Member, METRIC_LABEL, ReviewDetail, Roles, Rule, RuleChanges, RuleOverrides, Rules, RulesView, RULE_LABEL, Stage, VerifyRule } from "./api";
 import { formatDate, t } from "./i18n";
 import { Banner, Group, Modal, Row } from "./ui";
 
@@ -84,6 +84,32 @@ function ValueInput({ field, value, form, onChange }: { field: Key; value: unkno
   }
 }
 
+/** Schwelle der Übereinstimmung im Gate einer Station: Maßzahl, Wert und ob die untere Grenze des
+ *  Bootstrap-Intervalls zählt. Prozent in ganzen Prozent, die übrigen Maßzahlen als Dezimalzahl. */
+function AgreementInput({ value, onChange }: { value: AgreementGate; onChange: (g: AgreementGate) => void }) {
+  const metric = value.metric ?? "percent";
+  const setMetric = (next: AgreementMetric) =>
+    onChange(next === "percent"
+      ? { check: "agreement_min", percent: value.percent ?? 80, bound: value.bound }
+      : { check: "agreement_min", metric: next, min_x100: value.min_x100 ?? 80, bound: value.bound });
+  return (
+    <div className="rule-cell">
+      <select value={metric} onChange={(e) => setMetric(e.target.value as AgreementMetric)} aria-label={t("Maßzahl")}>
+        {(Object.keys(METRIC_LABEL) as AgreementMetric[]).map((m) => (
+          <option key={m} value={m}>{m === "cohen" || m === "pabak" ? t("{metric} (schwächstes Paar)", { metric: METRIC_LABEL[m] }) : METRIC_LABEL[m]}</option>
+        ))}
+      </select>
+      {metric === "percent"
+        ? <input className="narrow-input" type="number" min={1} max={100} value={value.percent ?? 80} onChange={(e) => onChange({ ...value, percent: Number(e.target.value) })} aria-label={t("Schwelle in Prozent")} />
+        : <input className="narrow-input" type="number" min={0.01} max={1} step={0.01} value={(value.min_x100 ?? 80) / 100} onChange={(e) => onChange({ ...value, min_x100: Math.round(Number(e.target.value) * 100) })} aria-label={t("Schwelle")} />}
+      <label className="rule-editable">
+        <input type="checkbox" checked={value.bound === "lower"} onChange={(e) => onChange({ ...value, bound: e.target.checked ? "lower" : null })} />
+        {t("untere Grenze des 95-%-Intervalls")}
+      </label>
+    </div>
+  );
+}
+
 /** Zelle einer Regel: Wert, und ob eine Runde davon abweichen darf. Bei Stationen auch „wie Projekt“. */
 function RuleCell({ field, rule, inherited, form, onChange }: {
   field: Key;
@@ -116,6 +142,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
   const [editing, setEditing] = useState(false);
   const [defaults, setDefaults] = useState<Rules | null>(null);
   const [overrides, setOverrides] = useState<Record<string, RuleOverrides>>({});
+  const [agreements, setAgreements] = useState<Record<string, AgreementGate>>({});
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const manage = canManage(review.role);
@@ -126,6 +153,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
       setView(v);
       setDefaults(v.defaults);
       setOverrides(Object.fromEntries(v.stations.map((s) => [s.key, s.overrides])));
+      setAgreements(Object.fromEntries(v.stations.flatMap((s) => (s.agreement ? [[s.key, s.agreement]] : []))));
     } catch (e) {
       setError(errorText(e));
     }
@@ -135,11 +163,12 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
   }, [review.id]);
 
   if (!view || !defaults) return error ? <Banner kind="error">{error}</Banner> : null;
+  const gated = view.stations.some((s) => s.agreement);
 
   async function save() {
     setError("");
     try {
-      await api.setRules(review.id, defaults!, overrides, note);
+      await api.setRules(review.id, defaults!, overrides, agreements, note);
       setEditing(false);
       setNote("");
       await load();
@@ -168,6 +197,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
             <tr>
               <th />
               {KEYS.map((k) => <th key={k}>{HEAD[k]}</th>)}
+              {gated && <th>{t("Gate: Übereinstimmung")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -180,6 +210,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
                     : <span>{shown(k, defaults[k].value)}{defaults[k].editable && <small className="muted"> · {t("änderbar")}</small>}</span>}
                 </td>
               ))}
+              {gated && <td />}
             </tr>
             {view.stations.map((s) => (
               <tr key={s.key}>
@@ -196,6 +227,15 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
                     </td>
                   );
                 })}
+                {gated && (
+                  <td>
+                    {!agreements[s.key]
+                      ? <span className="muted">–</span>
+                      : editing
+                        ? <AgreementInput value={agreements[s.key]} onChange={(g) => setAgreements({ ...agreements, [s.key]: g })} />
+                        : <span>{agreementRequirement(agreements[s.key])}</span>}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

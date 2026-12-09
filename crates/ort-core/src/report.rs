@@ -1170,8 +1170,13 @@ impl Review {
                 ),
                 (n, true) => tr!("Vor der Auswahl bewertete das Team in {} Runden vorgegebene Stichproben. ", n),
             });
-            if let Some(p) = station.gate.iter().find(|g| g.check == "agreement_min").and_then(|g| g.percent) {
-                out.push_str(&tr!("Für den Übergang waren mindestens {} Übereinstimmung verlangt. ", percent(p)));
+            match station.gate.iter().find(|g| g.check == "agreement_min") {
+                Some(g) if g.metric() == "percent" && g.bound.is_none() => out.push_str(&tr!(
+                    "Für den Übergang waren mindestens {} Übereinstimmung verlangt. ",
+                    percent(g.percent.unwrap_or(100))
+                )),
+                Some(g) => out.push_str(&tr!("Für den Übergang war verlangt: {}. ", g.requirement())),
+                None => {}
             }
         }
 

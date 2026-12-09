@@ -31,7 +31,7 @@ use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
 use ort_core::subsets::{SubsetAssignment, SubsetsView};
 use ort_core::thesaurus::{Hit, Mode, ThesaurusView};
-use ort_core::workflow::{self, GateResult, RuleOverrides, Rules, TemplateInfo};
+use ort_core::workflow::{self, GateCheck, GateResult, RuleOverrides, Rules, TemplateInfo};
 use ort_core::{i18n, tr, Identity, PublicIdentity, Review};
 use serde::Serialize;
 use serde_json::Value;
@@ -882,9 +882,12 @@ pub async fn rules_set(
     review_id: String,
     defaults: Rules,
     stations: BTreeMap<String, RuleOverrides>,
+    agreements: Option<BTreeMap<String, GateCheck>>,
     change_note: String,
 ) -> Res<i64> {
-    open(&state, &review_id)?.set_rules(&defaults, &stations, &change_note).map_err(err)
+    open(&state, &review_id)?
+        .set_rules(&defaults, &stations, &agreements.unwrap_or_default(), &change_note)
+        .map_err(err)
 }
 
 /// Übernimmt die eigenen Stimmen aus einer früheren Runde derselben Station; ohne `apply` nur die

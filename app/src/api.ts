@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import { formatPercent, t, tn } from "./i18n";
+import { formatNumber, formatPercent, t, tn } from "./i18n";
 
 function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   return invoke<T>(command, args);
@@ -315,7 +315,21 @@ export interface RulesView {
   published: boolean;
   version: number;
   defaults: Rules;
-  stations: { key: string; label: string; kind: string; overrides: RuleOverrides; effective: Rules }[];
+  /** `agreement`: Prüfung der Übereinstimmung im Gate der Station, falls sie eine hat. */
+  stations: { key: string; label: string; kind: string; overrides: RuleOverrides; effective: Rules; agreement?: AgreementGate }[];
+}
+
+/** Maßzahlen für die Schwelle der Übereinstimmung; Cohen und PABAK nehmen das schwächste Paar. */
+export type AgreementMetric = "percent" | "alpha" | "cohen" | "fleiss" | "pabak";
+
+/** Prüfung `agreement_min` eines Gates: Prozent in `percent`, sonst Schwelle in Hundertsteln (`min_x100`). */
+export interface AgreementGate {
+  check: "agreement_min";
+  metric?: AgreementMetric | null;
+  percent?: number | null;
+  min_x100?: number | null;
+  /** `lower`: untere Grenze des 95-%-Bootstrap-Intervalls statt des Punktwerts. */
+  bound?: "lower" | null;
 }
 
 export interface GateCheckResult {
@@ -325,6 +339,31 @@ export interface GateCheckResult {
   denominator: number;
   threshold_percent?: number | null;
   percent_x100?: number | null;
+  /** Andere Maßzahl als Prozent; Werte in Zehntausendsteln. */
+  metric?: AgreementMetric | null;
+  value_x10000?: number | null;
+  threshold_x10000?: number | null;
+  bound?: "lower" | null;
+  ci_low_x10000?: number | null;
+  n_boot?: number | null;
+  seed?: number | null;
+}
+
+export const METRIC_LABEL: Record<AgreementMetric, string> = {
+  percent: t("Übereinstimmung"),
+  alpha: t("Krippendorffs Alpha"),
+  cohen: t("Cohens Kappa"),
+  fleiss: t("Fleiss’ Kappa"),
+  pabak: t("PABAK"),
+};
+
+/** Was ein Gate an Übereinstimmung verlangt, z. B. „Cohens Kappa mindestens 0,80“. */
+export function agreementRequirement(g: AgreementGate): string {
+  const metric = g.metric ?? "percent";
+  const text = metric === "percent"
+    ? t("Übereinstimmung mindestens {threshold}", { threshold: formatPercent(g.percent ?? 100) })
+    : t("{metric} mindestens {threshold}", { metric: METRIC_LABEL[metric], threshold: formatNumber((g.min_x100 ?? 100) / 100, 2) });
+  return g.bound === "lower" ? t("{text} (untere Grenze des 95-%-Intervalls)", { text }) : text;
 }
 
 export interface GateResult {
@@ -1119,11 +1158,24 @@ export function term(terms: Record<string, string> | undefined, key: string, fal
 export function gateText(gate: GateResult, appraisal = false): string {
   return gate.checks
     .map((c) => {
+      if (c.check === "agreement_min" && c.metric) {
+        const metric = METRIC_LABEL[c.metric];
+        const threshold = formatNumber((c.threshold_x10000 ?? 0) / 10000, 2);
+        if (c.denominator === 0) return t("{metric} nicht bestimmbar, noch kein Eintrag doppelt bewertet; verlangt sind {threshold}", { metric, threshold });
+        const value = c.value_x10000 == null ? t("nicht bestimmbar") : formatNumber(c.value_x10000 / 10000, 2);
+        const text = t("{metric} {value}, verlangt sind {threshold}", { metric, value, threshold });
+        if (c.bound !== "lower") return text;
+        const low = c.ci_low_x10000 == null ? t("nicht bestimmbar") : formatNumber(c.ci_low_x10000 / 10000, 2);
+        return t("{text}, untere Grenze des 95-%-Intervalls {low}", { text, low });
+      }
       if (c.check === "agreement_min") {
         const threshold = formatPercent(c.threshold_percent ?? 0);
         if (c.percent_x100 == null) return t("Übereinstimmung nicht bestimmbar, noch kein Eintrag doppelt bewertet; verlangt sind {threshold}", { threshold });
         const percent = formatPercent(c.percent_x100 / 100, c.percent_x100 % 100 === 0 ? 0 : 1);
-        return t("Übereinstimmung {percent}, verlangt sind {threshold}", { percent, threshold });
+        const text = t("Übereinstimmung {percent}, verlangt sind {threshold}", { percent, threshold });
+        if (c.bound !== "lower") return text;
+        const low = c.ci_low_x10000 == null ? t("nicht bestimmbar") : formatPercent(c.ci_low_x10000 / 100, 1);
+        return t("{text}, untere Grenze des 95-%-Intervalls {low}", { text, low });
       }
       if (c.check === "all_decided") return t("{n} von {total} entschieden", { n: c.numerator, total: c.denominator });
       if (c.check === "no_open_conflicts") return tn("{n} offener Konflikt", "{n} offene Konflikte", c.numerator);
@@ -1613,8 +1665,8 @@ export const api = {
   changeStageRules: (reviewId: string, stageId: string, changes: RuleChanges, reason: string) =>
     call<Stage>("stage_rules_change", { reviewId, stageId, changes, reason }),
   rules: (reviewId: string) => call<RulesView>("rules_get", { reviewId }),
-  setRules: (reviewId: string, defaults: Rules, stations: Record<string, RuleOverrides>, changeNote: string) =>
-    call<number>("rules_set", { reviewId, defaults, stations, changeNote }),
+  setRules: (reviewId: string, defaults: Rules, stations: Record<string, RuleOverrides>, agreements: Record<string, AgreementGate>, changeNote: string) =>
+    call<number>("rules_set", { reviewId, defaults, stations, agreements, changeNote }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */

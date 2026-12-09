@@ -34,7 +34,8 @@ use crate::subsets;
 use crate::thesaurus::TextHits;
 use crate::tr;
 use crate::workflow::{
-    self, Facts, GateResult, RuleOverrides, Rules, SchemaElement, StationView, Template, Workflow, WORKFLOW_TYPES,
+    self, Facts, GateCheck, GateResult, RuleOverrides, Rules, SchemaElement, StationView, Template, Workflow,
+    WORKFLOW_TYPES,
 };
 
 pub const ROLES: [&str; 4] = ["owner", "admin", "reviewer", "viewer"];
@@ -525,6 +526,9 @@ pub struct StationRules {
     pub kind: String,
     pub overrides: RuleOverrides,
     pub effective: Rules,
+    /// Die Prüfung `agreement_min` des Gates, falls die Station eine hat: Maßzahl und Schwelle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agreement: Option<GateCheck>,
 }
 
 /// Was beim Einlesen eines KI-Screenings angegeben wird.
@@ -1089,18 +1093,22 @@ impl Review {
                     kind: logged.kind.clone(),
                     overrides: logged.rules.clone().unwrap_or_default(),
                     effective: workflow.template.rules_for(logged),
+                    agreement: logged.gate.iter().find(|g| g.check == "agreement_min").cloned(),
                 })
                 .collect(),
         })
     }
 
-    /// Ändert die Konsens-Regeln: Vorgaben für das Projekt und Abweichungen je Station. Das ergibt
-    /// eine neue Version der Vorlage im Log (mit Begründung, sobald schon eine veröffentlicht ist);
-    /// geöffnete Stufen behalten ihre Regeln, neue Runden nehmen die neuen.
+    /// Ändert die Konsens-Regeln: Vorgaben für das Projekt und Abweichungen je Station, dazu Maßzahl
+    /// und Schwelle der Übereinstimmung im Gate (`agreements`, je Station mit `agreement_min`). Das
+    /// ergibt eine neue Version der Vorlage im Log (mit Begründung, sobald schon eine veröffentlicht
+    /// ist); geöffnete Stufen behalten ihre Regeln, neue Runden nehmen die neuen, und eine neue
+    /// Schwelle gilt für Runden, die danach schließen.
     pub fn set_rules(
         &self,
         defaults: &Rules,
         stations: &BTreeMap<String, RuleOverrides>,
+        agreements: &BTreeMap<String, GateCheck>,
         change_note: &str,
     ) -> Result<i64> {
         require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
@@ -1114,6 +1122,26 @@ impl Review {
                 }
                 station.rules = (o != &RuleOverrides::default()).then(|| o.clone());
             }
+            if let Some(new) = agreements.get(&station.key) {
+                let Some(gate) = station.gate.iter_mut().find(|g| g.check == "agreement_min") else {
+                    return Err(invalid(tr!(
+                        "Die Station „{}“ hat keine Schwelle der Übereinstimmung.",
+                        station.label
+                    )));
+                };
+                workflow::check_agreement(new).map_err(|e| invalid(tr!("Station „{}“: {}", station.label, e)))?;
+                *gate = GateCheck {
+                    check: gate.check.clone(),
+                    percent: (new.metric() == "percent").then_some(new.percent).flatten(),
+                    metric: (new.metric() != "percent").then(|| new.metric().to_string()),
+                    min_x100: (new.metric() != "percent").then_some(new.min_x100).flatten(),
+                    bound: new.bound.clone(),
+                    n: None,
+                };
+            }
+        }
+        if let Some(key) = agreements.keys().find(|k| !template.stations.iter().any(|s| &s.key == *k)) {
+            return Err(invalid(tr!("Unbekannte Station „{}“.", key)));
         }
         for station in template.stations.iter().filter(|s| s.kind == "form") {
             if template.rules_for(station).decision_rule.value == "liberal" {

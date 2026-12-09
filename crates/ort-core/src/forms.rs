@@ -1882,14 +1882,7 @@ impl Review {
                         (n == 0, n, total)
                     }
                 };
-                CheckResult {
-                    check: g.check.clone(),
-                    passed,
-                    numerator,
-                    denominator,
-                    threshold_percent: None,
-                    percent_x100: None,
-                }
+                CheckResult { check: g.check.clone(), passed, numerator, denominator, ..Default::default() }
             })
             .collect();
         Ok(GateResult { passed: checks.iter().all(|c| c.passed), checks })

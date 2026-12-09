@@ -2,7 +2,7 @@
   "key": "rapid_review",
   "name": "Rapid Review",
   "review_type": "rapid",
-  "description": "Abgekürzter Ablauf nach den Empfehlungen der Cochrane Rapid Reviews Methods Group (2024): doppelte Bewertung einer Stichprobe mit mindestens 80 % Übereinstimmung, danach eine Stimme je Eintrag mit Prüfung der Ausschlüsse, Extraktion durch eine Person mit Prüfung. Jede Abkürzung steht als Limitation im Methodentext.",
+  "description": "Abgekürzter Ablauf nach den Empfehlungen der Cochrane Rapid Reviews Methods Group (2024): doppelte Bewertung einer Stichprobe bis Cohens Kappa mindestens 0,8, danach eine Stimme je Eintrag mit Prüfung der Ausschlüsse, Extraktion durch eine Person mit Prüfung. Jede Abkürzung steht als Limitation im Methodentext.",
   "terms": {
     "record": "Eintrag",
     "records": "Einträge",
@@ -60,14 +60,14 @@
       "key": "pilot_title_abstract",
       "kind": "screening",
       "label": "Pilot und doppelte Bewertung",
-      "description": "Zwei Personen bewerten unabhängig eine Zufallsstichprobe, empfohlen etwa 20 % der Einträge. Ab 80 % Übereinstimmung geht es mit einer Stimme je Eintrag weiter; sonst Kriterien klären und eine weitere Runde öffnen. Die Leitlinie nennt als Beispiel Kappa ab 0,8; Kappa steht neben der Übereinstimmung.",
+      "description": "Zwei Personen bewerten unabhängig eine Zufallsstichprobe, empfohlen etwa 20 % der Einträge. Ab Cohens Kappa 0,8 (bei mehr als zwei Personen das schwächste Paar) geht es mit einer Stimme je Eintrag weiter; sonst Kriterien klären und eine weitere Runde öffnen. Maßzahl und Schwelle lassen sich in den Regeln des Ablaufs ändern.",
       "input": { "scope": "sample", "sample_size": 50 },
       "rules": {
         "decision_rule": { "value": "unanimous", "editable": false },
         "min_reviewers": { "value": 2, "editable": true },
         "blind": { "value": true, "editable": true }
       },
-      "gate": [{ "check": "agreement_min", "percent": 80 }]
+      "gate": [{ "check": "agreement_min", "metric": "cohen", "min_x100": 80 }]
     },
     {
       "key": "title_abstract",

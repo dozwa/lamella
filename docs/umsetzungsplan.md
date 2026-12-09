@@ -617,8 +617,10 @@ Merkebu, Varpio, Perspect Med Educ 2022). Festlegungen beim Bau:
   Ablauftest (`walk`) läuft mit allen vier Vorlagen.
 - Rapid Review: Kriterien nach PICO mit eigenem Element für Einschränkungen (Empfehlung 3), Begriff „Studien“.
   Pilot und doppelte Bewertung einer Stichprobe in einer Station (Empfehlungen 8 und 9), `unanimous` fest,
-  verblindet, Gate 80 % Übereinstimmung. Die Leitlinie nennt Kappa ab 0,8 als Beispiel; das Gate kennt nur die
-  Prozent-Übereinstimmung. Danach `single_verified` in Titel/Abstract und Volltext; die Leitung kann beim Öffnen
+  verblindet, Gate zunächst 80 % Übereinstimmung, seit #4 Cohens Kappa ab 0,8, wie die Leitlinie als Beispiel
+  nennt. Das Gate `agreement_min` kennt Prozent, Krippendorffs Alpha, Cohens und Fleiss’ Kappa und PABAK,
+  wahlweise mit der unteren Grenze des 95-%-Bootstrap-Intervalls; Maßzahl und Schwelle stehen in der
+  Regel-Tabelle. Danach `single_verified` in Titel/Abstract und Volltext; die Leitung kann beim Öffnen
   zwei unabhängige Stimmen wählen. Extraktion: Pilot doppelt, danach eine Person mit Prüfung (Empfehlungen 11 und
   12). Verzerrungsrisiko als Felder des Extraktionsformulars, geprüft von der zweiten Person (Empfehlung 16).
 - Was die Leitlinie nennt und die Vorlage nur als Hinweis führt: mindestens zwei Datenbanken, PRESS, Pilot am

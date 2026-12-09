@@ -80,7 +80,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 196 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 227 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
@@ -344,8 +344,9 @@ in der Veröffentlichung oder der Registrierung genannt sein.
   nicht lesbar. Kriterien, Suchen und Formular füllt das Einlesen nicht.
 - **Rapid Review:** Die Vorlage folgt den Empfehlungen der Cochrane Rapid Reviews Methods Group (Garritty et al.,
   BMJ 2024) mit den vorhandenen Bausteinen. Die doppelt bewertete Stichprobe ist die Pilot-Station (Vorgabe 50
-  Einträge, beim Öffnen änderbar; die Leitlinie nennt etwa 20 %). Gesperrt wird über 80 % Übereinstimmung; die
-  Leitlinie nennt als Beispiel Kappa ab 0,8, Kappa steht daneben. Danach gilt „eine Stimme mit Prüfung“, also
+  Einträge, beim Öffnen änderbar; die Leitlinie nennt etwa 20 %). Gesperrt wird über Cohens Kappa ab 0,8, wie die
+  Leitlinie als Beispiel nennt (bei mehr als zwei Personen das schwächste Paar); Maßzahl und Schwelle lassen sich
+  in den Regeln des Ablaufs ändern. Danach gilt „eine Stimme mit Prüfung“, also
   strenger als reine Einzelbewertung: Eine zweite Person prüft die Ausschlüsse, alle oder eine Stichprobe. Einen
   eigenen Piloten am Volltext gibt es nicht. Das Verzerrungsrisiko wird in einer eigenen Station nach der
   Extraktion bewertet, mit Urteilen je Domäne. Eine Checkliste hat die Vorlage nicht; PRISMA 2020 gilt für
