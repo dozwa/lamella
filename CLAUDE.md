@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-The app is called **Lamella** (until December 2026 „Open Review Tool“). The repository is `dozwa/lamella` and the CI artifact `lamella-macos`. Otherwise only the visible name changed: crates (`ort-core`, `ort-verify`, `open-review-tool`), the bundle identifier `org.openreviewtool.desktop` (it fixes the data folder and must stay), file formats and the Keychain entry keep the old name. Logo sources are in `docs/img/logo`; the app icon in `app/src-tauri/icons` and `app/public/logo.png` are cut from `lamella-icon.jpg`.
+The app is called **Lamella** (until December 2026 „Open Review Tool“). The repository is `dozwa/lamella` and the CI artifact `lamella-macos`. Otherwise only the visible name changed: crates (`ort-core`, `ort-verify`, `open-review-tool`), the bundle identifier `org.openreviewtool.desktop` (it fixes the data folder and must stay), file formats and the Keychain entry keep the old name. Logo sources are in `docs/img/logo`; the app icon in `app/src-tauri/icons` and `app/public/logo.png` are cut from `lamella-icon.jpg`; sizes up to 64 px and `app/public/favicon.png` use the simplified `lamella-favicon.jpg`.
 
 Open-source screening tool for scoping reviews (JBI) and systematic reviews, built as a native macOS app (Rust core + Tauri 2 + React). There is no server: team members exchange signed files. All project prose is **German**: code comments, docstrings, UI strings, error messages, docs, CI step names and commit messages. Keep new text German. The app itself is bilingual (German, English): the German text in the source is the key, translations live in catalogues (see `i18n.rs` below), and every new user-facing text needs its English entry.
 
