@@ -681,6 +681,8 @@ export interface Member {
   name: string;
   role: string;
   is_me: boolean;
+  /** Fingerabdruck des öffentlichen Schlüssels, zum Nennen außerhalb der App. */
+  key: string;
 }
 
 export interface ReviewDetail {

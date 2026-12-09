@@ -152,3 +152,118 @@ fn only_the_lead_exports_and_never_a_blind_stage() {
     assert_eq!(report.rejected, Vec::<String>::new());
     assert!(t.r1.events().unwrap().iter().any(|e| e.event_type == EVENT));
 }
+
+fn failed_in(v: &publication::Verification) -> Vec<&'static str> {
+    v.checks.iter().filter(|c| !c.ok).map(|c| c.key).collect()
+}
+
+/// Eine Review-Datei lässt sich ohne Paket prüfen: mit vollen Einträgen, ohne Bestätigung der Leitung,
+/// ohne Namen in der Ausgabe und ohne dass sich die Datei ändert.
+#[test]
+fn review_file_is_verified_as_a_copy_and_any_change_is_noticed() {
+    let (dir, review) = finished();
+    let path = dir.path().join("reviews").join(format!("{}.ortreview", review.id().unwrap()));
+    let members = review.detail().unwrap().members;
+    let flow = review.report().unwrap().flow;
+    drop(review);
+    let before = std::fs::read(&path).unwrap();
+
+    let source = publication::read(&path).unwrap();
+    assert!(source.review_file && source.bundle.people.is_empty());
+    let checked = publication::verify_source(&source, None, &[]);
+    assert!(checked.ok && checked.review_file, "{:#?}", checked.checks);
+    let keys: Vec<&str> = checked.checks.iter().map(|c| c.key).collect();
+    assert_eq!(keys, ["file", "log", "records", "assignments", "flow"]);
+    assert_eq!(checked.flow.as_ref().unwrap(), &flow);
+    assert_eq!(std::fs::read(&path).unwrap(), before, "die Datei bleibt unverändert");
+    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1, "keine Nebendateien");
+
+    // Jedes Mitglied steht mit seinem Schlüssel da, nie mit Namen.
+    assert_eq!(checked.members.len(), members.len());
+    assert_eq!(checked.members[0].role, "owner");
+    let text = publication::verification_text(&checked, false);
+    assert!(
+        text.starts_with("Review-Datei: ") && text.contains("Ergebnis: Die Review-Datei ist in Ordnung."),
+        "{text}"
+    );
+    for member in &members {
+        assert!(text.contains(&member.key) && !text.contains(&member.name), "{text}");
+    }
+
+    // Genannte Schlüssel müssen zu Mitgliedern gehören.
+    let named = publication::verify_source(&source, Some(&checked.members[0].fingerprint), &[members[1].key.clone()]);
+    assert!(named.ok, "{:#?}", named.checks);
+    assert_eq!(named.members.iter().filter(|m| m.named).count(), 1);
+    let unknown = "0000 1111 2222 3333 4444 5555 6666 7777".to_string();
+    let wrong = publication::verify_source(&source, None, &[members[1].key.clone(), unknown]);
+    assert_eq!(failed_in(&wrong), ["member_keys"]);
+    assert!(wrong.checks.last().unwrap().details[0].contains("0000 1111"));
+
+    // Der Fingerabdruck lässt sich auch aus einer Identitätsdatei lesen.
+    let someone = person("Ida Prüfer");
+    let file = dir.path().join("ida.ortid");
+    std::fs::write(&file, ort_core::exchange::identity_file(&someone.public()).unwrap()).unwrap();
+    assert_eq!(
+        publication::key_argument(file.to_str().unwrap()).unwrap(),
+        publication::fingerprint(&someone.public().public_key)
+    );
+    assert!(matches!(publication::key_argument("kein Schlüssel"), Err(Error::Invalid(_))));
+
+    // Ein veränderter Eintrag passt nicht mehr zur signierten Prüfsumme seines Imports.
+    let changed = dir.path().join("veraendert.ortreview");
+    std::fs::copy(&path, &changed).unwrap();
+    let conn = rusqlite::Connection::open(&changed).unwrap();
+    conn.execute("UPDATE record SET title = title || ' (geändert)' WHERE id = (SELECT min(id) FROM record)", [])
+        .unwrap();
+    drop(conn);
+    let tampered = publication::verify_source(&publication::read(&changed).unwrap(), None, &[]);
+    assert_eq!(failed_in(&tampered), ["log"]);
+    assert!(publication::verification_text(&tampered, false).contains("besteht die Prüfung nicht"));
+
+    // Eine andere SQLite-Datei ist keine Review-Datei.
+    let other = dir.path().join("anderes.sqlite");
+    rusqlite::Connection::open(&other).unwrap().execute("CREATE TABLE x (y)", []).unwrap();
+    assert!(publication::read(&other).is_err());
+}
+
+/// Die Datei eines Mitglieds während einer verblindeten Stufe: Fremde Stimmen fehlen als ganze Ketten,
+/// die Prüfung geht trotzdem auf und sagt, was als offen zählt. Die Datei darf dabei geöffnet sein.
+#[test]
+fn review_file_of_a_member_passes_while_a_stage_is_blind() {
+    let t = Team::new();
+    let stage = t.open_stage(|p| p.blind = true);
+    send_package(&t.owner, &t.r1);
+    send_package(&t.owner, &t.r2);
+    let records = t.r1.stage_records(&stage.id, &Default::default()).unwrap().items;
+    for reviewer in [&t.r1, &t.r2] {
+        reviewer.cast_vote(&stage.id, &records[0].id.to_string(), "include", None, &[], "").unwrap();
+    }
+    let source = publication::read(&t.dir.path().join("r1.sqlite")).unwrap();
+    let r2 = t.r2.me().actor_id;
+    assert!(source.bundle.events.iter().all(|e| e.actor_id != r2 || e.event_type != "VoteCast"));
+    let checked = publication::verify_source(&source, None, &[]);
+    assert!(checked.ok, "{:#?}", checked.checks);
+    let flow = checked.checks.iter().find(|c| c.key == "flow").unwrap();
+    assert!(flow.details[0].contains("Verblindet, ihre Entscheidungen zählen deshalb als offen: Titel/Abstract."));
+    assert_eq!(checked.members.len(), 4);
+    assert_eq!(checked.exported_at, None);
+}
+
+#[test]
+fn package_lists_the_keys_of_all_members() {
+    let (_dir, review) = finished();
+    let members = review.detail().unwrap().members;
+    let files = review.export_publication(&Details::default()).unwrap();
+    let content = |name: &str| files.iter().find(|f| f.filename == name).unwrap().content.clone();
+    let metadata: serde_json::Value = serde_json::from_str(&content(METADATA_FILE)).unwrap();
+    assert_eq!(metadata["member_keys"].as_array().unwrap().len(), members.len());
+    let readme = content(README_FILE);
+    assert!(readme.contains("## Schlüssel der Mitglieder"));
+    for member in &members {
+        assert!(readme.contains(&member.key), "{readme}");
+    }
+    let keys: Vec<String> = members.iter().map(|m| m.key.clone()).collect();
+    let source = publication::Source { bundle: bundle_of(&files), review_file: false };
+    let checked = publication::verify_source(&source, None, &keys);
+    assert!(checked.ok && checked.members.iter().all(|m| m.named), "{:#?}", checked.checks);
+}

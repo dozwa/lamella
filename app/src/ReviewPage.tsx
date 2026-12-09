@@ -843,7 +843,9 @@ export function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) 
               <Avatar name={m.name} />
               <span>
                 {m.name}{m.is_me && <span className="muted"> {t("(du)")}</span>}
-                <small className="mono">{m.actor_id.slice(0, 8)}</small>
+                <small className="mono" title={t("Fingerabdruck des Schlüssels, mit dem diese Person signiert. Wer ihn in der Veröffentlichung oder im ORCID-Profil nennt, lässt sich mit dem Prüfwerkzeug nachprüfen.")}>
+                  {m.actor_id.slice(0, 8)} · {t("Schlüssel")} {m.key}
+                </small>
               </span>
             </span>
             {manage ? (

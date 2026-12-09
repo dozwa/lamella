@@ -1,6 +1,6 @@
 [package]
 name = "ort-verify"
-description = "Prüfwerkzeug des Open Review Tool: prüft ein Reproduktionspaket ohne die App"
+description = "Prüfwerkzeug des Open Review Tool: prüft ein Reproduktionspaket oder eine Review-Datei ohne die App"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

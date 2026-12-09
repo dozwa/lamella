@@ -615,6 +615,25 @@ stehen immer da, auch bei wenigen Fällen; das Intervall zeigt die Unsicherheit.
 vorgeschlagen, übernommen, danach geändert. Ausgabe im Bericht (Gruppe „KI-Auswertung“), im Methodentext und
 als `ki-auswertung.csv`; nie für eine verblindete Stufe.
 
+## Prüfwerkzeug für Review-Dateien (#3)
+
+Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschieden:
+
+- **Was wird geprüft:** beides. Das Reproduktionspaket bleibt die Form zum Veröffentlichen (ohne Namen und
+  Abstracts, mit Bestätigung der Leitung). Dazu prüft `ort-verify` jetzt auch eine `.ortreview`-Datei, für
+  Betreuende oder ein Audit im Team. Es liest eine Kopie in einem eigenen Ordner, die Datei selbst bleibt
+  unverändert, auch ihr Schema. Die Tabelle `person` wird nicht gelesen, Namen erscheinen nie in der Ausgabe.
+- Bei der Review-Datei wird die signierte Prüfsumme jedes Imports über die vollen Einträge nachgerechnet. Die
+  Bestätigung der Leitung entfällt, weil die Datei ein Arbeitsstand ist. Verblindete Stufen nennt die Prüfung;
+  in der Datei eines Mitglieds fehlen dann die Stimmen der anderen als ganze Ketten.
+- **Schlüssel der Mitglieder:** Die Prüfung listet jedes Mitglied mit ID, Rolle, Zahl der Ereignisse und
+  Fingerabdruck des Schlüssels. Wer den eigenen Fingerabdruck außerhalb nennt (ORCID-Profil, Veröffentlichung,
+  Registrierung), lässt sich mit `--member-key` prüfen, als Fingerabdruck oder Identitätsdatei. Der
+  Fingerabdruck steht in der App unter „Mitglieder“, im README und in `metadata.json` des Pakets.
+- Die CI baut das Werkzeug für macOS, Linux und Windows.
+- Offen: ein Veröffentlichen der Binärdateien als Release (hängt an #6, Signieren und Notarisieren) und ein
+  unabhängiger Zeitstempel für den Stand (#9).
+
 ## Einrichtungsassistent (nach Meilenstein 9, #15)
 
 Stand 09.12.2026 umgesetzt. Anlegen fragt nur Titel und Review-Typ; danach führt ein Assistent durch Ablauf,

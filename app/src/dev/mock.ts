@@ -302,11 +302,11 @@ const templates = [
   { key: "free", name: "Freier Ablauf", review_type: "free", description: "Ohne feste Reihenfolge und ohne Abschlussregeln: Stufen lassen sich jederzeit öffnen, eine Stimme je Eintrag genügt. Für Literaturübersichten und zum Ausprobieren.", stations: ["Kriterien und Team", "Import", "Screening"] },
 ].map((template) => ({ ...template, name: core(template.name), description: core(template.description), stations: template.stations.map(core) }));
 const members = [
-  { actor_id: me.actor_id, name: me.name, role: "owner", is_me: true },
-  { actor_id: "b0000000-0000-4000-8000-000000000002", name: "Anna Berger", role: "reviewer", is_me: false },
-  { actor_id: "c0000000-0000-4000-8000-000000000003", name: "Ben Krüger", role: "reviewer", is_me: false },
-  { actor_id: "d0000000-0000-4000-8000-000000000004", name: "Clara Weiß", role: "reviewer", is_me: false },
-  { actor_id: "e0000000-0000-4000-8000-000000000005", name: "Dora Lang", role: "viewer", is_me: false },
+  { actor_id: me.actor_id, name: me.name, role: "owner", is_me: true, key: "3f9a 1c0e 77b2 4d15 a8e6 0b3c 92d4 5e71" },
+  { actor_id: "b0000000-0000-4000-8000-000000000002", name: "Anna Berger", role: "reviewer", is_me: false, key: "a41b 7e2c 05d9 f386 1c4a b72e 6d08 93f5" },
+  { actor_id: "c0000000-0000-4000-8000-000000000003", name: "Ben Krüger", role: "reviewer", is_me: false, key: "7c05 e9b1 2a64 d83f 0e17 c5a2 9b46 3d80" },
+  { actor_id: "d0000000-0000-4000-8000-000000000004", name: "Clara Weiß", role: "reviewer", is_me: false, key: "d2e8 4f61 b90a 3c75 e1d7 8a04 5f2b c693" },
+  { actor_id: "e0000000-0000-4000-8000-000000000005", name: "Dora Lang", role: "viewer", is_me: false, key: "09b6 c3d4 81fe 5a27 7d90 2e1c f4a8 6b35" },
 ];
 // Aufteilung der Stufen in Teilmengen, je Stufe: Regel, Seed und die Personen je Teil.
 const subsetState = new Map<string, { rule: string; seed: number | null; people: string[][]; assigned: boolean[] }>();

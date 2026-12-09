@@ -383,6 +383,8 @@ export const en = {
   "Pink": "Pink",
   "Rechte Spalte mit Ein- und Ausschlusskriterien.": "Right column with inclusion and exclusion criteria.",
   "Review-Datei": "Review file",
+  "Fingerabdruck des Schlüssels, mit dem diese Person signiert. Wer ihn in der Veröffentlichung oder im ORCID-Profil nennt, lässt sich mit dem Prüfwerkzeug nachprüfen.": "Fingerprint of the key this person signs with. Anyone who states it in the publication or in their ORCID profile can be checked with the verification tool.",
+  "Schlüssel": "Key",
   "Rot": "Red",
   "Schriftgröße": "Text size",
   "Screening-Seite": "Screening page",

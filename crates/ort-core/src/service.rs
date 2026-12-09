@@ -70,6 +70,8 @@ pub struct MemberView {
     pub name: String,
     pub role: String,
     pub is_me: bool,
+    /// Fingerabdruck des öffentlichen Schlüssels ([`crate::publication::fingerprint`]).
+    pub key: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1224,6 +1226,7 @@ impl Review {
                 name: self.name_of(&m.actor_id)?,
                 role: m.role.clone(),
                 is_me: m.actor_id == self.me.actor_id,
+                key: crate::publication::fingerprint(&m.public_key),
             });
         }
         out.sort_by_key(|m| m.name.to_lowercase());

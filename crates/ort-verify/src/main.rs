@@ -1,4 +1,4 @@
-//! Prüfwerkzeug: prüft ein Reproduktionspaket ohne die App und ändert nichts.
+//! Prüfwerkzeug: prüft ein Reproduktionspaket oder eine Review-Datei ohne die App und ändert nichts.
 //!
 //! Die Prüfung selbst und alle Texte stehen im Kern ([`ort_core::publication`]); hier werden nur die
 //! Argumente gelesen und das Ergebnis ausgegeben. Rückgabe: 0 in Ordnung, 1 Prüfung nicht bestanden,
@@ -13,15 +13,17 @@ struct Args {
     path: PathBuf,
     json: bool,
     owner_key: Option<String>,
+    member_keys: Vec<String>,
 }
 
 fn parse(args: &[String]) -> Option<Args> {
-    let (mut path, mut json, mut owner_key) = (None, false, None);
+    let (mut path, mut json, mut owner_key, mut member_keys) = (None, false, None, Vec::new());
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--json" => json = true,
             "--owner-key" => owner_key = Some(rest.next()?.clone()),
+            "--member-key" => member_keys.push(rest.next()?.clone()),
             "--lang" => {
                 if !i18n::set_default(rest.next()?) {
                     return None;
@@ -31,7 +33,7 @@ fn parse(args: &[String]) -> Option<Args> {
             other => path = Some(PathBuf::from(other)),
         }
     }
-    Some(Args { path: path?, json, owner_key })
+    Some(Args { path: path?, json, owner_key, member_keys })
 }
 
 fn main() -> ExitCode {
@@ -43,14 +45,20 @@ fn main() -> ExitCode {
         eprint!("{}", publication::usage());
         return ExitCode::from(2);
     };
-    let bundle = match publication::read(&args.path) {
-        Ok(bundle) => bundle,
+    // Schlüssel als Fingerabdruck oder als Identitätsdatei.
+    let keys = |given: &[String]| given.iter().map(|k| publication::key_argument(k)).collect::<Result<Vec<_>, _>>();
+    let read = publication::read(&args.path).and_then(|source| {
+        let owner = keys(args.owner_key.as_slice())?.pop();
+        Ok((source, owner, keys(&args.member_keys)?))
+    });
+    let (source, owner, members) = match read {
+        Ok(read) => read,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
-    let result = publication::verify(&bundle, args.owner_key.as_deref());
+    let result = publication::verify_source(&source, owner.as_deref(), &members);
     if args.json {
         println!("{}", serde_json::to_string_pretty(&result).expect("Ergebnis ist JSON"));
     } else {

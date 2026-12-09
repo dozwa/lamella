@@ -11,6 +11,11 @@
 //! Enden aller Ketten. [`verify`] rechnet beides nach, dazu alles, was [`crate::exchange::merge`]
 //! beim Einlesen prüft, die Zuweisungen der Stufen und die Zahlen des Flussdiagramms.
 //!
+//! Dieselbe Prüfung nimmt auch eine Review-Datei (`.ortreview`), wie sie auf dem Rechner eines Mitglieds
+//! liegt ([`read`], [`verify_source`]): Sie wird als Kopie gelesen und nie verändert. Dort stehen die
+//! Einträge vollständig, also wird `records_sha256` jedes Imports nachgerechnet, und die Bestätigung
+//! der Leitung entfällt. Namen gibt die Prüfung auch dann nicht aus.
+//!
 //! Pseudonym heißt nicht anonym: Zeitstempel stehen sekundengenau im Log und gehören zum Hash, und
 //! in einem kleinen Team verrät die Autorenliste der Veröffentlichung, wer wer ist.
 
@@ -26,8 +31,8 @@ use uuid::Uuid;
 use crate::canonical::to_canonical;
 use crate::error::{conflict, invalid, Error, Result};
 use crate::event::{now_timestamp, sha256_hex, Event, Identity, MAIN_STREAM};
-use crate::exchange::{merge_any, Bundle, BundleKind, BUNDLE_FORMAT, FORMAT_VERSION};
-use crate::projection::order_key;
+use crate::exchange::{merge_any, read_identity_file, Bundle, BundleKind, BUNDLE_FORMAT, FORMAT_VERSION};
+use crate::projection::{order_key, ReviewState};
 use crate::protocol::{Deviation, Registration};
 use crate::report::{Flow, ReportFile, REPORT_FILES};
 use crate::service::{require, Review, MANAGE_ROLES};
@@ -260,15 +265,16 @@ impl Review {
             }
         }
         let owner = owner_key(&bundle.events).map(|(_, key)| fingerprint(&key)).unwrap_or_default();
+        let members = member_keys(&ReviewState::build(&bundle.events), &bundle.events);
         let registration = self.protocol()?.registration;
         let names: Vec<String> = files.iter().map(|f| f.filename.clone()).collect();
         files.push(ReportFile {
             filename: METADATA_FILE.into(),
-            content: serde_json::to_string_pretty(&metadata(&bundle, details, &registration, &owner))? + "\n",
+            content: serde_json::to_string_pretty(&metadata(&bundle, details, &registration, &owner, &members))? + "\n",
         });
         files.push(ReportFile {
             filename: README_FILE.into(),
-            content: readme(&bundle, details, &registration, &owner, &names),
+            content: readme(&bundle, details, &registration, &owner, &members, &names),
         });
         Ok(files)
     }
@@ -278,7 +284,13 @@ fn day(timestamp: &str) -> &str {
     timestamp.get(..10).unwrap_or(timestamp)
 }
 
-fn metadata(bundle: &Bundle, details: &Details, registration: &Option<Registration>, owner: &str) -> Value {
+fn metadata(
+    bundle: &Bundle,
+    details: &Details,
+    registration: &Option<Registration>,
+    owner: &str,
+    members: &[MemberKey],
+) -> Value {
     let people: BTreeSet<Uuid> = bundle.events.iter().map(|e| e.actor_id).collect();
     let description = match details.description.trim() {
         "" => tr!(
@@ -298,6 +310,9 @@ fn metadata(bundle: &Bundle, details: &Details, registration: &Option<Registrati
         })),
         "review_id": bundle.review_id.to_string(),
         "owner_key_fingerprint": owner,
+        "member_keys": members.iter().map(|m| json!({
+            "actor_id": m.actor_id.to_string(), "role": m.role, "fingerprint": m.fingerprint,
+        })).collect::<Vec<_>>(),
         "n_records": bundle.records.len(),
         "n_events": bundle.events.len(),
         "n_people": people.len(),
@@ -311,6 +326,7 @@ fn readme(
     details: &Details,
     registration: &Option<Registration>,
     owner: &str,
+    members: &[MemberKey],
     files: &[String],
 ) -> String {
     let mut out = tr!("# Reproduktionspaket: {}\n\n", bundle.title);
@@ -352,6 +368,11 @@ fn readme(
     out.push_str(&format!("```\nort-verify {BUNDLE_FILE} --owner-key \"{owner}\"\n```\n\n"));
     out.push_str(&tr!("Es prüft Hash und Signatur jedes Ereignisses, die Ketten je Person, Rechte und Regeln, die Prüfsummen über Einträge und Zuweisungen sowie die Zahlen des Flussdiagramms, und es listet die Abweichungen vom registrierten Protokoll.\n\n"));
     out.push_str(&tr!("Fingerabdruck des Schlüssels, mit dem das Review angelegt wurde: `{}`. Die Prüfung zeigt mehr als innere Stimmigkeit, wenn dieser Wert auch an anderer Stelle steht, etwa in der Veröffentlichung oder der Registrierung.\n", owner));
+    out.push_str(&tr!("\n## Schlüssel der Mitglieder\n\n"));
+    out.push_str(&tr!("Jedes Mitglied signiert mit einem eigenen Schlüssel und sieht dessen Fingerabdruck in der App unter „Mitglieder“. Wer den eigenen Fingerabdruck an anderer Stelle nennt, etwa im ORCID-Profil oder in der Veröffentlichung, lässt sich mit `--member-key` nachprüfen.\n\n"));
+    for m in members {
+        out.push_str(&format!("- `{}` ({}): `{}`\n", &m.actor_id.to_string()[..8], role_text(&m.role), m.fingerprint));
+    }
     out
 }
 
@@ -360,7 +381,8 @@ fn readme(
 /// Ergebnis einer Prüfung.
 #[derive(Clone, Debug, Serialize)]
 pub struct Check {
-    /// `format`, `log`, `records`, `assignments`, `attestation`, `flow` oder `owner_key`.
+    /// `format` (Paket) oder `file` (Review-Datei), `log`, `records`, `assignments`, `attestation` (nur
+    /// Paket), `flow`, `owner_key` oder `member_keys`.
     pub key: &'static str,
     pub title: String,
     pub ok: bool,
@@ -368,18 +390,70 @@ pub struct Check {
     pub details: Vec<String>,
 }
 
+/// Schlüssel eines Mitglieds, wie er im Log steht. Personen erscheinen nur als ID.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct MemberKey {
+    pub actor_id: Uuid,
+    pub role: String,
+    pub fingerprint: String,
+    /// Ereignisse dieser Person im geprüften Stand.
+    pub n_events: i64,
+    /// Der Fingerabdruck wurde zum Vergleich genannt.
+    pub named: bool,
+}
+
+/// Rolle als Wort für Texte außerhalb der App.
+fn role_text(role: &str) -> String {
+    match role {
+        "owner" => tr!("Leitung"),
+        "viewer" => tr!("Lesend"),
+        "admin" => "Admin".into(),
+        "reviewer" => "Reviewer".into(),
+        other => other.to_string(),
+    }
+}
+
+/// Die Mitglieder mit ihren Schlüsseln: zuerst die Leitung, dann nach ID.
+fn member_keys(state: &ReviewState, events: &[Event]) -> Vec<MemberKey> {
+    let mut out: Vec<MemberKey> = state
+        .members
+        .values()
+        .map(|m| MemberKey {
+            actor_id: m.actor_id,
+            role: m.role.clone(),
+            fingerprint: fingerprint(&m.public_key),
+            n_events: events.iter().filter(|e| e.actor_id == m.actor_id).count() as i64,
+            named: false,
+        })
+        .collect();
+    out.sort_by_key(|m| (m.role != "owner", m.actor_id));
+    out
+}
+
+/// Was geprüft wird: ein Reproduktionspaket oder der Inhalt einer Review-Datei.
+#[derive(Clone, Debug)]
+pub struct Source {
+    pub bundle: Bundle,
+    pub review_file: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Verification {
     pub ok: bool,
+    /// Geprüft wurde eine Review-Datei, kein Reproduktionspaket.
+    pub review_file: bool,
     pub review_id: Uuid,
     pub title: String,
     /// Zeitpunkt der Bestätigung durch die Leitung.
     pub exported_at: Option<String>,
+    /// Zeitpunkt des letzten Ereignisses im geprüften Stand.
+    pub last_event_at: Option<String>,
     /// Fingerabdruck des Schlüssels, mit dem das Review angelegt wurde.
     pub owner_key: Option<String>,
     pub n_events: i64,
     pub n_records: i64,
     pub n_people: i64,
+    pub members: Vec<MemberKey>,
     pub checks: Vec<Check>,
     /// Zahlen des Flussdiagramms, neu gerechnet.
     pub flow: Option<Flow>,
@@ -387,11 +461,75 @@ pub struct Verification {
     pub deviations: Vec<Deviation>,
 }
 
-/// Liest ein Reproduktionspaket: die Datei selbst oder den Ordner, in dem sie liegt.
-pub fn read(path: &Path) -> Result<Bundle> {
+/// Liest, was geprüft werden soll: ein Reproduktionspaket (die Datei selbst oder den Ordner, in dem sie
+/// liegt) oder eine Review-Datei.
+pub fn read(path: &Path) -> Result<Source> {
     let file = if path.is_dir() { path.join(BUNDLE_FILE) } else { path.to_path_buf() };
-    let text = std::fs::read_to_string(&file).map_err(Error::Io)?;
-    Bundle::from_json(&text)
+    let bytes = std::fs::read(&file).map_err(Error::Io)?;
+    if bytes.starts_with(b"SQLite format 3\0") {
+        return Ok(Source { bundle: read_review_file(&file)?, review_file: true });
+    }
+    let text = String::from_utf8(bytes).map_err(|_| invalid(tr!("Die Datei ist kein Paket und keine Rückmeldung.")))?;
+    Ok(Source { bundle: Bundle::from_json(&text)?, review_file: false })
+}
+
+/// Inhalt einer Review-Datei als Paket im Speicher: alle Ereignisse, Importe, Einträge und Zuweisungen,
+/// keine Namen. Gelesen wird eine Kopie in einem eigenen Ordner, den es danach nicht mehr gibt; die
+/// Datei selbst bleibt, wie sie ist (auch ihr Schema, falls sie aus einer älteren Version stammt).
+fn read_review_file(path: &Path) -> Result<Bundle> {
+    let dir = std::env::temp_dir().join(format!("ort-verify-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).map_err(Error::Io)?;
+    let result = (|| {
+        let copy = dir.join("review.sqlite");
+        std::fs::copy(path, &copy).map_err(Error::Io)?;
+        // Noch nicht eingearbeitete Änderungen, falls die App die Datei gerade offen hat.
+        let mut wal = path.as_os_str().to_owned();
+        wal.push("-wal");
+        if Path::new(&wal).is_file() {
+            std::fs::copy(&wal, dir.join("review.sqlite-wal")).map_err(Error::Io)?;
+        }
+        let store = Store::open(&copy)?;
+        let events = store.events()?;
+        let (owner, _) =
+            owner_key(&events).ok_or_else(|| invalid(tr!("Die Datei ist keine Review-Datei des Open Review Tool.")))?;
+        let mut records = store.records_where("ORDER BY id", &[])?;
+        // Originale vor Dubletten, damit die Verweise beim Einlesen schon existieren.
+        records.sort_by_key(|r| r.duplicate_of.is_some());
+        Ok(Bundle {
+            format: BUNDLE_FORMAT.into(),
+            version: FORMAT_VERSION,
+            kind: BundleKind::Package,
+            review_id: store.review_id()?,
+            title: ReviewState::build(&events).title,
+            created_at: events.iter().map(|e| e.occurred_at.clone()).max().unwrap_or_else(now_timestamp),
+            created_by: owner,
+            recipient: None,
+            people: Vec::new(),
+            batches: store.batches()?.into_iter().filter(|b| b.status == "done").collect(),
+            records,
+            assignments: store.assignments(None)?,
+            events,
+        })
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+/// Ein Schlüssel, wie er beim Aufruf genannt wird: der Fingerabdruck selbst oder eine Identitätsdatei
+/// (`.ortid`), aus der er gerechnet wird.
+pub fn key_argument(text: &str) -> Result<String> {
+    let path = Path::new(text);
+    if path.is_file() {
+        let identity = read_identity_file(&std::fs::read_to_string(path).map_err(Error::Io)?)?;
+        return Ok(fingerprint(&identity.public_key));
+    }
+    if plain_fingerprint(text).len() != 32 {
+        return Err(invalid(tr!(
+            "„{}“ ist kein Fingerabdruck (32 Zeichen 0–9 und a–f) und keine Identitätsdatei.",
+            text
+        )));
+    }
+    Ok(text.to_string())
 }
 
 /// Lädt das Paket in ein Review im Speicher, aus der Sicht der Person, die es angelegt hat. Dabei
@@ -412,18 +550,31 @@ fn load(bundle: &Bundle) -> Result<(Review, Vec<String>)> {
 /// Prüft ein Reproduktionspaket. `owner_key` ist der Fingerabdruck, den die Autorinnen und Autoren an
 /// anderer Stelle genannt haben; ohne ihn zeigt die Prüfung nur, dass das Paket in sich stimmt.
 pub fn verify(bundle: &Bundle, expected_owner_key: Option<&str>) -> Verification {
+    check_all(bundle, false, expected_owner_key, &[])
+}
+
+/// Prüft ein Reproduktionspaket oder eine Review-Datei. `member_keys` sind Fingerabdrücke, die einzelne
+/// Mitglieder an anderer Stelle genannt haben: Jeder muss zu einem Mitglied des Reviews gehören.
+pub fn verify_source(source: &Source, expected_owner_key: Option<&str>, member_keys: &[String]) -> Verification {
+    check_all(&source.bundle, source.review_file, expected_owner_key, member_keys)
+}
+
+fn check_all(bundle: &Bundle, file: bool, expected_owner_key: Option<&str>, named_keys: &[String]) -> Verification {
     let people: BTreeSet<Uuid> = bundle.events.iter().map(|e| e.actor_id).collect();
     let attested = attestation(&bundle.events);
     let owner = owner_key(&bundle.events).map(|(_, key)| fingerprint(&key));
     let mut out = Verification {
         ok: false,
+        review_file: file,
         review_id: bundle.review_id,
         title: bundle.title.clone(),
-        exported_at: attested.map(|e| e.occurred_at.clone()),
+        exported_at: attested.filter(|_| !file).map(|e| e.occurred_at.clone()),
+        last_event_at: bundle.events.iter().map(|e| e.occurred_at.clone()).max(),
         owner_key: owner.clone(),
         n_events: bundle.events.len() as i64,
         n_records: bundle.records.len() as i64,
         n_people: people.len() as i64,
+        members: Vec::new(),
         checks: Vec::new(),
         flow: None,
         registration: None,
@@ -437,17 +588,22 @@ pub fn verify(bundle: &Bundle, expected_owner_key: Option<&str>) -> Verification
 
     // 1. Was im Paket stehen darf
     let mut problems = Vec::new();
-    if bundle.kind != BundleKind::Publication {
-        problems.push(tr!("Die Datei ist ein Paket oder eine Rückmeldung für das Team, kein Reproduktionspaket."));
+    if file {
+        let passed = tr!("Geprüft wurde eine Kopie der Review-Datei; die Datei selbst bleibt unverändert.");
+        check("file", tr!("Review-Datei"), Vec::new(), passed);
+    } else {
+        if bundle.kind != BundleKind::Publication {
+            problems.push(tr!("Die Datei ist ein Paket oder eine Rückmeldung für das Team, kein Reproduktionspaket."));
+        }
+        if !bundle.people.is_empty() {
+            problems.push(tr!("Das Paket enthält Namen von Personen."));
+        }
+        let full = bundle.records.iter().filter(|r| !r.abstract_text.is_empty() || r.raw != json!({})).count();
+        if full > 0 {
+            problems.push(tr!("{} Einträge tragen ein Abstract oder Rohdaten.", full));
+        }
+        check("format", tr!("Inhalt des Pakets"), problems, tr!("Keine Namen, keine Abstracts, keine Rohdaten."));
     }
-    if !bundle.people.is_empty() {
-        problems.push(tr!("Das Paket enthält Namen von Personen."));
-    }
-    let full = bundle.records.iter().filter(|r| !r.abstract_text.is_empty() || r.raw != json!({})).count();
-    if full > 0 {
-        problems.push(tr!("{} Einträge tragen ein Abstract oder Rohdaten.", full));
-    }
-    check("format", tr!("Inhalt des Pakets"), problems, tr!("Keine Namen, keine Abstracts, keine Rohdaten."));
 
     // 2. Log: Hashes, Signaturen, Ketten, Rechte, Regeln
     let loaded = match load(bundle) {
@@ -498,15 +654,22 @@ pub fn verify(bundle: &Bundle, expected_owner_key: Option<&str>) -> Verification
             by_batch.values().map(Vec::len).sum::<usize>()
         ));
     }
-    match (attested, records_digest(&bundle.records)) {
+    match (attested.filter(|_| !file), records_digest(&bundle.records)) {
         (Some(e), Ok(digest)) if e.payload_str("records_sha256") != Some(&digest) => problems.push(tr!(
             "Die Angaben zu den Einträgen (Titel, Autoren, Jahr, DOI) sind nicht die, die die Leitung bestätigt hat."
         )),
         (_, Err(e)) => problems.push(e.to_string()),
         _ => {}
     }
-    let passed =
-        tr!("{} Einträge aus {} Importen, wie von der Leitung bestätigt.", bundle.records.len(), imports.len());
+    let passed = if file {
+        tr!(
+            "{} Einträge aus {} Importen; die signierte Prüfsumme jedes Imports stimmt.",
+            bundle.records.len(),
+            imports.len()
+        )
+    } else {
+        tr!("{} Einträge aus {} Importen, wie von der Leitung bestätigt.", bundle.records.len(), imports.len())
+    };
     check("records", tr!("Einträge und Importe"), problems, passed);
 
     // 4. Zuweisungen der Stufen
@@ -531,9 +694,10 @@ pub fn verify(bundle: &Bundle, expected_owner_key: Option<&str>) -> Verification
         tr!("{} Stufen mit den Einträgen, mit denen sie geöffnet wurden.", stages.len()),
     );
 
-    // 5. Bestätigung des Stands
+    // 5. Bestätigung des Stands; eine Review-Datei ist ein Arbeitsstand und trägt keine.
     let mut problems = Vec::new();
-    match attested {
+    match attested.filter(|_| !file) {
+        None if file => {}
         None => problems.push(tr!("Im Log fehlt die Bestätigung der Leitung für diesen Stand.")),
         Some(e) => match heads_digest(&bundle.events, Some(&e.event_id)) {
             Ok(digest) if e.payload_str("heads_sha256") == Some(&digest) => {}
@@ -545,12 +709,19 @@ pub fn verify(bundle: &Bundle, expected_owner_key: Option<&str>) -> Verification
     }
     let passed =
         tr!("Die Leitung hat genau diesen Stand am {} bestätigt.", day(out.exported_at.as_deref().unwrap_or_default()));
-    check("attestation", tr!("Bestätigter Stand"), problems, passed);
+    if !file {
+        check("attestation", tr!("Bestätigter Stand"), problems, passed);
+    }
 
     // 6. Zahlen des Flussdiagramms
     match review.report() {
         Ok(report) => {
-            let passed = tr!("Das Flussdiagramm geht auf: {} identifiziert.", report.flow.identified);
+            let mut passed = tr!("Das Flussdiagramm geht auf: {} identifiziert.", report.flow.identified);
+            let blind = review.blind_stage_names().unwrap_or_default();
+            if !blind.is_empty() {
+                passed
+                    .push_str(&tr!(" Verblindet, ihre Entscheidungen zählen deshalb als offen: {}.", blind.join(", ")));
+            }
             check("flow", tr!("Flussdiagramm"), report.problems.clone(), passed);
             out.flow = Some(report.flow);
             out.registration = report.protocol.registration;
@@ -572,21 +743,41 @@ pub fn verify(bundle: &Bundle, expected_owner_key: Option<&str>) -> Verification
         check("owner_key", tr!("Schlüssel"), problems, tr!("Das Review wurde mit dem genannten Schlüssel angelegt."));
     }
 
+    // 8. Schlüssel einzelner Mitglieder, falls welche genannt sind
+    let mut members = review.state().map(|state| member_keys(&state, &bundle.events)).unwrap_or_default();
+    if !named_keys.is_empty() {
+        let mut problems = Vec::new();
+        for named in named_keys {
+            match members.iter_mut().find(|m| plain_fingerprint(&m.fingerprint) == plain_fingerprint(named)) {
+                Some(member) => member.named = true,
+                None => problems.push(tr!("Kein Mitglied des Reviews hat den Schlüssel {}.", named)),
+            }
+        }
+        let n = members.iter().filter(|m| m.named).count();
+        let passed =
+            tr!("Genannte Schlüssel, die zu Mitgliedern des Reviews gehören: {} von {} Mitgliedern.", n, members.len());
+        check("member_keys", tr!("Schlüssel der Mitglieder"), problems, passed);
+    }
+    out.members = members;
+
     out.ok = out.checks.iter().all(|c| c.ok);
     out
 }
 
 /// Aufruf des Prüfwerkzeugs.
 pub fn usage() -> String {
-    tr!("Aufruf: ort-verify <Datei oder Ordner des Reproduktionspakets> [--owner-key <Fingerabdruck>] [--json] [--lang de|en]\n")
+    tr!("Aufruf: ort-verify <Reproduktionspaket (Datei oder Ordner) oder Review-Datei .ortreview> [--owner-key <Fingerabdruck oder .ortid>] [--member-key <Fingerabdruck oder .ortid>]… [--json] [--lang de|en]\n")
 }
 
 /// Das Ergebnis als lesbarer Text.
 pub fn verification_text(v: &Verification, compared_key: bool) -> String {
-    let mut out = tr!("Reproduktionspaket: {}\n", v.title);
+    let mut out =
+        if v.review_file { tr!("Review-Datei: {}\n", v.title) } else { tr!("Reproduktionspaket: {}\n", v.title) };
     out.push_str(&tr!("Review {}\n", v.review_id));
     if let Some(at) = &v.exported_at {
         out.push_str(&tr!("Stand vom {}\n", day(at)));
+    } else if let Some(at) = v.last_event_at.as_ref().filter(|_| v.review_file) {
+        out.push_str(&tr!("Arbeitsstand, letztes Ereignis vom {}\n", day(at)));
     }
     out.push('\n');
     for c in &v.checks {
@@ -623,14 +814,28 @@ pub fn verification_text(v: &Verification, compared_key: bool) -> String {
     if let Some(key) = &v.owner_key {
         out.push_str(&tr!("\nFingerabdruck des Schlüssels, mit dem das Review angelegt wurde:\n    {}\n", key));
         if !compared_key {
-            out.push_str(&tr!("    Nicht verglichen. Ohne Vergleich mit einer Angabe der Autorinnen und Autoren zeigt die Prüfung nur, dass das Paket in sich stimmt.\n"));
+            out.push_str(&tr!("    Nicht verglichen. Ohne Vergleich mit einer Angabe der Autorinnen und Autoren zeigt die Prüfung nur, dass der Stand in sich stimmt.\n"));
+        }
+    }
+    if !v.members.is_empty() {
+        out.push_str(&tr!("\nSchlüssel der Mitglieder (Personen erscheinen nur als ID)\n"));
+        for m in &v.members {
+            let named = if m.named { tr!("  [genannt und gefunden]") } else { String::new() };
+            let role = role_text(&m.role);
+            let events = tr!("{} Ereignisse", m.n_events);
+            out.push_str(&format!(
+                "    {}  {role}, {events}: {}{named}\n",
+                &m.actor_id.to_string()[..8],
+                m.fingerprint
+            ));
         }
     }
     out.push('\n');
-    out.push_str(&if v.ok {
-        tr!("Ergebnis: Das Paket ist in Ordnung.\n")
-    } else {
-        tr!("Ergebnis: Das Paket besteht die Prüfung nicht.\n")
+    out.push_str(&match (v.ok, v.review_file) {
+        (true, false) => tr!("Ergebnis: Das Paket ist in Ordnung.\n"),
+        (false, false) => tr!("Ergebnis: Das Paket besteht die Prüfung nicht.\n"),
+        (true, true) => tr!("Ergebnis: Die Review-Datei ist in Ordnung.\n"),
+        (false, true) => tr!("Ergebnis: Die Review-Datei besteht die Prüfung nicht.\n"),
     });
     out
 }

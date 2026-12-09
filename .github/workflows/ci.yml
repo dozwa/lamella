@@ -22,6 +22,28 @@ jobs:
       - name: Tests (Event-Log, Projektionen, Referenzwerte, Import, Austausch, Ablauf)
         run: cargo test -p ort-core
 
+  verify:
+    name: Prüfwerkzeug (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux, file: ort-verify }
+          - { os: windows-latest, name: windows, file: ort-verify.exe }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust-Werkzeuge
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Prüfwerkzeug bauen
+        run: cargo build --release -p ort-verify
+      - name: Aufruf ohne Datei zeigt die Hilfe
+        shell: bash
+        run: (target/release/${{ matrix.file }} --lang de 2>&1 || true) | grep -q "ort-verify"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ort-verify-${{ matrix.name }}
+          path: target/release/${{ matrix.file }}
+
   app:
     name: Mac-App (Typprüfung, Clippy, Build)
     runs-on: macos-latest

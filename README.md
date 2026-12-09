@@ -73,7 +73,7 @@ die Schlüsselbund-Sicherung von macOS.
 | `crates/ort-core/guidance/`, `crates/ort-core/registration/` | Leitlinien je Vorlage als Zusammenfassung mit Verweis auf das Original; Felder des Registrierungsformulars von OSF |
 | `crates/ort-core/templates/` | Mitgelieferte Vorlagen: „JBI Scoping Review“, „Systematic Review“, „Umbrella Review (JBI)“, „Qualitative Evidenzsynthese (JBI)“, „Rapid Review“, „State-of-the-Art-Review“ und „Freier Ablauf“ |
 | `crates/ort-core/tests/` | Tests für Log, Projektionen, Referenzwerte, Import, Austausch, Vorlagen und Gates und den Ablauf mit vier Personen |
-| `crates/ort-verify/` | Prüfwerkzeug für die Kommandozeile: prüft ein Reproduktionspaket ohne die App |
+| `crates/ort-verify/` | Prüfwerkzeug für die Kommandozeile: prüft ein Reproduktionspaket oder eine Review-Datei ohne die App |
 | `app/src-tauri/` | Tauri-Hülle: Befehle für die Oberfläche, Identität und Schlüsselbund |
 | `app/src/` | Oberfläche mit React und TypeScript |
 | `docs/` | Anforderungsanalyse mit Stufenmodell, JBI-Anforderungen und Umsetzungsplan |
@@ -84,7 +84,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 235 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 238 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
@@ -173,12 +173,25 @@ bleiben enthalten. Beim Erstellen bestätigt die Leitung den Stand mit dem Ereig
 Nachprüfen kann das jede Person ohne die App:
 
 ```bash
-cargo run -p ort-verify -- <Ordner oder .ortpub> [--owner-key "<Fingerabdruck>"] [--json] [--lang de|en]
+cargo run -p ort-verify -- <Ordner, .ortpub oder .ortreview> [--owner-key "<Fingerabdruck>"] \
+    [--member-key "<Fingerabdruck oder .ortid>"]… [--json] [--lang de|en]
 ```
 
 Rückgabe 0 heißt in Ordnung, 1 nicht bestanden, 2 Aufruf oder Datei unbrauchbar. Ohne `--owner-key` zeigt die
-Prüfung nur, dass das Paket in sich stimmt; der Fingerabdruck steht im Dialog, im README des Pakets und sollte
+Prüfung nur, dass der Stand in sich stimmt; der Fingerabdruck steht im Dialog, im README des Pakets und sollte
 in der Veröffentlichung oder der Registrierung genannt sein.
+
+Das Werkzeug prüft auch eine Review-Datei (`.ortreview`), etwa für Betreuende oder ein Audit im Team. Es liest
+eine Kopie und ändert die Datei nie. Dort stehen die Einträge vollständig, also rechnet es die signierte
+Prüfsumme jedes Imports nach; die Bestätigung der Leitung entfällt, weil die Datei ein Arbeitsstand ist. In der
+Datei eines Mitglieds fehlen während einer verblindeten Stufe die Stimmen der anderen; die Prüfung nennt solche
+Stufen. Namen gibt sie nie aus.
+
+Jedes Mitglied signiert mit einem eigenen Schlüssel. Sein Fingerabdruck steht in der App unter „Mitglieder“,
+im README und in `metadata.json` des Pakets und in der Ausgabe des Werkzeugs. Wer ihn an anderer Stelle nennt
+(ORCID-Profil, Veröffentlichung), lässt sich mit `--member-key` prüfen, als Fingerabdruck oder als
+Identitätsdatei: Die Prüfung schlägt fehl, wenn kein Mitglied des Reviews diesen Schlüssel hat. Die CI baut
+das Werkzeug für macOS, Linux und Windows.
 
 ## Abweichungen vom Umsetzungsplan
 
