@@ -24,8 +24,9 @@ pub struct AppState {
     pub data_dir: PathBuf,
     pub identities: identity::IdentityStore,
     pub me: Mutex<Option<ort_core::Identity>>,
-    /// Kennungen abgebrochener KI-Anfragen: Ihre Antwort wird verworfen, wenn sie noch eintrifft.
-    pub cancelled: Mutex<std::collections::HashSet<String>>,
+    /// Kennungen abgebrochener Anfragen (KI, Crossref): Ihre Antwort wird verworfen, wenn sie noch eintrifft.
+    /// Geteilt, damit auch eine laufende Abfrage in ihrem eigenen Thread nachsehen kann.
+    pub cancelled: std::sync::Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 /// Alle Befehle der Oberfläche. Eine Liste für die App und die Entwicklungsbrücke.
@@ -199,7 +200,7 @@ fn state(data_dir: PathBuf) -> std::io::Result<AppState> {
             None
         })
     };
-    Ok(AppState { data_dir, identities, me: Mutex::new(me), cancelled: Mutex::default() })
+    Ok(AppState { data_dir, identities, me: Mutex::new(me), cancelled: Default::default() })
 }
 
 fn main() {

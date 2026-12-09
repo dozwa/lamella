@@ -7,7 +7,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, errorText, PublicationPreview, ReviewDetail } from "./api";
 import { folder } from "./settings";
 import { t, tn } from "./i18n";
-import { Banner, Modal } from "./ui";
+import { Banner, Modal, Why, Working, Done } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -17,6 +17,7 @@ export function PublicationDialog({ review, lang, run, onClose }: { review: Revi
   const [license, setLicense] = useState("CC BY 4.0");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
 
   useEffect(() => {
     api.publicationPreview(review.id).then(setPreview).catch((e) => setError(errorText(e)));
@@ -30,12 +31,24 @@ export function PublicationDialog({ review, lang, run, onClose }: { review: Revi
     const target = await open({ multiple: false, directory: true, title: t("Ordner für das Reproduktionspaket"), defaultPath: await folder("export", review.id) });
     if (typeof target !== "string") return;
     setBusy(true);
-    await run(async () => {
-      const path = await api.exportPublication(review.id, target, { license, description }, lang);
-      onClose();
-      return t("Reproduktionspaket erstellt: {path}", { path });
-    });
+    setError("");
+    try {
+      setDone(await api.exportPublication(review.id, target, { license, description }, lang));
+      // Der Export kann eine Attestierung ins Log schreiben; die Seite darunter lädt neu.
+      await run(async () => undefined);
+    } catch (e) {
+      setError(errorText(e));
+    }
     setBusy(false);
+  }
+
+  if (done !== null) {
+    return (
+      <Done title={t("Reproduktionspaket erstellt")} onClose={onClose}>
+        <p className="done-file">{done}</p>
+        <p className="muted">{t("Lade den Ordner als Ganzes in dein Repositorium. Andere prüfen ihn mit dem Prüfwerkzeug nach; wie, steht im README des Pakets.")}</p>
+      </Done>
+    );
   }
 
   return (
@@ -45,7 +58,8 @@ export function PublicationDialog({ review, lang, run, onClose }: { review: Revi
       footer={
         <>
           <button onClick={onClose}>{t("Abbrechen")}</button>
-          <button className="primary" onClick={create} disabled={!ready}>{t("Ordner wählen und erstellen")}</button>
+          <Why when={blind.length > 0}>{t("Solange eine Stufe verblindet ist, gibt es kein Paket.")}</Why>
+        {busy ? <Working>{t("Erstellt das Paket …")}</Working> : <button className="primary" onClick={create} disabled={!ready}>{t("Ordner wählen und erstellen")}</button>}
         </>
       }
     >

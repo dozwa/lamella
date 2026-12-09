@@ -225,6 +225,11 @@ export function Modal({ title, onClose, onEnter, children, footer, wide = false,
   );
 }
 
+/** Der Grund neben einem Knopf, der gerade nicht geht. Er steht da, nicht erst im Tooltip. */
+export function Why({ when, children }: { when: boolean; children: React.ReactNode }) {
+  return when ? <span className="why">{children}</span> : null;
+}
+
 const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
 const TICK = <path d="M4 12.5l5.2 5.2L20 6.5" />;
@@ -296,7 +301,7 @@ export function Working({ children, done, total, count, onStop, ai = false }: {
     <div className={ai ? "working ai" : "working"} role="status">
       <span className="working-text">
         {children}
-        {said !== undefined && <span className="working-count"> {said}</span>}
+        {said && <span className="working-count"> {said}</span>}
       </span>
       {onStop && <button className="link" onClick={onStop}>{t("Anhalten")}</button>}
       {/* Bis das Erste getan ist, bewegt sich die Linie weiter: Ein Balken, der bei null steht, sagte „hängt“. */}

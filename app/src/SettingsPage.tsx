@@ -14,7 +14,7 @@ import {
 } from "./settings";
 import { allowed, SHORTCUT_ACTIONS, ShortcutAction, shortcutLabel, shortcutOf } from "./shortcuts";
 import { useRefreshSidebar } from "./shared";
-import { Avatar, Banner, Group, Icon, PageHeader, Pill, Row, Segmented, Working } from "./ui";
+import { Avatar, Banner, Group, Icon, PageHeader, Pill, Row, Segmented, Working, Why } from "./ui";
 
 const ACCENT_LABEL: Record<(typeof ACCENTS)[number], string> = {
   system: t("Tinte"), purple: t("Violett"), pink: t("Pink"), red: t("Rot"),
@@ -317,6 +317,7 @@ function AiRows({ value, onChange, onError }: { value: Ai; onChange: (next: Ai) 
       <ApiKeySetting onError={onError} />
       {/* Die Probe steht bei Adresse, Modell und Schlüssel, die sie prüft. */}
       <Setting label={t("Verbindung")} hint={test && test !== "running" ? <span className={test.ok ? "test-ok" : "test-failed"}>{test.text}</span> : t("Schickt eine kurze Probe mit den Werten oben.")}>
+        <Why when={!value.enabled}>{t("Schalte zuerst die KI-Vorschläge ein.")}</Why>
         {test === "running" ? <Working>{t("Probe läuft …")}</Working> : <button className="small" disabled={!value.enabled} onClick={runTest}>{t("Verbindung testen")}</button>}
       </Setting>
       <Switch label={t("Publikationsangaben mitsenden")} hint={t("Autoren, Zeitschrift und DOI. Ausgeschaltet urteilt die KI nur nach Titel, Abstract, Schlagwörtern und Jahr.")} checked={value.publication} onChange={(publication) => set({ publication })} />

@@ -673,12 +673,28 @@ pub async fn retractions_get(state: State<'_, AppState>, review_id: String) -> R
 /// Gleicht die DOIs des Umfangs (`included` oder `all`) mit Crossref ab und hält das Ergebnis fest. Die
 /// Review-Datei ist geschlossen, solange Crossref antwortet.
 #[tauri::command]
-pub async fn retractions_check(state: State<'_, AppState>, review_id: String, scope: String) -> Res<RetractionsView> {
+pub async fn retractions_check(
+    state: State<'_, AppState>,
+    review_id: String,
+    scope: String,
+    request_id: Option<String>,
+) -> Res<RetractionsView> {
     let request = open(&state, &review_id)?.retraction_request(&scope).map_err(err)?;
     let lang = i18n::current();
-    let answers = tauri::async_runtime::spawn_blocking(move || i18n::with(lang, || crossref::check(&request.dois)))
-        .await
-        .map_err(err)??;
+    // Mit `ai_cancel` und derselben Kennung hält die Leitung die Prüfung an; vermerkt wird dann nichts.
+    let cancelled = state.cancelled.clone();
+    let id = request_id.clone();
+    let stopped = move || match (&id, cancelled.lock()) {
+        (Some(id), Ok(set)) => set.contains(id),
+        _ => false,
+    };
+    let answers =
+        tauri::async_runtime::spawn_blocking(move || i18n::with(lang, || crossref::check(&request.dois, &stopped)))
+            .await;
+    if let Some(id) = &request_id {
+        state.cancelled.lock().map_err(err)?.remove(id);
+    }
+    let answers = answers.map_err(err)??;
     let review = open(&state, &review_id)?;
     review.record_retraction_check(&scope, &answers).map_err(err)?;
     review.retractions().map_err(err)

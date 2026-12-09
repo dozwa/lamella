@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, errorText, ExtendSpec, ExtensionPreview, ExtensionView, TABLE_FILTER, VoteImport } from "./api";
 import { formatNumber, t, tn } from "./i18n";
 import { folder } from "./settings";
-import { Banner, Group, Modal, Row } from "./ui";
+import { Banner, Group, Modal, Row, Why, Working } from "./ui";
 
 /** Liste mit höchstens fünf Einträgen und Auslassungszeichen. */
 function few(items: string[]): string {
@@ -98,7 +98,8 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
       footer={
         <>
           <button onClick={onClose}>{t("Abbrechen")}</button>
-          <button className="primary" onClick={apply} disabled={!ready || busy}>{t("Übernehmen")}</button>
+          <Why when={!ready && !busy}>{t("Erst eine Datei wählen, aus der sich Entscheidungen zuordnen lassen.")}</Why>
+        {busy ? <Working>{t("Übernimmt die Entscheidungen …")}</Working> : <button className="primary" onClick={apply} disabled={!ready || busy}>{t("Übernehmen")}</button>}
         </>
       }
     >
@@ -212,7 +213,8 @@ export function AiScreeningDialog({ reviewId, stageId, records, onClose, onDone 
       footer={
         <>
           <button onClick={onClose}>{t("Abbrechen")}</button>
-          <button className="primary" onClick={apply} disabled={!ready || busy}>{t("Einlesen")}</button>
+          <Why when={!ready && !busy}>{t("Es fehlen eine Datei mit zuordenbaren Einträgen und der Name des Modells.")}</Why>
+        {busy ? <Working>{t("Liest das KI-Screening ein …")}</Working> : <button className="primary" onClick={apply} disabled={!ready || busy}>{t("Einlesen")}</button>}
         </>
       }
     >
@@ -362,7 +364,8 @@ export function ExtendDialog({ reviewId, stageId, records, onClose, onDone }: {
         <>
           <button onClick={onClose}>{t("Abbrechen")}</button>
           <button onClick={look} disabled={busy}>{t("Vorschau")}</button>
-          <button className="primary" onClick={apply} disabled={busy || !preview || preview.n_records === 0}>{t("Erweitern")}</button>
+          <Why when={!busy && !preview}>{t("Sieh dir zuerst die Vorschau an.")}</Why>
+        <button className="primary" onClick={apply} disabled={busy || !preview || preview.n_records === 0}>{t("Erweitern")}</button>
         </>
       }
     >

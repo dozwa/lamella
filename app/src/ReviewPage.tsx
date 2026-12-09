@@ -50,7 +50,7 @@ import { SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
 import { TimestampsGroup } from "./Timestamps";
 import { SUBSET_RULES } from "./Subsets";
 import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
-import { Avatar, Banner, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
+import { Avatar, Banner, Empty, Group, Icon, PageHeader, Pill, Row, Stat, Why } from "./ui";
 
 const IMPORT_STATUS: Record<string, string> = { running: t("läuft"), done: t("fertig"), failed: t("fehlgeschlagen") };
 
@@ -730,6 +730,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       <p className="hint">{t("Die Regeln sind nach dem Öffnen fest. Für andere Regeln öffnest du eine neue Stufe.")}</p>
       <div className="sheet-actions">
         <button type="button" onClick={onCancel}>{t("Abbrechen")}</button>
+        <Why when={missingList}>{t("Die Liste der Einträge fehlt.")}</Why>
         <button className="primary" type="submit" disabled={missingList}>{t("Stufe öffnen")}</button>
       </div>
     </form>

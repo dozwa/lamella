@@ -89,7 +89,7 @@ und die Kennfarbe eines Reviews bleiben wählbar und wirken über `data-*`-Attri
 
 | Wo | Was | Stand |
 | --- | --- | --- |
-| Gesperrte Knöpfe | Der Grund steht erst bei „Review anlegen“ daneben (`.why`); an den übrigen Stellen fehlt er noch. | offen |
-| Thesauri, Reproduktionspaket, Übernahme von Entscheidungen | Eigene Fortschrittsanzeige statt `Working`. | offen |
-| Erfolg eines Schritts | Kommt überall als `Banner`; `Done` und `Confirmed` sind noch an keiner Stelle eingesetzt. | offen |
-| Texte aus dem Kern | Beschreibungen und Methodentext sind nicht nach den Textregeln durchgesehen. | offen |
+| Erfolg eines Schritts | Kommt außer beim Reproduktionspaket (`Done`) und beim Kopieren (`Confirmed`) als `Banner` über dem Inhalt. | bleibt: Die meisten Schritte haben keinen nächsten Schritt, und das Band verschiebt nichts. |
+| Anhalten | Nur die Crossref-Prüfung und das Laden eines Thesaurus lassen sich anhalten; Abgleich, Zeitstempel und Zotero nicht. | offen, sie dauern selten lange |
+| Gesperrte Knöpfe | Kein Grund, wo er sich von selbst ergibt (erstes oder letztes Element, leeres Feld direkt daneben). | bleibt |
+| Registrierung als Markdown, Ampelgrafik | „Original · Übersetzung“ und „Quelle · Eintrag“ behalten den Mittelpunkt: Das sind Ausgaben, kein Fenster. | bleibt |

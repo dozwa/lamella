@@ -233,6 +233,7 @@
   "Die Adresse der KI beginnt mit http:// oder https://: {}": "The address of the AI starts with http:// or https://: {}",
   "Die Antwort der KI enthält keine lesbare Entscheidung.": "The AI's answer contains no readable decision.",
   "Die Anfrage wurde abgebrochen. Es wurde nichts vermerkt.": "The request was cancelled. Nothing was recorded.",
+  "Die Prüfung wurde angehalten. Es wurde nichts vermerkt.": "The check was stopped. Nothing was recorded.",
   "Die Antwort der KI ist kein JSON: {}": "The answer of the AI is not JSON: {}",
   "Die Auswertung je Feld steht im Formular und im Methodentext.": "The analysis for each field is in the form and in the methods text.",
   "Die Bezeichnung hat höchstens {} Zeichen.": "The label has at most {} characters.",

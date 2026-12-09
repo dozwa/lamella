@@ -9,7 +9,7 @@ import { Extraction, FormField, FormValue, showValue } from "./api";
 import { AiWait } from "./AiSuggestion";
 import { blocksOf, slot } from "./formBlocks";
 import { t, tn } from "./i18n";
-import { Banner, Icon, Modal, Pill } from "./ui";
+import { Banner, Icon, Modal, Pill, Why } from "./ui";
 
 /** Was der Dialog gerade zeigt. */
 export type ExtractionState =
@@ -97,7 +97,8 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
   const footer = open ? (
     <>
       <button disabled={busy} onClick={() => onApply(suggestion, [])}>{t("Verwerfen")}</button>
-      <button className="primary" disabled={busy || keys.length === 0} onClick={() => onApply(suggestion, keys)}>
+      <Why when={keys.length === 0}>{t("Hake an, was du übernehmen willst.")}</Why>
+        <button className="primary" disabled={busy || keys.length === 0} onClick={() => onApply(suggestion, keys)}>
         {tn("{n} Wert übernehmen", "{n} Werte übernehmen", keys.length)}
       </button>
     </>

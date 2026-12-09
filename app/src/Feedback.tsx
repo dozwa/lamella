@@ -8,7 +8,7 @@ import { useLocation } from "react-router-dom";
 
 import { api, errorText } from "./api";
 import { t } from "./i18n";
-import { Banner, Icon, Modal, Segmented } from "./ui";
+import { Banner, Icon, Modal, Segmented, Why } from "./ui";
 
 type Kind = "bug" | "feature";
 type Channel = "email" | "github";
@@ -88,7 +88,8 @@ export function FeedbackButton() {
   ) : (
     <>
       <button onClick={close}>{t("Abbrechen")}</button>
-      <button className="primary" disabled={!ready || busy} onClick={send}>
+      <Why when={!ready}>{t("Titel und die erste Antwort fehlen noch.")}</Why>
+        <button className="primary" disabled={!ready || busy} onClick={send}>
         {draft.channel === "email" ? t("Weiter zum Mailprogramm") : t("Weiter zu GitHub")}
       </button>
     </>

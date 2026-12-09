@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 
 import { api, canManage, errorText, FIELD_TYPE_LABEL, FieldType, Form, FormField, FormStarter, FormsView, ReviewDetail } from "./api";
 import { formatDate, t, tn } from "./i18n";
-import { Banner, Empty, Group, Icon, Pill, Row } from "./ui";
+import { Banner, Empty, Group, Icon, Pill, Row, Why } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -199,6 +199,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
       </p>
       <div className="sheet-actions">
         <button type="button" onClick={onCancel}>{t("Abbrechen")}</button>
+        <Why when={fields.length === 0}>{t("Das Formular hat noch kein Feld.")}</Why>
         <button className="primary" type="submit" disabled={fields.length === 0}>{t("Veröffentlichen")}</button>
       </div>
     </form>

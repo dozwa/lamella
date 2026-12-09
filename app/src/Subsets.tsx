@@ -6,7 +6,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 
 import { api, errorText, Subset, SubsetRule, Subsets } from "./api";
 import { formatDate, formatNumber, t, tn } from "./i18n";
-import { Banner, Group, Icon, Pill } from "./ui";
+import { Banner, Group, Icon, Pill, Why } from "./ui";
 
 export const SUBSET_RULES: [SubsetRule, string][] = [
   ["random", t("zufällig")],
@@ -229,7 +229,8 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange, onView, stamp
                   );
                 })}
               </div>
-              <button disabled={chosen.length === 0} onClick={() => run(() => api.subsetsDistribute(reviewId, stageId, view.people.filter((p) => chosen.includes(p.actor_id)).map((p) => p.actor_id)))} title={t("Gibt jeder Teilmenge so viele der gewählten Personen, wie sie braucht, der Reihe nach.")}>
+              <Why when={chosen.length === 0}>{t("Wähle zuerst die Personen.")}</Why>
+        <button disabled={chosen.length === 0} onClick={() => run(() => api.subsetsDistribute(reviewId, stageId, view.people.filter((p) => chosen.includes(p.actor_id)).map((p) => p.actor_id)))} title={t("Gibt jeder Teilmenge so viele der gewählten Personen, wie sie braucht, der Reihe nach.")}>
                 {t("Verteilen")}
               </button>
             </div>

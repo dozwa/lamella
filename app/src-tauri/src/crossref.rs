@@ -80,11 +80,14 @@ fn answers(asked: &[String], works: &[Value]) -> Vec<DoiAnswer> {
 }
 
 /// Fragt Crossref nach allen DOIs; bricht bei einem Fehler ganz ab, damit keine Prüfung halb gilt.
-pub fn check(dois: &[String]) -> Result<Vec<DoiAnswer>, String> {
+/// `stopped` wird vor jeder Abfrage gefragt: Wer anhält, bekommt nichts, auch nicht den Anfang.
+pub fn check(dois: &[String], stopped: &dyn Fn() -> bool) -> Result<Vec<DoiAnswer>, String> {
+    let halt = || if stopped() { Err(tr!("Die Prüfung wurde angehalten. Es wurde nichts vermerkt.")) } else { Ok(()) };
     // Ein Komma trennt in der Sammelabfrage die DOIs; die seltenen DOIs mit Komma gehen einzeln.
     let (single, batched): (Vec<String>, Vec<String>) = dois.iter().cloned().partition(|d| d.contains(','));
     let mut out = Vec::new();
     for group in batched.chunks(BATCH) {
+        halt()?;
         let filter: Vec<String> = group.iter().map(|d| format!("doi:{}", encode(d))).collect();
         let url = format!("{API}?filter={}&select=DOI,updated-by&rows={}", filter.join(","), group.len());
         let page = get(&url)?.ok_or_else(|| tr!("Crossref meldet einen Fehler ({}).", 404))?;
@@ -92,10 +95,12 @@ pub fn check(dois: &[String]) -> Result<Vec<DoiAnswer>, String> {
         out.extend(answers(group, &works));
     }
     for doi in single {
+        halt()?;
         let works: Vec<Value> =
             get(&format!("{API}/{}", encode(&doi)))?.map(|w| w["message"].clone()).into_iter().collect();
         out.extend(answers(std::slice::from_ref(&doi), &works));
     }
+    halt()?;
     Ok(out)
 }
 

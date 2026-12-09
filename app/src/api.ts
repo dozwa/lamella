@@ -2092,7 +2092,8 @@ export const api = {
   exportTimestamp: (reviewId: string, id: string, path: string) => call<void>("timestamp_export", { reviewId, id, path }),
   retractions: (reviewId: string) => call<RetractionsView>("retractions_get", { reviewId }),
   /** Gleicht die DOIs mit Crossref ab und hält das Ergebnis fest. */
-  checkRetractions: (reviewId: string, scope: "included" | "all") => call<RetractionsView>("retractions_check", { reviewId, scope }),
+  /** `requestId` wie bei den KI-Anfragen: `aiCancel` mit derselben Kennung hält die Prüfung an. */
+  checkRetractions: (reviewId: string, scope: "included" | "all", requestId?: string) => call<RetractionsView>("retractions_check", { reviewId, scope, requestId: requestId ?? null }),
   reviewRetraction: (reviewId: string, recordId: string, noticeDoi: string, decision: string, note: string) =>
     call<void>("retraction_review", { reviewId, recordId, noticeDoi, decision, note }),
   sharedStatus: (reviewId: string) => call<SharedStatus>("shared_status", { reviewId }),

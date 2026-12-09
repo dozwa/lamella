@@ -12,7 +12,7 @@ import { errorText, Highlight, HIGHLIGHT_COLORS, HIGHLIGHT_UNITS, HighlightRect,
 import type { Marks } from "./highlights";
 import { PdfTerms, TermPopover } from "./Thesaurus";
 import { formatPercent, t, tn } from "./i18n";
-import { Banner, Icon, place } from "./ui";
+import { Banner, Icon, place, Confirmed } from "./ui";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -418,9 +418,9 @@ function MarkEditor({ mark, at, marks, take, onClose }: {
           </button>
         )}
         {mark.text && (
-          <button className="small" onClick={() => navigator.clipboard.writeText(mark.text).then(() => setCopied(true)).catch(() => undefined)}>
-            {copied ? t("Kopiert") : t("Zitat kopieren")}
-          </button>
+          copied
+            ? <Confirmed onGone={() => setCopied(false)}>{t("Kopiert")}</Confirmed>
+            : <button className="small" onClick={() => navigator.clipboard.writeText(mark.text).then(() => setCopied(true)).catch(() => undefined)}>{t("Zitat kopieren")}</button>
         )}
         {mark.editable && <button className="small" onClick={() => void marks.onRemove(mark).then(onClose)}>{t("Löschen")}</button>}
         <button className="small" onClick={() => void save().then(onClose)}>{t("Schließen")}</button>

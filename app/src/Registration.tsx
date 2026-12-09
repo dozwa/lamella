@@ -7,7 +7,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api, errorText, OsfImport, RegistrationDraft, RegistrationItem, ReviewDetail, safeFileName } from "./api";
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { formatDate, outputLanguage, t, tIn, tn, tx } from "./i18n";
-import { Banner, Group, Icon, LanguageSelect, Modal, Pill, Row, Working } from "./ui";
+import { Banner, Group, Icon, LanguageSelect, Modal, Pill, Row, Working, Why, Confirmed } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -26,7 +26,6 @@ function ItemField({ item, canEdit, onSave }: { item: RegistrationItem; canEdit:
     try {
       await navigator.clipboard.writeText(text.trim() || item.suggestion);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
     } catch {
       setCopied(false);
     }
@@ -66,7 +65,7 @@ function ItemField({ item, canEdit, onSave }: { item: RegistrationItem; canEdit:
         {canEdit && item.answer !== null && item.suggestion && (
           <button className="small" onClick={() => onSave("")} title={t("Eigenen Text verwerfen")}>{t("Zurück zum Vorschlag")}</button>
         )}
-        {(text.trim() || item.suggestion) && <button className="small" onClick={copy}>{copied ? t("Kopiert") : t("Kopieren")}</button>}
+        {(text.trim() || item.suggestion) && (copied ? <Confirmed onGone={() => setCopied(false)}>{t("Kopiert")}</Confirmed> : <button className="small" onClick={copy}>{t("Kopieren")}</button>)}
       </div>
     </fieldset>
   );
@@ -172,7 +171,8 @@ function OsfImportDialog({ review, draft, lang, onClose, onImported }: {
   const footer = found ? (
     <>
       <button onClick={() => setFound(null)}>{t("Zurück")}</button>
-      <button className="primary" disabled={busy || (taken === 0 && !register)} onClick={apply}>
+      <Why when={taken === 0 && !register}>{t("Wähle mindestens ein Feld.")}</Why>
+        <button className="primary" disabled={busy || (taken === 0 && !register)} onClick={apply}>
         {taken === 0 && register ? t("Registrierung eintragen") : tn("{n} Feld übernehmen", "{n} Felder übernehmen", taken)}
       </button>
     </>

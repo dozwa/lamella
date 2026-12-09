@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { AgreementGate, AgreementMetric, agreementRequirement, api, canManage, canVote, CONFLICT_LABEL, errorText, Member, METRIC_LABEL, ReviewDetail, Roles, Rule, RuleChanges, RuleOverrides, Rules, RulesView, RULE_LABEL, Stage, VerifyRule } from "./api";
 import { formatDate, t } from "./i18n";
-import { Banner, Group, Modal, Row } from "./ui";
+import { Banner, Group, Modal, Row, Why } from "./ui";
 
 type Key = keyof Rules;
 const KEYS: Key[] = ["decision_rule", "min_reviewers", "maybe_as", "conflict_rule", "blind", "verify", "reason_required", "ai_second_vote"];
@@ -251,7 +251,8 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
         <div className="inline-form">
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={view.published ? t("Begründung der Änderung, erscheint im Bericht") : t("Begründung (optional)")} />
           <button onClick={() => { setEditing(false); load(); }}>{t("Abbrechen")}</button>
-          <button className="primary" onClick={save} disabled={view.published && note.trim() === ""}>{t("Speichern")}</button>
+          <Why when={view.published && note.trim() === ""}>{t("Die Begründung fehlt.")}</Why>
+        <button className="primary" onClick={save} disabled={view.published && note.trim() === ""}>{t("Speichern")}</button>
         </div>
       )}
     </Group>
@@ -331,7 +332,8 @@ export function RuleChangeDialog({ reviewId, stage, members, onClose, onDone }: 
       footer={
         <>
           <button onClick={onClose}>{t("Abbrechen")}</button>
-          <button className="primary" onClick={save} disabled={!reason.trim()}>{t("Ändern")}</button>
+          <Why when={!reason.trim()}>{t("Die Begründung fehlt.")}</Why>
+        <button className="primary" onClick={save} disabled={!reason.trim()}>{t("Ändern")}</button>
         </>
       }
     >

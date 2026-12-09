@@ -16,7 +16,7 @@ import { FocusButton, useFocusMode } from "./focus";
 import { formatNumber, t, tn, tx } from "./i18n";
 import { useScreeningLayout, useSettings } from "./settings";
 import { hits, shortcutLabel, typing } from "./shortcuts";
-import { Banner, Empty, Icon, Kbd, Pill, Segmented } from "./ui";
+import { Banner, Empty, Icon, Kbd, Pill, Segmented, Why } from "./ui";
 
 const PAGE = 200;
 const DECISION_FILTERS: [string, string][] = [
@@ -656,6 +656,7 @@ function LeadDecision({ reviewId, stageId, recordId, reasons, required, onDone }
         )}
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Begründung, steht im Log")} />
         <button onClick={() => setOpen(false)}>{t("Abbrechen")}</button>
+        <Why when={!note.trim()}>{t("Die Begründung fehlt.")}</Why>
         <button className="primary" onClick={save} disabled={!note.trim()}>{t("Festlegen")}</button>
       </span>
       <small className="muted">{t("Gilt als Klärung: Die Entscheidung steht fest, gleich wie die Stimmen lauten. Der Methodentext zählt sie eigens.")}</small>

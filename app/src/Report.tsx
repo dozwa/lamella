@@ -8,7 +8,7 @@ import { AiEvaluation, api, canManage, Checklist, errorText, Estimate, FlowLevel
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { capital, formatDate, formatNumber, formatPercent, Key, outputLanguage, t, tIn, tn } from "./i18n";
 import { today } from "./Search";
-import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat } from "./ui";
+import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat, Why, Confirmed } from "./ui";
 import { PublicationDialog } from "./Publication";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
@@ -379,7 +379,6 @@ function TextBlock({ title, text, onSave, footer }: { title: string; text: strin
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
@@ -390,7 +389,7 @@ function TextBlock({ title, text, onSave, footer }: { title: string; text: strin
       footer={footer}
       action={
         <span className="report-actions">
-          <button className="small" onClick={copy}><Icon name={copied ? "check" : "list"} size={13} /> {copied ? t("Kopiert") : t("Kopieren")}</button>
+          {copied ? <Confirmed onGone={() => setCopied(false)}>{t("Kopiert")}</Confirmed> : <button className="small" onClick={copy}><Icon name="list" size={13} /> {t("Kopieren")}</button>}
           <button className="small" onClick={onSave}><Icon name="download" size={13} /> {t("Speichern")}</button>
         </span>
       }
@@ -548,7 +547,8 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
                 : t("RIS, {count} {records} (vorläufig); lässt sich in Zotero importieren", { count: nIncluded, records: includedTerm })}
             </span>
           </div>
-          <button className="small" disabled={!hasLevels} onClick={() => saveFile("included")}><Icon name="download" size={13} /> {t("Speichern")}</button>
+          <Why when={!hasLevels}>{t("Erst nach der ersten Auswahlstufe.")}</Why>
+        <button className="small" disabled={!hasLevels} onClick={() => saveFile("included")}><Icon name="download" size={13} /> {t("Speichern")}</button>
         </div>
         <div className="report-file">
           <div>
@@ -651,7 +651,8 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
               <strong>{t("Zitationsmatrix")}</strong>
               <span className="muted">{t("CSV, je Primärstudie eine Zeile, je Review eine Spalte")}</span>
             </div>
-            <button className="small" disabled={report.overlap.reviews.length < 2} onClick={() => saveFile("overlap")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
+            <Why when={report.overlap.reviews.length < 2}>{t("Erst ab zwei abgeglichenen Reviews.")}</Why>
+        <button className="small" disabled={report.overlap.reviews.length < 2} onClick={() => saveFile("overlap")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
           </div>
           {report.overlap_svg && (
             <div className="report-file">
@@ -686,7 +687,8 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
               <strong>{t("Liste der Befunde")}</strong>
               <span className="muted">{t("CSV, je Befund eine Zeile mit Quelle, Belegzitat, Seite und Glaubwürdigkeit (U, C, NS)")}</span>
             </div>
-            <button className="small" disabled={report.findings.n_findings === 0} onClick={() => saveFile("findings")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
+            <Why when={report.findings.n_findings === 0}>{t("Noch keine abgeglichenen Befunde.")}</Why>
+        <button className="small" disabled={report.findings.n_findings === 0} onClick={() => saveFile("findings")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
           </div>
         </Group>
       )}

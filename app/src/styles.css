@@ -1423,3 +1423,6 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .group button.primary, .group .button.primary { background: var(--page); color: var(--ink); border-color: var(--ink); font-weight: 650; }
 .group button.primary:hover:not(:disabled), .group .button.primary:hover { opacity: 1; background: var(--hover); border-color: var(--ink); }
 .modal .group button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.done-file { font-weight: 650; font-size: var(--size-lead); overflow-wrap: anywhere; }
+.vocab-job .working { flex: 1 1 100%; }
+.done-file + .muted { margin-top: 8px; }

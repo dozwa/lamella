@@ -8,7 +8,7 @@ import { ask, open } from "@tauri-apps/plugin-dialog";
 
 import { api, errorText, ThesauriView, ThesaurusView, VocabConcept, VocabEntry, VocabFound, VocabIndex, VocabPick, VocabProgress, Adoption } from "./api";
 import { formatDateTime, formatNumber, language, t, tn } from "./i18n";
-import { Banner, Group, Icon, Modal, Pill } from "./ui";
+import { Banner, Group, Icon, Modal, Pill, Why, Working } from "./ui";
 
 const SKOS_FILTER = [{ name: "MeSH, SKOS", extensions: ["xml", "gz", "zip", "rdf", "owl", "ttl", "nt", "nq", "trig", "n3"] }];
 
@@ -148,12 +148,10 @@ function VocabCard({ entry, index, job, onDownload, onFile, onCancel, onRemove, 
 
 function JobLine({ job, onCancel }: { job: VocabProgress; onCancel: () => void }) {
   if (running(job)) {
-    const width = job.phase === "download" && job.total > 0 ? `${Math.min(100, (100 * job.done) / job.total)}%` : "100%";
+    const counted = job.phase === "download" && job.total > 0;
     return (
       <div className="vocab-job">
-        <div className={`progress-line${job.total > 0 ? "" : " indeterminate"}`}><span style={{ width }} /></div>
-        <span>{progressText(job)}</span>
-        <button className="small" onClick={onCancel}>{t("Abbrechen")}</button>
+        <Working done={counted ? job.done : undefined} total={counted ? job.total : undefined} count="" onStop={onCancel}>{progressText(job)}</Working>
       </div>
     );
   }
@@ -297,7 +295,8 @@ function Browse({ index, reviewId, warnAt, onBack, onAdopted }: { index: VocabIn
           )}
           <div className="vocab-actions">
             <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Vermerk zur Änderung (freiwillig)")} aria-label={t("Vermerk zur Änderung")} />
-            <button className="primary" disabled={!preview || preview.n_new + preview.n_updated === 0} onClick={() => void adopt()}>{t("Übernehmen")}</button>
+            <Why when={!preview || preview.n_new + preview.n_updated === 0}>{t("Wähle Begriffe, die noch nicht im Verzeichnis stehen.")}</Why>
+        <button className="primary" disabled={!preview || preview.n_new + preview.n_updated === 0} onClick={() => void adopt()}>{t("Übernehmen")}</button>
           </div>
         </Group>
       )}

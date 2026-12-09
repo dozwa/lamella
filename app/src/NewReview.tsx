@@ -7,7 +7,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, errorText, TemplateInfo } from "./api";
 import { t } from "./i18n";
 import { useRefreshSidebar } from "./shared";
-import { Banner, Group, Icon, PageHeader } from "./ui";
+import { Banner, Group, Icon, PageHeader, Why } from "./ui";
 
 export function NewReviewPage() {
   const navigate = useNavigate();
@@ -71,7 +71,7 @@ export function NewReviewPage() {
       )}
       <p className="muted">{t("Danach führt der Einrichtungsassistent durch Ablauf, Regeln, Team, Kriterien, Teilmengen, Suche und Import und Formulare. Jeder Schritt lässt sich überspringen und später nachholen.")}</p>
       <div className="sheet-actions">
-        {!title.trim() && <span className="why">{t("Gib zuerst einen Titel ein.")}</span>}
+        <Why when={!title.trim()}>{t("Gib zuerst einen Titel ein.")}</Why>
         <button className="primary" type="submit" disabled={busy || !title.trim()}>{t("Review anlegen und einrichten")}</button>
       </div>
     </form>

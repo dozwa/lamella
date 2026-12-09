@@ -13,7 +13,7 @@ import { AgreementInput, RulesGroup } from "./Rules";
 import { SearchTab } from "./Search";
 import { useRefreshSidebar } from "./shared";
 import { SUBSET_RULES } from "./Subsets";
-import { Banner, Group, Icon, PageHeader, Pill } from "./ui";
+import { Banner, Group, Icon, PageHeader, Pill, Why } from "./ui";
 
 type StepKey = "workflow" | "rules" | "team" | "criteria" | "subsets" | "search" | "forms" | "overview";
 
@@ -149,7 +149,8 @@ function WorkflowStep({ review, setup, run }: { review: ReviewDetail; setup: Set
         <div className="inline-form">
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Begründung der Änderung, erscheint im Bericht")} aria-label={t("Begründung")} />
           <button onClick={() => setRows(fresh())} disabled={changed.length === 0}>{t("Zurücksetzen")}</button>
-          <button className="primary" disabled={changed.length === 0 || note.trim() === ""} onClick={() => run(() => api.adjustStations(review.id, changed, note).then(() => undefined), t("Ablauf gespeichert."))}>
+          <Why when={changed.length > 0 && note.trim() === ""}>{t("Die Begründung fehlt.")}</Why>
+        <button className="primary" disabled={changed.length === 0 || note.trim() === ""} onClick={() => run(() => api.adjustStations(review.id, changed, note).then(() => undefined), t("Ablauf gespeichert."))}>
             {t("Ablauf speichern")}
           </button>
         </div>

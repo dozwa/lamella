@@ -7,7 +7,7 @@ import React, { useEffect, useState } from "react";
 import { api, Criterion, Suggestion } from "./api";
 import { DECISION_LABEL } from "./StagePages";
 import { t, tn } from "./i18n";
-import { Banner, Icon, Kbd, Modal, Working } from "./ui";
+import { Banner, Icon, Kbd, Modal, Working, Why } from "./ui";
 
 /** Was der Dialog gerade zeigt. `prompt` fehlt, wenn ein früherer Vorschlag noch einmal angesehen wird. */
 export type AiState =
@@ -96,7 +96,8 @@ export function AiDialog({ reviewId, state, model, reasons, required, busy, onAc
   const footer = open ? (
     <>
       <button disabled={busy} onClick={() => onDecline(suggestion)}>{t("Ablehnen")} <Kbd>esc</Kbd></button>
-      <button className="primary" disabled={busy || !canAccept} onClick={() => onAccept(suggestion)}>{t("Übernehmen")} <Kbd>↵</Kbd></button>
+      <Why when={!canAccept}>{t("Der Vorschlag nennt keinen gültigen Ausschlussgrund. Lehne ihn ab und entscheide selbst.")}</Why>
+        <button className="primary" disabled={busy || !canAccept} onClick={() => onAccept(suggestion)}>{t("Übernehmen")} <Kbd>↵</Kbd></button>
     </>
   ) : (
     <button onClick={onClose}>{t("Schließen")}</button>

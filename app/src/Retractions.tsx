@@ -1,13 +1,14 @@
 // Rückzüge und Korrekturen: die Quellen gegen Crossref abgleichen und über jeden Rückzug entscheiden.
 // Was geprüft ist, was offen bleibt und was ein Hinweis bedeutet, rechnet der Kern.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 
+import { requestId } from "./AiSuggestion";
 import { api, errorText, RetractionNotice, RetractionsView, ReviewDetail } from "./api";
 import { formatDate, formatNumber, t, tn } from "./i18n";
 import { inFolder } from "./settings";
-import { Banner, Group, Icon, Modal, Pill, Row, Working } from "./ui";
+import { Banner, Group, Icon, Modal, Pill, Row, Working, Why } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -64,6 +65,8 @@ function DecideDialog({ row, onClose, onSave }: { row: RetractionNotice; onClose
 
 /** Gruppe „Rückzüge und Korrekturen“ im Bereich der Quellen. */
 export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: Run }) {
+  // Kennung der laufenden Crossref-Prüfung, mit der sie sich anhalten lässt.
+  const request = useRef("");
   const [view, setView] = useState<RetractionsView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -79,9 +82,12 @@ export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: R
 
   async function check(scope: "included" | "all") {
     setBusy(scope);
-    await run(async () => summary(await api.checkRetractions(review.id, scope)));
+    request.current = requestId();
+    await run(async () => summary(await api.checkRetractions(review.id, scope, request.current)));
     setBusy("");
   }
+  // Anhalten gilt ab der nächsten Abfrage an Crossref; vermerkt wird dann nichts.
+  const stop = () => void api.aiCancel(request.current).catch(() => undefined);
 
   async function saveTable() {
     const path = await save({ defaultPath: await inFolder("export", t("rueckzuege.csv"), review.id), filters: [{ name: "CSV", extensions: ["csv"] }] });
@@ -100,8 +106,9 @@ export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: R
       action={
         <span className="ft-actions">
           {view.checks.length > 0 && <button className="small" onClick={saveTable}><Icon name="csv" size={13} /> {t("Tabelle speichern")}</button>}
-          {view.can_check && (busy === "all" ? <Working>{t("Fragt Crossref …")}</Working> : <button className="small" disabled={!!busy} onClick={() => check("all")}>{t("Alle Einträge prüfen")}</button>)}
-          {view.can_check && (busy === "included" ? <Working>{t("Fragt Crossref …")}</Working> : <button className="small primary" disabled={!!busy || view.n_included === 0} onClick={() => check("included")}><Icon name="shield" size={13} /> {t("Eingeschlossene prüfen")}</button>)}
+          {view.can_check && (busy === "all" ? <Working onStop={stop}>{t("Fragt Crossref …")}</Working> : <button className="small" disabled={!!busy} onClick={() => check("all")}>{t("Alle Einträge prüfen")}</button>)}
+          <Why when={view.can_check && view.n_included === 0}>{t("Noch keine eingeschlossenen Quellen.")}</Why>
+        {view.can_check && (busy === "included" ? <Working onStop={stop}>{t("Fragt Crossref …")}</Working> : <button className="small primary" disabled={!!busy || view.n_included === 0} onClick={() => check("included")}><Icon name="shield" size={13} /> {t("Eingeschlossene prüfen")}</button>)}
         </span>
       }
     >

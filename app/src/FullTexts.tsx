@@ -13,7 +13,7 @@ import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
 import { useScreeningLayout } from "./settings";
 import { usePdfTerms, useThesaurus } from "./Thesaurus";
-import { Banner, Empty, Group, Icon, Pill, Segmented, Stat, Working } from "./ui";
+import { Banner, Empty, Group, Icon, Pill, Segmented, Stat, Working, Why } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 type Filter = "open" | "retrieved" | "unavailable" | "all";
@@ -85,7 +85,8 @@ function Suggestions<T extends { record_id: string }>({ items, describe, onConfi
     <div className="ft-confirm">
       <span className="muted">{t("Unsichere Vorschläge sind nicht angehakt. Nichts gilt, bevor du bestätigst.")}</span>
       <button onClick={onDismiss}>{t("Verwerfen")}</button>
-      <button className="primary" disabled={chosen.length === 0} onClick={() => onConfirm(chosen)}>{t("{n} bestätigen", { n: chosen.length })}</button>
+      <Why when={chosen.length === 0}>{t("Hake mindestens einen Vorschlag an.")}</Why>
+        <button className="primary" disabled={chosen.length === 0} onClick={() => onConfirm(chosen)}>{t("{n} bestätigen", { n: chosen.length })}</button>
     </div>
   );
   return (
