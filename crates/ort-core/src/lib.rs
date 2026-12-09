@@ -46,6 +46,7 @@ pub mod publication;
 pub mod registration;
 pub mod report;
 pub mod search;
+pub mod sensitivity;
 pub mod service;
 pub mod settings;
 pub mod setup;

@@ -729,7 +729,7 @@ impl StageState {
     }
 
     /// Entscheidung einer Stimme nach der Maybe-Regel der Stufe.
-    fn mapped(&self, vote: &VoteInfo) -> String {
+    pub(crate) fn mapped(&self, vote: &VoteInfo) -> String {
         match (vote.decision.as_str(), self.config.maybe_as.as_deref()) {
             ("maybe", Some(to)) => to.to_string(),
             (d, _) => d.to_string(),

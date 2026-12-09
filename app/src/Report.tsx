@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 
-import { AiEvaluation, api, canManage, Checklist, errorText, Estimate, FlowLevel, Protocol, Rate, Report, ReportFileKind, ReviewDetail, term } from "./api";
+import { AiEvaluation, api, canManage, Checklist, errorText, Estimate, FlowLevel, Protocol, Rate, Report, ReportFileKind, ReviewDetail, StationSensitivity, term } from "./api";
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { capital, formatDate, formatNumber, formatPercent, Key, outputLanguage, t, tIn, tn } from "./i18n";
 import { today } from "./Search";
@@ -29,6 +29,7 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   appraisal_traffic: { name: "bewertung-ampel.svg", type: "SVG", extension: "svg" },
   appraisal_domains: { name: "bewertung-domaenen.svg", type: "SVG", extension: "svg" },
   ai_evaluation: { name: "ki-auswertung.csv", type: "CSV", extension: "csv" },
+  sensitivity: { name: "sensitivitaet.csv", type: "CSV", extension: "csv" },
   overlap: { name: "ueberschneidung.csv", type: "CSV", extension: "csv" },
   overlap_matrix: { name: "ueberschneidung.svg", type: "SVG", extension: "svg" },
   findings: { name: "befunde.csv", type: "CSV", extension: "csv" },
@@ -248,6 +249,52 @@ function EstimateCell({ e }: { e: Estimate }) {
 }
 
 /** KI-Vorschläge gemessen an den Entscheidungen der Menschen: Screening je Station und Modell, Extraktion je Feld. */
+/** Was-wäre-wenn der Auswahlregeln: je Station, was andere Lesarten der Stimmen entschieden hätten. */
+function SensitivityGroup({ stations, onSave }: { stations: StationSensitivity[]; onSave: () => void }) {
+  return (
+    <Group
+      title={t("Sensitivität der Auswahlregel")}
+      action={<button className="small" onClick={onSave}><Icon name="csv" size={13} /> {t("Speichern")}</button>}
+      footer={t("Nachgerechnet aus den Einzelstimmen, für Einträge mit Entscheidung und mindestens zwei Stimmen. Zu Einträgen, die unter einer anderen Regel weitergekommen wären, gibt es in späteren Stationen keine Stimmen; eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten. Verblindete Stufen fehlen.")}
+    >
+      {stations.map((s) => (
+        <table className="table ai-evaluation" key={s.station}>
+          <thead>
+            <tr>
+              <th>
+                {s.label}
+                <div className="muted small-text">
+                  {t("{n} verglichen, {included} eingeschlossen", { n: s.n_compared, included: s.n_included })}
+                </div>
+              </th>
+              <th>{t("Eingeschlossen")}</th><th>{t("Zusätzlich ein")}</th><th>{t("Zusätzlich aus")}</th>
+              <th title={t("Einträge, die diese Lesart ausgeschlossen hätte und die am Ende des Reviews eingeschlossen sind.")}>{t("Davon am Ende eingeschlossen")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.scenarios.map((x) => (
+              <tr key={x.key}>
+                <td>{x.label}</td><td>{x.n_include}</td>
+                <td>{x.to_include > 0 ? `+${x.to_include}` : "0"}</td>
+                <td>{x.to_exclude > 0 ? `−${x.to_exclude}` : "0"}</td>
+                <td>{x.to_exclude > 0 ? x.lost : "–"}</td>
+              </tr>
+            ))}
+            <tr>
+              <td colSpan={5} className="muted small-text" style={{ whiteSpace: "normal" }}>
+                {t("Uneinige Stimmen: {n}. Entschieden für den Einschluss: {inc}, für den Ausschluss: {exc} (Diskussion {d}, dritte Person {third}, Leitung {lead}, Regel der Stufe {rule}).", {
+                  n: s.conflicts.n, inc: s.conflicts.to_include, exc: s.conflicts.to_exclude, d: s.conflicts.discussion,
+                  third: s.conflicts.third_person, lead: s.conflicts.lead, rule: s.conflicts.by_rule,
+                })}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      ))}
+    </Group>
+  );
+}
+
 function AiEvaluationGroup({ evaluation, onSave }: { evaluation: AiEvaluation; onSave: () => void }) {
   return (
     <Group
@@ -641,6 +688,10 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
       {(report.ai_evaluation.screening.length > 0 || report.ai_evaluation.extraction.length > 0) && (
         <AiEvaluationGroup evaluation={report.ai_evaluation} onSave={() => saveFile("ai_evaluation")} />
+      )}
+
+      {report.sensitivity.length > 0 && (
+        <SensitivityGroup stations={report.sensitivity} onSave={() => saveFile("sensitivity")} />
       )}
 
       <ProtocolGroup

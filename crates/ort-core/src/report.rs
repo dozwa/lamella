@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 18] = [
+pub const REPORT_FILES: [(&str, &str); 19] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -47,6 +47,7 @@ pub const REPORT_FILES: [(&str, &str); 18] = [
     ("appraisal_traffic", "bewertung-ampel.svg"),
     ("appraisal_domains", "bewertung-domaenen.svg"),
     ("ai_evaluation", "ki-auswertung.csv"),
+    ("sensitivity", "sensitivitaet.csv"),
     ("overlap", "ueberschneidung.csv"),
     ("overlap_matrix", "ueberschneidung.svg"),
     ("findings", "befunde.csv"),
@@ -254,6 +255,8 @@ pub struct Report {
     pub appraisal_domains_svg: Option<String>,
     /// KI-Vorschläge gemessen an den Entscheidungen der Menschen; leer ohne Vorschläge.
     pub ai_evaluation: crate::ai_eval::AiEvaluation,
+    /// Was-wäre-wenn der Auswahlregeln je Screening-Station; leer, solange sich nichts vergleichen lässt.
+    pub sensitivity: Vec<crate::sensitivity::StationSensitivity>,
     /// Überschneidung der Primärstudien (Umbrella Review); fehlt ohne Abschnitt mit Primärstudien.
     pub overlap: Option<crate::synthesis::Overlap>,
     pub overlap_svg: Option<String>,
@@ -386,6 +389,64 @@ fn synthesis_text(view: Option<&crate::forms::FormStageView>, sources: &str) -> 
             i18n::text("befunde.csv")
         ));
     }
+    out
+}
+
+/// Die Screening-Stationen mit ihren Stufen, wie der Methodentext sie gliedert: je Station alle Runden,
+/// bei freien Runden je Stufe. Stichproben wie der Pilot gehören nicht dazu.
+fn screening_groups(data: &Data) -> Vec<(String, String, Vec<&StageState>)> {
+    let mut out = Vec::new();
+    for station in data.workflow.template.stations.iter().filter(|s| s.kind == "screening" && !is_sample(s)) {
+        let own = stages_of(&data.workflow, &data.stages, station);
+        match station.free_rounds {
+            true => out.extend(own.iter().map(|s| (s.config.id.to_string(), i18n::text(&s.config.name), vec![*s]))),
+            false if !own.is_empty() => out.push((station.key.clone(), i18n::text(&station.label), own)),
+            false => {}
+        }
+    }
+    out
+}
+
+/// Was-wäre-wenn der Auswahlregeln je Screening-Station (`sensitivity`).
+fn sensitivity(data: &Data) -> Vec<crate::sensitivity::StationSensitivity> {
+    let included: BTreeSet<String> = data.included.iter().map(Uuid::to_string).collect();
+    screening_groups(data)
+        .into_iter()
+        .filter_map(|(key, label, stages)| crate::sensitivity::station(&key, &label, &stages, &included))
+        .collect()
+}
+
+/// Absatz im Methodentext zu einer Station; leer, solange sich nichts vergleichen lässt.
+fn sensitivity_text(data: &Data, s: &crate::sensitivity::StationSensitivity) -> String {
+    let mut out = tr!(
+        "\nSensitivität der Auswahlregel: Für {} mit mindestens zwei Stimmen wurde aus den Einzelstimmen nachgerechnet, wie andere Regeln entschieden hätten; tatsächlich eingeschlossen wurden davon {}. ",
+        count(s.n_compared, &data.flow.record_term, &data.flow.records_term),
+        s.n_included
+    );
+    for scenario in &s.scenarios {
+        out.push_str(&tr!(
+            "{}: {} zusätzlich eingeschlossen, {} zusätzlich ausgeschlossen (davon am Ende des Reviews eingeschlossen: {}). ",
+            scenario.label,
+            scenario.to_include,
+            scenario.to_exclude,
+            scenario.lost
+        ));
+    }
+    let c = &s.conflicts;
+    out.push_str(&tr!(
+        "Uneinig waren die Stimmen bei {}; entschieden wurde {}-mal für den Einschluss und {}-mal für den Ausschluss (Diskussion {}, dritte Person {}, Leitung {}, Regel der Stufe {}). ",
+        c.n,
+        c.to_include,
+        c.to_exclude,
+        c.discussion,
+        c.third_person,
+        c.lead,
+        c.by_rule
+    ));
+    out.push_str(&tr!(
+        "Zu Einträgen, die unter einer anderen Regel weitergekommen wären, gibt es in späteren Stationen keine Stimmen; eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten. Die Einträge stehen in {}.\n",
+        i18n::text("sensitivitaet.csv")
+    ));
     out
 }
 
@@ -726,6 +787,7 @@ impl Review {
             appraisal_svg: self.appraisal_file(&data, "appraisal_traffic").ok(),
             appraisal_domains_svg: self.appraisal_file(&data, "appraisal_domains").ok(),
             ai_evaluation: ai_evaluation(&data, &charting),
+            sensitivity: sensitivity(&data),
             overlap_svg: overlap.as_ref().filter(|o| o.reviews.len() >= 2).map(|o| o.svg()),
             overlap,
             findings: findings.as_deref().map(crate::synthesis::finding_counts),
@@ -914,6 +976,20 @@ impl Review {
                     .filter(|r| !r.is_empty())
                     .ok_or_else(|| invalid(tr!("Es gibt noch keine abgeglichenen Befunde.")))?;
                 crate::synthesis::findings_csv(&rows)
+            }
+            "sensitivity" => {
+                let stations = sensitivity(&data);
+                if stations.is_empty() {
+                    return Err(invalid(tr!(
+                        "Es gibt noch keine entschiedenen Einträge mit mindestens zwei Stimmen außerhalb verblindeter Stufen."
+                    )));
+                }
+                let mut titles = BTreeMap::new();
+                for r in self.store.records_where("", &[])? {
+                    let year = r.year.map(|y| y.to_string()).unwrap_or_default();
+                    titles.insert(r.id.to_string(), (r.authors.clone(), year, r.title.clone()));
+                }
+                crate::sensitivity::csv(&stations, &titles)
             }
             "ai_evaluation" => {
                 let evaluation = ai_evaluation(&data, &self.charting(&data));
@@ -1215,6 +1291,12 @@ impl Review {
                     .iter()
                     .find(|l| l.key == station.key || group.first().is_some_and(|s| l.key == s.config.id.to_string()));
                 out.push_str(&self.station_text(data, station, &label, &group, level, &mut limitations));
+                if !is_sample(station) {
+                    let included: BTreeSet<String> = data.included.iter().map(Uuid::to_string).collect();
+                    if let Some(s) = crate::sensitivity::station(&station.key, &label, &group, &included) {
+                        out.push_str(&sensitivity_text(data, &s));
+                    }
+                }
                 out.push_str(&subsets_text(&group, records));
             }
         }

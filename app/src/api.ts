@@ -1359,6 +1359,8 @@ export interface Report {
   appraisal_domains_svg: string | null;
   /** KI-Vorschläge gemessen an den Entscheidungen der Menschen; leer ohne Vorschläge außerhalb verblindeter Stufen. */
   ai_evaluation: AiEvaluation;
+  /** Was-wäre-wenn der Auswahlregeln je Screening-Station; leer, solange sich nichts vergleichen lässt. */
+  sensitivity: StationSensitivity[];
   /** Überschneidung der Primärstudien (Umbrella Review); fehlt ohne Abschnitt mit Primärstudien. */
   overlap: Overlap | null;
   /** CCA je Paar als SVG; fehlt unter zwei Reviews. */
@@ -1422,6 +1424,43 @@ export interface ExtractionEval {
 }
 
 export interface AiEvaluation { screening: ScreeningEval[]; extraction: ExtractionEval[] }
+
+/** Eine Lesart der Stimmen (`liberal`, `strict`, `first`, `second`) gegen die tatsächliche Auswahl. */
+export interface SensitivityScenario {
+  key: string;
+  label: string;
+  n_include: number;
+  n_exclude: number;
+  /** Tatsächlich ausgeschlossen, in dieser Lesart eingeschlossen. */
+  to_include: number;
+  /** Tatsächlich eingeschlossen, in dieser Lesart ausgeschlossen. */
+  to_exclude: number;
+  /** Von `to_exclude`: am Ende des Reviews eingeschlossen. */
+  lost: number;
+}
+
+export interface SensitivityConflicts {
+  n: number;
+  to_include: number;
+  to_exclude: number;
+  by_rule: number;
+  discussion: number;
+  third_person: number;
+  lead: number;
+  overruled: number;
+}
+
+export interface StationSensitivity {
+  station: string;
+  label: string;
+  rules: string[];
+  n_decided: number;
+  /** Mit mindestens zwei Stimmen; nur sie lassen sich vergleichen. */
+  n_compared: number;
+  n_included: number;
+  conflicts: SensitivityConflicts;
+  scenarios: SensitivityScenario[];
+}
 
 export interface Registration {
   /** JJJJ-MM-TT */
@@ -1697,7 +1736,7 @@ export function showValue(value: FormValue | undefined): string {
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "overlap" | "overlap_matrix" | "findings";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings";
 
 export interface Demo {
   key: string;

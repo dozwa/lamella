@@ -74,6 +74,16 @@ function reportExtras(jbi: boolean) {
     },
     overlap_svg: null,
     findings: { n_sources: 3, n_findings: 12, by_level: [5, 6, 1], unrated: 0 },
+    sensitivity: [{
+      station: "title_abstract", label: "Titel/Abstract", rules: ["unanimous"], n_decided: 412, n_compared: 412, n_included: 96,
+      conflicts: { n: 58, to_include: 31, to_exclude: 27, by_rule: 0, discussion: 49, third_person: 9, lead: 0, overruled: 0 },
+      scenarios: [
+        { key: "liberal", label: "Liberale Regel (ein Einschluss genügt)", n_include: 123, n_exclude: 289, to_include: 27, to_exclude: 0, lost: 0 },
+        { key: "strict", label: "Alle müssen einschließen (jeder Konflikt ein Ausschluss)", n_include: 65, n_exclude: 347, to_include: 0, to_exclude: 31, lost: 6 },
+        { key: "first", label: "Nur die erste Stimme", n_include: 94, n_exclude: 318, to_include: 12, to_exclude: 14, lost: 3 },
+        { key: "second", label: "Nur die zweite Stimme", n_include: 99, n_exclude: 313, to_include: 15, to_exclude: 12, lost: 2 },
+      ],
+    }],
     ai_evaluation: {
       screening: [{
         station: "title_abstract", label: "Titel/Abstract", model: "llama3", n_suggestions: 42, n_open: 4, n_unrated: 2,

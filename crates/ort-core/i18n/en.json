@@ -1475,6 +1475,7 @@
   "1 Formular fehlt": "1 form missing",
   "\nKI-Unterstützung: Eine KI schlug aus dem Volltext Werte für die Felder des Formulars vor (Modell: {}). Vorschläge eingeholt: {}, vorgeschlagene Werte: {}, davon übernommen: {}, nach der Übernahme geändert: {}. Jeden übernommenen Wert wählte eine Person aus; er zählt als ihre Angabe und geht wie jede andere in den Abgleich. Die Zahlen je Feld stehen in {}.\n": "\nAI support: An AI suggested values for the fields of the form from the full text (model: {}). Suggestions requested: {}, values suggested: {}, of which accepted: {}, changed after acceptance: {}. Every accepted value was chosen by a person; it counts as that person's entry and is compared like any other. The figures per field are in {}.\n",
   "ki-auswertung.csv": "ai-evaluation.csv",
+  "sensitivitaet.csv": "sensitivity.csv",
   "Es gibt noch keine KI-Vorschläge außerhalb verblindeter Stufen.": "There are no AI suggestions outside blinded stages yet.",
   "{} (95-%-KI {}–{}; {} von {})": "{} (95% CI {}–{}; {} of {})",
   "nicht bestimmbar (keine Fälle)": "not determinable (no cases)",
@@ -1732,5 +1733,14 @@
   "  [genannt und gefunden]": "  [stated and found]",
   "{} Ereignisse": "{} events",
   "Ergebnis: Die Review-Datei ist in Ordnung.\n": "Result: The review file is in order.\n",
-  "Ergebnis: Die Review-Datei besteht die Prüfung nicht.\n": "Result: The review file does not pass the check.\n"
+  "Ergebnis: Die Review-Datei besteht die Prüfung nicht.\n": "Result: The review file does not pass the check.\n",
+  "Liberale Regel (ein Einschluss genügt)": "Liberal rule (one inclusion is enough)",
+  "Alle müssen einschließen (jeder Konflikt ein Ausschluss)": "Everyone must include (every conflict an exclusion)",
+  "Nur die erste Stimme": "First vote only",
+  "Nur die zweite Stimme": "Second vote only",
+  "\nSensitivität der Auswahlregel: Für {} mit mindestens zwei Stimmen wurde aus den Einzelstimmen nachgerechnet, wie andere Regeln entschieden hätten; tatsächlich eingeschlossen wurden davon {}. ": "\nSensitivity of the decision rule: For {} with at least two votes, the single votes were used to recompute what other rules would have decided; {} of them were actually included. ",
+  "{}: {} zusätzlich eingeschlossen, {} zusätzlich ausgeschlossen (davon am Ende des Reviews eingeschlossen: {}). ": "{}: {} additionally included, {} additionally excluded (of these included at the end of the review: {}). ",
+  "Uneinig waren die Stimmen bei {}; entschieden wurde {}-mal für den Einschluss und {}-mal für den Ausschluss (Diskussion {}, dritte Person {}, Leitung {}, Regel der Stufe {}). ": "The votes disagreed on {}; the decision was inclusion {} times and exclusion {} times (discussion {}, third person {}, lead {}, rule of the stage {}). ",
+  "Zu Einträgen, die unter einer anderen Regel weitergekommen wären, gibt es in späteren Stationen keine Stimmen; eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten. Die Einträge stehen in {}.\n": "For records that would have moved on under another rule there are no votes in later stations; an estimate of missed records cannot be derived from this. The records are listed in {}.\n",
+  "Es gibt noch keine entschiedenen Einträge mit mindestens zwei Stimmen außerhalb verblindeter Stufen.": "There are no decided records with at least two votes outside blinded stages yet."
 }

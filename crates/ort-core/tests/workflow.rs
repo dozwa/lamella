@@ -768,6 +768,78 @@ fn an_ai_screening_from_outside_only_adds_records_for_a_second_person() {
     assert!(methods.contains("Nur über das Sprachmodell kamen davon 1 hinzu."), "{methods}");
 }
 
+/// Was-wäre-wenn der Auswahlregeln (#10): aus den Einzelstimmen, nie aus einer verblindeten Stufe.
+#[test]
+fn sensitivity_shows_what_other_rules_would_have_decided() {
+    let t = Team::with_template(Some("free"));
+    let stage = open(&t, "screening", |p| {
+        p.conflict_rule = Some("discussion_third".into());
+        p.blind = true;
+    });
+    assert!(stage.blind_active);
+    vote_all(
+        &t,
+        &stage.id,
+        &["include", "include", "exclude", "exclude"],
+        &["exclude", "include", "exclude", "include"],
+    );
+    // Verblindet gibt es nichts zu sehen.
+    assert!(t.owner.report().unwrap().sensitivity.is_empty());
+    assert!(matches!(t.owner.report_file("sensitivity"), Err(Error::Invalid(_))));
+    assert!(!t.owner.report().unwrap().methods.contains("Sensitivität der Auswahlregel"));
+
+    // Entblindet zählen nur entschiedene Einträge; die beiden Konflikte sind noch offen.
+    t.owner.unblind_stage(&stage.id).unwrap();
+    let records = order(&t, &stage.id);
+    let open_conflicts = t.owner.report().unwrap().sensitivity;
+    assert_eq!((open_conflicts[0].n_decided, open_conflicts[0].n_compared, open_conflicts[0].conflicts.n), (2, 2, 0));
+    assert!(open_conflicts[0].scenarios.iter().all(|s| (s.to_include, s.to_exclude) == (0, 0)));
+
+    // Ein Konflikt im Gespräch zum Einschluss, einer durch die dritte Person zum Ausschluss.
+    send_package(&t.owner, &t.r1);
+    t.r1.record_consensus(&stage.id, &records[0], "include", "", None, &[], "").unwrap();
+    send_return(&t.r1, &t.owner);
+    t.owner.record_consensus(&stage.id, &records[3], "exclude", "", None, &[], "").unwrap();
+
+    let report = t.owner.report().unwrap();
+    let s = &report.sensitivity[0];
+    assert_eq!((s.n_decided, s.n_compared, s.n_included), (4, 4, 2));
+    assert_eq!(s.rules, ["unanimous"]);
+    let c = &s.conflicts;
+    assert_eq!((c.n, c.to_include, c.to_exclude), (2, 1, 1));
+    assert_eq!((c.discussion, c.third_person, c.lead, c.by_rule, c.overruled), (1, 1, 0, 0, 0));
+    let scenario = |key: &str| {
+        let x = s.scenarios.iter().find(|x| x.key == key).unwrap();
+        (x.n_include, x.to_include, x.to_exclude, x.lost)
+    };
+    assert_eq!(scenario("liberal"), (3, 1, 0, 0));
+    assert_eq!(scenario("strict"), (1, 0, 1, 1), "der geklärte Einschluss ginge verloren");
+    assert_eq!(scenario("first"), (2, 0, 0, 0));
+    assert_eq!(scenario("second"), (2, 1, 1, 1));
+    let row = s.rows.iter().find(|r| r.record_id == records[0]).unwrap();
+    assert_eq!((row.votes.join("|").as_str(), row.actual.as_str()), ("include|exclude", "include"));
+    assert_eq!((row.method.as_deref(), row.changed()), (Some("discussion"), vec!["strict", "second"]));
+
+    let csv = t.owner.report_file("sensitivity").unwrap().content;
+    assert!(csv.starts_with("station,record_id,authors,year,title,votes,decision,decided_by,liberal,strict,first,second,changed_under,conflict\n"));
+    assert_eq!(csv.lines().count(), 5);
+    let line = csv.lines().find(|l| l.contains(&records[3])).unwrap();
+    assert!(
+        line.ends_with(",exclude|include,exclude,third_person,include,exclude,exclude,include,liberal|second,1"),
+        "{line}"
+    );
+    for part in [
+        "Sensitivität der Auswahlregel: Für 4 Einträge mit mindestens zwei Stimmen",
+        "tatsächlich eingeschlossen wurden davon 2.",
+        "Liberale Regel (ein Einschluss genügt): 1 zusätzlich eingeschlossen, 0 zusätzlich ausgeschlossen",
+        "Alle müssen einschließen (jeder Konflikt ein Ausschluss): 0 zusätzlich eingeschlossen, 1 zusätzlich ausgeschlossen (davon am Ende des Reviews eingeschlossen: 1).",
+        "Uneinig waren die Stimmen bei 2; entschieden wurde 1-mal für den Einschluss und 1-mal für den Ausschluss (Diskussion 1, dritte Person 1, Leitung 0, Regel der Stufe 0).",
+        "eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten",
+    ] {
+        assert!(report.methods.contains(part), "{part} fehlt in:\n{}", report.methods);
+    }
+}
+
 #[test]
 fn discussion_first_then_a_third_person_is_counted_apart() {
     let t = Team::with_template(Some("free"));

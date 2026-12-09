@@ -615,6 +615,25 @@ stehen immer da, auch bei wenigen Fällen; das Intervall zeigt die Unsicherheit.
 vorgeschlagen, übernommen, danach geändert. Ausgabe im Bericht (Gruppe „KI-Auswertung“), im Methodentext und
 als `ki-auswertung.csv`; nie für eine verblindete Stufe.
 
+## Was-wäre-wenn-Analyse der Auswahlregeln (#10)
+
+Stand 09.12.2026 umgesetzt, als reine Projektion (`sensitivity.rs`) ohne neues Ereignis.
+
+- Je Screening-Station (ohne Stichproben wie den Pilot, je Eintrag die letzte Runde) für Einträge mit finaler
+  Entscheidung und mindestens zwei Stimmen: was vier Lesarten derselben Stimmen entschieden hätten. Liberal (ein
+  Einschluss genügt), alle müssen einschließen (jeder Konflikt ein Ausschluss), nur die erste Stimme, nur die
+  zweite Stimme. Je Lesart: zusätzlich eingeschlossen, zusätzlich ausgeschlossen.
+- Konfliktlösung: Zahl der uneinigen Stimmen, entschieden zum Einschluss oder Ausschluss, nach Weg (Diskussion,
+  dritte Person, Leitung, Regel der Stufe).
+- Ausgabe: Gruppe im Bericht, `sensitivitaet.csv` mit einer Zeile je Eintrag, Absatz je Station im Methodentext.
+  Nie für eine verblindete Stufe.
+- Entschieden zur Frage der Folgestufen: Es wird nichts fortgeschrieben. Ein Eintrag, der unter einer anderen
+  Regel weitergekommen wäre, hat dort keine Stimmen. Belastbar ist nur die andere Richtung, und die steht da:
+  wie viele der Einträge, die eine Lesart ausgeschlossen hätte, am Ende des Reviews eingeschlossen sind.
+- Entschieden zur Schätzung übersehener Einträge: Die App leitet keine ab. Die Stimmen sagen nichts über
+  Einträge, die alle ausgeschlossen haben; der Methodentext sagt das ausdrücklich.
+- „Erste“ und „zweite“ Stimme folgen der Reihenfolge der Stimmen je Eintrag, nicht einer festen Person.
+
 ## Prüfwerkzeug für Review-Dateien (#3)
 
 Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschieden:
