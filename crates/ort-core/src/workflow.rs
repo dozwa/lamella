@@ -45,8 +45,9 @@ const FORM_CHECKS: [&str; 4] = ["form_confirmed", "all_extracted", "no_open_diff
 const BUILT_TOOLS: [&str; 6] = ["protocol", "search", "import", "fulltext", "citation", "bundling"];
 pub const WORKFLOW_TYPES: [&str; 3] = ["WorkflowVersionPublished", "GateEvaluated", "GateOverridden"];
 
-const BUILTIN: [&str; 4] = [
+const BUILTIN: [&str; 5] = [
     include_str!("../templates/jbi_scoping.json"),
+    include_str!("../templates/systematic_review.json"),
     include_str!("../templates/rapid_review.json"),
     include_str!("../templates/state_of_the_art.json"),
     include_str!("../templates/free.json"),
@@ -979,7 +980,7 @@ mod tests {
         let templates = builtin_templates();
         assert_eq!(
             templates.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(),
-            ["jbi_scoping", "rapid_review", "state_of_the_art", "free"]
+            ["jbi_scoping", "systematic_review", "rapid_review", "state_of_the_art", "free"]
         );
         let jbi = &templates[0];
         assert_eq!(jbi.stations.len(), 12);
@@ -989,13 +990,21 @@ mod tests {
         assert!(!jbi.rules_for(pilot).decision_rule.editable);
         assert!(jbi.rules_for(jbi.station("title_abstract").unwrap()).decision_rule.editable);
         // Der Rapid Review kürzt ab, aber nicht im Pilot: Dort bleiben zwei unabhängige Stimmen.
-        let rapid = &templates[1];
+        // Der Systematic Review bleibt überall doppelt und berichtet nach PRISMA 2020.
+        let systematic = &templates[1];
+        assert_eq!(
+            (systematic.rules.decision_rule.value.as_str(), systematic.rules.decision_rule.editable),
+            ("unanimous", false)
+        );
+        assert_eq!(systematic.station("appraisal").unwrap().form.as_deref(), Some("appraisal"));
+        assert_eq!(systematic.report.get("checklist").and_then(Value::as_str), Some("PRISMA 2020"));
+        let rapid = &templates[2];
         assert_eq!(rapid.rules.decision_rule.value, "single_verified");
         let pilot = rapid.station("pilot_title_abstract").unwrap();
         let rules = rapid.rules_for(pilot);
         assert_eq!((rules.decision_rule.value.as_str(), rules.decision_rule.editable), ("unanimous", false));
         assert_eq!((rules.min_reviewers.value, rules.blind.value, pilot.gate[0].percent), (2, true, Some(80)));
-        for free in &templates[2..] {
+        for free in &templates[3..] {
             assert!(free.stations.iter().all(|s| s.gate.is_empty()), "{} sperrt nichts", free.key);
             assert_eq!(free.rules.min_reviewers.value, 1);
         }

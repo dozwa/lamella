@@ -1,0 +1,432 @@
+{
+  "key": "systematic_review",
+  "name": "Systematic Review",
+  "review_type": "systematic",
+  "description": "Ablauf nach dem Cochrane Handbook und PRISMA 2020 ohne Meta-Analyse: Pilot mit mindestens 80 % Übereinstimmung, zwei unabhängige verblindete Stimmen, Volltext mit Hauptgrund, Extraktion und Bewertung des Verzerrungsrisikos doppelt, Bericht nach PRISMA 2020.",
+  "terms": {
+    "record": "Eintrag",
+    "records": "Einträge",
+    "source": "Studie",
+    "sources": "Studien",
+    "extraction": "Datenextraktion"
+  },
+  "criteria_schema": [
+    {
+      "key": "population",
+      "label": "Population"
+    },
+    {
+      "key": "intervention",
+      "label": "Intervention"
+    },
+    {
+      "key": "comparator",
+      "label": "Vergleich"
+    },
+    {
+      "key": "outcome",
+      "label": "Endpunkte"
+    },
+    {
+      "key": "study_design",
+      "label": "Studiendesign"
+    },
+    {
+      "key": "limits",
+      "label": "Einschränkungen"
+    }
+  ],
+  "source_types": [
+    {
+      "key": "rct",
+      "label": "Randomisierte kontrollierte Studie"
+    },
+    {
+      "key": "nrsi",
+      "label": "Nicht randomisierte Interventionsstudie"
+    },
+    {
+      "key": "cohort",
+      "label": "Kohortenstudie"
+    },
+    {
+      "key": "case_control",
+      "label": "Fall-Kontroll-Studie"
+    },
+    {
+      "key": "cross_sectional",
+      "label": "Querschnittstudie"
+    },
+    {
+      "key": "qualitative",
+      "label": "Qualitative Studie"
+    },
+    {
+      "key": "other",
+      "label": "Sonstiges"
+    }
+  ],
+  "rules": {
+    "decision_rule": {
+      "value": "unanimous",
+      "editable": false
+    },
+    "min_reviewers": {
+      "value": 2,
+      "editable": true
+    },
+    "maybe_as": {
+      "value": "include",
+      "editable": true
+    },
+    "conflict_rule": {
+      "value": "discussion",
+      "editable": true
+    },
+    "blind": {
+      "value": true,
+      "editable": true
+    }
+  },
+  "stations": [
+    {
+      "key": "protocol",
+      "kind": "setup",
+      "label": "Protokoll und Team",
+      "description": "Protokoll mit Kriterien veröffentlichen, registrieren und das Team zusammenstellen.",
+      "tool": "protocol",
+      "gate": [
+        {
+          "check": "criteria_published"
+        },
+        {
+          "check": "min_writers",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "key": "search",
+      "kind": "setup",
+      "label": "Suche",
+      "description": "Je Datenbank und Register eine Suchversion mit Suchstring, Datum und Grenzen festhalten.",
+      "tool": "search",
+      "gate": [
+        {
+          "check": "search_documented"
+        }
+      ]
+    },
+    {
+      "key": "import",
+      "kind": "setup",
+      "label": "Import und Dubletten",
+      "description": "Treffer je Suche einlesen. Gleiche Einträge werden erkannt, mögliche Dubletten einzeln entschieden.",
+      "tool": "import",
+      "gate": [
+        {
+          "check": "records_imported"
+        },
+        {
+          "check": "no_unresolved_duplicates"
+        }
+      ]
+    },
+    {
+      "key": "pilot_title_abstract",
+      "kind": "screening",
+      "label": "Pilot Titel/Abstract",
+      "description": "Mindestens zwei Personen bewerten unabhängig dieselbe Zufallsstichprobe. Weiter geht es ab 80 % Übereinstimmung; sonst Kriterien schärfen und eine neue Runde öffnen.",
+      "input": {
+        "scope": "sample",
+        "sample_size": 50
+      },
+      "rules": {
+        "decision_rule": {
+          "value": "unanimous",
+          "editable": false
+        }
+      },
+      "gate": [
+        {
+          "check": "agreement_min",
+          "percent": 80
+        }
+      ]
+    },
+    {
+      "key": "title_abstract",
+      "kind": "screening",
+      "label": "Titel/Abstract",
+      "description": "Alle Einträge ohne Dubletten, zwei unabhängige Stimmen, danach Klärung der Abweichungen.",
+      "input": {
+        "scope": "all"
+      },
+      "gate": [
+        {
+          "check": "all_decided"
+        },
+        {
+          "check": "no_open_conflicts"
+        }
+      ]
+    },
+    {
+      "key": "fulltext_retrieval",
+      "kind": "setup",
+      "label": "Berichte beschaffen",
+      "description": "Jeder eingeschlossene Eintrag ist als Volltext beschafft oder mit Grund nicht beschaffbar.",
+      "tool": "fulltext",
+      "gate": [
+        {
+          "check": "all_fulltext_status"
+        }
+      ]
+    },
+    {
+      "key": "fulltext",
+      "kind": "screening",
+      "label": "Volltext-Screening",
+      "description": "Berichte mit beschafftem Volltext auf Eignung prüfen, danach Klärung. Jeder Ausschluss braucht genau einen Hauptgrund. Später beschaffte Volltexte laufen als weitere Runde.",
+      "input": {
+        "scope": "from_station",
+        "station": "title_abstract"
+      },
+      "reason_required": true,
+      "requires_fulltext": true,
+      "gate": [
+        {
+          "check": "all_decided"
+        },
+        {
+          "check": "no_open_conflicts"
+        }
+      ]
+    },
+    {
+      "key": "citation_search",
+      "kind": "setup",
+      "label": "Zitationssuche",
+      "description": "Referenzlisten und zitierende Arbeiten der eingeschlossenen Studien durchsehen. Die Suche wird wie jede andere festgehalten, Treffer mit der Herkunft „Zitationssuche“ eingelesen; neue Einträge laufen als weitere Runde durch die Auswahl.",
+      "tool": "citation",
+      "gate": [
+        {
+          "check": "citation_search_documented"
+        },
+        {
+          "check": "all_records_assigned"
+        }
+      ]
+    },
+    {
+      "key": "bundling",
+      "kind": "setup",
+      "label": "Studien bündeln",
+      "description": "Mehrere Berichte derselben Studie zu einer Studie zusammenfassen und jeder Studie ihr Design geben.",
+      "tool": "bundling",
+      "gate": [
+        {
+          "check": "source_types_set"
+        }
+      ]
+    },
+    {
+      "key": "extraction_pilot",
+      "kind": "form",
+      "label": "Extraktions-Pilot",
+      "description": "Je Studiendesign zwei Studien, die alle unabhängig extrahieren. Danach das Formular abstimmen und bestätigen.",
+      "input": {
+        "scope": "sample",
+        "sample_size": 2
+      },
+      "gate": [
+        {
+          "check": "form_confirmed"
+        }
+      ]
+    },
+    {
+      "key": "extraction",
+      "kind": "form",
+      "label": "Datenextraktion",
+      "description": "Zwei Personen extrahieren jede Studie unabhängig, Arme und Endpunkte je Eintrag; danach Klärung der Abweichungen. Später dazugekommene Studien laufen als weitere Runde.",
+      "gate": [
+        {
+          "check": "all_sources_assigned"
+        },
+        {
+          "check": "all_extracted"
+        },
+        {
+          "check": "no_open_differences"
+        }
+      ]
+    },
+    {
+      "key": "appraisal",
+      "kind": "form",
+      "form": "appraisal",
+      "label": "Bewertung des Verzerrungsrisikos",
+      "description": "Zwei Personen bewerten jede Studie unabhängig mit einem Instrument, das zum Studiendesign passt, etwa RoB 2 je Endpunkt für randomisierte Studien; danach Klärung. Je Studiendesign läuft eine eigene Runde mit eigenem Formular.",
+      "gate": [
+        {
+          "check": "all_sources_assigned"
+        },
+        {
+          "check": "all_extracted"
+        },
+        {
+          "check": "no_open_differences"
+        }
+      ]
+    },
+    {
+      "key": "report",
+      "kind": "report",
+      "label": "Auswertung und Bericht",
+      "description": "Flussdiagramm nach PRISMA 2020, Tabellen, Bewertung und Methodentext. Synthese und Vertrauen in die Evidenz schreibt das Team."
+    }
+  ],
+  "forms": [
+    {
+      "purpose": "charting",
+      "name": "Extraktionsformular",
+      "fields": [
+        {
+          "key": "country",
+          "label": "Land",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "setting",
+          "label": "Setting",
+          "description": "Wo die Studie stattfand, etwa Klinik, Praxis, Gemeinde.",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "funding",
+          "label": "Finanzierung und Interessenkonflikte",
+          "description": "Wie in der Studie angegeben.",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "population",
+          "label": "Population",
+          "description": "Wer wurde untersucht? Kurz, mit den wichtigsten Merkmalen.",
+          "type": "text",
+          "required": true,
+          "group": "Population",
+          "analysis": ""
+        },
+        {
+          "key": "sample_size",
+          "label": "Zahl der Teilnehmenden",
+          "description": "Randomisiert oder eingeschlossen, wie berichtet.",
+          "type": "integer",
+          "required": false,
+          "group": "Population",
+          "analysis": ""
+        },
+        {
+          "key": "arm",
+          "label": "Arm",
+          "description": "Bezeichnung des Arms, etwa „Intervention“ oder „Kontrolle“.",
+          "type": "text",
+          "required": true,
+          "group": "Arme",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "arm_treatment",
+          "label": "Behandlung",
+          "description": "Was der Arm bekam, mit Dosis und Dauer.",
+          "type": "text",
+          "required": true,
+          "group": "Arme",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "arm_n",
+          "label": "Teilnehmende im Arm",
+          "description": "",
+          "type": "integer",
+          "required": false,
+          "group": "Arme",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome",
+          "label": "Endpunkt",
+          "description": "Endpunkt mit Zeitpunkt, etwa „Schmerz nach 12 Wochen“.",
+          "type": "text",
+          "required": true,
+          "group": "Endpunkte",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_measure",
+          "label": "Messung",
+          "description": "Instrument oder Maß mit Einheit.",
+          "type": "text",
+          "required": false,
+          "group": "Endpunkte",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_results",
+          "label": "Ergebnisse je Arm",
+          "description": "Zahlen so, wie sie in der Studie stehen.",
+          "type": "text",
+          "required": true,
+          "group": "Endpunkte",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_effect",
+          "label": "Effektschätzer",
+          "description": "Mit Konfidenzintervall, falls berichtet.",
+          "type": "text",
+          "required": false,
+          "group": "Endpunkte",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "notes",
+          "label": "Anmerkungen",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Anmerkungen",
+          "analysis": ""
+        }
+      ]
+    }
+  ],
+  "instruments": [
+    "rob2",
+    "robins_i",
+    "jbi_checklist",
+    "general"
+  ],
+  "report": {
+    "checklist": "PRISMA 2020",
+    "diagram": "prisma_2020"
+  }
+}

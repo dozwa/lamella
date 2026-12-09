@@ -3,9 +3,11 @@
 
 import jbiDe from "../../../crates/ort-core/guidance/de/jbi_scoping.json";
 import rapidDe from "../../../crates/ort-core/guidance/de/rapid_review.json";
+import systematicDe from "../../../crates/ort-core/guidance/de/systematic_review.json";
 import sotaDe from "../../../crates/ort-core/guidance/de/state_of_the_art.json";
 import jbiEn from "../../../crates/ort-core/guidance/en/jbi_scoping.json";
 import rapidEn from "../../../crates/ort-core/guidance/en/rapid_review.json";
+import systematicEn from "../../../crates/ort-core/guidance/en/systematic_review.json";
 import sotaEn from "../../../crates/ort-core/guidance/en/state_of_the_art.json";
 import osfDe from "../../../crates/ort-core/registration/de/osf_gsrrf.json";
 import osfEn from "../../../crates/ort-core/registration/en/osf_gsrrf.json";
@@ -14,7 +16,7 @@ import { language } from "../i18n";
 // Wie im Kern: Leitlinien und Formular in der Sprache der Oberfläche. Die Vorschläge und Antworten
 // darunter sind Inhalte des Beispiel-Reviews und bleiben, wie sie sind.
 const english = language === "en";
-const guidelines = english ? [jbiEn, rapidEn, sotaEn] : [jbiDe, rapidDe, sotaDe];
+const guidelines = english ? [jbiEn, systematicEn, rapidEn, sotaEn] : [jbiDe, systematicDe, rapidDe, sotaDe];
 type OsfForm = {
   key: string; name: string; registry: string; citation: string; url: string;
   sections: unknown[]; items: ({ key: string } & Record<string, unknown>)[];

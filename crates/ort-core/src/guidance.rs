@@ -22,6 +22,7 @@ macro_rules! language {
             $code,
             [
                 include_str!(concat!("../guidance/", $code, "/jbi_scoping.json")),
+                include_str!(concat!("../guidance/", $code, "/systematic_review.json")),
                 include_str!(concat!("../guidance/", $code, "/rapid_review.json")),
                 include_str!(concat!("../guidance/", $code, "/state_of_the_art.json")),
             ],
@@ -30,7 +31,7 @@ macro_rules! language {
 }
 
 /// Leitlinien je Sprache. Die erste Fassung ist die deutsche; sie gilt auch für Sprachen ohne eigene.
-const BUILTIN: [(&str, [&str; 3]); 2] = [language!("de"), language!("en")];
+const BUILTIN: [(&str, [&str; 4]); 2] = [language!("de"), language!("en")];
 
 /// Bereiche der Oberfläche, denen ein Eintrag zugeordnet sein kann.
 pub const AREAS: [&str; 9] =

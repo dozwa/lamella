@@ -1,0 +1,159 @@
+{
+  "key": "systematic_review",
+  "title": "Systematic review",
+  "summary": "Summary of the Cochrane Handbook and the PRISMA 2020 statement for systematic reviews without meta-analysis, in our own words. The original is authoritative.",
+  "sources": [
+    {
+      "key": "cochrane",
+      "citation": "Higgins JPT, Thomas J, Chandler J, et al. (eds). Cochrane Handbook for Systematic Reviews of Interventions, Version 6.5. Cochrane, 2024.",
+      "url": "https://training.cochrane.org/handbook/current",
+      "license": "© Cochrane",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "prisma2020",
+      "citation": "Page MJ, McKenzie JE, Bossuyt PM, et al. The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. BMJ 2021;372:n71.",
+      "url": "https://doi.org/10.1136/bmj.n71",
+      "license": "CC BY 4.0",
+      "accessed": "2026-12-09"
+    }
+  ],
+  "entries": [
+    {
+      "id": "definition",
+      "title": "What a systematic review is",
+      "source": "cochrane",
+      "section": "Chapter 1",
+      "url": "https://training.cochrane.org/handbook/current/chapter-01",
+      "text": [
+        "A systematic review gathers all studies that meet criteria set in advance to answer a clearly framed question. The methods are explicit and repeatable so that bias stays small.",
+        "This template stops before a meta-analysis: it guides selection, extraction and appraisal. Effect measures, synthesis and the certainty of the evidence (for example with GRADE) are worked out by the team outside the app."
+      ],
+      "points": [],
+      "stations": [],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Question and protocol",
+      "source": "cochrane",
+      "section": "Chapters 1 and 3",
+      "url": "https://training.cochrane.org/handbook/current/chapter-03",
+      "text": [
+        "The question is set out with its elements, usually population, intervention, comparator and outcomes, plus the study designs. The eligibility criteria follow from it.",
+        "Before starting there is a protocol that is registered, for example in PROSPERO or on the Open Science Framework. Later changes are allowed but are justified and named in the report."
+      ],
+      "points": [],
+      "stations": [
+        "protocol"
+      ],
+      "areas": [
+        "criteria",
+        "members",
+        "registration"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Search",
+      "source": "cochrane",
+      "section": "Chapter 4",
+      "url": "https://training.cochrane.org/handbook/current/chapter-04",
+      "text": [
+        "Several databases and trial registers are searched, supplemented by reference lists and citing works. The strategy is built with an information specialist.",
+        "For every source the search string, date and limits are recorded so that the search can be repeated. Limits by language or date need a reason."
+      ],
+      "points": [],
+      "stations": [
+        "search",
+        "citation_search"
+      ],
+      "areas": [
+        "search",
+        "imports"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "Selecting studies",
+      "source": "cochrane",
+      "section": "Chapter 4.6",
+      "url": "https://training.cochrane.org/handbook/current/chapter-04",
+      "text": [
+        "Titles and abstracts, and then the full texts, are checked by at least two people independently. Differences are discussed; if needed a third person decides.",
+        "A pilot on a sample shows whether everyone reads the criteria the same way. For every report excluded at full text one main reason is recorded.",
+        "A study may appear in several reports. The study is counted and analysed, not the single report."
+      ],
+      "points": [],
+      "stations": [
+        "pilot_title_abstract",
+        "title_abstract",
+        "fulltext_retrieval",
+        "fulltext",
+        "bundling"
+      ],
+      "areas": [
+        "fulltext",
+        "sources"
+      ]
+    },
+    {
+      "id": "extraction",
+      "title": "Data extraction",
+      "source": "cochrane",
+      "section": "Chapter 5",
+      "url": "https://training.cochrane.org/handbook/current/chapter-05",
+      "text": [
+        "The form is set in advance and tried on a few studies. Two people extract independently, at least the outcome data; differences are resolved.",
+        "Recorded are characteristics of the study, the participants, the arms and the outcomes with time point and measurement, plus results as reported. Missing details are requested from the authors where possible."
+      ],
+      "points": [],
+      "stations": [
+        "extraction_pilot",
+        "extraction"
+      ],
+      "areas": [
+        "forms"
+      ]
+    },
+    {
+      "id": "risk_of_bias",
+      "title": "Risk of bias assessment",
+      "source": "cochrane",
+      "section": "Chapters 7, 8 and 25",
+      "url": "https://training.cochrane.org/handbook/current/chapter-08",
+      "text": [
+        "Risk of bias is assessed per result, not per study. Randomised trials use RoB 2 with five domains, non-randomised studies of interventions ROBINS-I with seven. Other designs need a fitting tool.",
+        "Two people assess independently and resolve differences. Every judgement is justified, ideally with a passage from the report. The app ships the skeletons only; signalling questions and rules are in the original."
+      ],
+      "points": [],
+      "stations": [
+        "appraisal"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Reporting with PRISMA 2020",
+      "source": "prisma2020",
+      "section": "Checklist and flow diagram",
+      "url": "https://doi.org/10.1136/bmj.n71",
+      "text": [
+        "PRISMA 2020 names 27 items a report contains and a flow diagram: records identified, duplicates removed before screening, records screened, reports sought and assessed with reasons for exclusion, and finally the included studies with their reports.",
+        "The checklist in the report shows what the app documents and what the team writes itself."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    }
+  ]
+}

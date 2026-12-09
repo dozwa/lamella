@@ -190,9 +190,46 @@ const PRISMA_SCR_ITEMS: [(i64, &str, &str); 22] = [
     (22, "Finanzierung", "Finanzierung des Reviews und der Quellen"),
 ];
 
+pub const PRISMA_2020: &str = "PRISMA 2020";
+
+/// Punkte der PRISMA 2020 in eigenen Worten (Page et al. 2021, BMJ 372:n71), Unterpunkte im Thema
+/// zusammengefasst. Abschnitt und Thema werden bei der Ausgabe übersetzt.
+const PRISMA_2020_ITEMS: [(i64, &str, &str); 27] = [
+    (1, "Titel", "Bericht als systematischen Review kennzeichnen"),
+    (2, "Zusammenfassung", "Zusammenfassung nach der Liste für Abstracts"),
+    (3, "Einleitung", "Begründung des Reviews"),
+    (4, "Einleitung", "Ziele und Fragestellung"),
+    (5, "Methoden", "Einschlusskriterien und Gruppierung für die Synthese"),
+    (6, "Methoden", "Informationsquellen mit Tag der letzten Suche"),
+    (7, "Methoden", "Vollständige Suchstrategien"),
+    (8, "Methoden", "Auswahl der Studien"),
+    (9, "Methoden", "Ablauf der Datenextraktion"),
+    (10, "Methoden", "Erhobene Endpunkte und weitere Angaben"),
+    (11, "Methoden", "Bewertung des Verzerrungsrisikos"),
+    (12, "Methoden", "Effektmaße"),
+    (13, "Methoden", "Methoden der Synthese"),
+    (14, "Methoden", "Bewertung von Berichtsverzerrungen"),
+    (15, "Methoden", "Bewertung des Vertrauens in die Evidenz"),
+    (16, "Ergebnisse", "Auswahl der Studien mit Zahlen und Flussdiagramm"),
+    (17, "Ergebnisse", "Merkmale der Studien"),
+    (18, "Ergebnisse", "Verzerrungsrisiko in den Studien"),
+    (19, "Ergebnisse", "Ergebnisse der einzelnen Studien"),
+    (20, "Ergebnisse", "Ergebnisse der Synthesen"),
+    (21, "Ergebnisse", "Berichtsverzerrungen"),
+    (22, "Ergebnisse", "Vertrauen in die Evidenz"),
+    (23, "Diskussion", "Diskussion mit Limitationen der Evidenz und des Vorgehens"),
+    (24, "Weitere Angaben", "Registrierung und Protokoll"),
+    (25, "Weitere Angaben", "Finanzierung und Unterstützung"),
+    (26, "Weitere Angaben", "Interessenkonflikte"),
+    (27, "Weitere Angaben", "Verfügbarkeit von Daten, Code und Material"),
+];
+
 /// Checkliste mit Stand je Punkt. `None`, wenn die Vorlage keine Checkliste nennt, die die App kennt.
 pub fn checklist(workflow: &Workflow, have: &Evidence) -> Option<Checklist> {
     let name = workflow.template.report.get("checklist").and_then(Value::as_str)?;
+    if name == PRISMA_2020 {
+        return Some(prisma_2020(workflow, have));
+    }
     if name != PRISMA_SCR {
         return None;
     }
@@ -289,6 +326,91 @@ pub fn checklist(workflow: &Workflow, have: &Evidence) -> Option<Checklist> {
     Some(Checklist { name: name.to_string(), items })
 }
 
+/// Stand der PRISMA 2020: was das Review belegt, was offen ist und was das Team schreibt. Eine
+/// Meta-Analyse rechnet die App nicht; Synthese und Vertrauen in die Evidenz bleiben beim Team.
+fn prisma_2020(workflow: &Workflow, have: &Evidence) -> Checklist {
+    let extraction = i18n::text(workflow.template.term("extraction"));
+    let sources = i18n::text(workflow.template.term("sources"));
+    let state = |ready: bool, found: String, missing: String| match ready {
+        true => ("ready", found),
+        false => ("open", missing),
+    };
+    let own = |hint: String| ("manual", hint);
+    let synthesis = || own(tr!("Schreibt ihr selbst. Eine Meta-Analyse rechnet die App nicht."));
+    let items = PRISMA_2020_ITEMS
+        .iter()
+        .map(|(number, section, topic)| {
+            let (status, material) = match number {
+                4 => own(tr!("Schreibt ihr selbst. Die Elemente der Fragestellung stehen in den Kriterien.")),
+                5 => state(
+                    have.criteria_version > 0,
+                    tr!("Reiter „Kriterien“, Version {}. Die Gruppierung für die Synthese schreibt ihr selbst.", have.criteria_version),
+                    tr!("Kriterien veröffentlichen."),
+                ),
+                6 => state(
+                    have.n_searches > 0,
+                    tr!("Suchanhang: Quellen und Tag der Suche."),
+                    tr!("Suchen im Reiter „Suche“ festhalten."),
+                ),
+                7 => state(
+                    have.n_searches > 0,
+                    tr!("Suchanhang: Suchstring, Grenzen und Treffer je Quelle."),
+                    tr!("Suchen im Reiter „Suche“ festhalten."),
+                ),
+                8 => state(
+                    have.selection_started,
+                    tr!("Methodentext, Abschnitte zur Auswahl."),
+                    tr!("Entsteht mit der ersten Stufe der Auswahl."),
+                ),
+                9 => state(
+                    have.charting_started,
+                    tr!("Methodentext, Abschnitt „{}“.", extraction),
+                    tr!("Entsteht mit der ersten Stufe im {}.", extraction),
+                ),
+                10 => state(
+                    have.form_published,
+                    tr!("Die Felder des Formulars stehen im Methodentext."),
+                    tr!("Formular veröffentlichen."),
+                ),
+                11 => state(
+                    have.appraisal_started,
+                    tr!("Instrumente und Vorgehen der Bewertung stehen im Methodentext."),
+                    tr!("Entsteht mit der ersten Runde der Bewertung."),
+                ),
+                16 => state(
+                    have.has_levels,
+                    tr!("Flussdiagramm nach PRISMA 2020 und ausgeschlossene Volltexte mit Grund."),
+                    tr!("Entsteht mit der ersten Stufe der Auswahl."),
+                ),
+                17 | 19 => state(
+                    have.n_charted > 0,
+                    tr!("Tabelle der eingeschlossenen {}; Einträge wiederholbarer Abschnitte in tabelle-gruppen.csv.", sources),
+                    tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
+                ),
+                18 => state(
+                    have.n_appraised > 0,
+                    tr!("Die Urteile je Quelle und Domäne stehen in bewertung.csv und in der Ampel."),
+                    tr!("Entsteht, sobald Urteile abgeglichen sind."),
+                ),
+                12 | 13 | 14 | 15 | 20 | 21 | 22 => synthesis(),
+                23 if have.n_limitations > 0 => (
+                    "ready",
+                    tr!("Methodentext, Abschnitt „Abweichungen und Limitationen“. Das betrifft das Vorgehen; die Grenzen der Evidenz schreibt ihr selbst."),
+                ),
+                24 => state(
+                    have.registered,
+                    tr!("Registrierung und Abweichungen stehen im Bericht unter „Protokoll“."),
+                    tr!("Registrierung im Bericht unter „Protokoll“ eintragen. Gibt es kein Protokoll, gehört das in den Text."),
+                ),
+                27 => own(tr!("Schreibt ihr selbst. Das Reproduktionspaket des Berichts lässt sich in einem Repositorium veröffentlichen.")),
+                _ => own(tr!("Schreibt ihr selbst.")),
+            };
+            ChecklistItem { number: *number, section: i18n::text(section), topic: i18n::text(topic), status, material }
+        })
+        .collect();
+    Checklist { name: PRISMA_2020.to_string(), items }
+}
+
 /// Checkliste als Markdown-Tabelle.
 pub fn checklist_markdown(list: &Checklist) -> String {
     let mut out = tr!(
@@ -341,5 +463,23 @@ impl Review {
             }),
         )?;
         self.protocol()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Abschnitte und Themen beider Checklisten stehen in jedem Katalog.
+    #[test]
+    fn checklist_items_are_translated() {
+        for language in &i18n::LANGUAGES[1..] {
+            let catalog = i18n::catalog(language.code).unwrap();
+            let texts = PRISMA_SCR_ITEMS.iter().chain(&PRISMA_2020_ITEMS).flat_map(|(_, s, t)| [*s, *t]);
+            let missing: Vec<&str> = texts.filter(|t| !catalog.contains_key(*t)).collect();
+            assert!(missing.is_empty(), "{}: {missing:?}", language.code);
+        }
+        let numbers: Vec<i64> = PRISMA_2020_ITEMS.iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(numbers, (1..=27).collect::<Vec<_>>());
     }
 }

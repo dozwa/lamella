@@ -347,10 +347,17 @@ in der Veröffentlichung oder der Registrierung genannt sein.
   Einträge, beim Öffnen änderbar; die Leitlinie nennt etwa 20 %). Gesperrt wird über 80 % Übereinstimmung; die
   Leitlinie nennt als Beispiel Kappa ab 0,8, Kappa steht daneben. Danach gilt „eine Stimme mit Prüfung“, also
   strenger als reine Einzelbewertung: Eine zweite Person prüft die Ausschlüsse, alle oder eine Stichprobe. Einen
-  eigenen Piloten am Volltext gibt es nicht. Das Verzerrungsrisiko steht als Abschnitt im Extraktionsformular
-  (Instrument, Gesamturteil, Begründung); eine eigene Bewertungsstation mit Urteilen je Domäne kommt mit dem
-  Systematic Review. Eine Checkliste hat die Vorlage nicht, weil PRISMA 2020 noch nicht eingebaut ist. Die Prüfung
+  eigenen Piloten am Volltext gibt es nicht. Das Verzerrungsrisiko wird in einer eigenen Station nach der
+  Extraktion bewertet, mit Urteilen je Domäne. Eine Checkliste hat die Vorlage nicht; PRISMA 2020 gilt für
+  vollständige systematische Reviews, die Abkürzungen stehen im Methodentext. Die Prüfung
   „mindestens zwei Datenbanken“ und der Peer-Review der Suche sind Hinweise in der Station, kein Gate.
+- **Systematic Review:** Die Vorlage folgt dem Cochrane Handbook bis vor die Meta-Analyse: alles doppelt und
+  verblindet, Pilot ab 80 % Übereinstimmung, Hauptgrund für jeden Ausschluss im Volltext, Berichte werden zu
+  Studien gebündelt, Extraktion mit wiederholbaren Armen und Endpunkten, Bewertung des Verzerrungsrisikos als
+  Pflichtstation. Effektmaße, Synthese und das Vertrauen in die Evidenz (GRADE) rechnet die App nicht; in der
+  Checkliste nach PRISMA 2020 stehen diese Punkte als „selbst schreiben“. Das Flussdiagramm folgt PRISMA 2020
+  ohne getrennte Spalte für Register und Webseiten: Andere Wege laufen als Zweig „andere Quellen“ durch dieselben
+  Ebenen.
 - **State-of-the-Art-Review:** Angelehnt an die sechs Schritte von Barry, Merkebu und Varpio (2022). Einen
   verbindlichen Standard gibt es nicht; die Vorlage gibt nur die Reihenfolge vor, sperrt nichts und verlangt eine
   Stimme je Eintrag. Die Begründung des Zeitraums und die Reflexion der eigenen Perspektive schreibt das Team

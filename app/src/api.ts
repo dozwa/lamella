@@ -1224,6 +1224,8 @@ export interface Flow {
   records_term: string;
   source_term: string;
   sources_term: string;
+  /** Art des Diagramms aus der Vorlage, etwa `prisma_2020`; leer für die übliche Form. */
+  style?: string;
 }
 
 export interface Report {

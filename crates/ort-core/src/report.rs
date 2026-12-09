@@ -138,6 +138,10 @@ pub struct Flow {
     pub records_term: String,
     pub source_term: String,
     pub sources_term: String,
+    /// Art des Diagramms aus der Vorlage (`report.diagram`): `prisma_2020` nennt die Volltext-Ebenen
+    /// „Berichte“ und unterscheidet am Ende Studien und Berichte; sonst die bisherige Form.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub style: String,
 }
 
 impl Flow {
@@ -585,6 +589,7 @@ impl Review {
             records_term: i18n::text(workflow.template.term("records")),
             source_term: i18n::text(workflow.template.term("source")),
             sources_term: i18n::text(workflow.template.term("sources")),
+            style: workflow.template.report.get("diagram").and_then(Value::as_str).unwrap_or_default().to_string(),
         };
         Ok(Data { state, workflow, stages, flow, included: last_included, units, excluded: excluded_rows })
     }
@@ -2321,7 +2326,11 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
         out.push((listed(TextBox::new(total), false), Side::Out(removed)));
     }
 
+    // PRISMA 2020: Ab dem Volltext geht es um Berichte, am Ende um Studien und ihre Berichte.
+    let prisma_2020 = flow.style == "prisma_2020";
+    let mut reports = false;
     for level in &flow.levels {
+        reports |= prisma_2020 && (level.fulltext || level.retrieval.is_some());
         if let Some(r) = &level.retrieval {
             // Ist nichts mehr offen, wäre die Aufteilung dieselbe Zahl zweimal.
             let missing = match r.open {
@@ -2330,9 +2339,17 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
                     .line(tr!("nicht beschaffbar: {}", r.unavailable))
                     .line(tr!("Beschaffung offen: {}", open)),
             };
-            out.push((TextBox::new(tr!("Volltext gesucht: {}", r.sought)), Side::Out(missing)));
+            let sought = match reports {
+                true => tr!("Berichte gesucht: {}", r.sought),
+                false => tr!("Volltext gesucht: {}", r.sought),
+            };
+            out.push((TextBox::new(sought), Side::Out(missing)));
         }
-        let main = TextBox::new(tr!("{}: {} geprüft", level.label, level.assessed))
+        let head = match reports {
+            true => tr!("{}: {} Berichte auf Eignung geprüft", level.label, level.assessed),
+            false => tr!("{}: {} geprüft", level.label, level.assessed),
+        };
+        let main = TextBox::new(head)
             .line_if(level.rounds > 1, tr!("in {} Runden", level.rounds))
             .line_if(level.not_assigned > 0, tr!("noch keiner Stufe zugeteilt: {}", level.not_assigned))
             .line_if(
@@ -2343,7 +2360,10 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
             .line_if(level.blinded > 0, tr!("davon in verblindeter Stufe: {}", level.blinded))
             .line_if(branch, tr!("aus anderen Quellen: {}", level.other_assessed))
             .line_if(level.ai_added > 0, tr!("eingeschlossen über das KI-Screening: {}", level.ai_added));
-        let mut excluded = TextBox::new(tr!("Ausgeschlossen: {}", level.excluded));
+        let mut excluded = TextBox::new(match reports {
+            true => tr!("Berichte ausgeschlossen: {}", level.excluded),
+            false => tr!("Ausgeschlossen: {}", level.excluded),
+        });
         if level.fulltext {
             for reason in &level.reasons {
                 excluded = excluded.line(format!("{}: {}", reason_label(reason), reason.n));
@@ -2355,8 +2375,13 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
     if let Some(n) = flow.included {
         let sources = flow.included_sources.unwrap_or(n);
         let other = flow.levels.last().map_or(0, |l| l.other_included);
-        let mut last = TextBox::new(tr!("Eingeschlossen: {}", count(sources, &flow.source_term, &flow.sources_term)))
-            .line_if(sources != n, tr!("{} darin: {}", records, n))
+        let first = match prisma_2020 {
+            true => tr!("Eingeschlossene {}: {}", flow.sources_term, sources),
+            false => tr!("Eingeschlossen: {}", count(sources, &flow.source_term, &flow.sources_term)),
+        };
+        let mut last = TextBox::new(first)
+            .line_if(prisma_2020, tr!("Berichte eingeschlossener {}: {}", flow.sources_term, n))
+            .line_if(!prisma_2020 && sources != n, tr!("{} darin: {}", records, n))
             .line_if(branch, tr!("{} aus anderen Quellen: {}", records, other))
             .line_if(flow.ai_only > 0, tr!("{} nur über das KI-Screening: {}", records, flow.ai_only));
         for kind in &flow.source_types {
@@ -2497,6 +2522,7 @@ mod tests {
             records_term: "Einträge".into(),
             source_term: "Quelle".into(),
             sources_term: "Quellen".into(),
+            style: String::new(),
         }
     }
 

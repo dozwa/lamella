@@ -381,8 +381,8 @@ Stand 19.11.2026: umgesetzt. Festlegungen beim Bau:
 - Die Vorlage bringt ein Startformular mit (`forms`); die Leitung veröffentlicht daraus das erste Formular.
 - Beim Einlesen wird geprüft: Rolle, Stufe offen, bei geklärten Werten entblindet, Wert passt zum Feld der
   genannten Version, Stimmen nicht in Formular-Stufen und umgekehrt.
-- Nicht gebaut: wiederholbare Gruppen (Meilenstein 10; `group_index` steht schon im Ereignis), Tabelle über
-  alle Runden einer Station, Zitat aus der Markierung im Volltext übernehmen.
+- Wiederholbare Gruppen, Tabelle über alle Runden einer Station und Zitat aus der Markierung im Volltext kamen
+  im Dezember 2026 dazu (Stufen 1 und 2, siehe Meilenstein 10).
 
 - `FormVersionPublished`: Felder mit Schlüssel, Name, Beschreibung, Typ (Text, Ganzzahl, Dezimal, Auswahl,
   Mehrfachauswahl, Zitat), Pflicht, Gruppe, Analyseplan. Zweck `charting` oder `appraisal`.
@@ -507,7 +507,7 @@ Stand 20.11.2026: umgesetzt für Formular-Stufen. Festlegungen beim Bau:
 
 ## Extraktion ausbauen (nach Meilenstein 9)
 
-Stand 09.12.2026, Stufen 1 bis 3 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
+Stand 09.12.2026, Stufen 1 bis 4 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
 Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systematic Review.
 
 - Stufe 1: `FormValueRecorded` trägt optional `source` (`{page, highlight?}`), die Stelle im Volltext. Eine
@@ -542,6 +542,13 @@ Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systema
   Farben mit Zeichen + − × ! ?, PNG über die Oberfläche). PRISMA-ScR-Punkte 12 und 16 gelten mit einer
   Bewertungsstation als belegt. Der Rapid Review hat die Station `appraisal` nach der Extraktion; das
   Startformular der Extraktion hat keinen Abschnitt zum Verzerrungsrisiko mehr.
+- Stufe 4: Vorlage `systematic_review` (nach `jbi_scoping` angeboten): Cochrane Handbook ohne
+  Meta-Analyse, alles doppelt und verblindet, Pilot ab 80 %, Pflichtgrund im Volltext, Zitationssuche,
+  Bündeln von Berichten zu Studien mit Studiendesign als Quellenart, Extraktion mit wiederholbaren Armen
+  und Endpunkten, Bewertung mit den Gerüsten aus Stufe 3. Bericht nach PRISMA 2020: Checkliste mit 27
+  Punkten in eigenen Worten (Synthese, Effektmaße und Vertrauen in die Evidenz schreibt das Team) und
+  Flussdiagramm im Stil `prisma_2020` (Berichte ab dem Volltext, am Ende Studien und ihre Berichte).
+  Leitlinie nach Cochrane Handbook und PRISMA 2020 in eigenen Worten, deutsch und englisch.
 
 ## Suche, Dubletten und Diagramm: Nachträge (nach Meilenstein 9)
 
@@ -618,7 +625,8 @@ Merkebu, Varpio, Perspect Med Educ 2022). Festlegungen beim Bau:
   Volltext. Nicht abgebildet: GRADE, Einbindung der Nutzenden.
 - Keine Zitationssuche als Station (Empfehlung 7: ergänzende Suchen nur begründet). Damit spätere Importe nicht
   liegen bleiben, prüft die Station „Studien bündeln“ `all_records_assigned`.
-- Keine Checkliste: Die Leitlinie verweist auf PRISMA 2020, die erst mit Meilenstein 10 kommt.
+- Keine Checkliste: PRISMA 2020 (seit Meilenstein 10 in der Vorlage Systematic Review) setzt einen vollständigen
+  systematischen Review voraus; die Abkürzungen stehen im Methodentext.
 - State of the Art: Elemente Thema und Feld, Zeitraum, Quellenart. Stationen in fester Reihenfolge, aber ohne
   Gate; eine Stimme, nicht verblindet. Formular „Auswertung“ mit Einordnung zum Zeitraum, Beitrag, Annahmen,
   Wendepunkt, Verhältnis zur eigenen Deutung.

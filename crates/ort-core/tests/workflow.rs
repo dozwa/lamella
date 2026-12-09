@@ -2909,6 +2909,39 @@ fn same_walk_runs_with_the_scoping_template() {
     walk("jbi_scoping");
 }
 
+/// Der Systematic Review läuft mit Gruppen in der Extraktion und einer Bewertung durch und berichtet nach
+/// PRISMA 2020: Berichte im Diagramm, Studien am Ende, 27 Punkte in der Checkliste.
+#[test]
+fn same_walk_runs_with_the_systematic_template() {
+    let t = walk("systematic_review");
+    let stations = t.owner.stations().unwrap();
+    assert!(stations.iter().all(|s| s.available), "die Vorlage braucht keinen neuen Baustein");
+    assert!(stations.iter().filter(|s| s.kind != "report").all(|s| s.blocking && s.state == "done"));
+    let stages = t.owner.detail().unwrap().stages;
+    for stage in stages.iter().filter(|s| s.station.is_some()) {
+        assert_eq!(stage.decision_rule, "unanimous", "{:?}", stage.station);
+    }
+
+    let report = t.owner.report().unwrap();
+    assert_eq!((report.flow.style.as_str(), report.flow.sources_term.as_str()), ("prisma_2020", "Studien"));
+    assert!(report.svg.contains("Berichte auf Eignung"), "{}", report.svg);
+    assert!(report.svg.contains("Eingeschlossene Studien: 4"));
+    assert!(report.svg.contains("Berichte eingeschlossener Studien: 4"));
+    // Die Tabelle bleibt bei der Extraktion, die Bewertung hat ihre eigenen Dateien.
+    assert_eq!(report.table.n_charted, 4);
+    assert!(report.appraisal_svg.is_some(), "Ampel fehlt");
+    let checklist = report.checklist.as_ref().expect("Checkliste PRISMA 2020");
+    assert_eq!((checklist.name.as_str(), checklist.items.len()), ("PRISMA 2020", 27));
+    let status = |n: i64| checklist.items.iter().find(|i| i.number == n).unwrap().status;
+    for n in [6, 7, 8, 9, 10, 11, 16, 17, 18, 19] {
+        assert_eq!(status(n), "ready", "Punkt {n}");
+    }
+    for n in [12, 13, 20, 22] {
+        assert_eq!(status(n), "manual", "Punkt {n}: Synthese schreibt das Team");
+    }
+    assert!(t.owner.report_file("groups").unwrap().content.lines().count() > 1, "Arme und Endpunkte als Langformat");
+}
+
 #[test]
 fn same_walk_runs_with_the_free_template() {
     walk("free");

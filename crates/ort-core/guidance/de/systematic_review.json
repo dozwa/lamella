@@ -1,0 +1,159 @@
+{
+  "key": "systematic_review",
+  "title": "Systematic Review",
+  "summary": "Zusammenfassung des Cochrane Handbook und der PRISMA-2020-Erklärung für systematische Reviews ohne Meta-Analyse, in eigenen Worten. Maßgeblich ist das Original.",
+  "sources": [
+    {
+      "key": "cochrane",
+      "citation": "Higgins JPT, Thomas J, Chandler J, et al. (Hrsg.). Cochrane Handbook for Systematic Reviews of Interventions, Version 6.5. Cochrane, 2024.",
+      "url": "https://training.cochrane.org/handbook/current",
+      "license": "© Cochrane",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "prisma2020",
+      "citation": "Page MJ, McKenzie JE, Bossuyt PM, et al. The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. BMJ 2021;372:n71.",
+      "url": "https://doi.org/10.1136/bmj.n71",
+      "license": "CC BY 4.0",
+      "accessed": "2026-12-09"
+    }
+  ],
+  "entries": [
+    {
+      "id": "definition",
+      "title": "Was ein systematischer Review ist",
+      "source": "cochrane",
+      "section": "Kapitel 1",
+      "url": "https://training.cochrane.org/handbook/current/chapter-01",
+      "text": [
+        "Ein systematischer Review sammelt alle Studien, die vorab festgelegte Kriterien erfüllen, um eine klar umrissene Frage zu beantworten. Das Vorgehen ist ausdrücklich und wiederholbar, damit Verzerrungen klein bleiben.",
+        "Diese Vorlage endet vor einer Meta-Analyse: Sie führt durch Auswahl, Extraktion und Bewertung. Effektmaße, Synthese und das Vertrauen in die Evidenz (etwa nach GRADE) erarbeitet das Team außerhalb der App."
+      ],
+      "points": [],
+      "stations": [],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Frage und Protokoll",
+      "source": "cochrane",
+      "section": "Kapitel 1 und 3",
+      "url": "https://training.cochrane.org/handbook/current/chapter-03",
+      "text": [
+        "Die Frage wird mit ihren Elementen festgelegt, meist Population, Intervention, Vergleich und Endpunkte, dazu die Studiendesigns. Daraus folgen die Einschlusskriterien.",
+        "Vor dem Start steht ein Protokoll, das registriert wird, etwa in PROSPERO oder beim Open Science Framework. Spätere Änderungen sind erlaubt, werden aber begründet und im Bericht genannt."
+      ],
+      "points": [],
+      "stations": [
+        "protocol"
+      ],
+      "areas": [
+        "criteria",
+        "members",
+        "registration"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Suche",
+      "source": "cochrane",
+      "section": "Kapitel 4",
+      "url": "https://training.cochrane.org/handbook/current/chapter-04",
+      "text": [
+        "Gesucht wird in mehreren Datenbanken und in Studienregistern, ergänzt um Referenzlisten und zitierende Arbeiten. Die Strategie entsteht mit einer Fachperson für Informationssuche.",
+        "Für jede Quelle werden Suchstring, Datum und Grenzen festgehalten, damit die Suche wiederholbar ist. Einschränkungen nach Sprache oder Zeitraum brauchen einen Grund."
+      ],
+      "points": [],
+      "stations": [
+        "search",
+        "citation_search"
+      ],
+      "areas": [
+        "search",
+        "imports"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "Auswahl der Studien",
+      "source": "cochrane",
+      "section": "Kapitel 4.6",
+      "url": "https://training.cochrane.org/handbook/current/chapter-04",
+      "text": [
+        "Titel und Abstracts sowie danach die Volltexte prüfen mindestens zwei Personen unabhängig voneinander. Abweichungen werden besprochen, bei Bedarf entscheidet eine dritte Person.",
+        "Ein Pilot an einer Stichprobe zeigt, ob alle die Kriterien gleich verstehen. Für jeden im Volltext ausgeschlossenen Bericht wird ein Hauptgrund festgehalten.",
+        "Eine Studie kann in mehreren Berichten erscheinen. Gezählt und ausgewertet wird die Studie, nicht der einzelne Bericht."
+      ],
+      "points": [],
+      "stations": [
+        "pilot_title_abstract",
+        "title_abstract",
+        "fulltext_retrieval",
+        "fulltext",
+        "bundling"
+      ],
+      "areas": [
+        "fulltext",
+        "sources"
+      ]
+    },
+    {
+      "id": "extraction",
+      "title": "Datenextraktion",
+      "source": "cochrane",
+      "section": "Kapitel 5",
+      "url": "https://training.cochrane.org/handbook/current/chapter-05",
+      "text": [
+        "Das Formular wird vorab festgelegt und an wenigen Studien erprobt. Zwei Personen extrahieren unabhängig, wenigstens die Ergebnisdaten; Abweichungen werden geklärt.",
+        "Festgehalten werden Merkmale der Studie, der Teilnehmenden, der Arme und der Endpunkte mit Zeitpunkt und Messung, dazu Ergebnisse so, wie sie berichtet sind. Fehlende Angaben werden möglichst bei den Autorinnen und Autoren erfragt."
+      ],
+      "points": [],
+      "stations": [
+        "extraction_pilot",
+        "extraction"
+      ],
+      "areas": [
+        "forms"
+      ]
+    },
+    {
+      "id": "risk_of_bias",
+      "title": "Bewertung des Verzerrungsrisikos",
+      "source": "cochrane",
+      "section": "Kapitel 7, 8 und 25",
+      "url": "https://training.cochrane.org/handbook/current/chapter-08",
+      "text": [
+        "Das Verzerrungsrisiko wird je Ergebnis bewertet, nicht je Studie. Für randomisierte Studien gilt RoB 2 mit fünf Domänen, für nicht randomisierte Interventionsstudien ROBINS-I mit sieben. Andere Designs brauchen ein passendes Instrument.",
+        "Zwei Personen bewerten unabhängig und klären Abweichungen. Jedes Urteil wird begründet, am besten mit einer Stelle aus dem Bericht. Die App liefert nur die Gerüste; Signalfragen und Regeln stehen im Original."
+      ],
+      "points": [],
+      "stations": [
+        "appraisal"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Bericht nach PRISMA 2020",
+      "source": "prisma2020",
+      "section": "Checkliste und Flussdiagramm",
+      "url": "https://doi.org/10.1136/bmj.n71",
+      "text": [
+        "PRISMA 2020 nennt 27 Punkte, die ein Bericht enthält, und ein Flussdiagramm: identifizierte Einträge, vor dem Screening entfernte Dubletten, gesichtete Einträge, gesuchte und geprüfte Berichte mit Ausschlussgründen und am Ende eingeschlossene Studien mit ihren Berichten.",
+        "Die Checkliste im Bericht zeigt, was die App belegt und was das Team selbst schreibt."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    }
+  ]
+}
