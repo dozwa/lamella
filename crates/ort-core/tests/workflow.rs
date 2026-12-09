@@ -3741,3 +3741,29 @@ fn thesaurus_expands_keywords_and_travels_with_the_package() {
     assert!(removed.concepts.iter().all(|c| c.broader.is_empty()));
     assert_eq!(count(&t.owner)[0], ("Kopfschmerz".to_string(), 0));
 }
+
+/// Bewertungsrunden je Studiendesign laufen nebeneinander, solange sich ihre Quellenarten nicht
+/// überschneiden; ohne Wahl der Quellenarten bleibt es bei einer offenen Runde.
+#[test]
+fn appraisal_rounds_for_other_source_types_run_side_by_side() {
+    let t = walk_to("systematic_review", Some("appraisal"));
+    let ids: Vec<Uuid> = t.owner.sources().unwrap().sources.iter().map(|s| s.id).collect();
+    t.owner.set_source_type(&ids[..2], "rct").unwrap();
+    t.owner.set_source_type(&ids[2..], "nrsi").unwrap();
+    let starters = t.owner.forms().unwrap().starters;
+    let instrument = |key: &str| starters.iter().find(|s| s.key == key).unwrap().clone();
+    let rob2 = t.owner.publish_form(&serde_json::to_value(instrument("rob2")).unwrap()).unwrap();
+    let robins = t.owner.publish_form(&serde_json::to_value(instrument("robins_i")).unwrap()).unwrap();
+    let params = |form: Uuid, types: &[&str]| OpenStage {
+        form_id: Some(form),
+        source_types: types.iter().map(|t| t.to_string()).collect(),
+        ..t.owner.stage_defaults("appraisal").unwrap()
+    };
+    let first = t.owner.open_stage(&params(rob2.id, &["rct"])).unwrap();
+    for overlapping in [params(robins.id, &["rct", "nrsi"]), params(robins.id, &[])] {
+        assert!(matches!(t.owner.open_stage(&overlapping), Err(Error::Conflict(_))));
+    }
+    let second = t.owner.open_stage(&params(robins.id, &["nrsi"])).unwrap();
+    assert_eq!((first.n_records, second.n_records), (2, 2));
+    assert_eq!(station(&t.owner, "appraisal").rounds.iter().filter(|r| !r.closed).count(), 2);
+}

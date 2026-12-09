@@ -196,7 +196,7 @@ export function FormStagePage() {
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
         {manage && !stage.closed && <button onClick={closeStage}><Icon name="lock" size={14} /> {t("Schließen")}</button>}
         {canVote(view.role) && !stage.closed && mineOpen && !watching && (
-          <button className="primary" onClick={() => navigate(entry(mineOpen.record_id))}><Icon name="play" size={14} /> {mineOpen.mine === "to_verify" ? t("Prüfen") : t("Extrahieren")}</button>
+          <button className="primary" onClick={() => navigate(entry(mineOpen.record_id))}><Icon name="play" size={14} /> {mineOpen.mine === "to_verify" ? t("Prüfen") : form.purpose === "appraisal" ? t("Bewerten") : t("Extrahieren")}</button>
         )}
         {canVote(view.role) && !stage.closed && watching && firstConflict && (
           <button className="primary" onClick={() => navigate(entry(firstConflict.record_id))}><Icon name="play" size={14} /> {t("Abweichungen klären")}</button>

@@ -1887,8 +1887,25 @@ impl Review {
                 station.label, blocker.label
             )));
         }
-        if !station.free_rounds && view.rounds.iter().any(|r| !r.closed) {
-            return Err(conflict(tr!("In der Station „{}“ ist noch eine Stufe offen.", station.label)));
+        // Bewertungsrunden je Studiendesign dürfen nebeneinander laufen, solange sich ihre Quellenarten
+        // nicht überschneiden; jede Quelle bleibt so in höchstens einer offenen Runde.
+        let appraisal = station.form.as_deref() == Some("appraisal");
+        let beside = |round: &workflow::RoundView| {
+            appraisal
+                && !params.source_types.is_empty()
+                && stages.iter().find(|s| s.config.id == round.stage_id).is_some_and(|s| {
+                    !s.config.source_types.is_empty()
+                        && s.config.source_types.iter().all(|t| !params.source_types.contains(t))
+                })
+        };
+        if !station.free_rounds && view.rounds.iter().any(|r| !r.closed && !beside(r)) {
+            return Err(conflict(match appraisal {
+                true => tr!(
+                    "In der Station „{}“ ist noch eine Stufe offen. Daneben geht nur eine Runde für andere Quellenarten; beide Runden brauchen dafür eine Wahl der Quellenarten.",
+                    station.label
+                ),
+                false => tr!("In der Station „{}“ ist noch eine Stufe offen.", station.label),
+            }));
         }
         let round = view.rounds.last().map_or(0, |r| r.round) + 1;
         let rules = workflow.template.rules_for(station);

@@ -1514,4 +1514,5 @@ export const en = {
   "Werte ohne Einstufung": "Values without a level",
   "Werte ohne Einstufung (grau in der Ampel):": "Values without a level (grey in the traffic light):",
   "Zusammenfassung je Domäne": "Summary per domain",
+  "Bewerten": "Appraise",
 } satisfies Record<string, Entry>;

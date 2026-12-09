@@ -148,7 +148,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
               </label>
             )}
             {f.judgement && f.type === "choice" && (
-              <div className="wide check-list" role="group" aria-label={t("Werte ohne Einstufung")}>
+              <div className="unrated" role="group" aria-label={t("Werte ohne Einstufung")}>
                 <span className="muted small-text">{t("Werte ohne Einstufung (grau in der Ampel):")}</span>
                 {f.optionsText.split("\n").map((o) => o.trim()).filter(Boolean).map((o) => (
                   <label key={o} className="check">

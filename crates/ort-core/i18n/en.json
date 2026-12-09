@@ -1434,5 +1434,6 @@
   "{}: {} Berichte auf Eignung geprüft": "{}: {} reports assessed for eligibility",
   "Berichte ausgeschlossen: {}": "Reports excluded: {}",
   "Eingeschlossene {}: {}": "Included {}: {}",
-  "Berichte eingeschlossener {}: {}": "Reports of included {}: {}"
+  "Berichte eingeschlossener {}: {}": "Reports of included {}: {}",
+  "In der Station „{}“ ist noch eine Stufe offen. Daneben geht nur eine Runde für andere Quellenarten; beide Runden brauchen dafür eine Wahl der Quellenarten.": "A stage is still open in the station “{}”. Beside it only a round for other source types is possible; both rounds need a choice of source types for that."
 }

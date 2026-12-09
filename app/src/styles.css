@@ -900,6 +900,8 @@ button.small { height: 26px; padding: 0 10px; }
 .field-draft-grid { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 10px 12px; align-items: end; }
 .field-draft-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); min-width: 0; }
 .field-draft-grid label.wide { grid-column: 1 / -1; }
+.field-draft-grid .unrated { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.field-draft-grid .unrated .check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
 .field-draft-grid label.check { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 6px; color: var(--ink); }
 .field-draft-grid input:not([type="checkbox"]), .field-draft-grid select, .field-draft-grid textarea { width: 100%; }
 .field-draft-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }

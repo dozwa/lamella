@@ -197,17 +197,27 @@ fn cut(text: &str, chars: usize) -> String {
     }
 }
 
-/// Legende eines Blocks: Kurzname und Domäne, dann die Stufen mit Farbe und Zeichen.
-fn legend(block: &Block, x: i64, mut y: i64, body: &mut String) -> i64 {
-    for (i, field) in block.fields.iter().enumerate() {
+/// Name einer Domäne ohne den Kurznamen, mit dem er beginnt („Randomisierung“ aus „D1 Randomisierung“).
+fn rest(field: &Field, number: usize) -> String {
+    let head = short(field, number);
+    match field.label.strip_prefix(&head) {
+        Some(rest) if rest.starts_with(char::is_whitespace) => rest.trim().to_string(),
+        _ => field.label.clone(),
+    }
+}
+
+/// Legende eines Blocks: mit `domains` Kurzname und Domäne, dann die Stufen mit Farbe und Zeichen,
+/// umbrochen vor dem rechten Rand `right`.
+fn legend(block: &Block, x: i64, mut y: i64, right: i64, domains: bool, body: &mut String) -> i64 {
+    for (i, field) in block.fields.iter().enumerate().filter(|_| domains) {
         body.push_str(&format!(
             "<text x=\"{x}\" y=\"{y}\"><tspan font-weight=\"bold\">{}</tspan> {}</text>\n",
             xml(&short(field, i + 1)),
-            xml(&cut(&field.label, 90))
+            xml(&cut(&rest(field, i + 1), 90))
         ));
         y += 16;
     }
-    y += 6;
+    y += if domains { 6 } else { 2 };
     let mut seen: Vec<(String, &str, &str)> = Vec::new();
     for field in &block.fields {
         for option in &field.options {
@@ -219,6 +229,11 @@ fn legend(block: &Block, x: i64, mut y: i64, body: &mut String) -> i64 {
     }
     let mut cx = x;
     for (option, color, sign) in seen {
+        let wide = 30 + option.chars().count() as i64 * 7;
+        if cx > x && cx + wide > right {
+            cx = x;
+            y += 20;
+        }
         body.push_str(&format!(
             "<circle cx=\"{}\" cy=\"{}\" r=\"7\" fill=\"{color}\"/><text x=\"{}\" y=\"{}\" text-anchor=\"middle\" fill=\"#ffffff\" font-weight=\"bold\">{}</text>\
              <text x=\"{}\" y=\"{}\">{}</text>\n",
@@ -231,7 +246,7 @@ fn legend(block: &Block, x: i64, mut y: i64, body: &mut String) -> i64 {
             y,
             xml(&option)
         ));
-        cx += 30 + option.chars().count() as i64 * 7;
+        cx += wide;
     }
     y + 14
 }
@@ -284,7 +299,7 @@ pub fn traffic_svg(blocks: &[Block], label: &dyn Fn(&Uuid) -> String) -> String 
             }
         }
         y += block.rows.len() as i64 * ROW + 24;
-        y = legend(block, 16, y, &mut body) + 20;
+        y = legend(block, 16, y, width - 16, true, &mut body) + 20;
     }
     if blocks.is_empty() {
         body.push_str(&format!("<text x=\"16\" y=\"{y}\">{}</text>\n", xml(&tr!("Noch keine Urteile."))));
@@ -316,7 +331,10 @@ pub fn domains_svg(blocks: &[Block]) -> String {
                 top + 17,
                 if field.judgement == "overall" { " font-weight=\"bold\"" } else { "" },
                 xml(&cut(
-                    &format!("{} {}", short(field, i + 1), field.label.trim_start_matches(&short(field, i + 1)).trim()),
+                    &match field.judgement.as_str() {
+                        "overall" => field.label.clone(),
+                        _ => format!("{} {}", short(field, i + 1), rest(field, i + 1)),
+                    },
                     44
                 ))
             ));
@@ -353,7 +371,8 @@ pub fn domains_svg(blocks: &[Block]) -> String {
             body.push_str(&format!("<text x=\"{}\" y=\"{}\">n = {}</text>\n", LEFT + BAR + 6, top + 17, given.len()));
         }
         y += block.fields.len() as i64 * ROW + 18;
-        y = legend(block, 16, y, &mut body) + 20;
+        // Die Domänen stehen schon an den Balken; die Legende nennt nur die Stufen.
+        y = legend(block, 16, y, width - 16, false, &mut body) + 20;
     }
     if blocks.is_empty() {
         body.push_str(&format!("<text x=\"16\" y=\"{y}\">{}</text>\n", xml(&tr!("Noch keine Urteile."))));

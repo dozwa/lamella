@@ -248,7 +248,8 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
       <div className="stations">
         {workflow.stations.map((station, i) => {
           const staged = station.kind === "screening" || station.kind === "form";
-          const canOpen = manage && staged && station.state !== "locked" && (station.free_rounds || station.rounds.every((r) => r.closed));
+          // Bewertungsrunden je Studiendesign laufen nebeneinander; ob sich die Quellenarten überschneiden, prüft der Kern.
+          const canOpen = manage && staged && station.state !== "locked" && (station.free_rounds || station.form === "appraisal" || station.rounds.every((r) => r.closed));
           const canOverride = manage && station.blocking && station.state !== "done" && station.state !== "locked" && station.rounds.every((r) => r.closed);
           // Die Bestätigung des Formulars hängt nicht an einer Runde; eine neue Runde hilft dort nicht.
           const failed = staged && station.rounds.length > 0 && station.rounds.every((r) => r.closed) && station.checks.some((c) => c.passed === false && c.check !== "form_confirmed");
@@ -295,7 +296,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                         <div className="stage-card-actions">
                           {stage.form_id && (
                             <Link className={canVote(review.role) && !stage.closed ? "button primary" : "button"} to={`/reviews/${review.id}/forms/${stage.id}`}>
-                              <Icon name="list" size={14} /> {canVote(review.role) && !stage.closed ? t("Extrahieren") : t("Tabelle")}
+                              <Icon name="list" size={14} /> {canVote(review.role) && !stage.closed ? (station.form === "appraisal" ? t("Bewerten") : t("Extrahieren")) : t("Tabelle")}
                             </Link>
                           )}
                           {!stage.form_id && canVote(review.role) && !stage.closed && (
@@ -427,7 +428,16 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [forms, setForms] = useState<Form[]>([]);
   const [formId, setFormId] = useState("");
   const [types, setTypes] = useState<SchemaElement[]>([]);
+  const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
   const [chosenTypes, setChosenTypes] = useState<string[]>([]);
+  // Solange der Name unverändert ist, nennt er die gewählten Quellenarten; so unterscheiden sich die Runden.
+  const [nameTouched, setNameTouched] = useState(false);
+  const chooseTypes = (next: string[]) => {
+    setChosenTypes(next);
+    if (nameTouched) return;
+    const labels = types.filter((type) => next.includes(type.key)).map((type) => type.label);
+    setName(labels.length ? `${defaults.name}: ${labels.join(", ")}` : defaults.name);
+  };
   useEffect(() => {
     if (!isForm) return;
     api.forms(review.id).then((view) => {
@@ -435,7 +445,10 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       setForms(fitting);
       if (fitting.length === 1) setFormId(fitting[0].id);
     }).catch(() => undefined);
-    api.sources(review.id).then((list) => setTypes(list.source_types)).catch(() => undefined);
+    api.sources(review.id).then((list) => {
+      setTypes(list.source_types);
+      setTypeCounts(Object.fromEntries(list.by_type.map((c) => [c.key, c.n])));
+    }).catch(() => undefined);
   }, [review.id, isForm, station.form]);
 
   function submit(event: React.FormEvent) {
@@ -469,7 +482,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       <Group>
         <Row>
           <label htmlFor="stage-name">{t("Name")}</label>
-          <input id="stage-name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <input id="stage-name" value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} required />
         </Row>
         <Row>
           <label htmlFor="stage-scope">{t("Umfang")}</label>
@@ -501,9 +514,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
                   <input
                     type="checkbox"
                     checked={chosenTypes.includes(type.key)}
-                    onChange={(e) => setChosenTypes(e.target.checked ? [...chosenTypes, type.key] : chosenTypes.filter((k) => k !== type.key))}
+                    onChange={(e) => chooseTypes(e.target.checked ? [...chosenTypes, type.key] : chosenTypes.filter((k) => k !== type.key))}
                   />{" "}
-                  {type.label}
+                  {type.label} <span className="muted">({formatNumber(typeCounts[type.key] ?? 0)})</span>
                 </label>
               ))}
             </div>
