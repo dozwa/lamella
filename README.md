@@ -256,7 +256,12 @@ in der Veröffentlichung oder der Registrierung genannt sein.
 - **Charting:** Jeder Wert ist ein eigenes Ereignis, geschrieben beim Verlassen des Feldes. Eine Formular-Stufe
   arbeitet immer mit der neuesten Formularversion; ein Feld behält seinen Typ über alle Versionen. Beim Einlesen
   wird geprüft, ob ein Wert zum Feld passt, nicht ob beim Abschluss alle Pflichtfelder gefüllt waren; fehlende
-  Pflichtfelder hält das Gate der Station auf. Wiederholbare Gruppen (Arm, Zeitpunkt) gibt es noch nicht. Tabelle,
+  Pflichtfelder hält das Gate der Station auf. Ein Abschnitt kann wiederholbar sein (je Arm, Zeitpunkt,
+  Endpunkt): Sein erstes Feld ist die Bezeichnung des Eintrags (Text, Pflicht), und abgeglichen wird über diese
+  Bezeichnung ohne Groß- und Kleinschreibung, nicht über die Reihenfolge. Nennt nur eine Person einen Eintrag,
+  ist das eine Abweichung; die Klärung kann ihn verwerfen. Einen Eintrag entfernen schreibt `null` in seine
+  Felder, ein eigenes Ereignis gibt es dafür nicht. Die breite Tabelle fasst Einträge als „Bezeichnung: Wert |
+  …“ zusammen, das Langformat (`tabelle-gruppen.csv`) hat je Eintrag eine Zeile. Tabelle,
   Häufigkeiten und Export gelten wahlweise je Stufe oder über alle Runden der Station mit demselben Formular; dann
   gilt je Quelle die späteste Runde, und die Spalten folgen der neuesten Formularversion. Reviews, die vor diesem Stand mit der
   JBI-Vorlage angelegt wurden, haben für die Charting-Stationen kein Gate im Log; das Charting geht dort trotzdem.

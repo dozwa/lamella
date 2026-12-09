@@ -53,8 +53,15 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
     next.splice(index + by, 0, field);
     setFields(next);
   };
-  const add = () =>
-    setFields([...fields, { key: "", label: "", description: "", type: "text", required: false, group: fields[fields.length - 1]?.group ?? "", analysis: "", fixed: false, optionsText: "" }]);
+  const add = () => {
+    const last = fields[fields.length - 1];
+    setFields([...fields, { key: "", label: "", description: "", type: "text", required: false, group: last?.group ?? "", repeat: last?.repeat ?? false, analysis: "", fixed: false, optionsText: "" }]);
+  };
+  // Wiederholbar ist immer ein ganzer Abschnitt; das erste Feld ist die Bezeichnung des Eintrags.
+  const setRepeat = (group: string, repeat: boolean) =>
+    setFields(fields.map((f) => (f.group.trim() === group.trim() ? { ...f, repeat } : f)));
+  const firstOf = (i: number) => fields.findIndex((f) => f.group.trim() === fields[i].group.trim()) === i;
+  const wasRepeat = (group: string) => fields.some((f) => f.fixed && f.group.trim() === group.trim());
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -63,7 +70,8 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
       const key = f.fixed ? f.key : keyFrom(f.label, taken);
       taken.push(key);
       const options = hasOptions(f.type) ? f.optionsText.split("\n").map((o) => o.trim()).filter(Boolean) : [];
-      return { key, label: f.label, description: f.description, type: f.type, required: f.required, group: f.group, analysis: f.analysis, options };
+      const repeat = Boolean(f.repeat && f.group.trim());
+      return { key, label: f.label, description: f.description, type: f.type, required: f.required, group: f.group, repeat, analysis: f.analysis, options };
     });
     onSave({ form_id: form?.id, purpose, name, fields: out, change_note: note });
   }
@@ -98,6 +106,18 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
             <label className="check">
               <input type="checkbox" checked={f.required} onChange={(e) => change(i, { required: e.target.checked })} /> {t("Pflichtfeld")}
             </label>
+            {f.group.trim() !== "" && firstOf(i) && (
+              <label className="check wide" title={t("Je Quelle mehrere Einträge, etwa je Arm, Zeitpunkt oder Endpunkt. Abgeglichen wird über die Bezeichnung im ersten Feld.")}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(f.repeat)}
+                  disabled={wasRepeat(f.group)}
+                  onChange={(e) => setRepeat(f.group, e.target.checked)}
+                />{" "}
+                {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
+                {f.repeat && <small> · {t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+              </label>
+            )}
             <label className="wide">
               {t("Hinweis zum Ausfüllen")}
               <input value={f.description} onChange={(e) => change(i, { description: e.target.value })} />
@@ -176,7 +196,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
                 {f.options && f.options.length > 0 && <div className="muted small-text">{f.options.join(" · ")}</div>}
               </td>
               <td>{FIELD_TYPE_LABEL[f.type] ?? f.type}</td>
-              <td>{f.group}</td>
+              <td>{f.group}{f.repeat && <> <Pill tone="gray">{t("wiederholbar")}</Pill></>}</td>
               <td>{f.analysis}</td>
             </tr>
           ))}

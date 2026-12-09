@@ -1233,7 +1233,7 @@ export interface Report {
   protocol: Protocol;
   /** Fehlt, wenn die Vorlage keine Checkliste nennt. */
   checklist: Checklist | null;
-  table: { n_sources: number; n_charted: number; n_fields: number };
+  table: { n_sources: number; n_charted: number; n_fields: number; n_sections: number };
 }
 
 export interface Registration {
@@ -1317,6 +1317,8 @@ export interface FormField {
   group: string;
   analysis: string;
   options?: string[];
+  /** Feld eines wiederholbaren Abschnitts (je Arm, Zeitpunkt, Endpunkt); das erste Feld ist die Bezeichnung. */
+  repeat?: boolean;
 }
 
 export interface FormVersion {
@@ -1362,6 +1364,10 @@ export interface FormCell {
   status: "agreed" | "consensus" | "differs" | "empty" | "mine";
   value: FormValue;
   values: { actor_id: string; name: string; value: FormValue }[];
+  /** Bezeichnung des Eintrags, bei Zellen eines wiederholbaren Abschnitts. */
+  instance?: string;
+  /** Bei wiederholbaren Feldern: eine Zelle je Eintrag. */
+  instances?: FormCell[];
 }
 
 export type EntryStatus = "open" | "extracted" | "conflict" | "incomplete" | "done";
@@ -1409,6 +1415,8 @@ export interface FormCompared {
   cells: FormCell[];
   n_completed: number;
   extractors: string[];
+  /** Bezeichnungen, die eine Person im selben Abschnitt doppelt vergeben hat. */
+  duplicates: string[];
 }
 
 export interface FormEntryView {
@@ -1424,6 +1432,8 @@ export interface FormEntryView {
   values: Record<string, FormValue>;
   /** Stelle im Volltext je Feld, wenn der Wert aus einer Markierung oder einem KI-Vorschlag stammt. */
   sources: Record<string, ValueSource>;
+  /** Eigene Einträge je wiederholbarem Abschnitt (Schlüssel der Bezeichnung → Nummern); Werte unter `feld#n`. */
+  instances: Record<string, number[]>;
   completed: { form_version: number; seconds: number | null; verify: boolean } | null;
   missing: string[];
   compared: FormCompared | null;
@@ -1455,7 +1465,7 @@ export function showValue(value: FormValue | undefined): string {
 }
 
 export type ReportFileKind =
-  | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist";
+  | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups";
 
 export interface Demo {
   key: string;
@@ -1677,17 +1687,27 @@ export const api = {
     field: string,
     value: FormValue,
     source: ValueSource | null = null,
-  ) => call<boolean>("form_value", { reviewId, stageId, recordId, field, value, source }),
+    groupIndex = 0,
+  ) => call<boolean>("form_value", { reviewId, stageId, recordId, field, value, source, groupIndex }),
+  removeInstance: (reviewId: string, stageId: string, recordId: string, section: string, groupIndex: number) =>
+    call<number>("form_instance_remove", { reviewId, stageId, recordId, section, groupIndex }),
   completeEntry: (reviewId: string, stageId: string, recordId: string, seconds: number | null) =>
     call<void>("form_complete", { reviewId, stageId, recordId, seconds }),
-  formConsensus: (reviewId: string, stageId: string, recordId: string, field: string, value: FormValue, note: string) =>
-    call<void>("form_consensus", { reviewId, stageId, recordId, field, value, note }),
+  formConsensus: (
+    reviewId: string,
+    stageId: string,
+    recordId: string,
+    field: string,
+    value: FormValue,
+    note: string,
+    instance: string | null = null,
+  ) => call<void>("form_consensus", { reviewId, stageId, recordId, field, value, note, instance }),
   formFrequencies: (reviewId: string, stageId: string, rounds = false) =>
     call<Frequency[]>("form_frequencies", { reviewId, stageId, rounds }),
   exportForm: (
     reviewId: string,
     stageId: string,
-    kind: "table" | "frequencies" | "json",
+    kind: "table" | "frequencies" | "json" | "long",
     path: string,
     rounds = false,
   ) => call<void>("form_export", { reviewId, stageId, kind, path, rounds }),

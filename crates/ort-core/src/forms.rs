@@ -47,6 +47,10 @@ pub const MAX_FIELDS: usize = 200;
 pub const MAX_VALUE: usize = 20_000;
 /// Stichprobe einer Formular-Stufe je Quellenart, wenn die Vorlage nichts nennt.
 pub const PILOT_PER_TYPE: i64 = 2;
+/// Höchstzahl der Einträge einer wiederholbaren Gruppe je Quelle und Person.
+pub const MAX_INSTANCES: i64 = 50;
+/// Längste Bezeichnung eines Eintrags einer wiederholbaren Gruppe.
+pub const MAX_INSTANCE_LABEL: usize = 200;
 
 type Check = std::result::Result<(), String>;
 
@@ -72,12 +76,51 @@ pub struct Field {
     /// Auswahlwerte bei `choice` und `multi_choice`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,
+    /// Die Felder dieses Abschnitts gibt es je Quelle mehrmals (Arm, Zeitpunkt, Endpunkt). Das erste Feld
+    /// des Abschnitts ist die Bezeichnung des Eintrags; über sie werden die Einträge verschiedener
+    /// Personen einander zugeordnet.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub repeat: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Field {
     fn has_options(&self) -> bool {
         matches!(self.kind.as_str(), "choice" | "multi_choice")
     }
+}
+
+/// Ein wiederholbarer Abschnitt: Kennung ist der Schlüssel seines ersten Feldes, der Bezeichnung.
+#[derive(Clone, Debug)]
+pub struct Section<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub fields: Vec<&'a Field>,
+}
+
+/// Die wiederholbaren Abschnitte eines Formulars, in der Reihenfolge der Felder.
+pub fn sections(fields: &[Field]) -> Vec<Section<'_>> {
+    let mut out: Vec<Section> = Vec::new();
+    for f in fields.iter().filter(|f| f.repeat) {
+        match out.last_mut() {
+            Some(last) if last.name == f.group => last.fields.push(f),
+            _ => out.push(Section { id: &f.key, name: &f.group, fields: vec![f] }),
+        }
+    }
+    out
+}
+
+/// Der wiederholbare Abschnitt, zu dem ein Feld gehört.
+pub fn section_of<'a>(fields: &'a [Field], key: &str) -> Option<Section<'a>> {
+    sections(fields).into_iter().find(|s| s.fields.iter().any(|f| f.key == key))
+}
+
+/// Vergleichsform einer Bezeichnung: gefaltet, ohne Groß- und Kleinschreibung und Akzente.
+pub fn instance_key(label: &str) -> String {
+    crate::thesaurus::label_key(label).unwrap_or_else(|| label.trim().to_lowercase())
 }
 
 /// Startformular einer Vorlage.
@@ -119,6 +162,33 @@ pub fn check_fields(fields: &[Field]) -> Check {
             if distinct.len() != f.options.len() || distinct.contains("") {
                 return Err(tr!("Feld „{}“: Die Auswahlwerte müssen verschieden und nicht leer sein.", f.label));
             }
+        }
+    }
+    check_sections(fields)
+}
+
+/// Regeln wiederholbarer Abschnitte: unter einer Überschrift, zusammenhängend, alle Felder des Abschnitts
+/// gleich, das erste Feld ist die Bezeichnung (Text, Pflicht).
+fn check_sections(fields: &[Field]) -> Check {
+    for (index, f) in fields.iter().enumerate() {
+        let first = index == 0 || fields[index - 1].group != f.group;
+        if !first && fields[index - 1].repeat != f.repeat {
+            return Err(tr!("Im Abschnitt „{}“ sind alle Felder wiederholbar oder keines.", f.group));
+        }
+        if !f.repeat {
+            continue;
+        }
+        if f.group.trim().is_empty() {
+            return Err(tr!("Das wiederholbare Feld „{}“ braucht einen Abschnitt.", f.label));
+        }
+        if first && fields[..index].iter().any(|g| g.group == f.group) {
+            return Err(tr!("Die Felder des wiederholbaren Abschnitts „{}“ stehen zusammen.", f.group));
+        }
+        if first && !(f.kind == "text" && f.required) {
+            return Err(tr!(
+                "Das erste Feld des wiederholbaren Abschnitts „{}“ ist die Bezeichnung des Eintrags: ein Textfeld mit Pflicht.",
+                f.group
+            ));
         }
     }
     Ok(())
@@ -227,8 +297,35 @@ pub fn check_source(source: &Value) -> Check {
     Ok(())
 }
 
+/// Platz eines Wertes als Text: Schlüssel, bei Einträgen wiederholbarer Abschnitte mit `#nummer`.
+pub fn valid_slot(slot: &str) -> bool {
+    match slot.split_once('#') {
+        None => valid_key(slot),
+        Some((key, n)) => valid_key(key) && n.parse::<i64>().is_ok_and(|n| (1..=MAX_INSTANCES).contains(&n)),
+    }
+}
+
+/// Feld und Nummer eines Platzes; ohne `#` die Nummer 0.
+pub fn split_slot(slot: &str) -> (&str, i64) {
+    match slot.split_once('#') {
+        Some((key, n)) => (key, n.parse().unwrap_or(0)),
+        None => (slot, 0),
+    }
+}
+
+/// Ob der Index eines Wertes zum Feld passt: 0 bei gewöhnlichen Feldern, 1 bis [`MAX_INSTANCES`] bei
+/// wiederholbaren.
+pub fn check_index(field: &Field, index: i64) -> Check {
+    match (field.repeat, index) {
+        (false, 0) => Ok(()),
+        (false, _) => Err(tr!("Feld „{}“ ist nicht wiederholbar.", field.label)),
+        (true, 1..=MAX_INSTANCES) => Ok(()),
+        (true, _) => Err(tr!("Feld „{}“: Ein Eintrag hat eine Nummer von 1 bis {}.", field.label, MAX_INSTANCES)),
+    }
+}
+
 /// Platz eines Wertes: das Feld, bei wiederholten Gruppen mit Index.
-fn slot(field: &str, group_index: i64) -> String {
+pub fn slot(field: &str, group_index: i64) -> String {
     match group_index {
         0 => field.to_string(),
         n => format!("{field}#{n}"),
@@ -362,8 +459,11 @@ pub struct FormState {
     /// (Eintrag, Person) → Platz → Stelle im Volltext (`{page, highlight?}`), aus der der Wert stammt.
     pub sources: BTreeMap<(String, Uuid), BTreeMap<String, Value>>,
     pub completed: BTreeMap<(String, Uuid), Completion>,
-    /// (Eintrag, Platz) → geklärter Wert; `null` heißt „geklärt: leer“.
+    /// (Eintrag, Platz) → geklärter Wert; `null` heißt „geklärt: leer“. Bei wiederholbaren Feldern ist der
+    /// Platz `feld@bezeichnung` (Vergleichsform der Bezeichnung).
     pub consensus: BTreeMap<(String, String), Value>,
+    /// (Eintrag, Vergleichsform) → Bezeichnung, wie sie im geklärten Wert genannt ist.
+    pub instance_labels: BTreeMap<(String, String), String>,
     /// (Eintrag, Person) → letzter KI-Vorschlag. Zählt in keinem Abgleich.
     pub extractions: BTreeMap<(String, Uuid), ExtractionInfo>,
 }
@@ -378,12 +478,19 @@ pub struct Given {
 #[derive(Clone, Debug, Serialize)]
 pub struct Cell {
     pub field: String,
-    /// `agreed`, `consensus`, `differs`, `empty` oder `mine` (nur eigene Werte, Stufe verblindet).
+    /// `agreed`, `consensus`, `differs`, `empty` oder `mine` (nur eigene Werte, Stufe verblindet). Bei einem
+    /// wiederholbaren Feld der zusammengefasste Stand seiner Einträge.
     pub status: &'static str,
-    /// Gültiger Wert; `null` bei einer Abweichung und bei leeren Feldern.
+    /// Gültiger Wert; `null` bei einer Abweichung, bei leeren Feldern und bei wiederholbaren Feldern.
     pub value: Value,
     /// Werte der Personen, die abgeschlossen haben.
     pub values: Vec<Given>,
+    /// Bezeichnung des Eintrags, wenn die Zelle zu einem Eintrag eines wiederholbaren Abschnitts gehört.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
+    /// Bei einem wiederholbaren Feld: eine Zelle je Eintrag.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub instances: Vec<Cell>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -394,6 +501,8 @@ pub struct Compared {
     pub n_completed: usize,
     /// Wer extrahiert hat; bei `single_verified` höchstens eine Person.
     pub extractors: Vec<Uuid>,
+    /// Bezeichnungen, die eine Person in einem wiederholbaren Abschnitt doppelt vergeben hat.
+    pub duplicates: Vec<String>,
 }
 
 impl FormState {
@@ -436,7 +545,16 @@ impl FormState {
                     state.completed.insert(key, completion);
                 }
                 "FormConsensusRecorded" => {
-                    if let Some(place) = place() {
+                    let instance = e.payload_str("instance").map(str::trim).filter(|i| !i.is_empty());
+                    let place = match (instance, e.payload_str("field")) {
+                        (Some(label), Some(field)) => {
+                            let key = instance_key(label);
+                            state.instance_labels.insert((record.to_string(), key.clone()), label.to_string());
+                            Some(format!("{field}@{key}"))
+                        }
+                        _ => place(),
+                    };
+                    if let Some(place) = place {
                         state.consensus.insert((record.to_string(), place), value());
                     }
                 }
@@ -469,7 +587,25 @@ impl FormState {
             .map(|((_, actor), _)| *actor)
     }
 
-    /// Abgleich einer Quelle über die Felder der geltenden Formularversion.
+    /// Eigene Einträge einer Person in einem wiederholbaren Abschnitt: Index und Bezeichnung, nach Index.
+    pub fn instances_of(&self, record: &str, actor: &Uuid, section: &Section) -> Vec<(i64, String)> {
+        let Some(values) = self.values.get(&(record.to_string(), *actor)) else { return Vec::new() };
+        let mut found: BTreeMap<i64, String> = BTreeMap::new();
+        for slot in values.keys() {
+            let Some((field, index)) = slot.split_once('#') else { continue };
+            let Ok(index) = index.parse::<i64>() else { continue };
+            if section.fields.iter().any(|f| f.key == field) {
+                found.entry(index).or_default();
+            }
+        }
+        for (index, label) in found.iter_mut() {
+            *label = show(values.get(&slot(section.id, *index)).unwrap_or(&Value::Null));
+        }
+        found.into_iter().collect()
+    }
+
+    /// Abgleich einer Quelle über die Felder der geltenden Formularversion. Einträge wiederholbarer
+    /// Abschnitte werden über ihre Bezeichnung einander zugeordnet, nicht über die Reihenfolge.
     pub fn compare(&self, record: &str, fields: &[Field], rule: &str, min_reviewers: i64) -> Compared {
         let single = rule == "single_verified";
         let done: Vec<(&Uuid, &Completion)> =
@@ -481,43 +617,191 @@ impl FormState {
         let verified = extractors.first().is_some_and(|x| done.iter().any(|(a, c)| c.verify && *a != x));
         let enough = extractors.len() >= if single { 1 } else { min_reviewers.max(1) as usize };
         let mut missing = false;
+        let mut duplicates = Vec::new();
+        let groups: BTreeMap<&str, Vec<(String, String, bool)>> = sections(fields)
+            .iter()
+            .map(|section| (section.id, self.instance_rows(record, section, &extractors, &mut duplicates)))
+            .collect();
         let cells: Vec<Cell> = fields
             .iter()
             .map(|f| {
-                let values: Vec<Given> = extractors
-                    .iter()
-                    .map(|a| Given { actor_id: *a, name: String::new(), value: self.value_of(record, a, &f.key) })
-                    .collect();
-                let distinct: BTreeSet<String> = values.iter().map(|g| g.value.to_string()).collect();
-                let (status, value) = match self.consensus.get(&(record.to_string(), f.key.clone())) {
-                    Some(value) => ("consensus", value.clone()),
-                    None if distinct.len() > 1 => ("differs", Value::Null),
-                    None => match values.first().map(|g| g.value.clone()) {
-                        Some(Value::Null) | None => ("empty", Value::Null),
-                        Some(value) => ("agreed", value),
-                    },
+                let Some(section) = f.repeat.then(|| section_of(fields, &f.key)).flatten() else {
+                    let given = |a: &Uuid| self.value_of(record, a, &f.key);
+                    let cell = self.cell(record, f, &extractors, given, &f.key, None, false);
+                    missing |= f.required && cell.status != "differs" && cell.value.is_null();
+                    return cell;
                 };
-                missing |= f.required && status != "differs" && value.is_null();
-                Cell { field: f.key.clone(), status, value, values }
+                let rows = &groups[section.id];
+                let instances: Vec<Cell> = rows
+                    .iter()
+                    .map(|(key, label, dropped)| {
+                        let index = |a: &Uuid| {
+                            self.instances_of(record, a, &section).into_iter().find(|(_, l)| instance_key(l) == *key)
+                        };
+                        let given = |a: &Uuid| match index(a) {
+                            Some((i, _)) => self.value_of(record, a, &slot(&f.key, i)),
+                            None => Value::Null,
+                        };
+                        let place = format!("{}@{key}", f.key);
+                        let label_field = f.key == section.id;
+                        let cell = self.cell(record, f, &extractors, given, &place, Some(label.clone()), label_field);
+                        let cell = match (dropped, label_field && cell.status == "agreed") {
+                            (true, _) => Cell { status: "consensus", value: Value::Null, ..cell },
+                            // Gleiche Bezeichnung in anderer Schreibweise: Es gilt die des Eintrags.
+                            (false, true) => Cell { value: json!(label), ..cell },
+                            (false, false) => cell,
+                        };
+                        missing |= !dropped && f.required && cell.status != "differs" && cell.value.is_null();
+                        cell
+                    })
+                    .collect();
+                let any = |status: &str| instances.iter().any(|c| c.status == status);
+                let status = ["differs", "consensus", "agreed"].into_iter().find(|s| any(s)).unwrap_or("empty");
+                Cell { field: f.key.clone(), status, value: Value::Null, values: Vec::new(), instance: None, instances }
             })
             .collect();
         let status = if !enough {
             "open"
         } else if cells.iter().any(|c| c.status == "differs") {
             "conflict"
-        } else if missing {
+        } else if missing || !duplicates.is_empty() {
             "incomplete"
         } else if single && !verified {
             "extracted"
         } else {
             "done"
         };
-        Compared { status, cells, n_completed: done.len(), extractors }
+        Compared { status, cells, n_completed: done.len(), extractors, duplicates }
     }
 
-    /// Pflichtfelder der geltenden Version, die einer Person bei einer Quelle fehlen.
-    fn missing<'a>(&self, record: &str, actor: &Uuid, fields: &'a [Field]) -> Vec<&'a Field> {
-        fields.iter().filter(|f| f.required && self.value_of(record, actor, &f.key).is_null()).collect()
+    /// Ein Feld im Abgleich: Werte der Extrahierenden, geklärter Wert unter `place`. Bei der Bezeichnung
+    /// eines Eintrags zählen gleiche Vergleichsformen als gleich.
+    #[allow(clippy::too_many_arguments)]
+    fn cell(
+        &self,
+        record: &str,
+        f: &Field,
+        extractors: &[Uuid],
+        given: impl Fn(&Uuid) -> Value,
+        place: &str,
+        instance: Option<String>,
+        label_field: bool,
+    ) -> Cell {
+        let values: Vec<Given> =
+            extractors.iter().map(|a| Given { actor_id: *a, name: String::new(), value: given(a) }).collect();
+        let distinct: BTreeSet<String> = values
+            .iter()
+            .map(|g| match (label_field, &g.value) {
+                (true, Value::String(s)) => instance_key(s),
+                (_, value) => value.to_string(),
+            })
+            .collect();
+        let (status, value) = match self.consensus.get(&(record.to_string(), place.to_string())) {
+            Some(value) => ("consensus", value.clone()),
+            None if distinct.len() > 1 => ("differs", Value::Null),
+            None => match values.first().map(|g| g.value.clone()) {
+                Some(Value::Null) | None => ("empty", Value::Null),
+                Some(value) => ("agreed", value),
+            },
+        };
+        Cell { field: f.key.clone(), status, value, values, instance, instances: Vec::new() }
+    }
+
+    /// Einträge eines wiederholbaren Abschnitts über alle Extrahierenden und geklärten Werte:
+    /// Vergleichsform, Bezeichnung und ob die Klärung den Eintrag verworfen hat. Doppelte Bezeichnungen
+    /// einer Person landen in `duplicates`.
+    fn instance_rows(
+        &self,
+        record: &str,
+        section: &Section,
+        extractors: &[Uuid],
+        duplicates: &mut Vec<String>,
+    ) -> Vec<(String, String, bool)> {
+        // Vergleichsform → (kleinste Nummer, Bezeichnung). Die Reihenfolge folgt den Nummern der Personen,
+        // bei gleicher Nummer der Vergleichsform; als Bezeichnung gilt die geklärte, sonst die kleinste.
+        let mut found: BTreeMap<String, (i64, String)> = BTreeMap::new();
+        let mut add = |key: String, index: i64, label: String| {
+            let entry = found.entry(key).or_insert((index, label.clone()));
+            entry.0 = entry.0.min(index);
+            if label < entry.1 {
+                entry.1 = label;
+            }
+        };
+        for actor in extractors {
+            let mut seen = BTreeSet::new();
+            for (index, label) in self.instances_of(record, actor, section) {
+                let key = instance_key(&label);
+                if !seen.insert(key.clone()) && !duplicates.contains(&label) {
+                    duplicates.push(label.clone());
+                }
+                add(key, index, label);
+            }
+        }
+        let prefix = format!("{}@", section.id);
+        let labels = |key: &str| self.instance_labels.get(&(record.to_string(), key.to_string())).cloned();
+        for ((_, place), _) in self.consensus.iter().filter(|((r, _), _)| r == record) {
+            let Some(key) = place.strip_prefix(&prefix) else { continue };
+            add(key.to_string(), i64::MAX, labels(key).unwrap_or_default());
+        }
+        let mut rows: Vec<(i64, String, String, bool)> = found
+            .into_iter()
+            .map(|(key, (index, label))| {
+                let place = format!("{}@{key}", section.id);
+                let dropped = self.consensus.get(&(record.to_string(), place)).is_some_and(Value::is_null);
+                let shown = self.consensus.get(&(record.to_string(), format!("{}@{key}", section.id)));
+                let label = shown.and_then(Value::as_str).map(str::to_string).unwrap_or(label);
+                (index, key, label, dropped)
+            })
+            .collect();
+        rows.sort();
+        rows.into_iter().map(|(_, key, label, dropped)| (key, label, dropped)).collect()
+    }
+
+    /// Pflichtfelder der geltenden Version, die einer Person bei einer Quelle fehlen; bei wiederholbaren
+    /// Abschnitten je eigenem Eintrag, mit seiner Bezeichnung.
+    fn missing(&self, record: &str, actor: &Uuid, fields: &[Field]) -> Vec<String> {
+        let mut out: Vec<String> = fields
+            .iter()
+            .filter(|f| !f.repeat && f.required && self.value_of(record, actor, &f.key).is_null())
+            .map(|f| f.label.clone())
+            .collect();
+        for section in sections(fields) {
+            for (index, label) in self.instances_of(record, actor, &section) {
+                for f in section.fields.iter().filter(|f| f.required) {
+                    if self.value_of(record, actor, &slot(&f.key, index)).is_null() {
+                        let name = if label.is_empty() { section.name.to_string() } else { label.clone() };
+                        out.push(format!("{} ({name})", f.label));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Eigene Werte als Zellen, für eine verblindete Stufe.
+    fn own_cells(&self, record: &str, me: &Uuid, fields: &[Field]) -> Vec<Cell> {
+        let mine = |value: Value, f: &Field, instance: Option<String>| Cell {
+            field: f.key.clone(),
+            status: "mine",
+            value,
+            values: Vec::new(),
+            instance,
+            instances: Vec::new(),
+        };
+        fields
+            .iter()
+            .map(|f| match f.repeat.then(|| section_of(fields, &f.key)).flatten() {
+                None => mine(self.value_of(record, me, &f.key), f, None),
+                Some(section) => {
+                    let instances = self
+                        .instances_of(record, me, &section)
+                        .into_iter()
+                        .map(|(i, label)| mine(self.value_of(record, me, &slot(&f.key, i)), f, Some(label)))
+                        .collect();
+                    Cell { instances, ..mine(Value::Null, f, None) }
+                }
+            })
+            .collect()
     }
 }
 
@@ -644,6 +928,9 @@ pub struct FormEntryView {
     pub values: BTreeMap<String, Value>,
     /// Stelle im Volltext je Feld, wenn der eigene Wert aus einer Markierung oder einem KI-Vorschlag stammt.
     pub sources: BTreeMap<String, Value>,
+    /// Eigene Einträge je wiederholbarem Abschnitt (Kennung): Nummern, unter denen die Werte als
+    /// `feld#nummer` in `values` stehen.
+    pub instances: BTreeMap<String, Vec<i64>>,
     pub completed: Option<EntryCompletion>,
     /// Namen der Pflichtfelder, die noch leer sind.
     pub missing: Vec<String>,
@@ -716,6 +1003,22 @@ pub(crate) struct StageSummary {
 
 /// Wert einer Zelle für Tabellen; eine offene Abweichung zeigt alle abgegebenen Werte.
 fn cell_text(cell: &Cell) -> String {
+    if !cell.instances.is_empty() {
+        let parts: Vec<String> = cell
+            .instances
+            .iter()
+            .filter(|c| !(c.status == "consensus" && c.value.is_null()))
+            .filter_map(|c| {
+                let label = c.instance.clone().unwrap_or_default();
+                match cell_text(c) {
+                    text if text.is_empty() => None,
+                    text if text == label || label.is_empty() => Some(text),
+                    text => Some(format!("{label}: {text}")),
+                }
+            })
+            .collect();
+        return parts.join(" | ");
+    }
     match cell.status {
         "differs" => {
             let given: Vec<String> = cell.values.iter().map(|g| show(&g.value)).collect();
@@ -872,6 +1175,18 @@ impl Review {
                     return Err(conflict(tr!("Am Formular hat sich nichts geändert.")));
                 }
                 for f in &fields {
+                    if let Some(old) = form.field(&f.key).filter(|old| old.repeat != f.repeat) {
+                        return Err(invalid(match old.repeat {
+                            true => tr!(
+                                "Das Feld „{}“ war bisher wiederholbar. Lege dafür ein neues Feld mit eigenem Schlüssel an.",
+                                old.label
+                            ),
+                            false => tr!(
+                                "Das Feld „{}“ war bisher nicht wiederholbar. Lege dafür ein neues Feld mit eigenem Schlüssel an.",
+                                old.label
+                            ),
+                        }));
+                    }
                     if let Some(old) = form.field(&f.key).filter(|old| old.kind != f.kind) {
                         return Err(invalid(tr!(
                             "Das Feld „{}“ hatte bisher einen anderen Typ. Lege für den neuen Typ ein neues Feld mit eigenem Schlüssel an.",
@@ -980,8 +1295,11 @@ impl Review {
 
     fn with_names(&self, mut compared: Compared) -> Result<Compared> {
         for cell in &mut compared.cells {
-            for given in &mut cell.values {
-                given.name = self.name_of(&given.actor_id)?;
+            let Cell { values, instances, .. } = cell;
+            for values in std::iter::once(values).chain(instances.iter_mut().map(|c| &mut c.values)) {
+                for given in values {
+                    given.name = self.name_of(&given.actor_id)?;
+                }
             }
         }
         Ok(compared)
@@ -1099,16 +1417,7 @@ impl Review {
                 *entry = (entry.0 + 1, entry.1 + seconds);
             }
             let cells = match blind {
-                true => parts
-                    .fields()
-                    .iter()
-                    .map(|f| Cell {
-                        field: f.key.clone(),
-                        status: "mine",
-                        value: parts.values.value_of(&record, &me, &f.key),
-                        values: Vec::new(),
-                    })
-                    .collect(),
+                true => parts.values.own_cells(&record, &me, parts.fields()),
                 false => self.with_names(compared.clone())?.cells,
             };
             rows.push(FormRow {
@@ -1173,12 +1482,19 @@ impl Review {
             ai,
             values: parts.values.values.get(&key).cloned().unwrap_or_default(),
             sources: parts.values.sources.get(&key).cloned().unwrap_or_default(),
+            instances: sections(parts.fields())
+                .iter()
+                .map(|s| {
+                    let own = parts.values.instances_of(&record, &me, s).into_iter().map(|(i, _)| i).collect();
+                    (s.id.to_string(), own)
+                })
+                .collect(),
             completed: parts.values.completed.get(&key).map(|c| EntryCompletion {
                 form_version: c.form_version,
                 seconds: c.seconds,
                 verify: c.verify,
             }),
-            missing: parts.values.missing(&record, &me, parts.fields()).into_iter().map(|f| f.label.clone()).collect(),
+            missing: parts.values.missing(&record, &me, parts.fields()),
             compared: match parts.stage.blind_active() {
                 true => None,
                 false => Some(self.with_names(parts.compare(&record))?),
@@ -1216,6 +1532,20 @@ impl Review {
         value: &Value,
         source: Option<&Value>,
     ) -> Result<bool> {
+        self.record_form_value_at(stage_id, record_id, field, 0, value, source)
+    }
+
+    /// Wie [`Review::record_form_value_from`] für einen Eintrag eines wiederholbaren Abschnitts: `index` ist
+    /// die eigene Nummer des Eintrags (ab 1); bei anderen Feldern 0.
+    pub fn record_form_value_at(
+        &self,
+        stage_id: &Uuid,
+        record_id: &str,
+        field: &str,
+        index: i64,
+        value: &Value,
+        source: Option<&Value>,
+    ) -> Result<bool> {
         let source = source.filter(|s| !s.is_null());
         if let Some(source) = source {
             check_source(source).map_err(invalid)?;
@@ -1233,15 +1563,20 @@ impl Review {
         }
         let def = parts.fields().iter().find(|f| f.key == field);
         let def = def.ok_or_else(|| invalid(tr!("Dieses Feld gibt es im Formular nicht.")))?;
+        check_index(def, index).map_err(invalid)?;
         let value = normal(value);
         check_value(def, &value).map_err(invalid)?;
+        if def.repeat && index > 0 && !value.is_null() {
+            self.check_instance_label(&parts, &record, def, index, &value)?;
+        }
         let source = source.filter(|_| !value.is_null());
-        let before = parts.values.sources.get(&(record.clone(), me)).and_then(|s| s.get(field));
-        if parts.values.value_of(&record, &me, field) == value && before == source {
+        let place = slot(field, index);
+        let before = parts.values.sources.get(&(record.clone(), me)).and_then(|s| s.get(&place));
+        if parts.values.value_of(&record, &me, &place) == value && before == source {
             return Ok(false);
         }
         let mut payload = json!({
-            "record_id": record, "field": field, "group_index": 0, "value": value,
+            "record_id": record, "field": field, "group_index": index, "value": value,
             "form_version": parts.form.current().version,
         });
         if let Some(source) = source {
@@ -1265,8 +1600,7 @@ impl Review {
         if !verify {
             let missing = parts.values.missing(&record, &me, parts.fields());
             if !missing.is_empty() {
-                let names: Vec<&str> = missing.iter().map(|f| f.label.as_str()).collect();
-                return Err(invalid(tr!("Es fehlen Pflichtfelder: {}.", names.join(", "))));
+                return Err(invalid(tr!("Es fehlen Pflichtfelder: {}.", missing.join(", "))));
             }
         }
         let mut payload = json!({"record_id": record, "form_version": parts.form.current().version, "verify": verify});
@@ -1286,6 +1620,20 @@ impl Review {
         value: &Value,
         note: &str,
     ) -> Result<()> {
+        self.record_form_consensus_at(stage_id, record_id, field, None, value, note)
+    }
+
+    /// Wie [`Review::record_form_consensus`]; bei einem wiederholbaren Feld nennt `instance` die Bezeichnung
+    /// des Eintrags. Ein leerer Wert für die Bezeichnung selbst verwirft den Eintrag.
+    pub fn record_form_consensus_at(
+        &self,
+        stage_id: &Uuid,
+        record_id: &str,
+        field: &str,
+        instance: Option<&str>,
+        value: &Value,
+        note: &str,
+    ) -> Result<()> {
         let parts = self.form_parts(stage_id, &WRITE_ROLES)?;
         if parts.stage.closed {
             return Err(conflict(tr!("Die Stufe ist geschlossen.")));
@@ -1296,17 +1644,65 @@ impl Review {
         let record = self.form_record(stage_id, record_id)?;
         let def = parts.fields().iter().find(|f| f.key == field);
         let def = def.ok_or_else(|| invalid(tr!("Dieses Feld gibt es im Formular nicht.")))?;
+        let instance = instance.map(str::trim).filter(|i| !i.is_empty());
+        match (def.repeat, instance) {
+            (true, None) => {
+                return Err(invalid(tr!("Bei einem wiederholbaren Feld fehlt die Bezeichnung des Eintrags.")))
+            }
+            (false, Some(_)) => return Err(invalid(tr!("Dieses Feld ist nicht wiederholbar."))),
+            (_, Some(label)) if label.chars().count() > MAX_INSTANCE_LABEL => {
+                return Err(invalid(tr!("Eine Bezeichnung hat höchstens {} Zeichen.", MAX_INSTANCE_LABEL)))
+            }
+            _ => {}
+        }
         let value = normal(value);
         check_value(def, &value).map_err(invalid)?;
-        self.append(
-            "FormConsensusRecorded",
-            Some(*stage_id),
-            json!({
-                "record_id": record, "field": field, "group_index": 0, "value": value,
-                "form_version": parts.form.current().version, "note": note.trim(),
-            }),
-        )?;
+        let mut payload = json!({
+            "record_id": record, "field": field, "group_index": 0, "value": value,
+            "form_version": parts.form.current().version, "note": note.trim(),
+        });
+        if let Some(label) = instance {
+            payload["instance"] = json!(label);
+        }
+        self.append("FormConsensusRecorded", Some(*stage_id), payload)?;
         Ok(())
+    }
+
+    /// Entfernt einen eigenen Eintrag eines wiederholbaren Abschnitts: Jedes gefüllte Feld wird leer.
+    /// Gibt die Zahl der geleerten Felder zurück.
+    pub fn remove_form_instance(&self, stage_id: &Uuid, record_id: &str, section: &str, index: i64) -> Result<usize> {
+        let parts = self.form_parts(stage_id, &WRITE_ROLES)?;
+        let record = self.form_record(stage_id, record_id)?;
+        let fields = parts.fields();
+        let found = sections(fields).into_iter().find(|s| s.id == section);
+        let found = found.ok_or_else(|| invalid(tr!("Diesen wiederholbaren Abschnitt gibt es im Formular nicht.")))?;
+        let me = self.me.actor_id;
+        let filled: Vec<String> = found
+            .fields
+            .iter()
+            .filter(|f| !parts.values.value_of(&record, &me, &slot(&f.key, index)).is_null())
+            .map(|f| f.key.clone())
+            .collect();
+        for key in &filled {
+            self.record_form_value_at(stage_id, &record, key, index, &Value::Null, None)?;
+        }
+        Ok(filled.len())
+    }
+
+    /// Eine Person vergibt eine Bezeichnung in einem Abschnitt nur einmal je Quelle.
+    fn check_instance_label(&self, parts: &Parts, record: &str, def: &Field, index: i64, value: &Value) -> Result<()> {
+        let Some(section) = section_of(parts.fields(), &def.key).filter(|s| s.id == def.key) else { return Ok(()) };
+        let key = instance_key(&show(value));
+        let me = self.me.actor_id;
+        let taken = parts
+            .values
+            .instances_of(record, &me, &section)
+            .into_iter()
+            .any(|(i, l)| i != index && instance_key(&l) == key);
+        match taken {
+            true => Err(conflict(tr!("Die Bezeichnung „{}“ gibt es in diesem Abschnitt schon.", show(value)))),
+            false => Ok(()),
+        }
     }
 
     /// Eingeschlossene Quellen, von denen kein Eintrag in einer Runde dieser Station liegt. Nach einem
@@ -1433,7 +1829,7 @@ impl Review {
     /// Wie [`Review::form_file`]; mit `rounds` über alle Runden der Station. Eine Quelle aus einer
     /// verblindeten Runde steht mit dem Stand `blind` und ohne Werte darin.
     pub fn form_file_in(&self, stage_id: &Uuid, kind: &str, rounds: bool) -> Result<FormFile> {
-        if !["table", "frequencies", "json"].contains(&kind) {
+        if !["table", "frequencies", "json", "long"].contains(&kind) {
             return Err(invalid(tr!("Unbekannte Datei.")));
         }
         let view = self.form_stage_in(stage_id, rounds)?;
@@ -1446,6 +1842,9 @@ impl Review {
         };
         if kind == "json" {
             return Ok(FormFile { filename: name("extraktion", "json"), content: self.form_json(&view)? });
+        }
+        if kind == "long" {
+            return Ok(FormFile { filename: name("extraktion-gruppen", "csv"), content: long_csv(&view)? });
         }
         let line = |cells: Vec<String>| cells.iter().map(|c| csv_field(c)).collect::<Vec<_>>().join(",") + "\n";
         if kind == "frequencies" {
@@ -1501,9 +1900,24 @@ impl Review {
                 let mut values = serde_json::Map::new();
                 let mut differences = serde_json::Map::new();
                 for cell in row.cells.iter().filter(|_| row.status.is_some()) {
-                    values.insert(cell.field.clone(), cell.value.clone());
-                    if cell.status == "differs" {
-                        differences.insert(cell.field.clone(), json!(cell.values));
+                    if cell.instances.is_empty() {
+                        values.insert(cell.field.clone(), cell.value.clone());
+                        if cell.status == "differs" {
+                            differences.insert(cell.field.clone(), json!(cell.values));
+                        }
+                        continue;
+                    }
+                    // Wiederholbare Felder: eine Liste der Einträge mit ihrer Bezeichnung.
+                    let kept = cell.instances.iter().filter(|c| !(c.status == "consensus" && c.value.is_null()));
+                    let list: Vec<Value> =
+                        kept.clone().map(|c| json!({"instance": c.instance, "value": c.value})).collect();
+                    values.insert(cell.field.clone(), json!(list));
+                    let open: Vec<Value> = kept
+                        .filter(|c| c.status == "differs")
+                        .map(|c| json!({"instance": c.instance, "values": c.values}))
+                        .collect();
+                    if !open.is_empty() {
+                        differences.insert(cell.field.clone(), json!(open));
                     }
                 }
                 json!({
@@ -1526,6 +1940,56 @@ impl Review {
     }
 }
 
+/// Langformat der wiederholbaren Abschnitte: eine Zeile je Quelle und Eintrag, mit Abschnitt, Bezeichnung und
+/// den übrigen Feldern aller Abschnitte als Spalten. Verworfene Einträge fehlen.
+fn long_csv(view: &FormStageView) -> Result<String> {
+    let fields = &view.form.fields;
+    let groups = sections(fields);
+    if groups.is_empty() {
+        return Err(invalid(tr!("Das Formular hat keinen wiederholbaren Abschnitt.")));
+    }
+    let line = |cells: Vec<String>| cells.iter().map(|c| csv_field(c)).collect::<Vec<_>>().join(",") + "\n";
+    let columns: Vec<&Field> = groups.iter().flat_map(|g| g.fields.iter().skip(1).copied()).collect();
+    let mut head: Vec<String> =
+        ["nr", "record_id", "authors", "year", "title", "status", "section", "instance"].map(String::from).into();
+    head.extend(columns.iter().map(|f| f.label.clone()));
+    let mut out = line(head);
+    let index_of = |key: &str| fields.iter().position(|f| f.key == key);
+    for (number, row) in view.rows.iter().enumerate().filter(|(_, r)| r.status.is_some()) {
+        for group in &groups {
+            let Some(labels) = index_of(group.id).and_then(|i| row.cells.get(i)) else { continue };
+            for (n, label) in labels.instances.iter().enumerate() {
+                if label.status == "consensus" && label.value.is_null() {
+                    continue;
+                }
+                let mut cells = vec![
+                    (number + 1).to_string(),
+                    row.record_id.to_string(),
+                    row.authors.clone(),
+                    row.year.map(|y| y.to_string()).unwrap_or_default(),
+                    row.title.clone(),
+                    row.status.unwrap_or_default().to_string(),
+                    group.name.to_string(),
+                    label.instance.clone().unwrap_or_default(),
+                ];
+                for column in &columns {
+                    let value = match group.fields.iter().any(|f| f.key == column.key) {
+                        true => index_of(&column.key)
+                            .and_then(|i| row.cells.get(i))
+                            .and_then(|c| c.instances.get(n))
+                            .map(cell_text)
+                            .unwrap_or_default(),
+                        false => String::new(),
+                    };
+                    cells.push(value);
+                }
+                out += &line(cells);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Häufigkeiten je Auswahlfeld über die Zeilen einer Tabelle; Zeilen ohne Stand (verblindet) zählen nicht.
 fn frequencies(view: &FormStageView) -> Vec<Frequency> {
     let mut out = Vec::new();
@@ -1533,7 +1997,12 @@ fn frequencies(view: &FormStageView) -> Vec<Frequency> {
         let mut counts: Vec<OptionCount> =
             field.options.iter().map(|o| OptionCount { option: o.clone(), n: 0 }).collect();
         let (mut n_empty, mut n_open) = (0, 0);
-        for cell in view.rows.iter().filter(|r| r.status.is_some()).filter_map(|r| r.cells.get(index)) {
+        let cells = view.rows.iter().filter(|r| r.status.is_some()).filter_map(|r| r.cells.get(index));
+        let cells = cells.flat_map(|c| match c.instances.is_empty() {
+            true => vec![c],
+            false => c.instances.iter().filter(|i| !(i.status == "consensus" && i.value.is_null())).collect(),
+        });
+        for cell in cells {
             let chosen: Vec<&str> = match &cell.value {
                 Value::String(s) => vec![s.as_str()],
                 Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
@@ -1574,6 +2043,7 @@ mod tests {
                 "choice" | "multi_choice" => vec!["a".into(), "b".into()],
                 _ => Vec::new(),
             },
+            repeat: false,
         }
     }
 

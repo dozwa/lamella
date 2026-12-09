@@ -1214,6 +1214,7 @@ pub async fn form_entry(
 /// Hält den Wert eines Feldes fest, optional mit der Stelle im Volltext (`{page, highlight?}`).
 /// `false`, wenn er schon so dastand.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn form_value(
     state: State<'_, AppState>,
     review_id: String,
@@ -1222,10 +1223,24 @@ pub async fn form_value(
     field: String,
     value: Value,
     source: Option<Value>,
+    group_index: Option<i64>,
 ) -> Res<bool> {
     open(&state, &review_id)?
-        .record_form_value_from(&uuid(&stage_id)?, &record_id, &field, &value, source.as_ref())
+        .record_form_value_at(&uuid(&stage_id)?, &record_id, &field, group_index.unwrap_or(0), &value, source.as_ref())
         .map_err(err)
+}
+
+/// Entfernt einen eigenen Eintrag eines wiederholbaren Abschnitts; gibt die Zahl der geleerten Felder zurück.
+#[tauri::command]
+pub async fn form_instance_remove(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    record_id: String,
+    section: String,
+    group_index: i64,
+) -> Res<usize> {
+    open(&state, &review_id)?.remove_form_instance(&uuid(&stage_id)?, &record_id, &section, group_index).map_err(err)
 }
 
 #[tauri::command]
@@ -1240,6 +1255,7 @@ pub async fn form_complete(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn form_consensus(
     state: State<'_, AppState>,
     review_id: String,
@@ -1248,8 +1264,11 @@ pub async fn form_consensus(
     field: String,
     value: Value,
     note: String,
+    instance: Option<String>,
 ) -> Res<()> {
-    open(&state, &review_id)?.record_form_consensus(&uuid(&stage_id)?, &record_id, &field, &value, &note).map_err(err)
+    open(&state, &review_id)?
+        .record_form_consensus_at(&uuid(&stage_id)?, &record_id, &field, instance.as_deref(), &value, &note)
+        .map_err(err)
 }
 
 #[tauri::command]

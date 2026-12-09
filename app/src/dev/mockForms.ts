@@ -63,7 +63,7 @@ function compare(id: string) {
     return { field: f.key, status: both && a !== null ? "agreed" : "empty", value: both ? a : null, values };
   });
   const status = !both ? "open" : cells.some((c) => c.status === "differs") ? "conflict" : "done";
-  return { status, cells, n_completed: both ? 2 : 0, extractors: both ? ["a1", "a2"] : [] };
+  return { status, cells, n_completed: both ? 2 : 0, extractors: both ? ["a1", "a2"] : [], duplicates: [] };
 }
 const mineOf = (id: string) => (completed.has(id) ? "completed" : Object.keys(mine[id] ?? {}).length ? "draft" : "open");
 const record = (s: (typeof sources)[number]) => ({
@@ -109,19 +109,26 @@ export function mockForms(cmd: string, a: Record<string, unknown>, context: { me
         stage: formStage, role: "owner", form, record: record(s),
         companions: s.n_records > 1 ? [{ ...record(s), id: "e2", title: "App-based relaxation training for adults with migraine: twelve-month follow-up", year: 2023 }] : [],
         fulltexts: s.record_id === "e5" ? [] : [s.record_id], label: s.label, source_type: s.source_type, mode: "extract",
-        values: mine[s.record_id] ?? {}, sources: sourcesOf[s.record_id] ?? {}, completed: completed.has(s.record_id) ? { form_version: 2, seconds: 700, verify: false } : null,
+        values: mine[s.record_id] ?? {}, sources: sourcesOf[s.record_id] ?? {}, instances: {}, completed: completed.has(s.record_id) ? { form_version: 2, seconds: 700, verify: false } : null,
         missing: [], compared: compare(s.record_id), ai: { allowed: true, suggestion: extractions[s.record_id] ?? null }, position: index + 1, total: sources.length,
         previous: sources[index - 1]?.record_id ?? null, next: sources[index + 1]?.record_id ?? null, next_open: open?.record_id ?? null,
         source_types: context.sourceTypes, terms: context.terms,
       };
     }
     case "form_value": {
-      mine[id] = { ...mine[id], [String(a.field)]: a.value as Value };
+      const place = Number(a.groupIndex ?? 0) > 0 ? `${a.field}#${a.groupIndex}` : String(a.field);
+      mine[id] = { ...mine[id], [place]: a.value as Value };
       const own = { ...sourcesOf[id] };
-      if (a.source && a.value !== null) own[String(a.field)] = a.source as { page: number; highlight?: string | null };
-      else delete own[String(a.field)];
+      if (a.source && a.value !== null) own[place] = a.source as { page: number; highlight?: string | null };
+      else delete own[place];
       sourcesOf[id] = own;
       return true;
+    }
+    case "form_instance_remove": {
+      const suffix = `#${a.groupIndex}`;
+      const kept = Object.entries(mine[id] ?? {}).filter(([place]) => !place.endsWith(suffix));
+      mine[id] = Object.fromEntries(kept);
+      return 0;
     }
     case "ai_extract": {
       const model = readMockSettings().settings.ai.model || "gpt-5-mini";

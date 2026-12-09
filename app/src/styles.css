@@ -916,6 +916,10 @@ button.small { height: 26px; padding: 0 10px; }
 .form-entry .screening-columns { grid-template-columns: minmax(0, 1fr) 400px; }
 .form-panel h3.form-group-title { margin: 18px 0 8px; padding-top: 12px; border-top: 0.5px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
 .form-field { margin-top: 12px; }
+.form-instance { margin: 10px 0; padding: 4px 10px 10px; border: 0.5px solid var(--line); border-radius: 8px; }
+.form-instance.dropped { opacity: 0.6; }
+.form-instance-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.form-instance-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .form-field > label { display: block; font-weight: 500; margin-bottom: 3px; }
 .form-field .required { color: var(--c-exc); }
 .form-field textarea, .form-field select { width: 100%; }

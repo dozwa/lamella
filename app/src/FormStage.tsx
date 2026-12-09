@@ -27,6 +27,7 @@ import {
   ValueSource,
 } from "./api";
 import { ExtractionDialog, ExtractionLine, ExtractionState } from "./AiExtraction";
+import { Block, blocksOf, slot, splitPlace } from "./formBlocks";
 import { requestId } from "./AiSuggestion";
 import { useHighlights } from "./highlights";
 import { PdfHandle, pdfPages, PdfView } from "./PdfView";
@@ -61,6 +62,19 @@ const STATUS_TONE: Record<EntryStatus, string | undefined> = { open: undefined, 
 const MODE_LABEL: Record<string, string> = { unanimous: t("doppelt"), single_verified: t("einfach mit Prüfung") };
 
 const typeLabel = (types: SchemaElement[], key: string) => types.find((st) => st.key === key)?.label ?? key;
+
+/** Wert einer Zelle für die Tabelle; bei wiederholbaren Feldern „Bezeichnung: Wert | …“ ohne verworfene Einträge. */
+function cellText(cell: FormCell): string {
+  if (!cell.instances || cell.instances.length === 0) return showValue(cell.value);
+  return cell.instances
+    .filter((c) => !(c.status === "consensus" && c.value === null))
+    .map((c) => {
+      const text = c.status === "differs" ? t("weicht ab") : showValue(c.value);
+      return !text ? "" : text === c.instance || !c.instance ? text : `${c.instance}: ${text}`;
+    })
+    .filter(Boolean)
+    .join(" | ");
+}
 
 function minutes(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} min`;
@@ -148,8 +162,8 @@ export function FormStagePage() {
     if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) refreshSidebar();
   }
 
-  async function exportFile(kind: "table" | "frequencies" | "json") {
-    const base = kind === "table" ? t("extraktion-tabelle.csv") : kind === "frequencies" ? t("extraktion-haeufigkeiten.csv") : t("extraktion.json");
+  async function exportFile(kind: "table" | "frequencies" | "json" | "long") {
+    const base = kind === "table" ? t("extraktion-tabelle.csv") : kind === "frequencies" ? t("extraktion-haeufigkeiten.csv") : kind === "long" ? t("extraktion-gruppen.csv") : t("extraktion.json");
     const name = rounds ? base.replace(/\.(csv|json)$/, `-${t("alle-runden")}.$1`) : base;
     const format = kind === "json" ? "json" : "csv";
     const path = await save({ defaultPath: await inFolder("export", name, reviewId), filters: [{ name: format.toUpperCase(), extensions: [format] }] });
@@ -174,6 +188,9 @@ export function FormStagePage() {
         help={<HelpButton reviewId={reviewId} station={stage.station} context={stage.name} />}
       >
         {!stage.blind_active && <button onClick={() => exportFile("table")}><Icon name="csv" size={14} /> {t("Tabelle")}</button>}
+        {!stage.blind_active && form.fields.some((f) => f.repeat) && (
+          <button onClick={() => exportFile("long")} title={t("Je Eintrag eines wiederholbaren Abschnitts eine Zeile")}><Icon name="csv" size={14} /> {t("Langformat")}</button>
+        )}
         {!stage.blind_active && frequencies.length > 0 && <button onClick={() => exportFile("frequencies")}><Icon name="csv" size={14} /> {t("Häufigkeiten")}</button>}
         {!stage.blind_active && <button onClick={() => exportFile("json")} title={t("Formular, Werte je Quelle und Häufigkeiten in einer Datei")}><Icon name="csv" size={14} /> JSON</button>}
         {manage && stage.blind_active && <button onClick={unblind}><Icon name="eye" size={14} /> {t("Entblinden")}</button>}
@@ -258,7 +275,7 @@ export function FormStagePage() {
                   {!row.status && !stage.blind_active && <td><Pill tone="violet"><Icon name="lock" size={11} /> {t("verblindet")}</Pill></td>}
                   {row.cells.map((cell) => (
                     <td key={cell.field} className={`form-cell c-${cell.status}`} title={cell.status === "differs" ? cell.values.map((g) => `${g.name}: ${showValue(g.value) || t("leer")}`).join("\n") : undefined}>
-                      {cell.status === "differs" ? t("weicht ab") : showValue(cell.value)}
+                      {cell.status === "differs" && !cell.instances?.length ? t("weicht ab") : cellText(cell)}
                     </td>
                   ))}
                 </tr>
@@ -291,8 +308,10 @@ export function FormStagePage() {
 // ---------------------------------------------------------------- Eingabe
 
 /** Eingabe eines Feldes. Geschrieben wird beim Verlassen des Feldes, bei Auswahlen sofort. */
-function FieldInput({ field, value, disabled, onCommit, onFocus }: {
+function FieldInput({ field, value, disabled, onCommit, onFocus, place }: {
   field: FormField;
+  /** Platz des Wertes (`feld` oder `feld#n`); bestimmt die Kennung des Eingabefeldes. */
+  place?: string;
   value: FormValue;
   disabled: boolean;
   onCommit: (value: FormValue) => void;
@@ -301,7 +320,7 @@ function FieldInput({ field, value, disabled, onCommit, onFocus }: {
 }) {
   const [text, setText] = useState(showValue(value));
   useEffect(() => setText(showValue(value)), [value]);
-  const id = `field-${field.key}`;
+  const id = `field-${place ?? field.key}`;
   const options = field.options ?? [];
   switch (field.type) {
     case "choice":
@@ -416,8 +435,12 @@ export function FormEntryPage() {
   const [ai, setAi] = useState<ExtractionState | null>(null);
   const [busy, setBusy] = useState(false);
   const [sources, setSources] = useState<Record<string, ValueSource>>({});
-  // Das zuletzt fokussierte Text- oder Zitatfeld: Dorthin geht der Text einer Markierung.
+  // Das zuletzt fokussierte Text- oder Zitatfeld (Platz `feld` oder `feld#n`): Dorthin geht der Text einer Markierung.
   const [active, setActive] = useState<string | null>(null);
+  // Neu ergänzte, noch leere Einträge je wiederholbarem Abschnitt.
+  const [added, setAdded] = useState<Record<string, number[]>>({});
+  // Name eines Eintrags, den die prüfende oder klärende Person ergänzt.
+  const [newLabel, setNewLabel] = useState<Record<string, string>>({});
   // Eine Stelle, die der Leser zeigen soll, sobald der Volltext geladen ist.
   const [jump, setJump] = useState<{ page: number | null; text: string; highlight: string | null } | null>(null);
   const pdf = useRef<PdfHandle>(null);
@@ -450,6 +473,8 @@ export function FormEntryPage() {
     setAi(null);
     setOwn(false);
     setActive(null);
+    setAdded({});
+    setNewLabel({});
     setJump(null);
     started.current = Date.now();
     load().then((loaded) => setReading(loaded?.fulltexts[0] ?? "abstract"));
@@ -493,21 +518,42 @@ export function FormEntryPage() {
   const source = term(entry.terms, "source", t("Quelle"));
   const all = [record, ...entry.companions];
   const base = `/reviews/${reviewId}/forms/${stageId}`;
-  const missing = form.fields.filter((f) => f.required && (values[f.key] ?? null) === null);
+  const blocks = blocksOf(form.fields);
+  /** Eigene Einträge eines Abschnitts: Nummern mit einem Wert, dazu neu ergänzte. */
+  const ownInstances = (section: { id: string; fields: FormField[] }) => {
+    const found = new Set<number>(added[section.id] ?? []);
+    for (const [place, value] of Object.entries(values)) {
+      const [key, n] = splitPlace(place);
+      if (n && value !== null && section.fields.some((f) => f.key === key)) found.add(Number(n));
+    }
+    return [...found].sort((a, b) => a - b);
+  };
+  // Fehlende Pflichtangaben, bei Einträgen mit der Bezeichnung in Klammern.
+  const missing: string[] = blocks.flatMap((block) =>
+    block.kind === "field"
+      ? block.field.required && (values[block.field.key] ?? null) === null ? [block.field.label] : []
+      : ownInstances(block).flatMap((n) => {
+          const label = showValue(values[slot(block.id, n)] ?? null) || t("Eintrag {n}", { n });
+          return block.fields
+            .filter((f) => f.required && (values[slot(f.key, n)] ?? null) === null)
+            .map((f) => (f.key === block.id ? f.label : `${f.label} (${label})`));
+        }),
+  );
   const mayResolve = compared !== null && canVote(entry.role) && !stage.closed;
 
   /** Schreibt einen Wert. Ohne neue Stelle behält ein Wert die bisherige; ein leerer Wert hat keine. */
-  function commit(field: FormField, value: FormValue, source?: ValueSource | null) {
+  function commit(field: FormField, value: FormValue, source?: ValueSource | null, index = 0) {
     setError("");
-    const from = value === null ? null : source === undefined ? (sources[field.key] ?? null) : source;
+    const place = slot(field.key, index);
+    const from = value === null ? null : source === undefined ? (sources[place] ?? null) : source;
     const run = queue.current.then(async () => {
       try {
-        if (await api.formValue(reviewId, stageId, recordId, field.key, value, from)) {
-          setValues((old) => ({ ...old, [field.key]: value }));
+        if (await api.formValue(reviewId, stageId, recordId, field.key, value, from, index)) {
+          setValues((old) => ({ ...old, [place]: value }));
           setSources((old) => {
             const next = { ...old };
-            if (from) next[field.key] = from;
-            else delete next[field.key];
+            if (from) next[place] = from;
+            else delete next[place];
             return next;
           });
         }
@@ -521,14 +567,17 @@ export function FormEntryPage() {
 
   /** Übernimmt den Text einer Markierung in das zuletzt fokussierte Text- oder Zitatfeld. */
   async function takeQuote(mark: Highlight) {
-    const field = entry?.form.fields.find((f) => f.key === active);
-    if (!field || !mark.text) return;
+    const [key, n] = splitPlace(active ?? "");
+    const index = mode === "extract" ? Number(n ?? 0) : 0;
+    const field = entry?.form.fields.find((f) => f.key === key);
+    if (!field || !mark.text || !active) return;
     // Was im Feld steht, auch wenn es noch nicht gespeichert ist.
-    const box = document.getElementById(`field-${field.key}`) as HTMLTextAreaElement | null;
-    const before = (box?.value ?? showValue(values[field.key] ?? null)).trim();
+    const box = document.getElementById(`field-${active}`) as HTMLTextAreaElement | null;
+    const before = (box?.value ?? showValue(values[active] ?? null)).trim();
     const value = before ? `${before}\n${mark.text}` : mark.text;
-    if (mode === "verify") await resolve(field, value);
-    else await commit(field, value, { page: mark.page, highlight: mark.id });
+    // Beim Prüfen ist der Platz eine Bezeichnung (`feld#Bezeichnung`), kein Index.
+    if (mode === "verify") await resolve(field, value, n ?? null);
+    else await commit(field, value, { page: mark.page, highlight: mark.id }, index);
     setNotice(t("Markierung in „{field}“ übernommen.", { field: field.label }));
   }
 
@@ -538,10 +587,10 @@ export function FormEntryPage() {
     setJump({ page, text, highlight });
   }
 
-  async function resolve(field: FormField, value: FormValue) {
+  async function resolve(field: FormField, value: FormValue, instance: string | null = null) {
     setError("");
     try {
-      await api.formConsensus(reviewId, stageId, recordId, field.key, value, "");
+      await api.formConsensus(reviewId, stageId, recordId, field.key, value, "", instance);
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -612,7 +661,138 @@ export function FormEntryPage() {
     }
   }
 
-  const target = form.fields.find((f) => f.key === active);
+  /** Entfernt einen eigenen Eintrag; ein noch leerer verschwindet nur hier. */
+  async function removeInstance(section: { id: string; fields: FormField[] }, index: number) {
+    setError("");
+    try {
+      const filled = section.fields.some((f) => (values[slot(f.key, index)] ?? null) !== null);
+      if (filled) await queue.current.then(() => api.removeInstance(reviewId, stageId, recordId, section.id, index));
+      setAdded((old) => ({ ...old, [section.id]: (old[section.id] ?? []).filter((n) => n !== index) }));
+      await load();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  /** Ein Feld der Eingabe: eigener Wert oder, beim Prüfen und Klären, der gültige Wert mit Abgleich. */
+  function renderField(field: FormField, index: number, cell: FormCell | undefined, instance: string | null) {
+    const place = mode === "extract" ? slot(field.key, index) : instance ? `${field.key}#${instance}` : field.key;
+    const own = values[place] ?? null;
+    const shown = mode === "verify" || mode === "resolve" ? (cell?.value ?? null) : own;
+    const from = mode === "extract" ? sources[place] : undefined;
+    return (
+      <div className="form-field" key={place}>
+        <label htmlFor={`field-${place}`} id={`field-${place}-label`}>
+          {field.label}{field.required && <span className="required" title={t("Pflichtfeld")}> *</span>}
+          {from && entry!.fulltexts.length > 0 && (
+            <button
+              type="button"
+              className="small field-source"
+              title={t("Stelle im Volltext zeigen")}
+              onClick={() => show(from.page, showValue(own), from.highlight ?? null)}
+            >
+              {t("S. {page}", { page: from.page })} ↗
+            </button>
+          )}
+        </label>
+        {field.description && <p className="muted small-text">{field.description}</p>}
+        <FieldInput
+          field={field}
+          place={place}
+          value={shown}
+          disabled={mode !== "extract"}
+          onCommit={(value) => void commit(field, value, undefined, index)}
+          onFocus={field.type === "text" || field.type === "quote" ? () => setActive(place) : undefined}
+        />
+        {active === place && takeTarget && (marks?.items.length ?? 0) > 0 && reading !== "abstract" && (
+          <p className="muted small-text">{t("Markierungen im Volltext lassen sich in dieses Feld übernehmen.")}</p>
+        )}
+        {cell && (cell.status === "differs" || cell.status === "consensus" || (mayResolve && mode === "verify")) && (
+          <CellCompare field={field} cell={cell} mayResolve={mayResolve} onResolve={(value) => resolve(field, value, instance)} />
+        )}
+      </div>
+    );
+  }
+
+  /** Ein wiederholbarer Abschnitt: beim Extrahieren die eigenen Einträge, sonst die abgeglichenen. */
+  function renderSection(block: Extract<Block, { kind: "section" }>) {
+    const labelField = block.fields[0];
+    if (mode === "extract") {
+      const numbers = ownInstances(block);
+      const next = Math.max(0, ...numbers) + 1;
+      return (
+        <React.Fragment key={block.id}>
+          <h3 className="form-group-title">{block.name} <small className="muted">{t("wiederholbar")}</small></h3>
+          {numbers.length === 0 && <p className="muted small-text">{t("Noch kein Eintrag.")}</p>}
+          {numbers.map((n) => (
+            <div className="form-instance" key={n}>
+              <div className="form-instance-head">
+                <strong>{showValue(values[slot(block.id, n)] ?? null) || t("Eintrag {n}", { n })}</strong>
+                <button type="button" className="link" onClick={() => removeInstance(block, n)}><Icon name="x" size={11} /> {t("Entfernen")}</button>
+              </div>
+              {block.fields.map((field) => renderField(field, n, undefined, null))}
+            </div>
+          ))}
+          <button
+            type="button"
+            className="small"
+            disabled={next > 50}
+            onClick={() => setAdded((old) => ({ ...old, [block.id]: [...(old[block.id] ?? []), next] }))}
+          >
+            <Icon name="plus" size={12} /> {t("„{section}“ ergänzen", { section: block.name })}
+          </button>
+        </React.Fragment>
+      );
+    }
+    const cells = (key: string) => compared?.cells.find((c) => c.field === key)?.instances ?? [];
+    const labels = cells(block.id);
+    return (
+      <React.Fragment key={block.id}>
+        <h3 className="form-group-title">{block.name} <small className="muted">{t("wiederholbar")}</small></h3>
+        {labels.length === 0 && <p className="muted small-text">{t("Kein Eintrag.")}</p>}
+        {labels.map((label, i) => {
+          const name = label.instance ?? "";
+          const dropped = label.status === "consensus" && label.value === null;
+          return (
+            <div className={`form-instance${dropped ? " dropped" : ""}`} key={name}>
+              <div className="form-instance-head">
+                <strong>{name}</strong>
+                {dropped && <Pill tone="gray">{t("verworfen")}</Pill>}
+                {mayResolve && (dropped
+                  ? <button type="button" className="link" onClick={() => resolve(labelField, name, name)}>{t("Wiederherstellen")}</button>
+                  : <button type="button" className="link" onClick={() => resolve(labelField, null, name)}><Icon name="x" size={11} /> {t("Eintrag verwerfen")}</button>)}
+              </div>
+              {!dropped && block.fields.map((field) => renderField(field, 0, cells(field.key)[i], name))}
+            </div>
+          );
+        })}
+        {mayResolve && (
+          <form
+            className="inline-actions"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = (newLabel[block.id] ?? "").trim();
+              if (name) resolve(labelField, name, name).then(() => setNewLabel((old) => ({ ...old, [block.id]: "" })));
+            }}
+          >
+            <input
+              value={newLabel[block.id] ?? ""}
+              onChange={(e) => setNewLabel((old) => ({ ...old, [block.id]: e.target.value }))}
+              placeholder={t("Bezeichnung eines fehlenden Eintrags")}
+              aria-label={t("Bezeichnung eines fehlenden Eintrags")}
+            />
+            <button type="submit" className="small"><Icon name="plus" size={12} /> {t("Ergänzen")}</button>
+          </form>
+        )}
+        {compared?.duplicates.some((d) => labels.some((l) => l.instance && d.toLowerCase() === l.instance.toLowerCase())) && (
+          <p className="reading-note">{t("Eine Bezeichnung ist bei einer Person doppelt vergeben. Die Person muss einen der Einträge umbenennen oder entfernen.")}</p>
+        )}
+      </React.Fragment>
+    );
+  }
+
+  const [activeKey] = splitPlace(active ?? "");
+  const target = form.fields.find((f) => f.key === activeKey);
   const takeTarget = target && (mode === "extract" || (mode === "verify" && mayResolve)) ? { label: target.label, onTake: takeQuote } : undefined;
   const aiOn = settings.ai.enabled && entry.ai.allowed && mode === "extract" && entry.fulltexts.length > 0;
   const tabs = [{ value: "abstract", label: t("Titel und Abstract") }, ...entry.fulltexts.map((id, i) => ({ value: id, label: entry.fulltexts.length > 1 ? t("Volltext {n}", { n: i + 1 }) : t("Volltext") }))];
@@ -712,50 +892,25 @@ export function FormEntryPage() {
               <button className="link" onClick={() => setOwn(true)}>{t("Selbst extrahieren")}</button>
             </p>
           )}
-          {entry.completed && mode === "extract" && missing.length > 0 && <p className="reading-note">{t("Nachzutragen: {fields}", { fields: missing.map((f) => f.label).join(", ") })}</p>}
-          {form.fields.map((field) => {
+          {entry.completed && mode === "extract" && missing.length > 0 && <p className="reading-note">{t("Nachzutragen: {fields}", { fields: missing.join(", ") })}</p>}
+          {blocks.map((block) => {
+            if (block.kind === "section") {
+              group = block.name;
+              return renderSection(block);
+            }
+            const field = block.field;
             const heading = field.group !== group ? field.group : "";
             group = field.group;
-            const cell = compared?.cells.find((c) => c.field === field.key);
-            const shown = mode === "verify" || mode === "resolve" ? (cell?.value ?? null) : (values[field.key] ?? null);
             return (
               <React.Fragment key={field.key}>
                 {heading && <h3 className="form-group-title">{heading}</h3>}
-                <div className="form-field">
-                  <label htmlFor={`field-${field.key}`} id={`field-${field.key}-label`}>
-                    {field.label}{field.required && <span className="required" title={t("Pflichtfeld")}> *</span>}
-                    {mode === "extract" && sources[field.key] && entry.fulltexts.length > 0 && (
-                      <button
-                        type="button"
-                        className="small field-source"
-                        title={t("Stelle im Volltext zeigen")}
-                        onClick={() => show(sources[field.key].page, showValue(values[field.key] ?? null), sources[field.key].highlight ?? null)}
-                      >
-                        {t("S. {page}", { page: sources[field.key].page })} ↗
-                      </button>
-                    )}
-                  </label>
-                  {field.description && <p className="muted small-text">{field.description}</p>}
-                  <FieldInput
-                    field={field}
-                    value={shown}
-                    disabled={mode !== "extract"}
-                    onCommit={(value) => void commit(field, value)}
-                    onFocus={field.type === "text" || field.type === "quote" ? () => setActive(field.key) : undefined}
-                  />
-                  {active === field.key && takeTarget && (marks?.items.length ?? 0) > 0 && reading !== "abstract" && (
-                    <p className="muted small-text">{t("Markierungen im Volltext lassen sich in dieses Feld übernehmen.")}</p>
-                  )}
-                  {cell && (cell.status === "differs" || cell.status === "consensus" || (mayResolve && mode === "verify")) && (
-                    <CellCompare field={field} cell={cell} mayResolve={mayResolve} onResolve={(value) => resolve(field, value)} />
-                  )}
-                </div>
+                {renderField(field, 0, compared?.cells.find((c) => c.field === field.key), null)}
               </React.Fragment>
             );
           })}
           {mode !== "read" && mode !== "resolve" && (
             <div className="form-actions">
-              {mode === "extract" && missing.length > 0 && <p className="muted small-text">{t("Es fehlen: {fields}", { fields: missing.map((f) => f.label).join(", ") })}</p>}
+              {mode === "extract" && missing.length > 0 && <p className="muted small-text">{t("Es fehlen: {fields}", { fields: missing.join(", ") })}</p>}
               {entry.completed && <p className="muted small-text"><Icon name="check" size={11} /> {entry.completed.verify ? t("Prüfung abgeschlossen. Änderungen werden weiter gespeichert.") : t("Fertig gemeldet. Änderungen werden weiter gespeichert.")}</p>}
               <button className="primary" disabled={mode === "extract" && missing.length > 0} onClick={complete}>
                 {entry.next_open

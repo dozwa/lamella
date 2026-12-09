@@ -507,7 +507,7 @@ Stand 20.11.2026: umgesetzt für Formular-Stufen. Festlegungen beim Bau:
 
 ## Extraktion ausbauen (nach Meilenstein 9)
 
-Stand 09.12.2026, Stufe 1 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
+Stand 09.12.2026, Stufen 1 und 2 umgesetzt. Geplant in vier Stufen: Volltext und Feld verbinden mit Tabelle über alle
 Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systematic Review.
 
 - Stufe 1: `FormValueRecorded` trägt optional `source` (`{page, highlight?}`), die Stelle im Volltext. Eine
@@ -516,6 +516,18 @@ Runden, wiederholbare Gruppen, Bewertung des Verzerrungsrisikos, Vorlage Systema
   mit Stelle als wörtliche Stellen. Tabelle, Häufigkeiten und Export gibt es wahlweise über alle Runden der
   Station mit demselben Formular (späteste Runde je Quelle, Zuordnung über den Schlüssel des Feldes); die Tabelle
   im Bericht ordnet ebenso zu, so verschieben Runden mit älteren Formularversionen keine Spalten mehr.
+- Stufe 2: Wiederholbare Abschnitte (`Field.repeat`, ein ganzer Abschnitt, Felder zusammenhängend, erstes Feld
+  Bezeichnung als Pflicht-Text, über alle Versionen gleich). Eigene Werte tragen `group_index` 1 bis 50, die
+  Nummer ist nur die eigene Zählung. Abgleich über die gefaltete Bezeichnung (`thesaurus::label_key`); eine
+  doppelte Bezeichnung bei einer Person hält die Quelle als unvollständig auf. `FormConsensusRecorded` nennt bei
+  wiederholbaren Feldern `instance` (Bezeichnung); ein geklärter Wert `null` auf der Bezeichnung verwirft den
+  Eintrag, ein geklärter Wert auf einer neuen Bezeichnung ergänzt einen. Entfernen ist kein Ereignis, sondern
+  `null` in jedes Feld des Eintrags. Ausgabe: breite Tabelle mit „Bezeichnung: Wert | …“, Langformat
+  (`form_file` `long`, Berichtsdatei `tabelle-gruppen.csv`, fehlt ohne wiederholbaren Abschnitt), JSON mit
+  Listen. Der KI-Vorschlag nennt Einträge unter `groups`; übernommen wird in den eigenen Eintrag gleicher
+  Bezeichnung, sonst in einen neuen, und die Bezeichnung kommt mit, sobald ein Feld des Eintrags gewählt ist.
+  Spec-Versionen: `FormVersionPublished`, `FormConsensusRecorded`, `AiExtractionReceived`, `AiExtractionResolved`
+  auf 2 (ältere Ereignisse gelten unverändert).
 
 ## Suche, Dubletten und Diagramm: Nachträge (nach Meilenstein 9)
 

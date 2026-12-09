@@ -2144,6 +2144,189 @@ fn the_table_over_all_rounds_takes_the_latest_round_per_source() {
     assert!(!report.contains("Polen,Kohorte") && !report.contains("Chile,RCT"), "{report}");
 }
 
+/// Formular mit einem wiederholbaren Abschnitt „Arme“: Bezeichnung, Teilnehmende, Dosis.
+fn arms_form() -> serde_json::Value {
+    charting_form(json!({"fields": [
+        {"key": "country", "label": "Land", "type": "text", "required": true},
+        {"key": "arm", "label": "Arm", "type": "text", "required": true, "group": "Arme", "repeat": true},
+        {"key": "arm_n", "label": "Teilnehmende", "type": "integer", "required": true, "group": "Arme", "repeat": true},
+        {"key": "dose", "label": "Dosis", "type": "decimal", "group": "Arme", "repeat": true},
+    ]}))
+}
+
+fn arm(review: &Review, stage: &Uuid, record: &str, index: i64, label: &str, n: i64, dose: &str) {
+    review.record_form_value_at(stage, record, "arm", index, &json!(label), None).unwrap();
+    review.record_form_value_at(stage, record, "arm_n", index, &json!(n), None).unwrap();
+    if !dose.is_empty() {
+        review.record_form_value_at(stage, record, "dose", index, &json!(dose), None).unwrap();
+    }
+}
+
+#[test]
+fn repeatable_sections_follow_their_rules() {
+    let t = team_before_charting();
+    let broken = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut data = arms_form();
+        change(&mut data);
+        matches!(t.owner.publish_form(&data), Err(Error::Invalid(_)))
+    };
+    assert!(broken(&|d| d["fields"][1]["required"] = json!(false)), "die Bezeichnung ist Pflicht");
+    assert!(broken(&|d| d["fields"][1]["type"] = json!("integer")), "die Bezeichnung ist Text");
+    assert!(broken(&|d| d["fields"][2]["repeat"] = json!(false)), "ein Abschnitt ist ganz wiederholbar");
+    assert!(broken(&|d| d["fields"][1]["group"] = json!("")), "ein wiederholbares Feld steht unter einer Überschrift");
+    assert!(
+        broken(&|d| {
+            let fields = d["fields"].as_array_mut().unwrap();
+            fields.insert(3, json!({"key": "x", "label": "X", "type": "text", "group": "Andere"}));
+        }),
+        "die Felder eines Abschnitts stehen zusammen"
+    );
+    let form = t.owner.publish_form(&arms_form()).unwrap();
+    // Ob ein Feld wiederholbar ist, bleibt über alle Versionen gleich.
+    let mut flat = arms_form();
+    flat["form_id"] = json!(form.id);
+    for field in flat["fields"].as_array_mut().unwrap() {
+        field["repeat"] = json!(false);
+        field["group"] = json!("");
+    }
+    assert!(matches!(t.owner.publish_form(&flat), Err(Error::Invalid(_))));
+
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let record = &sources_of(&t.r1, &pilot.id)[0];
+    let refused =
+        |field: &str, index: i64| t.r1.record_form_value_at(&pilot.id, record, field, index, &json!("x"), None);
+    assert!(matches!(refused("country", 1), Err(Error::Invalid(_))), "kein Index bei gewöhnlichen Feldern");
+    assert!(matches!(refused("arm", 0), Err(Error::Invalid(_))), "ein Eintrag hat eine Nummer");
+    assert!(matches!(refused("arm", 51), Err(Error::Invalid(_))));
+    arm(&t.r1, &pilot.id, record, 1, "Intervention", 40, "");
+    let twice = t.r1.record_form_value_at(&pilot.id, record, "arm", 2, &json!("intervention"), None);
+    assert!(matches!(twice, Err(Error::Conflict(_))), "eine Bezeichnung gibt es je Abschnitt einmal");
+    let entry = t.r1.form_entry(&pilot.id, record).unwrap();
+    assert_eq!(entry.instances["arm"], [1]);
+    assert_eq!(entry.values["arm_n#1"], json!(40));
+    // Eine Pflichtangabe fehlt je Eintrag.
+    t.r1.record_form_value_at(&pilot.id, record, "arm", 2, &json!("Kontrolle"), None).unwrap();
+    let missing = t.r1.complete_form_entry(&pilot.id, record, None).unwrap_err().to_string();
+    assert!(missing.contains("Teilnehmende (Kontrolle)") && missing.contains("Land"), "{missing}");
+    assert_eq!(t.r1.remove_form_instance(&pilot.id, record, "arm", 2).unwrap(), 1);
+    assert_eq!(t.r1.form_entry(&pilot.id, record).unwrap().instances["arm"], [1]);
+    assert_eq!(send_return(&t.r1, &t.owner).rejected, Vec::<String>::new());
+
+    // Beim Einlesen gilt dieselbe Regel: Eine Nummer an einem gewöhnlichen Feld wird abgewiesen.
+    let payload = json!({"record_id": record, "field": "country", "group_index": 3, "value": "Polen", "form_version": 1});
+    t.r2.store().append(t.r2.me(), "FormValueRecorded", Some(pilot.id), payload).unwrap();
+    let report = merge(&t.owner, &wire(&export_return(&t.r2).unwrap())).unwrap();
+    assert!(report.rejected.iter().any(|r| r.contains("nicht wiederholbar")), "{:?}", report.rejected);
+}
+
+#[test]
+fn entries_of_repeatable_sections_match_by_their_label() {
+    let t = team_before_charting();
+    t.owner.publish_form(&arms_form()).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let records = sources_of(&t.r1, &pilot.id);
+    let (a, b) = (&records[0], &records[1]);
+    // Dieselben Arme in anderer Reihenfolge und Schreibweise.
+    for (reviewer, order) in [(&t.r1, ["Intervention", "Kontrolle"]), (&t.r2, ["kontrolle", "intervention"])] {
+        for (i, label) in order.iter().enumerate() {
+            let n = if label.to_lowercase() == "intervention" { 40 } else { 38 };
+            arm(reviewer, &pilot.id, a, i as i64 + 1, label, n, "12,5");
+        }
+        reviewer.record_form_value(&pilot.id, a, "country", &json!("Polen")).unwrap();
+        reviewer.complete_form_entry(&pilot.id, a, None).unwrap();
+        arm(reviewer, &pilot.id, b, 1, "Intervention", 20, "");
+        reviewer.record_form_value(&pilot.id, b, "country", &json!("Polen")).unwrap();
+    }
+    // Bei b nennt nur die zweite Person einen Placebo-Arm.
+    arm(&t.r2, &pilot.id, b, 2, "Placebo", 19, "");
+    for reviewer in [&t.r1, &t.r2] {
+        reviewer.complete_form_entry(&pilot.id, b, None).unwrap();
+        let report = send_return(reviewer, &t.owner);
+        assert_eq!(report.rejected.len(), 0, "{:?}", report.rejected);
+    }
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    let entry = t.owner.form_entry(&pilot.id, a).unwrap().compared.unwrap();
+    assert_eq!(entry.status, "done", "{:?}", entry.cells);
+    let arms = entry.cells.iter().find(|c| c.field == "arm").unwrap();
+    assert_eq!(
+        arms.instances.iter().map(|c| c.instance.clone().unwrap()).collect::<Vec<_>>(),
+        ["Intervention", "Kontrolle"]
+    );
+    let other = t.owner.form_entry(&pilot.id, b).unwrap().compared.unwrap();
+    assert_eq!(other.status, "conflict");
+    let placebo = |review: &Review| {
+        let compared = review.form_entry(&pilot.id, b).unwrap().compared.unwrap();
+        let cell = compared.cells.into_iter().find(|c| c.field == "arm_n").unwrap();
+        (compared.status, cell.instances.into_iter().find(|c| c.instance.as_deref() == Some("Placebo")).unwrap())
+    };
+    assert_eq!(placebo(&t.owner).1.status, "differs");
+    // Ein geklärter Wert braucht bei wiederholbaren Feldern die Bezeichnung.
+    let missing = t.owner.record_form_consensus(&pilot.id, b, "arm", &Value::Null, "");
+    assert!(matches!(missing, Err(Error::Invalid(_))));
+    // Die Klärung verwirft den Eintrag: Danach ist die Quelle abgeglichen.
+    t.owner.record_form_consensus_at(&pilot.id, b, "arm", Some("Placebo"), &Value::Null, "kein eigener Arm").unwrap();
+    assert_eq!(placebo(&t.owner).0, "done");
+    let table = t.owner.form_file(&pilot.id, "table").unwrap().content;
+    assert!(
+        table.contains("Intervention | Kontrolle") && table.contains("Intervention: 40 | Kontrolle: 38"),
+        "{table}"
+    );
+    assert!(!table.contains("Placebo"), "verworfene Einträge fehlen: {table}");
+    // Langformat: je Eintrag eine Zeile; Dezimalwerte bleiben zeichengleich.
+    let long = t.owner.form_file(&pilot.id, "long").unwrap();
+    assert_eq!(long.filename, "extraktion-gruppen.csv");
+    assert!(long.content.lines().next().unwrap().ends_with("section,instance,Teilnehmende,Dosis"));
+    assert!(long.content.contains(",Arme,Intervention,40,\"12,5\""), "{}", long.content);
+    assert_eq!(long.content.lines().filter(|l| l.contains(",Arme,")).count(), 3, "zwei Arme bei a, einer bei b");
+    let data: Value = serde_json::from_str(&t.owner.form_file(&pilot.id, "json").unwrap().content).unwrap();
+    let first = data["sources"].as_array().unwrap().iter().find(|s| s["record_id"] == a.as_str()).unwrap();
+    assert_eq!(first["values"]["dose"][0], json!({"instance": "Intervention", "value": "12,5"}));
+    // Was die Leitung geklärt hat, kommt bei allen an.
+    send_package(&t.owner, &t.r1);
+    assert_eq!(placebo(&t.r1).0, "done");
+    assert!(t.r1.verify_chain().unwrap().ok);
+}
+
+#[test]
+fn ai_extraction_fills_repeatable_sections_per_entry() {
+    let t = team_before_charting();
+    t.owner.publish_form(&arms_form()).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let record = &sources_of(&t.r1, &pilot.id)[0];
+    let file = Uuid::parse_str(record).unwrap();
+    let pages = vec![format!("Methods. Two arms: app (n=40) and waiting list (n=38). {}", "Text. ".repeat(40))];
+    let sent = t.r1.ai_extraction_request(&pilot.id, record, &file, &pages, &ort_core::ai::Options::default()).unwrap();
+    let prompt = sent.request.prompt();
+    assert!(
+        prompt.contains("### Arme (wiederholbar, Kennung „arm“") && prompt.contains(r#"{"groups": {"<id>""#),
+        "{prompt}"
+    );
+    let answer = r#"{"fields": {"country": {"value": "Polen", "quote": "", "page": 1}},
+        "groups": {"arm": [
+            {"arm": {"value": "App", "quote": "app (n=40)", "page": 1}, "arm_n": {"value": 40, "page": 1}},
+            {"arm": {"value": "Warteliste"}, "arm_n": {"value": "38"}, "dose": {"value": 2.5}},
+            {"arm_n": {"value": 7}}
+        ]}}"#;
+    let info = t.r1.record_ai_extraction(&pilot.id, record, "gpt", &sent, answer).unwrap();
+    assert_eq!(
+        info.fields.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["arm#1", "arm#2", "arm_n#1", "arm_n#2", "country", "dose#2"],
+        "ein Eintrag ohne Bezeichnung zählt nicht"
+    );
+    // Eine eigene Warteliste gibt es schon: Der Vorschlag ergänzt sie, die App kommt als neuer Eintrag dazu.
+    arm(&t.r1, &pilot.id, record, 1, "warteliste", 37, "");
+    let accepted: Vec<String> = ["arm_n#1", "dose#2", "country"].map(String::from).into();
+    let changed = t.r1.apply_ai_extraction(&pilot.id, record, &info.id, &accepted).unwrap();
+    let entry = t.r1.form_entry(&pilot.id, record).unwrap();
+    assert_eq!(entry.instances["arm"], [1, 2]);
+    assert_eq!((entry.values["arm#2"].clone(), entry.values["arm_n#2"].clone()), (json!("App"), json!(40)));
+    assert_eq!((entry.values["arm_n#1"].clone(), entry.values["dose#1"].clone()), (json!(37), json!("2.5")));
+    assert_eq!(entry.sources["arm_n#2"], json!({"page": 1}));
+    assert_eq!(changed, 4, "Land, App mit Teilnehmenden, Dosis der Warteliste");
+    let report = send_return(&t.r1, &t.owner);
+    assert_eq!(report.rejected.len(), 0, "{:?}", report.rejected);
+}
+
 #[test]
 fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() {
     let t = team_before_charting();
@@ -2189,7 +2372,7 @@ fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() 
     };
     assert_eq!(
         t.owner.report().unwrap().table,
-        ort_core::report::TableInfo { n_sources: 4, n_charted: 0, n_fields: 4 }
+        ort_core::report::TableInfo { n_sources: 4, n_charted: 0, n_fields: 4, n_sections: 0 }
     );
     assert!(t.owner.report_file("table").unwrap().content.lines().skip(1).all(|l| l.contains(",blind")));
     chart_all(&charting, "Polen");
@@ -2240,7 +2423,7 @@ fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() 
     // Tabelle: eine Zeile je Quelle, Werte aus der Runde, in der die Quelle lag.
     let report = t.owner.report().unwrap();
     assert_eq!(report.problems, Vec::<String>::new());
-    assert_eq!(report.table, ort_core::report::TableInfo { n_sources: 5, n_charted: 5, n_fields: 4 });
+    assert_eq!(report.table, ort_core::report::TableInfo { n_sources: 5, n_charted: 5, n_fields: 4, n_sections: 0 });
     let table = t.owner.report_file("table").unwrap().content;
     assert!(table.lines().next().unwrap().ends_with("doi,status,Land,Design,Stichprobe,Themen"), "{table}");
     assert_eq!(table.lines().filter(|l| l.ends_with(",done,Polen,RCT,,")).count(), 4, "{table}");

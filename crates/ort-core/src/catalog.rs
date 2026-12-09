@@ -212,7 +212,7 @@ pub static CATALOG: [Spec; 47] = [
     Spec {
         name: "AiExtractionReceived",
         label: "KI-Vorschlag zur Extraktion",
-        version: 1,
+        version: 2,
         chain: Chain::Stage,
         writer: Writer::Write,
         stage: StageRule::Open,
@@ -221,7 +221,7 @@ pub static CATALOG: [Spec; 47] = [
     Spec {
         name: "AiExtractionResolved",
         label: "KI-Vorschlag zur Extraktion übernommen oder verworfen",
-        version: 1,
+        version: 2,
         chain: Chain::Stage,
         writer: Writer::Write,
         stage: StageRule::Open,
@@ -437,7 +437,7 @@ pub static CATALOG: [Spec; 47] = [
     Spec {
         name: "FormVersionPublished",
         label: "Formularversion",
-        version: 1,
+        version: 2,
         chain: Chain::Main,
         writer: Writer::Manage,
         stage: StageRule::None,
@@ -482,7 +482,7 @@ pub static CATALOG: [Spec; 47] = [
     Spec {
         name: "FormConsensusRecorded",
         label: "Abgleich eines Formularwerts",
-        version: 1,
+        version: 2,
         chain: Chain::Main,
         writer: Writer::Write,
         stage: StageRule::OpenUnblinded,
@@ -992,6 +992,10 @@ fn form_value_recorded(p: &Value) -> Check {
     integer(p, "form_version", 1)?;
     forms::check_shape(p.get("value").unwrap_or(&Value::Null))?;
     optional(p, "source", |p, key| forms::check_source(&p[key]))?;
+    optional(p, "instance", |p, key| match text(p, key)?.chars().count() <= forms::MAX_INSTANCE_LABEL {
+        true => Ok(()),
+        false => Err(tr!("Feld „{}“ ist zu lang.", key)),
+    })?;
     optional(p, "note", is_text)
 }
 
@@ -1283,6 +1287,27 @@ fn ai_extraction_received(p: &Value) -> Check {
     integer(p, "form_version", 1)?;
     let fields = p.get("fields").and_then(Value::as_object).filter(|f| f.len() <= forms::MAX_FIELDS);
     let fields = fields.ok_or_else(|| tr!("Feld „{}“ fehlt oder ist keine Liste von Feldern.", "fields"))?;
+    proposed_fields(fields)?;
+    // Einträge wiederholbarer Abschnitte: Kennung des Abschnitts → Liste der Einträge, je Eintrag Felder.
+    optional(p, "groups", |p, key| {
+        let groups = p[key].as_object().filter(|g| g.len() <= forms::MAX_FIELDS);
+        let groups = groups.ok_or_else(|| tr!("Feld „{}“ fehlt oder ist keine Liste von Feldern.", key))?;
+        for (id, entries) in groups {
+            let entries = entries.as_array().filter(|e| e.len() as i64 <= forms::MAX_INSTANCES);
+            let entries = entries.ok_or_else(|| tr!("Feld „{}“ fehlt oder ist keine Liste von Feldern.", key))?;
+            if !forms::valid_key(id) {
+                return Err(tr!("Feld „field“ ist kein Schlüssel eines Formularfeldes."));
+            }
+            for entry in entries {
+                let entry = entry.as_object().filter(|e| e.len() <= forms::MAX_FIELDS);
+                proposed_fields(entry.ok_or_else(|| tr!("Feld „{}“ fehlt oder ist keine Liste von Feldern.", key))?)?;
+            }
+        }
+        Ok(())
+    })
+}
+
+fn proposed_fields(fields: &serde_json::Map<String, Value>) -> Check {
     for (key, proposed) in fields {
         if !forms::valid_key(key) {
             return Err(tr!("Feld „field“ ist kein Schlüssel eines Formularfeldes."));
@@ -1302,8 +1327,9 @@ fn ai_extraction_received(p: &Value) -> Check {
 fn ai_extraction_resolved(p: &Value) -> Check {
     uuid(p, "record_id")?;
     uuid(p, "suggestion")?;
-    let accepted = p.get("accepted").and_then(Value::as_array).filter(|a| a.len() <= forms::MAX_FIELDS);
-    match accepted.is_some_and(|a| a.iter().all(|k| k.as_str().is_some_and(forms::valid_key))) {
+    let most = forms::MAX_FIELDS * forms::MAX_INSTANCES as usize;
+    let accepted = p.get("accepted").and_then(Value::as_array).filter(|a| a.len() <= most);
+    match accepted.is_some_and(|a| a.iter().all(|k| k.as_str().is_some_and(forms::valid_slot))) {
         true => Ok(()),
         false => Err(tr!("Feld „{}“ fehlt oder ist keine Liste von Feldern.", "accepted")),
     }

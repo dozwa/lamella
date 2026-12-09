@@ -599,7 +599,11 @@ fn authorize(e: &Event, context: &MergeContext) -> std::result::Result<(), Strin
             // Vorgeschlagene Werte der KI müssen wie eingetragene zum Feld der genannten Version passen.
             (true, Some(form)) if t == "AiExtractionReceived" => {
                 let version = e.payload.get("form_version").and_then(|v| v.as_i64()).unwrap_or(0);
-                for (key, proposed) in e.payload.get("fields").and_then(|f| f.as_object()).into_iter().flatten() {
+                let fields = e.payload.get("fields").and_then(|f| f.as_object()).into_iter().flatten();
+                let groups = e.payload.get("groups").and_then(|g| g.as_object()).into_iter().flatten();
+                let entries = groups.flat_map(|(_, list)| list.as_array().into_iter().flatten());
+                let grouped = entries.flat_map(|entry| entry.as_object().into_iter().flatten());
+                for (key, proposed) in fields.chain(grouped) {
                     let field = forms.field_in(form, version, key);
                     let field = field.ok_or_else(|| tr!("Das Feld gibt es in dieser Version des Formulars nicht."))?;
                     check_value(field, &normal(proposed.get("value").unwrap_or(&serde_json::Value::Null)))?;
@@ -611,6 +615,16 @@ fn authorize(e: &Event, context: &MergeContext) -> std::result::Result<(), Strin
                 let field = forms.field_in(form, version, e.payload_str("field").unwrap_or_default());
                 let field = field.ok_or_else(|| tr!("Das Feld gibt es in dieser Version des Formulars nicht."))?;
                 check_value(field, &normal(e.payload.get("value").unwrap_or(&serde_json::Value::Null)))?;
+                // Wiederholbare Felder: eigene Werte mit Nummer, geklärte Werte mit Bezeichnung.
+                let index = e.payload.get("group_index").and_then(|i| i.as_i64()).unwrap_or(0);
+                let instance = e.payload_str("instance").is_some_and(|i| !i.trim().is_empty());
+                match t {
+                    "FormConsensusRecorded" if field.repeat != instance => {
+                        return Err(tr!("Ein geklärter Wert nennt die Bezeichnung genau bei wiederholbaren Feldern."));
+                    }
+                    "FormConsensusRecorded" => {}
+                    _ => crate::forms::check_index(field, index)?,
+                }
             }
             _ => {}
         }

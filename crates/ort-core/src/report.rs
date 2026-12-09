@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 10] = [
+pub const REPORT_FILES: [(&str, &str); 11] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -42,6 +42,7 @@ pub const REPORT_FILES: [(&str, &str); 10] = [
     ("deviations", "protokoll-abweichungen.md"),
     ("checklist", "checkliste.md"),
     ("glossary", "glossar.md"),
+    ("groups", "tabelle-gruppen.csv"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -246,6 +247,8 @@ pub struct TableInfo {
     /// Quellen, die extrahiert und abgeglichen sind.
     pub n_charted: i64,
     pub n_fields: i64,
+    /// Wiederholbare Abschnitte des Formulars (Langformat in `tabelle-gruppen.csv`).
+    pub n_sections: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -596,6 +599,7 @@ impl Review {
             n_sources: rows.len() as i64,
             n_charted: rows.iter().filter(|r| r.status == "done").count() as i64,
             n_fields: fields.len() as i64,
+            n_sections: crate::forms::sections(&fields).len() as i64,
         };
         let checklist = self.checklist(&data, &charting, &protocol, &table, n_limitations)?;
         Ok(Report {
@@ -713,6 +717,15 @@ impl Review {
             "search" => self.search_appendix()?,
             "table" => self.table_csv(&data, &self.charting(&data))?,
             "deviations" => deviations_markdown(&self.protocol()?),
+            // Langformat der wiederholbaren Abschnitte aus derselben Station wie die Tabelle der Quellen.
+            "groups" => {
+                let charting = self.charting(&data);
+                let main = charting.iter().rev().find(|c| !is_sample(c.station));
+                let stage = main.and_then(|c| c.stages.last()).map(|(stage, _)| stage.config.id);
+                let stage = stage.ok_or_else(|| invalid(tr!("Es gibt noch keine Formular-Stufe.")))?;
+                // Ohne wiederholbaren Abschnitt oder solange die Stufe verblindet ist, gibt es die Datei nicht.
+                self.form_file_in(&stage, "long", true).map_err(|e| invalid(e.to_string()))?.content
+            }
             "glossary" => {
                 let thesaurus = self.thesaurus()?;
                 if thesaurus.concepts.is_empty() {
@@ -728,6 +741,7 @@ impl Review {
                     n_sources: rows.len() as i64,
                     n_charted: rows.iter().filter(|r| r.status == "done").count() as i64,
                     n_fields: fields.len() as i64,
+                    n_sections: crate::forms::sections(&fields).len() as i64,
                 };
                 let list = self.checklist(&data, &charting, &protocol, &table, methods(self)?.1)?;
                 let list = list.ok_or_else(|| invalid(tr!("Die Vorlage dieses Reviews nennt keine Checkliste.")))?;

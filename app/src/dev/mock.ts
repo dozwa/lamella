@@ -55,7 +55,7 @@ function reportExtras(jbi: boolean) {
     checklist: jbi
       ? { name: "PRISMA-ScR", items: CHECKLIST.map(([section, topic, status, material], i) => ({ number: i + 1, section, topic, status, material })) }
       : null,
-    table: jbi ? { n_sources: 3, n_charted: 2, n_fields: 6 } : { n_sources: 0, n_charted: 0, n_fields: 0 },
+    table: jbi ? { n_sources: 3, n_charted: 2, n_fields: 6, n_sections: 1 } : { n_sources: 0, n_charted: 0, n_fields: 0, n_sections: 0 },
   };
 }
 

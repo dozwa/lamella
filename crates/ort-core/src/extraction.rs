@@ -22,7 +22,7 @@ use crate::ai::{Message, Options, Request};
 use crate::catalog::MAX_EVIDENCE;
 use crate::error::{conflict, forbidden, invalid, not_found, Result};
 use crate::event::{sha256_hex, Event};
-use crate::forms::{check_value, normal, unit_of, Field, MAX_VALUE};
+use crate::forms::{check_index, check_value, normal, show, unit_of, Field, MAX_VALUE};
 use crate::registration;
 use crate::service::{stage_criteria, Review, WRITE_ROLES};
 use crate::tr;
@@ -51,7 +51,8 @@ pub struct ExtractionInfo {
     pub form_version: i64,
     /// Der Volltext war länger als [`MAX_FULLTEXT`]; die KI sah nur den Anfang.
     pub truncated: bool,
-    /// Feld → Vorschlag; Felder ohne Vorschlag fehlen.
+    /// Feld → Vorschlag; Felder ohne Vorschlag fehlen. Einträge wiederholbarer Abschnitte stehen unter
+    /// `feld#nummer`, die Nummer zählt die Einträge des Vorschlags ab 1.
     pub fields: BTreeMap<String, Proposed>,
     /// Übernommene Felder; `None`, solange nichts vermerkt ist.
     pub accepted: Option<Vec<String>>,
@@ -62,6 +63,15 @@ impl ExtractionInfo {
     /// Liest einen Vorschlag aus `AiExtractionReceived`.
     pub(crate) fn from_event(e: &Event) -> ExtractionInfo {
         let fields = e.payload.get("fields").and_then(Value::as_object).into_iter().flatten();
+        let fields: Vec<(String, &Value)> = fields.map(|(k, p)| (k.clone(), p)).collect();
+        let groups = e.payload.get("groups").and_then(Value::as_object).into_iter().flatten();
+        let grouped = groups.flat_map(|(_, entries)| {
+            entries.as_array().into_iter().flatten().enumerate().flat_map(|(n, entry)| {
+                let items = entry.as_object().into_iter().flatten();
+                items.map(move |(k, p)| (crate::forms::slot(k, n as i64 + 1), p))
+            })
+        });
+        let fields = fields.into_iter().chain(grouped);
         ExtractionInfo {
             id: e.event_id,
             model: e.payload_str("model").unwrap_or_default().to_string(),
@@ -75,7 +85,7 @@ impl ExtractionInfo {
                         quote: p.get("quote").and_then(Value::as_str).unwrap_or_default().to_string(),
                         page: p.get("page").and_then(Value::as_i64),
                     };
-                    (key.clone(), proposed)
+                    (key, proposed)
                 })
                 .collect(),
             accepted: None,
@@ -198,7 +208,14 @@ pub fn fields_block(fields: &[Field]) -> String {
     let mut group = "";
     for f in fields {
         if f.group != group && !f.group.trim().is_empty() {
-            out.push(format!("### {}", f.group.trim()));
+            match f.repeat {
+                true => out.push(format!(
+                    "### {} ({})",
+                    f.group.trim(),
+                    tr!("wiederholbar, Kennung „{}“: je Eintrag einmal, „{}“ ist die Bezeichnung", f.key, f.key)
+                )),
+                false => out.push(format!("### {}", f.group.trim())),
+            }
         }
         group = &f.group;
         let mut line = format!("- {} ({}) [{}]", f.key, f.label.trim(), kind_label(&f.kind));
@@ -243,6 +260,9 @@ pub fn format_block() -> String {
         tr!("Antworte nur mit einem JSON-Objekt in dieser Form, ohne weiteren Text:"),
         r#"{"fields": {"<key>": {"value": <value> | null, "quote": "<text>", "page": <number> | null}}}"#.to_string(),
         tr!("Nenne jedes Feld des Formulars genau einmal unter seinem Schlüssel."),
+        tr!("Felder eines wiederholbaren Abschnitts (etwa je Arm, Zeitpunkt oder Endpunkt) stehen nicht unter „fields“, sondern unter „groups“ mit der Kennung des Abschnitts, je Eintrag ein Objekt mit denselben Angaben:"),
+        r#"{"groups": {"<id>": [{"<key>": {"value": <value>, "quote": "<text>", "page": <number> | null}}]}}"#.to_string(),
+        tr!("Jeder Eintrag braucht eine Bezeichnung; nenne jeden Eintrag, der im Volltext vorkommt, genau einmal."),
         tr!("Steht eine Angabe nicht im Volltext, ist „value“ null. Rate nicht und ergänze nichts aus eigenem Wissen."),
         tr!("„value“ ist bei Text und Zitat eine Zeichenkette, bei Zahlen eine Zahl, bei einer Auswahl genau einer der genannten Werte und bei einer Mehrfachauswahl eine Liste der genannten Werte."),
         tr!("„quote“ ist die wörtliche Stelle aus dem Volltext, die den Wert belegt, höchstens zwei Sätze. „page“ ist die Seite, auf der sie steht, nach den Marken im Volltext."),
@@ -287,37 +307,62 @@ pub fn parse(text: &str, fields: &[Field]) -> std::result::Result<BTreeMap<Strin
     let thinking = Regex::new(r"(?s)<think>.*?</think>").expect("fester Ausdruck");
     let text = thinking.replace_all(text, "");
     let known = |object: &Value| fields.iter().any(|f| object.get(&f.key).is_some());
-    let object = text.char_indices().filter(|(_, c)| *c == '{').find_map(|(start, _)| {
+    let found = text.char_indices().filter(|(_, c)| *c == '{').find_map(|(start, _)| {
         let value = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>().next()?.ok()?;
         // Manche Modelle lassen die Hülle „fields“ weg und nennen die Felder direkt.
+        let groups = value.get("groups").or_else(|| value.get("fields")?.get("groups")).cloned();
         match value.get("fields") {
-            Some(inner) if inner.is_object() => Some(inner.clone()),
-            _ => known(&value).then_some(value),
+            Some(inner) if inner.is_object() => Some((inner.clone(), groups)),
+            _ => (known(&value) || groups.is_some()).then_some((value, groups)),
         }
     });
-    let Some(object) = object else {
+    let Some((object, groups)) = found else {
         return Err(tr!("Die Antwort der KI enthält keine lesbaren Werte für das Formular."));
     };
     let mut out = BTreeMap::new();
-    for field in fields {
-        let Some(given) = object.get(&field.key) else { continue };
-        // Ein Feld steht als Objekt mit „value“ da oder gleich als Wert.
-        let (value, quote, page) = match given.as_object() {
-            Some(parts) => (parts.get("value"), parts.get("quote"), parts.get("page")),
-            None => (Some(given), None, None),
-        };
-        let Some(value) = value.and_then(|v| coerce(field, v)) else { continue };
-        let quote: String = quote
-            .and_then(Value::as_str)
-            .map(|q| q.split_whitespace().collect::<Vec<_>>().join(" "))
-            .unwrap_or_default()
-            .chars()
-            .take(MAX_EVIDENCE)
-            .collect();
-        let page = page.and_then(|p| p.as_i64().or_else(|| p.as_str()?.trim().parse().ok())).filter(|p| *p >= 1);
-        out.insert(field.key.clone(), Proposed { value, quote, page });
+    for field in fields.iter().filter(|f| !f.repeat) {
+        if let Some(proposed) = object.get(&field.key).and_then(|given| proposal(field, given)) {
+            out.insert(field.key.clone(), proposed);
+        }
+    }
+    // Einträge wiederholbarer Abschnitte; ohne Bezeichnung zählt ein Eintrag nicht.
+    for section in crate::forms::sections(fields) {
+        let entries = groups.as_ref().and_then(|g| g.get(section.id)).and_then(Value::as_array);
+        let mut n = 0;
+        for entry in entries.into_iter().flatten().filter(|e| e.is_object()) {
+            let Some(label) = entry.get(section.id).and_then(|g| proposal(section.fields[0], g)) else { continue };
+            n += 1;
+            if n > crate::forms::MAX_INSTANCES {
+                break;
+            }
+            out.insert(crate::forms::slot(section.id, n), label);
+            for field in section.fields.iter().skip(1) {
+                if let Some(proposed) = entry.get(&field.key).and_then(|given| proposal(field, given)) {
+                    out.insert(crate::forms::slot(&field.key, n), proposed);
+                }
+            }
+        }
     }
     Ok(out)
+}
+
+/// Ein Vorschlag zu einem Feld, als Objekt mit „value“, „quote“, „page“ oder gleich als Wert.
+fn proposal(field: &Field, given: &Value) -> Option<Proposed> {
+    // Ein Feld steht als Objekt mit „value“ da oder gleich als Wert.
+    let (value, quote, page) = match given.as_object() {
+        Some(parts) => (parts.get("value"), parts.get("quote"), parts.get("page")),
+        None => (Some(given), None, None),
+    };
+    let value = value.and_then(|v| coerce(field, v))?;
+    let quote: String = quote
+        .and_then(Value::as_str)
+        .map(|q| q.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+        .chars()
+        .take(MAX_EVIDENCE)
+        .collect();
+    let page = page.and_then(|p| p.as_i64().or_else(|| p.as_str()?.trim().parse().ok())).filter(|p| *p >= 1);
+    Some(Proposed { value, quote, page })
 }
 
 impl Review {
@@ -423,16 +468,28 @@ impl Review {
         }
         let record = self.form_record(stage_id, record_id)?;
         let fields = parse(answer, parts.fields()).map_err(invalid)?;
-        let listed: serde_json::Map<String, Value> = fields
-            .iter()
-            .map(|(key, p)| {
-                let mut entry = json!({"value": p.value, "quote": p.quote});
-                if let Some(page) = p.page {
-                    entry["page"] = json!(page);
-                }
-                (key.clone(), entry)
-            })
-            .collect();
+        let entry = |p: &Proposed| {
+            let mut entry = json!({"value": p.value, "quote": p.quote});
+            if let Some(page) = p.page {
+                entry["page"] = json!(page);
+            }
+            entry
+        };
+        let mut listed = serde_json::Map::new();
+        let mut groups: BTreeMap<String, Vec<serde_json::Map<String, Value>>> = BTreeMap::new();
+        for (place, p) in &fields {
+            let (key, n) = crate::forms::split_slot(place);
+            if n == 0 {
+                listed.insert(key.to_string(), entry(p));
+                continue;
+            }
+            let Some(section) = crate::forms::section_of(parts.fields(), key) else { continue };
+            let list = groups.entry(section.id.to_string()).or_default();
+            while list.len() < n as usize {
+                list.push(serde_json::Map::new());
+            }
+            list[n as usize - 1].insert(key.to_string(), entry(p));
+        }
         let event = self.append(
             "AiExtractionReceived",
             Some(*stage_id),
@@ -444,6 +501,7 @@ impl Review {
                 "form_version": parts.form.current().version,
                 "truncated": sent.truncated,
                 "fields": listed,
+                "groups": groups,
             }),
         )?;
         Ok(ExtractionInfo::from_event(&event))
@@ -474,22 +532,68 @@ impl Review {
             }
             _ => return Err(not_found(tr!("KI-Vorschlag nicht gefunden."))),
         };
-        let chosen: BTreeSet<&str> = accepted.iter().map(String::as_str).collect();
+        let mut chosen: BTreeSet<&str> = accepted.iter().map(String::as_str).collect();
+        let fields = parts.fields();
+        // Wird ein Feld eines Eintrags übernommen, kommt seine Bezeichnung mit: Ohne sie ließe sich der
+        // Eintrag keinem anderen zuordnen.
+        let labels: Vec<String> = chosen
+            .iter()
+            .filter_map(|place| {
+                let (key, n) = crate::forms::split_slot(place);
+                let section = crate::forms::section_of(fields, key).filter(|_| n > 0)?;
+                Some(crate::forms::slot(section.id, n))
+            })
+            .collect();
+        for label in &labels {
+            if let Some((place, _)) = info.fields.get_key_value(label.as_str()) {
+                chosen.insert(place.as_str());
+            }
+        }
+        // Nummer im Vorschlag → eigene Nummer: derselbe Eintrag, wenn die Bezeichnung schon dasteht, sonst neu.
+        let mut numbers: BTreeMap<(String, i64), i64> = BTreeMap::new();
+        let mut next: BTreeMap<String, i64> = BTreeMap::new();
         let mut values = Vec::new();
-        for key in &chosen {
-            let proposed = info.fields.get(*key);
+        for place in &chosen {
+            let proposed = info.fields.get(*place);
             let proposed = proposed.ok_or_else(|| invalid(tr!("Zu diesem Feld gibt es keinen Vorschlag der KI.")))?;
+            let (key, n) = crate::forms::split_slot(place);
             // Das Formular kann seit dem Vorschlag eine neue Version bekommen haben.
-            let def = parts.fields().iter().find(|f| f.key == *key);
+            let def = fields.iter().find(|f| f.key == key);
             let def = def.ok_or_else(|| invalid(tr!("Dieses Feld gibt es im Formular nicht.")))?;
             check_value(def, &proposed.value).map_err(invalid)?;
-            values.push((*key, &proposed.value, proposed.page));
+            let index = match (def.repeat, n) {
+                (false, 0) => 0,
+                (true, n) if n > 0 => {
+                    let section = crate::forms::section_of(fields, key).expect("wiederholbares Feld");
+                    let label = info.fields.get(&crate::forms::slot(section.id, n)).map(|p| show(&p.value));
+                    let own = parts.values.instances_of(&record, &me, &section);
+                    let wanted = label.map(|l| crate::forms::instance_key(&l));
+                    match own.iter().find(|(_, l)| Some(crate::forms::instance_key(l)) == wanted) {
+                        Some((i, _)) => *i,
+                        None => *numbers.entry((section.id.to_string(), n)).or_insert_with(|| {
+                            let last = own.iter().map(|(i, _)| *i).max().unwrap_or(0);
+                            let counter = next.entry(section.id.to_string()).or_insert(last);
+                            *counter += 1;
+                            *counter
+                        }),
+                    }
+                }
+                _ => return Err(invalid(tr!("Der Vorschlag passt nicht mehr zum Formular."))),
+            };
+            check_index(def, index).map_err(invalid)?;
+            // Die Bezeichnung eines Eintrags, den es schon gibt, bleibt in der eigenen Schreibweise.
+            let section = crate::forms::section_of(fields, key);
+            let label = section.as_ref().is_some_and(|s| s.id == key);
+            if label && !parts.values.value_of(&record, &me, &crate::forms::slot(key, index)).is_null() {
+                continue;
+            }
+            values.push((key, index, &proposed.value, proposed.page));
         }
         let mut changed = 0;
-        for (key, value, page) in values {
-            if parts.values.value_of(&record, &me, key) != *value {
+        for (key, index, value, page) in values {
+            if parts.values.value_of(&record, &me, &crate::forms::slot(key, index)) != *value {
                 let mut payload = json!({
-                    "record_id": record, "field": key, "group_index": 0, "value": value,
+                    "record_id": record, "field": key, "group_index": index, "value": value,
                     "form_version": parts.form.current().version,
                 });
                 // Die Seite der Belegstelle; die Seiten des Prompts folgen den Seiten des PDFs.
@@ -532,6 +636,7 @@ mod tests {
             group: if key == "n" { "Stichprobe".into() } else { String::new() },
             analysis: String::new(),
             options: options.iter().map(|o| o.to_string()).collect(),
+            repeat: false,
         }
     }
 

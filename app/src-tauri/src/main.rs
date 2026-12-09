@@ -140,6 +140,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::form_value,
         commands::form_complete,
         commands::form_consensus,
+        commands::form_instance_remove,
         commands::form_frequencies,
         commands::form_export,
         commands::package_export,

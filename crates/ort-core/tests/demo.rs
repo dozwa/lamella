@@ -141,9 +141,11 @@ fn finished_example_has_a_complete_report() {
     let included = report.flow.included.unwrap();
     assert!((5..40).contains(&included), "{included} eingeschlossen");
     assert!(!report.protocol.deviations.is_empty(), "die Kriterien wurden nach der Registrierung geschärft");
-    for (file, _) in REPORT_FILES {
+    // Das Beispiel-Formular hat keinen wiederholbaren Abschnitt; dann gibt es das Langformat nicht.
+    for (file, _) in REPORT_FILES.iter().filter(|(file, _)| *file != "groups") {
         assert!(!m.review.report_file(file).unwrap().content.is_empty(), "{file}");
     }
+    assert!(matches!(m.review.report_file("groups"), Err(ort_core::error::Error::Invalid(_))));
     assert_eq!(report.table.n_sources, report.flow.included_sources.unwrap());
     assert_eq!(report.table.n_charted, report.table.n_sources, "jede Quelle ist extrahiert");
 }

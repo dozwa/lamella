@@ -24,6 +24,7 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   table: { name: "tabelle-quellen.csv", type: "CSV", extension: "csv" },
   deviations: { name: "protokoll-abweichungen.md", type: "Markdown", extension: "md" },
   checklist: { name: "checkliste.md", type: "Markdown", extension: "md" },
+  groups: { name: "tabelle-gruppen.csv", type: "CSV", extension: "csv" },
 };
 
 const DEVIATION_LABEL: Record<string, string> = {
@@ -430,6 +431,15 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
           </div>
           <button className="small" disabled={!hasLevels} onClick={() => saveFile("table")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
         </div>
+        {report.table.n_sections > 0 && (
+          <div className="report-file">
+            <div>
+              <strong>{t("Wiederholbare Abschnitte im Langformat")}</strong>
+              <span className="muted">{t("CSV, je Eintrag eines wiederholbaren Abschnitts (Arm, Zeitpunkt, Endpunkt) eine Zeile")}</span>
+            </div>
+            <button className="small" onClick={() => saveFile("groups")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
+          </div>
+        )}
       </Group>
 
       <ProtocolGroup

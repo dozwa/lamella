@@ -7,6 +7,7 @@ import React, { useEffect, useState } from "react";
 
 import { Extraction, FormField, FormValue, showValue } from "./api";
 import { AiWait } from "./AiSuggestion";
+import { blocksOf, slot } from "./formBlocks";
 import { t, tn } from "./i18n";
 import { Banner, Icon, Modal, Pill } from "./ui";
 
@@ -37,11 +38,8 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
 }) {
   const suggestion = state.step === "done" ? state.suggestion : null;
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
-  // Vorbelegt ist, was nichts Eigenes überschreibt.
-  useEffect(() => {
-    if (!suggestion) return;
-    setChosen(Object.fromEntries(Object.keys(suggestion.fields).map((key) => [key, (values[key] ?? null) === null])));
-  }, [suggestion?.id]);
+  // Eine neue Antwort beginnt ohne eigene Wahl; vorbelegt ist dann, was nichts Eigenes überschreibt.
+  useEffect(() => setChosen({}), [suggestion?.id]);
 
   if (state.step === "loading") {
     return (
@@ -72,9 +70,30 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
   }
 
   const open = suggestion.accepted === null;
-  const proposed = fields.filter((f) => suggestion.fields[f.key]);
-  const without = fields.filter((f) => !suggestion.fields[f.key]);
-  const keys = proposed.filter((f) => chosen[f.key] && !same(values[f.key], suggestion.fields[f.key].value)).map((f) => f.key);
+  // Je Vorschlag der Platz im Vorschlag, das Feld und der eigene Wert an der Stelle, an die er käme:
+  // Bei Einträgen wiederholbarer Abschnitte der eigene Eintrag mit derselben Bezeichnung, sonst ein neuer.
+  const fold = (v: FormValue | undefined) => showValue(v ?? null).trim().toLowerCase();
+  const proposed: { place: string; field: FormField; own: FormValue; entry: string | null }[] = [];
+  for (const block of blocksOf(fields)) {
+    if (block.kind === "field") {
+      if (suggestion.fields[block.field.key]) proposed.push({ place: block.field.key, field: block.field, own: values[block.field.key] ?? null, entry: null });
+      continue;
+    }
+    const numbers = [...new Set(Object.keys(suggestion.fields).filter((k) => k.startsWith(`${block.id}#`)).map((k) => Number(k.split("#")[1])))].sort((a, b) => a - b);
+    for (const n of numbers) {
+      const label = showValue(suggestion.fields[slot(block.id, n)]?.value ?? null);
+      const mine = Object.keys(values).map((k) => k.split("#")).find(([k, m]) => k === block.id && m && fold(values[`${k}#${m}`]) === fold(label));
+      for (const field of block.fields) {
+        const place = slot(field.key, n);
+        if (!suggestion.fields[place]) continue;
+        const own = mine ? (values[slot(field.key, Number(mine[1]))] ?? null) : null;
+        proposed.push({ place, field, own, entry: `${block.name}: ${label}` });
+      }
+    }
+  }
+  const without = fields.filter((f) => !f.repeat && !suggestion.fields[f.key]);
+  const ticked = (p: { place: string; own: FormValue }) => chosen[p.place] ?? p.own === null;
+  const keys = proposed.filter((p) => ticked(p) && !same(p.own, suggestion.fields[p.place].value)).map((p) => p.place);
   const footer = open ? (
     <>
       <button disabled={busy} onClick={() => onApply(suggestion, [])}>{t("Verwerfen")}</button>
@@ -91,18 +110,19 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
       <div className="ai-extract">
         {suggestion.truncated && <Banner kind="notice">{t("Der Volltext war zu lang. Die KI hat nur den Anfang gelesen; was weiter hinten steht, fehlt im Vorschlag.")}</Banner>}
         {proposed.length === 0 && <p>{t("Die KI hat im Volltext zu keinem Feld eine Angabe gefunden.")}</p>}
-        {proposed.map((field) => {
-          const item = suggestion.fields[field.key];
-          const own = values[field.key] ?? null;
-          const taken = suggestion.accepted?.includes(field.key);
+        {proposed.map(({ place, field, own, entry }, i) => {
+          const item = suggestion.fields[place];
+          const taken = suggestion.accepted?.includes(place);
           return (
-            <label className="ai-field" key={field.key}>
+            <React.Fragment key={place}>
+            {entry && entry !== proposed[i - 1]?.entry && <p className="ai-entry"><strong>{entry}</strong></p>}
+            <label className="ai-field">
               {open && (
                 <input
                   type="checkbox"
-                  checked={(chosen[field.key] ?? false) && !same(own, item.value)}
+                  checked={ticked({ place, own }) && !same(own, item.value)}
                   disabled={busy || same(own, item.value)}
-                  onChange={(e) => setChosen({ ...chosen, [field.key]: e.target.checked })}
+                  onChange={(e) => setChosen({ ...chosen, [place]: e.target.checked })}
                 />
               )}
               <span className="ai-field-body">
@@ -133,6 +153,7 @@ export function ExtractionDialog({ reviewId, state, model, fields, values, busy,
                 ))}
               </span>
             </label>
+            </React.Fragment>
           );
         })}
         {without.length > 0 && proposed.length > 0 && <p className="muted">{t("Ohne Vorschlag: {fields}", { fields: without.map((f) => f.label).join(", ") })}</p>}
