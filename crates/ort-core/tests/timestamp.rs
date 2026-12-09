@@ -58,7 +58,9 @@ fn milestones_are_covered_by_a_stamp_of_the_log_state() {
     review.record_timestamp(&request, "https://nutzer:geheim@tsa.example:8443/tsr?key=abc", &response).unwrap();
     let logged = review.events().unwrap().into_iter().rfind(|e| e.event_type == EVENT).unwrap();
     assert_eq!(logged.payload["tsa"], "tsa.example:8443");
-    assert!(!logged.payload.to_string().contains("geheim") && !logged.payload.to_string().contains("abc"));
+    // Gesucht wird nur, was in Prüfsummen (hex) und im Zeitstempel (Base64) nicht zufällig vorkommt
+    let text = logged.payload.to_string();
+    assert!(!text.contains("nutzer:") && !text.contains("key=") && !text.contains("/tsr"), "{text}");
 
     // Was danach kommt, deckt erst der nächste Zeitstempel; von selbst fällig ist er nur vor einem Paket
     review.rename("Neuer Titel").unwrap();
