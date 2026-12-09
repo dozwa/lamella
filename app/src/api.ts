@@ -1169,6 +1169,43 @@ export interface BundleImported {
   report: MergeReport;
 }
 
+/** Ein Hinweis von Crossref zu einem Eintrag: Rückzug, Korrektur, Expression of Concern … */
+export interface RetractionNotice {
+  record_id: string;
+  doi: string;
+  notice_doi: string;
+  kind: string;
+  kind_label: string;
+  label: string;
+  source: string;
+  date: string;
+  found_at: string;
+  title: string;
+  authors: string;
+  year: number | null;
+  included: boolean;
+  /** Rückzug oder Expression of Concern: braucht eine Entscheidung der Leitung. */
+  serious: boolean;
+  decision: { decision: string; note: string; by: string; at: string } | null;
+}
+
+export interface RetractionBrief {
+  record_id: string;
+  title: string;
+  authors: string;
+  year: number | null;
+}
+
+export interface RetractionsView {
+  can_check: boolean;
+  checks: { id: string; at: string; by: string; scope: "included" | "all"; n_checked: number; n_without_doi: number; n_unknown: number; n_notices: number }[];
+  rows: RetractionNotice[];
+  n_included: number;
+  without_doi: RetractionBrief[];
+  unchecked: RetractionBrief[];
+  open: number;
+}
+
 /** Ergebnis eines Abgleichs mit dem gemeinsamen Ordner. */
 export interface SyncReport {
   folder: string;
@@ -1756,7 +1793,7 @@ export function showValue(value: FormValue | undefined): string {
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "retractions";
 
 export interface Demo {
   key: string;
@@ -2018,6 +2055,11 @@ export const api = {
     call<void>("package_export", { reviewId, actorId, path }),
   exportReturn: (reviewId: string, path: string) => call<number>("return_export", { reviewId, path }),
   importBundle: (path: string) => call<BundleImported>("bundle_import", { path }),
+  retractions: (reviewId: string) => call<RetractionsView>("retractions_get", { reviewId }),
+  /** Gleicht die DOIs mit Crossref ab und hält das Ergebnis fest. */
+  checkRetractions: (reviewId: string, scope: "included" | "all") => call<RetractionsView>("retractions_check", { reviewId, scope }),
+  reviewRetraction: (reviewId: string, recordId: string, noticeDoi: string, decision: string, note: string) =>
+    call<void>("retraction_review", { reviewId, recordId, noticeDoi, decision, note }),
   sharedStatus: (reviewId: string) => call<SharedStatus>("shared_status", { reviewId }),
   setSharedFolder: (reviewId: string, path: string | null) => call<void>("shared_folder_set", { reviewId, path }),
   /** Liest Neues aus dem gemeinsamen Ordner ein und legt den eigenen Stand dort ab. */

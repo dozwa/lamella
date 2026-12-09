@@ -33,6 +33,7 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   overlap: { name: "ueberschneidung.csv", type: "CSV", extension: "csv" },
   overlap_matrix: { name: "ueberschneidung.svg", type: "SVG", extension: "svg" },
   findings: { name: "befunde.csv", type: "CSV", extension: "csv" },
+  retractions: { name: "rueckzuege.csv", type: "CSV", extension: "csv" },
 };
 
 /** Stufe der Überschneidung nach Pieper et al. (2014), aus der CCA (0–1). */

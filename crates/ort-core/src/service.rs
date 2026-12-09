@@ -949,6 +949,10 @@ impl Review {
             }
             false => (0, 0),
         };
+        let retractions = match asks("no_unreviewed_retractions") {
+            true => self.retraction_facts()?,
+            false => Default::default(),
+        };
         let mut sources_without_round = BTreeMap::new();
         for station in &workflow.template.stations {
             if station.kind == "form" && station.gate.iter().any(|g| g.check == "all_sources_assigned") {
@@ -957,6 +961,7 @@ impl Review {
             }
         }
         Ok(Facts {
+            retractions,
             sources_without_round,
             forms_confirmed: self.form_defs()?.confirmed_purposes(),
             n_citation_searches,

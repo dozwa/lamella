@@ -29,7 +29,7 @@ pub const DECISION_RULES: [&str; 3] = ["unanimous", "liberal", "single_verified"
 /// Klärungsregeln: im Gespräch; durch eine dritte Person, die nicht abgestimmt hat; oder im
 /// Gespräch und ohne Einigung durch eine dritte Person (`discussion_third`).
 pub const CONFLICT_RULES: [&str; 3] = ["discussion", "third_person", "discussion_third"];
-const SETUP_CHECKS: [&str; 9] = [
+const SETUP_CHECKS: [&str; 10] = [
     "criteria_published",
     "min_writers",
     "records_imported",
@@ -39,11 +39,12 @@ const SETUP_CHECKS: [&str; 9] = [
     "citation_search_documented",
     "all_records_assigned",
     "source_types_set",
+    "no_unreviewed_retractions",
 ];
 const SCREENING_CHECKS: [&str; 3] = ["agreement_min", "all_decided", "no_open_conflicts"];
 const FORM_CHECKS: [&str; 4] = ["form_confirmed", "all_extracted", "no_open_differences", "all_sources_assigned"];
 /// Werkzeuge für `setup`-Stationen, die diese App-Version schon hat.
-const BUILT_TOOLS: [&str; 6] = ["protocol", "search", "import", "fulltext", "citation", "bundling"];
+const BUILT_TOOLS: [&str; 7] = ["protocol", "search", "import", "fulltext", "citation", "bundling", "retractions"];
 pub const WORKFLOW_TYPES: [&str; 3] = ["WorkflowVersionPublished", "GateEvaluated", "GateOverridden"];
 
 const BUILTIN: [&str; 7] = [
@@ -848,6 +849,9 @@ pub struct Facts {
     /// Eingeschlossene Quellen nach dem Bündeln und wie viele davon noch keine Quellenart haben.
     pub n_sources: i64,
     pub sources_without_type: i64,
+    /// Prüfung auf Rückzüge: gab es eine, wie viele Einträge der eingeschlossenen Quellen mit DOI hat noch
+    /// keine erfasst, und über wie viele schwerwiegende Hinweise ist noch nicht entschieden.
+    pub retractions: crate::retractions::RetractionFacts,
     /// Zwecke, für die ein bestätigtes Formular vorliegt.
     pub forms_confirmed: BTreeSet<String>,
     /// Je Formular-Station, die danach fragt: eingeschlossene Quellen, die in keiner ihrer Runden liegen.
@@ -1023,6 +1027,20 @@ impl Workflow {
                 facts.n_sources > 0 && facts.sources_without_type == 0,
                 tr!("{} von {} ohne Quellenart", facts.sources_without_type, facts.n_sources),
             ),
+            "no_unreviewed_retractions" => {
+                let r = facts.retractions;
+                (
+                    tr!("Rückzüge geprüft und über jeden entschieden"),
+                    r.checked && r.unchecked == 0 && r.open == 0,
+                    match (r.checked, r.unchecked, r.open) {
+                        (false, _, _) => tr!("noch keine Prüfung"),
+                        (_, 0, 0) => tr!("geprüft, nichts offen"),
+                        (_, 0, n) => tr!("{} ohne Entscheidung", n),
+                        (_, n, 0) => tr!("{} noch nicht geprüft", n),
+                        (_, n, m) => tr!("{} noch nicht geprüft, {} ohne Entscheidung", n, m),
+                    },
+                )
+            }
             "no_unresolved_duplicates" => (
                 tr!("Mögliche Dubletten entschieden"),
                 facts.open_duplicates == 0,
@@ -1234,7 +1252,7 @@ mod tests {
             ]
         );
         let jbi = &templates[0];
-        assert_eq!(jbi.stations.len(), 12);
+        assert_eq!(jbi.stations.len(), 13);
         let pilot = jbi.station("pilot_title_abstract").unwrap();
         assert_eq!(pilot.gate[0].percent, Some(75));
         // Der Pilot bleibt einstimmig, auch wenn das Review sonst eine andere Regel wählt.

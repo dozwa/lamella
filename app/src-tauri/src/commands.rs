@@ -21,6 +21,7 @@ use ort_core::protocol::Protocol;
 use ort_core::publication;
 use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
+use ort_core::retractions::RetractionsView;
 use ort_core::sealed;
 use ort_core::search::Search;
 use ort_core::service::{
@@ -42,7 +43,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Runtime, State};
 use uuid::Uuid;
 
-use crate::{ai, osf, thesauri, zotero, AppState};
+use crate::{ai, crossref, osf, thesauri, zotero, AppState};
 
 type Res<T> = Result<T, String>;
 
@@ -587,6 +588,39 @@ pub async fn duplicates_resolve(state: State<'_, AppState>, review_id: String, p
 }
 
 // ---------------------------------------------------------------- Volltexte
+
+/// Prüfungen auf Rückzüge, Hinweise und was bei den eingeschlossenen Quellen noch offen ist.
+#[tauri::command]
+pub async fn retractions_get(state: State<'_, AppState>, review_id: String) -> Res<RetractionsView> {
+    open(&state, &review_id)?.retractions().map_err(err)
+}
+
+/// Gleicht die DOIs des Umfangs (`included` oder `all`) mit Crossref ab und hält das Ergebnis fest. Die
+/// Review-Datei ist geschlossen, solange Crossref antwortet.
+#[tauri::command]
+pub async fn retractions_check(state: State<'_, AppState>, review_id: String, scope: String) -> Res<RetractionsView> {
+    let request = open(&state, &review_id)?.retraction_request(&scope).map_err(err)?;
+    let lang = i18n::current();
+    let answers = tauri::async_runtime::spawn_blocking(move || i18n::with(lang, || crossref::check(&request.dois)))
+        .await
+        .map_err(err)??;
+    let review = open(&state, &review_id)?;
+    review.record_retraction_check(&scope, &answers).map_err(err)?;
+    review.retractions().map_err(err)
+}
+
+/// Entscheidung der Leitung über einen Hinweis, mit Begründung.
+#[tauri::command]
+pub async fn retraction_review(
+    state: State<'_, AppState>,
+    review_id: String,
+    record_id: String,
+    notice_doi: String,
+    decision: String,
+    note: String,
+) -> Res<()> {
+    open(&state, &review_id)?.review_retraction(&uuid(&record_id)?, &notice_doi, &decision, &note).map_err(err)
+}
 
 #[tauri::command]
 pub async fn fulltext_overview(state: State<'_, AppState>, review_id: String) -> Res<FullTextOverview> {

@@ -188,3 +188,19 @@ pub fn retrieve_fulltexts(t: &Team) -> std::path::PathBuf {
     }
     folder
 }
+
+/// Prüfung auf Rückzüge, als hätte Crossref zu jeder DOI geantwortet; `updates` nennt Hinweise je DOI.
+pub fn check_retractions(owner: &Review, scope: &str, updates: &[(&str, ort_core::retractions::Update)]) {
+    use ort_core::retractions::DoiAnswer;
+    let request = owner.retraction_request(scope).unwrap();
+    let answers: Vec<DoiAnswer> = request
+        .dois
+        .iter()
+        .map(|doi| DoiAnswer {
+            doi: doi.clone(),
+            found: true,
+            updates: updates.iter().filter(|(d, _)| d == doi).map(|(_, u)| u.clone()).collect(),
+        })
+        .collect();
+    owner.record_retraction_check(scope, &answers).unwrap();
+}

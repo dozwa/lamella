@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::error::{Error, Result};
 use crate::exchange::{create_from_package, export_package, export_return, merge};
 use crate::fulltext::Assign;
+use crate::retractions::{DoiAnswer, Update};
 use crate::service::{ImportSource, PairDecision, StageView};
 use crate::{Identity, Review};
 
@@ -918,6 +919,36 @@ fn fill(owner: &Review, topic: &Topic, stop: Stop, lang: Lang, files: &Path, tea
         owner.unblind_stage(&charting.id)?;
     }
     owner.close_stage(&charting.id)?;
+
+    // Prüfung auf Rückzüge: Wie alles im Beispiel ist auch der eine Hinweis erfunden.
+    let request = owner.retraction_request("included")?;
+    let retracted = request.dois.first().cloned();
+    let answers: Vec<DoiAnswer> = request
+        .dois
+        .iter()
+        .map(|doi| DoiAnswer {
+            doi: doi.clone(),
+            found: true,
+            updates: match Some(doi) == retracted.as_ref() {
+                true => vec![Update {
+                    doi: format!("{doi}.retraction"),
+                    kind: "retraction".into(),
+                    label: "Retraction".into(),
+                    source: "retraction-watch".into(),
+                    date: "2026-10-14".into(),
+                }],
+                false => Vec::new(),
+            },
+        })
+        .collect();
+    owner.record_retraction_check("included", &answers)?;
+    for row in owner.retractions()?.rows {
+        let note = lang.t(
+            "Rückzug wegen nicht nachvollziehbarer Daten. Die Quelle bleibt in der Übersicht, ihre Ergebnisse fließen nicht in die Zusammenfassung ein.",
+            "Retracted because the data could not be verified. The source stays in the overview; its results are not used in the summary.",
+        );
+        owner.review_retraction(&row.notice.record_id, &row.notice.notice_doi, "set_aside", note)?;
+    }
     Ok(())
 }
 

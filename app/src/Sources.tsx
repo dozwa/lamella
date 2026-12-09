@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 
 import { api, canManage, errorText, ReviewDetail, SourceList, SourceRecord, SourceView, term } from "./api";
 import { capital, formatNumber, t, tn } from "./i18n";
+import { RetractionsGroup } from "./Retractions";
 import { Banner, Empty, Group, Icon, Pill, Stat } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
@@ -76,9 +77,12 @@ export function SourcesTab({ review, run }: { review: ReviewDetail; run: Run }) 
   if (!list) return null;
   if (list.n_records === 0) {
     return (
-      <Empty icon="stack" title={t("Noch keine eingeschlossenen {sources}", { sources: sourcesTerm })}>
-        {t("Gebündelt wird, was am Ende der Auswahl eingeschlossen ist. Sobald dort Entscheidungen stehen, erscheinen die {records} hier.", { records: recordsTerm })}
-      </Empty>
+      <>
+        <Empty icon="stack" title={t("Noch keine eingeschlossenen {sources}", { sources: sourcesTerm })}>
+          {t("Gebündelt wird, was am Ende der Auswahl eingeschlossen ist. Sobald dort Entscheidungen stehen, erscheinen die {records} hier.", { records: recordsTerm })}
+        </Empty>
+        <RetractionsGroup review={review} run={run} />
+      </>
     );
   }
 
@@ -178,6 +182,7 @@ export function SourcesTab({ review, run }: { review: ReviewDetail; run: Run }) 
           </div>
         </div>
       )}
+      <RetractionsGroup review={review} run={run} />
     </>
   );
 }

@@ -523,6 +523,8 @@ const doneCount = () => records.filter((r) => listState[r.id].mine).length;
 
 export function installMock() {
   mockWindows("main");
+  const retractionChecks: Record<string, unknown>[] = [];
+  const retractionDecisions = new Map<string, { decision: string; note: string; by: string; at: string }>();
   let identity: typeof me | null = new URLSearchParams(location.search).has("neu") ? null : me;
   // „?schluessel“ zeigt den Schritt nach einem Update, vor dem Lesen des Schlüssels.
   let locked = new URLSearchParams(location.search).has("schluessel");
@@ -573,6 +575,32 @@ export function installMock() {
         { check: "no_open_conflicts", passed: false, numerator: 9, denominator: 38 },
       ] } : null;
       case "identity_create": identity = { ...me, name: String(a.name) }; return identity;
+      case "retractions_get":
+      case "retractions_check": {
+        if (cmd === "retractions_check") retractionChecks.push({ id: `c${retractionChecks.length}`, at: new Date().toISOString(), by: "u1", scope: String(a.scope), n_checked: 21, n_without_doi: 2, n_unknown: 1, n_notices: 3 });
+        const checked = retractionChecks.length > 0;
+        const notice = (kind: string, kind_label: string, serious: boolean, title: string, n: number, included = true) => ({
+          record_id: `rec${n}`, doi: `10.5555/demo.${n}`, notice_doi: `10.5555/demo.${n}.notice`, kind, kind_label, label: kind_label, source: "retraction-watch",
+          date: "2025-03-04", found_at: "2026-12-09T10:00:00Z", title, authors: "Meyer, Jana; Okafor, Chidi", year: 2021, included, serious,
+          decision: retractionDecisions.get(`rec${n}`) ?? null,
+        });
+        return {
+          can_check: true,
+          checks: retractionChecks,
+          rows: checked ? [
+            notice("retraction", "Rückzug", true, "Telemonitoring bei Herzinsuffizienz: eine randomisierte Studie", 1),
+            notice("correction", "Korrektur", false, "Videosprechstunden in der hausärztlichen Versorgung", 2),
+            notice("expression_of_concern", "Expression of Concern", true, "App-gestützte Nachsorge nach Schlaganfall", 3, false),
+          ] : [],
+          n_included: 24,
+          without_doi: [{ record_id: "rec8", title: "Handsuche: Bericht einer Fachgesellschaft", authors: "", year: null }, { record_id: "rec9", title: "Graue Literatur ohne DOI", authors: "Novak, Petra", year: 2019 }],
+          unchecked: checked ? [] : [{ record_id: "rec1", title: "x", authors: "", year: null }],
+          open: checked && !retractionDecisions.has("rec1") ? 1 : 0,
+        };
+      }
+      case "retraction_review":
+        retractionDecisions.set(String(a.recordId), { decision: String(a.decision), note: String(a.note), by: "u1", at: new Date().toISOString() });
+        return null;
       case "identity_backup": return null;
       case "identity_backup_peek": return me;
       case "identity_restore": identity = me; return identity;

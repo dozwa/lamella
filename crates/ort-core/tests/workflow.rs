@@ -85,7 +85,7 @@ fn review_carries_its_template_in_the_log() {
     assert!(detail.workflow.published);
     assert_eq!((detail.workflow.template_key.as_str(), detail.workflow.version), ("jbi_scoping", 1));
     assert_eq!(detail.workflow.terms["records"], "Einträge");
-    assert_eq!(detail.workflow.stations.len(), 12);
+    assert_eq!(detail.workflow.stations.len(), 13);
     let created = &t.r1.events().unwrap()[0];
     assert_eq!(created.payload["review_type"], "scoping");
     // Alle Stationen der Vorlage kann die App bearbeiten.
@@ -105,6 +105,7 @@ fn review_carries_its_template_in_the_log() {
             "bundling",
             "charting_pilot",
             "charting",
+            "retractions",
             "report"
         ]
     );
@@ -2313,7 +2314,10 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
 
     let closed = t.owner.close_stage(&charting.id).unwrap();
     assert!(closed.gate.unwrap().passed);
-    assert_eq!((states(&t.owner)["charting"], states(&t.owner)["report"]), ("done", "open"));
+    // Vor dem Bericht steht die Prüfung auf Rückzüge.
+    assert_eq!((states(&t.owner)["charting"], states(&t.owner)["report"]), ("done", "locked"));
+    common::check_retractions(&t.owner, "included", &[]);
+    assert_eq!((states(&t.owner)["retractions"], states(&t.owner)["report"]), ("done", "open"));
     assert_eq!(t.owner.report().unwrap().problems, Vec::<String>::new(), "Formular-Stufen sind keine Ebene");
     for member in [&t.r1, &t.r2, &t.viewer] {
         send_package(&t.owner, member);
@@ -3075,6 +3079,7 @@ fn walk_to(template: &str, stop: Option<&str>) -> Team {
                         let found = search("Zitationssuche", json!({"origin": "citation", "platform": ""}));
                         t.owner.publish_search(&found).unwrap();
                     }
+                    Some("retractions") => common::check_retractions(&t.owner, "included", &[]),
                     Some("bundling") => {
                         let list = t.owner.sources().unwrap();
                         let ids: Vec<Uuid> = list.sources.iter().map(|s| s.id).collect();
@@ -4261,4 +4266,102 @@ fn appraisal_rounds_for_other_source_types_run_side_by_side() {
     let second = t.owner.open_stage(&params(robins.id, &["nrsi"])).unwrap();
     assert_eq!((first.n_records, second.n_records), (2, 2));
     assert_eq!(station(&t.owner, "appraisal").rounds.iter().filter(|r| !r.closed).count(), 2);
+}
+
+/// Rückzüge (#8): Die Prüfung hält fest, was Crossref zu den eingeschlossenen Quellen führt; über einen
+/// Rückzug entscheidet die Leitung mit Begründung, und erst dann ist der Bericht frei.
+#[test]
+fn retractions_are_checked_and_decided_before_the_report() {
+    use ort_core::retractions::{DoiAnswer, Update};
+    let t = walk_to(JBI.unwrap(), Some("retractions"));
+    assert_eq!((states(&t.owner)["retractions"], states(&t.owner)["report"]), ("open", "locked"));
+    let before = t.owner.retractions().unwrap();
+    assert!(before.can_check && before.checks.is_empty() && before.n_included > 0);
+    assert_eq!(before.unchecked.len() + before.without_doi.len(), before.n_included as usize);
+    assert!(t.owner.report().unwrap().methods.contains("steht noch aus"));
+    assert!(t.owner.report_file("retractions").is_err());
+
+    // Nur die Leitung fragt ab; ohne Antwort zu jeder DOI gilt nichts als geprüft
+    assert!(matches!(t.r1.retraction_request("included").unwrap_err(), Error::Forbidden(_)));
+    assert!(t.owner.retraction_request("überall").is_err());
+    let request = t.owner.retraction_request("included").unwrap();
+    assert_eq!(request.dois.len(), before.unchecked.len());
+    assert_eq!(request.n_without_doi as usize, before.without_doi.len());
+    let doi = request.dois[0].clone();
+    let err = t.owner.record_retraction_check("included", &[]).unwrap_err();
+    assert!(err.to_string().contains("unvollständig"), "{err}");
+
+    // Crossref führt zur ersten DOI einen Rückzug und eine Korrektur; doppelte Hinweise zählen einmal
+    let update = |kind: &str, n: &str| Update {
+        doi: format!("https://doi.org/10.1000/HINWEIS.{n}"),
+        kind: kind.into(),
+        label: kind.into(),
+        source: "retraction-watch".into(),
+        date: "2025-03-04".into(),
+    };
+    let notices = [
+        (doi.as_str(), update("retraction", "1")),
+        (doi.as_str(), update("retraction", "1")),
+        (doi.as_str(), update("correction", "2")),
+        (doi.as_str(), Update { date: "bald".into(), ..update("Expression-of-Concern", "3") }),
+    ];
+    let events = t.owner.events().unwrap().len();
+    common::check_retractions(&t.owner, "included", &notices);
+    assert_eq!(t.owner.events().unwrap().len(), events + 1);
+    let view = t.owner.retractions().unwrap();
+    assert_eq!((view.checks.len(), view.rows.len(), view.unchecked.len(), view.open), (1, 3, 0, 2));
+    assert_eq!(view.checks[0].n_checked as usize, request.dois.len());
+    let kinds: Vec<(&str, bool, &str)> =
+        view.rows.iter().map(|r| (r.notice.kind.as_str(), r.serious, r.notice.date.as_str())).collect();
+    assert!(kinds.contains(&("retraction", true, "2025-03-04")), "{kinds:?}");
+    assert!(kinds.contains(&("expression_of_concern", true, "")), "{kinds:?}");
+    assert!(kinds.contains(&("correction", false, "2025-03-04")), "{kinds:?}");
+    assert!(view.rows.iter().all(|r| r.included && r.notice.notice_doi.starts_with("10.1000/hinweis.")));
+    let check = station(&t.owner, "retractions");
+    assert_eq!(check.state, "open");
+    assert!(check.checks.iter().any(|c| c.detail == "2 ohne Entscheidung"), "{:?}", check.checks);
+
+    // Entscheidung: nur die Leitung, nur mit Begründung, nur über bekannte Hinweise
+    let (record, retraction) = (view.rows[0].notice.record_id, "10.1000/hinweis.1");
+    assert!(matches!(t.r1.review_retraction(&record, retraction, "kept", "x").unwrap_err(), Error::Forbidden(_)));
+    assert!(t.owner.review_retraction(&record, retraction, "kept", " ").is_err());
+    assert!(t.owner.review_retraction(&record, retraction, "egal", "Grund").is_err());
+    assert!(matches!(t.owner.review_retraction(&record, "10.1/x", "kept", "Grund").unwrap_err(), Error::NotFound(_)));
+    t.owner.review_retraction(&record, retraction, "kept", "Vorläufig").unwrap();
+    t.owner.review_retraction(&record, retraction, "set_aside", "Daten nicht nachvollziehbar").unwrap();
+    assert_eq!(states(&t.owner)["report"], "locked", "die Expression of Concern ist noch offen");
+    t.owner.review_retraction(&record, "10.1000/hinweis.3", "mismatch", "Betrifft einen anderen Artikel").unwrap();
+    assert_eq!((states(&t.owner)["retractions"], states(&t.owner)["report"]), ("done", "open"));
+    assert_eq!(t.owner.retractions().unwrap().open, 0);
+
+    // Bericht: Methodentext und Tabelle nennen Prüfung, Hinweise und Entscheidung
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("## Rückzüge und Korrekturen"), "{methods}");
+    assert!(methods.contains("gegen Crossref abgeglichen"));
+    assert!(methods.contains("Rückzug: 1") && methods.contains("Korrektur: 1"), "{methods}");
+    assert!(methods.contains("in der Synthese nicht berücksichtigt: Daten nicht nachvollziehbar"), "{methods}");
+    assert!(methods.contains("betrifft diese Quelle nicht"));
+    assert!(!methods.contains("Vorläufig"), "die spätere Entscheidung gilt");
+    let csv = t.owner.report_file("retractions").unwrap();
+    assert_eq!(csv.filename, "rueckzuege.csv");
+    assert_eq!(csv.content.lines().count(), 4);
+    assert!(csv.content.contains("set_aside") && csv.content.contains("10.1000/hinweis.2"));
+
+    // Beim Team kommt alles mit dem Paket an; prüfen und entscheiden kann dort niemand
+    send_package(&t.owner, &t.r1);
+    let theirs = t.r1.retractions().unwrap();
+    assert_eq!((theirs.rows.len(), theirs.open, theirs.can_check), (3, 0, false));
+
+    // Alle Einträge prüfen: erfasst auch, was nicht eingeschlossen ist, und steht für die Importe
+    let all = t.owner.retraction_request("all").unwrap();
+    assert!(all.dois.len() >= request.dois.len());
+    let answers: Vec<DoiAnswer> =
+        all.dois.iter().map(|d| DoiAnswer { doi: d.clone(), found: d != &doi, updates: Vec::new() }).collect();
+    let second = t.owner.record_retraction_check("all", &answers).unwrap();
+    assert_eq!((second.scope.as_str(), second.n_unknown), ("all", 1));
+    let view = t.owner.retractions().unwrap();
+    assert_eq!((view.checks.len(), view.rows.len()), (2, 3), "ein Hinweis verschwindet nicht wieder");
+    assert!(t.owner.report().unwrap().methods.contains("2-mal gegen Crossref abgeglichen"));
+    assert_eq!(t.owner.report().unwrap().problems, Vec::<String>::new());
+    assert!(t.owner.verify_chain().unwrap().ok);
 }

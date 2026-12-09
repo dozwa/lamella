@@ -281,6 +281,14 @@
       ]
     },
     {
+      "key": "retractions",
+      "kind": "setup",
+      "label": "Rückzüge prüfen",
+      "description": "Die eingeschlossenen Quellen gegen Crossref und die Daten von Retraction Watch abgleichen und über jeden Rückzug und jede Expression of Concern entscheiden.",
+      "tool": "retractions",
+      "gate": [{ "check": "no_unreviewed_retractions" }]
+    },
+    {
       "key": "report",
       "kind": "report",
       "label": "Auswertung und Bericht",

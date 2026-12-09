@@ -63,6 +63,15 @@ Review schreiben, erzeugen zwei Stände, von denen das Einlesen einen abweist. D
 Sicherung; sie kommen über ein Paket der Leitung oder den gemeinsamen Ordner. Das Passwort lässt sich nicht
 zurücksetzen.
 
+**Rückzüge prüfen:** Im Bereich „Quellen“ gleicht die Leitung die DOIs der eingeschlossenen Quellen (auf Wunsch
+aller Einträge) mit Crossref ab, das auch die Daten von Retraction Watch führt. An Crossref gehen nur die DOIs.
+Rückzüge, Korrekturen und Expressions of Concern erscheinen als Liste; über Rückzüge und Expressions of Concern
+entscheidet die Leitung mit Begründung (bleibt eingeschlossen, in der Synthese nicht berücksichtigt, betrifft die
+Quelle nicht). Die Entscheidung ist ein Vermerk: Abgeschlossene Stufen und das Flussdiagramm ändern sich nicht,
+der Methodentext nennt Prüfdatum, Zahlen und Umgang, und `rueckzuege.csv` listet alle Hinweise. Einträge ohne DOI
+lassen sich nicht prüfen und werden ausgewiesen. In neuen Reviews der Vorlagen Scoping, Systematic, Umbrella und
+Rapid Review steht die Prüfung als Station vor dem Bericht.
+
 Beim Einlesen prüft die App jede Datei: Prüfsumme und Ed25519-Signatur jedes Ereignisses, lückenlose Ketten, die
 Rolle der Person, ob die Stufe noch offen ist, und Prüfsummen über Records und Zuweisungen. Eine veränderte Datei
 wird ganz abgewiesen; fachlich unzulässige Einträge, z. B. Stimmen nach dem Abschluss, einzeln mit Grund.
@@ -100,7 +109,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 251 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 253 Tests, dazu 9 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung, Antworten von Crossref). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer

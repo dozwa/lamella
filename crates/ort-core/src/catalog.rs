@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 47] = [
+pub static CATALOG: [Spec; 49] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -370,6 +370,24 @@ pub static CATALOG: [Spec; 47] = [
         writer: Writer::Manage,
         stage: StageRule::None,
         check: external_duplicates_recorded,
+    },
+    Spec {
+        name: "RetractionCheckRecorded",
+        label: "Prüfung auf Rückzüge festgehalten",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: retraction_check_recorded,
+    },
+    Spec {
+        name: "RetractionReviewed",
+        label: "Über einen Rückzug oder eine Korrektur entschieden",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: retraction_reviewed,
     },
     Spec {
         name: "FullTextStatusSet",
@@ -814,6 +832,60 @@ fn external_duplicates_recorded(p: &Value) -> Check {
         return Err(tr!("Feld „{}“ ist länger als {} Zeichen.", "note", MAX_EVIDENCE));
     }
     Ok(())
+}
+
+fn uuid_list(p: &Value, key: &str, max: usize) -> Check {
+    let items = p.get(key).and_then(Value::as_array).ok_or_else(|| tr!("Feld „{}“ ist keine Liste.", key))?;
+    if items.len() > max {
+        return Err(tr!("Feld „{}“ hat höchstens {} Einträge.", key, max));
+    }
+    match items.iter().all(|v| v.as_str().is_some_and(|s| Uuid::parse_str(s).is_ok())) {
+        true => Ok(()),
+        false => Err(tr!("Feld „{}“ ist keine gültige ID.", key)),
+    }
+}
+
+fn retraction_check_recorded(p: &Value) -> Check {
+    use crate::retractions::{kind_key, MAX_CHECKED, MAX_NOTICES, SCOPES, SOURCE};
+    uuid(p, "check")?;
+    one_of(p, "source", &[SOURCE])?;
+    one_of(p, "scope", &SCOPES)?;
+    uuid_list(p, "records", MAX_CHECKED)?;
+    uuid_list(p, "batches", MAX_CHECKED)?;
+    for key in ["n_checked", "n_without_doi", "n_unknown"] {
+        integer(p, key, 0)?;
+    }
+    let notices =
+        p.get("notices").and_then(Value::as_array).ok_or_else(|| tr!("Feld „{}“ ist keine Liste.", "notices"))?;
+    if notices.len() > MAX_NOTICES {
+        return Err(tr!("Feld „{}“ hat höchstens {} Einträge.", "notices", MAX_NOTICES));
+    }
+    for n in notices {
+        uuid(n, "record_id")?;
+        for key in ["doi", "notice_doi", "type"] {
+            filled(n, key)?;
+            short(n, key, 255)?;
+        }
+        if kind_key(text(n, "type")?) != text(n, "type")? {
+            return Err(tr!("Feld „{}“ hat einen unzulässigen Wert.", "type"));
+        }
+        short(n, "label", MAX_LABEL)?;
+        short(n, "source", MAX_LABEL)?;
+        let date = text(n, "date")?;
+        if !date.is_empty() && !is_date(date) {
+            return Err(tr!("Feld „{}“ ist kein Datum.", "date"));
+        }
+    }
+    Ok(())
+}
+
+fn retraction_reviewed(p: &Value) -> Check {
+    uuid(p, "record_id")?;
+    filled(p, "notice_doi")?;
+    short(p, "notice_doi", 255)?;
+    one_of(p, "decision", &crate::retractions::DECISIONS)?;
+    filled(p, "note")?;
+    short(p, "note", MAX_RATIONALE)
 }
 
 /// Ob ein Text ein Pfad unterhalb des verknüpften Ordners ist: relativ, mit `/` getrennt, ohne `..`.
@@ -1852,6 +1924,39 @@ mod tests {
         ];
         for payload in bad {
             assert!(validate("ExternalDuplicatesRecorded", 1, None, &payload).is_err(), "{payload}");
+        }
+    }
+
+    #[test]
+    fn retraction_payloads_are_checked() {
+        let id = Uuid::new_v4().to_string();
+        let notice = json!({"record_id": id, "doi": "10.1/a", "notice_doi": "10.1/b", "type": "retraction", "label": "Retraction", "source": "retraction-watch", "date": "2025-03-04"});
+        let check = |notices: Value| json!({"check": id, "source": "crossref", "scope": "included", "records": [id], "batches": [], "n_checked": 1, "n_without_doi": 0, "n_unknown": 0, "notices": notices});
+        assert_eq!(validate("RetractionCheckRecorded", 1, None, &check(json!([notice]))), Ok(()));
+        assert_eq!(validate("RetractionCheckRecorded", 1, None, &check(json!([]))), Ok(()));
+        for (key, value) in [
+            ("type", json!("Retraction")),
+            ("date", json!("gestern")),
+            ("notice_doi", json!("")),
+            ("record_id", json!("x")),
+        ] {
+            let mut bad = notice.clone();
+            bad[key] = value;
+            assert!(validate("RetractionCheckRecorded", 1, None, &check(json!([bad]))).is_err(), "{key}");
+        }
+        for (key, value) in
+            [("scope", json!("some")), ("source", json!("pubmed")), ("records", json!(["x"])), ("n_checked", json!(-1))]
+        {
+            let mut bad = check(json!([]));
+            bad[key] = value;
+            assert!(validate("RetractionCheckRecorded", 1, None, &bad).is_err(), "{key}");
+        }
+        let decided = json!({"record_id": id, "notice_doi": "10.1/b", "decision": "kept", "note": "Grund"});
+        assert_eq!(validate("RetractionReviewed", 1, None, &decided), Ok(()));
+        for (key, value) in [("decision", json!("weg")), ("note", json!(" ")), ("notice_doi", json!(""))] {
+            let mut bad = decided.clone();
+            bad[key] = value;
+            assert!(validate("RetractionReviewed", 1, None, &bad).is_err(), "{key}");
         }
     }
 

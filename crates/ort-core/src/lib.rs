@@ -20,6 +20,7 @@
 //! liest Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS) in einen lokalen Index, aus dem Begriffe übernommen werden.
 //! [`sealed`] verschlüsselt ein Paket für genau eine Person, [`shared`] gleicht damit über einen gemeinsamen
 //! Ordner ab. [`backup`] sichert die eigene Identität in eine passwortgeschützte Datei.
+//! [`retractions`] hält fest, was der Abgleich der Quellen mit Crossref zu Rückzügen und Korrekturen ergab.
 
 pub mod agreement;
 pub mod ai;
@@ -48,6 +49,7 @@ pub mod protocol;
 pub mod publication;
 pub mod registration;
 pub mod report;
+pub mod retractions;
 pub mod sealed;
 pub mod search;
 pub mod sensitivity;

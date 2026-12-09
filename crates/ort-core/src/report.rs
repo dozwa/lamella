@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 19] = [
+pub const REPORT_FILES: [(&str, &str); 20] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -51,6 +51,7 @@ pub const REPORT_FILES: [(&str, &str); 19] = [
     ("overlap", "ueberschneidung.csv"),
     ("overlap_matrix", "ueberschneidung.svg"),
     ("findings", "befunde.csv"),
+    ("retractions", "rueckzuege.csv"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -977,6 +978,13 @@ impl Review {
                     .ok_or_else(|| invalid(tr!("Es gibt noch keine abgeglichenen Befunde.")))?;
                 crate::synthesis::findings_csv(&rows)
             }
+            "retractions" => {
+                let view = self.retractions()?;
+                if view.checks.is_empty() {
+                    return Err(invalid(tr!("Es gibt noch keine Prüfung auf Rückzüge.")));
+                }
+                crate::retractions::csv(&view)
+            }
             "sensitivity" => {
                 let stations = sensitivity(&data);
                 if stations.is_empty() {
@@ -1313,6 +1321,9 @@ impl Review {
                 out.push_str(&synthesis_text(self.main_form_view(charting).as_ref(), &flow.sources_term));
             }
         }
+
+        let asked = workflow.template.stations.iter().any(|s| s.tool.as_deref() == Some("retractions"));
+        out.push_str(&crate::retractions::methods_text(&self.retractions()?, asked));
 
         let changes = protocol.deviations.iter().filter(|d| d.kind != "gate").map(|d| {
             let note = if d.note.is_empty() { String::new() } else { format!(": {}", one_line(&d.note)) };

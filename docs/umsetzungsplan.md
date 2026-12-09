@@ -680,6 +680,35 @@ Stand 09.12.2026 umgesetzt (`backup.rs`), ohne Ereignis und ohne Änderung am Lo
   auf ihrem Rechner; eigene, noch nicht zurückgegebene Entscheidungen eines Mitglieds gehen mit dem Rechner verloren.
 - Der API-Schlüssel der KI ist nicht Teil der Sicherung.
 
+## Zurückgezogene Studien erkennen (#8)
+
+Stand 09.12.2026 umgesetzt (`retractions.rs`, in der App `crossref.rs` und `Retractions.tsx`).
+
+- **Quelle:** Crossref, Feld `updated-by` eines Werks. Dort stehen die Hinweise der Verlage und die Daten von
+  Retraction Watch. Abgefragt werden je Anfrage bis zu 40 DOIs; an Crossref gehen nur die DOIs, ohne Konto und
+  ohne Kontaktangabe. Schlägt eine Anfrage fehl, gilt die ganze Prüfung nicht.
+- **Umfang:** die Einträge der eingeschlossenen Quellen samt aller Einträge eines Bündels, auf Wunsch alle
+  Einträge mit DOI.
+- **Ohne DOI:** kein Abgleich über Titel und Jahr. Die Einträge werden gezählt und aufgelistet. DOIs, die
+  Crossref nicht kennt (etwa von DataCite), gelten als geprüft und werden gezählt.
+- **Ereignisse:** `RetractionCheckRecorded` hält je Prüfung fest, was gefragt war und was Crossref führte;
+  `RetractionReviewed` die Entscheidung der Leitung über einen Hinweis (`kept`, `set_aside`, `mismatch`) mit
+  Begründung. Beide stehen in der Hauptkette und sind der Leitung vorbehalten. Hinweise aus allen Prüfungen
+  zählen zusammen; was eine Prüfung einmal fand, verschwindet nicht wieder.
+- **Entscheidung:** ein Vermerk. Abgeschlossene Stufen, Entscheidungen und das Flussdiagramm ändern sich nicht.
+  Eine Entscheidung verlangen Rückzug, Teilrückzug, Rücknahme, Entfernung und Expression of Concern; Korrekturen,
+  Errata und Nachträge sind aufgeführt, sperren aber nichts.
+- **Gate:** Weil die Berichtsstation die letzte ist und selbst kein Gate hat, steht die Prüfung als eigene
+  Station „Rückzüge prüfen“ (Werkzeug `retractions`, Prüfung `no_unreviewed_retractions`) vor dem Bericht, in
+  neuen Reviews der Vorlagen Scoping, Systematic, Umbrella und Rapid Review. Sie ist erfüllt, wenn jeder Eintrag
+  der eingeschlossenen Quellen mit DOI von einer Prüfung erfasst und über jeden schwerwiegenden Hinweis
+  entschieden ist. Kommt eine Quelle hinzu (Update), öffnet sie sich wieder. Bestehende Reviews bleiben, wie sie
+  sind; die Gruppe im Bereich „Quellen“ steht ihnen trotzdem offen.
+- **Bericht:** Abschnitt „Rückzüge und Korrekturen“ im Methodentext (Prüfdatum, Zahlen, Umgang je Hinweis) und
+  die Datei `rueckzuege.csv`.
+- Offen: eine regelmäßige Prüfung ohne Knopfdruck, andere Quellen als Crossref (PubMed, DataCite) und ein
+  Hinweis schon beim Screening.
+
 ## Prüfwerkzeug für Review-Dateien (#3)
 
 Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschieden:

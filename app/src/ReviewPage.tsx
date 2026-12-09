@@ -184,6 +184,7 @@ const TOOL_TABS: Record<string, { tab: Tab; label: string; origin?: string }[]> 
   fulltext: [{ tab: "fulltext", label: t("Volltexte öffnen") }],
   citation: [{ tab: "search", label: t("Suche festhalten"), origin: "citation" }, { tab: "imports", label: t("Treffer einlesen"), origin: "citation" }],
   bundling: [{ tab: "sources", label: t("Quellen bündeln") }],
+  retractions: [{ tab: "sources", label: t("Rückzüge prüfen") }],
 };
 
 /** Auswahlregeln heißen beim Extrahieren anders als beim Screening. */

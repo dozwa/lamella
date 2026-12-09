@@ -68,7 +68,8 @@ fn sealed_file_opens_only_for_its_recipient() {
     // Lesbar sind nur Review, Art und die beiden IDs: kein Ereignis, kein Titel, kein Name
     let outside = envelope(&text).unwrap();
     assert_eq!((outside.sender, outside.recipient, outside.kind), (r1, owner, BundleKind::Return));
-    for hidden in ["VoteCast", "Testreview", "r1", "decision"] {
+    // Nur Zeichenfolgen, die im verschlüsselten Text (Base64) nicht zufällig vorkommen
+    for hidden in ["VoteCast", "Testreview", "\"events\"", "\"name\""] {
         assert!(!text.contains(hidden), "{hidden} steht lesbar in der Datei");
     }
 

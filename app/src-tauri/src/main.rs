@@ -5,6 +5,7 @@ mod ai;
 #[cfg(feature = "bridge")]
 mod bridge;
 mod commands;
+mod crossref;
 mod feedback;
 mod identity;
 mod osf;
@@ -75,6 +76,9 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::duplicates_list,
         commands::duplicates_resolve,
         commands::duplicates_external_set,
+        commands::retractions_get,
+        commands::retractions_check,
+        commands::retraction_review,
         commands::fulltext_overview,
         commands::fulltext_folder_set,
         commands::fulltext_suggestions,

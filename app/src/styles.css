@@ -1283,3 +1283,9 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 /* Gemeinsamer Ordner: je Datei eine Zeile mit dem, was der Abgleich tat */
 .sync-line { display: block; min-width: 0; }
 .sync-line small { display: block; margin-top: 2px; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* Rückzüge: Wahl der Entscheidung und Listen der nicht prüfbaren Einträge */
+.retraction-choice { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.retraction-choice small { display: block; color: var(--ink-2); }
+.retraction-list { padding: 8px 14px; color: var(--ink-2); }
+.retraction-list ul { margin: 6px 0 0; padding-left: 18px; }
