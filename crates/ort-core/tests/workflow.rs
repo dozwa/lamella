@@ -18,7 +18,9 @@ use ort_core::service::{
     AiScreeningMeta, ExtendSpec, ImportSource, OpenStage, PairDecision, RecordFilter, RuleChanges, StageView,
 };
 use ort_core::subsets::SubsetAssignment;
-use ort_core::workflow::{builtin_template, GateCheck, Rule, RuleOverrides, StationView, VerifyRule};
+use ort_core::workflow::{
+    builtin_template, GateCheck, Rule, RuleOverrides, StationChange, StationView, SubsetPlan, VerifyRule,
+};
 use ort_core::Review;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -263,6 +265,107 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
     assert!(methods.contains("Krippendorffs Alpha mindestens 0,60 (untere Grenze des 95-%-Intervalls)"), "{methods}");
     send_package(&t.owner, &t.r1);
     assert_eq!(states(&t.r1)["title_abstract"], "open");
+    assert!(t.r1.verify_chain().unwrap().ok);
+}
+
+/// Der Einrichtungsassistent: Stand der Schritte, Ablauf auf Basis der Vorlage anpassen und Teilmengen
+/// vorplanen, die beim Öffnen einer Runde entstehen. Nach dem Start ist das Review nicht mehr in Einrichtung.
+#[test]
+fn setup_adjusts_the_workflow_and_plans_subsets_before_the_start() {
+    // Ein frisches Review: Nur die Vorlage steht.
+    let dir = tempfile::TempDir::new().unwrap();
+    let fresh = Review::create_with(&dir.path().join("neu.sqlite"), person("solo"), "Neu", JBI).unwrap();
+    let setup = fresh.setup().unwrap();
+    let done = |view: &ort_core::setup::SetupView| -> BTreeMap<String, bool> {
+        view.steps.iter().map(|s| (s.key.clone(), s.done)).collect()
+    };
+    assert!(setup.editable);
+    let steps = done(&setup);
+    assert!(steps["workflow"] && steps["rules"] && steps["subsets"]);
+    assert!(!steps["team"] && !steps["criteria"] && !steps["search"] && !steps["forms"], "{steps:?}");
+    assert_eq!(setup.steps.iter().find(|s| s.key == "team").unwrap().detail, "1 von 2 Personen mit Stimme");
+
+    let t = jbi_team_with_protocol();
+    let steps = done(&t.owner.setup().unwrap());
+    assert!(steps["team"] && steps["criteria"] && steps["search"] && !steps["forms"], "{steps:?}");
+
+    // Ablauf anpassen: Zitationssuche weglassen, Titel/Abstract umbenennen, Pilot mit Kappa.
+    let kappa = GateCheck {
+        check: "agreement_min".into(),
+        metric: Some("cohen".into()),
+        min_x100: Some(60),
+        ..Default::default()
+    };
+    let change = |key: &str, keep: bool, label: &str, gate: Vec<GateCheck>| StationChange {
+        key: key.into(),
+        keep,
+        label: label.into(),
+        gate,
+    };
+    let stations = t.owner.setup().unwrap().stations;
+    let gate_of = |key: &str| stations.iter().find(|s| s.key == key).unwrap().gate.clone();
+    let changes = vec![
+        change("citation_search", false, "Zitationssuche", gate_of("citation_search")),
+        change("title_abstract", true, "Titel und Abstract", gate_of("title_abstract")),
+        change("pilot_title_abstract", true, "Pilot Titel/Abstract", vec![kappa]),
+    ];
+    let note = "Einrichtung vor dem Start";
+    assert!(matches!(t.r1.adjust_stations(&changes, note), Err(Error::Forbidden(_))));
+    let broken = vec![change("title_abstract", false, "Titel/Abstract", gate_of("title_abstract"))];
+    assert!(matches!(t.owner.adjust_stations(&broken, note), Err(Error::Invalid(_))), "Volltext braucht sie");
+    let unnamed = vec![change("title_abstract", true, " ", gate_of("title_abstract"))];
+    assert!(matches!(t.owner.adjust_stations(&unnamed, note), Err(Error::Invalid(_))));
+    t.owner.adjust_stations(&changes, note).unwrap();
+    assert!(matches!(t.owner.adjust_stations(&changes, note), Err(Error::Invalid(_))), "nichts geändert");
+    let setup = t.owner.setup().unwrap();
+    assert!(setup.stations.iter().all(|s| s.key != "citation_search"));
+    assert_eq!(station(&t.owner, "title_abstract").label, "Titel und Abstract");
+    assert_eq!(station(&t.owner, "pilot_title_abstract").checks[0].label, "Cohens Kappa mindestens 0,60");
+    // Ein unverändert gelassener Name bleibt der aus dem Log, auch wenn die Oberfläche ihn übersetzt.
+    ort_core::i18n::with("en", || {
+        let shown = t.owner.setup().unwrap().stations.into_iter().find(|s| s.key == "fulltext").unwrap();
+        assert_ne!(shown.label, "Volltext-Screening");
+        let english = vec![change("fulltext", true, &shown.label, vec![])];
+        t.owner.adjust_stations(&english, "no gate").unwrap();
+    });
+    let logged = t.owner.workflow().unwrap().template.station("fulltext").unwrap().clone();
+    assert_eq!((logged.label.as_str(), logged.gate.len()), ("Volltext-Screening", 0));
+
+    // Teilmengen vorplanen: nur die Leitung, nur sinnvolle Pläne, nur Personen mit Stimme.
+    let (r1, r2) = (t.r1.me().actor_id, t.r2.me().actor_id);
+    let plan = |rule: &str, n: i64, people: Vec<Uuid>| SubsetPlan { rule: rule.into(), n, seed: None, people };
+    let good = plan("title", 2, vec![r1, r2, r1]);
+    assert!(matches!(t.r1.plan_subsets("title_abstract", Some(&good), note), Err(Error::Forbidden(_))));
+    for bad in [plan("title", 1, vec![]), plan("farbe", 2, vec![]), plan("title", 2, vec![t.viewer.me().actor_id])] {
+        assert!(matches!(t.owner.plan_subsets("title_abstract", Some(&bad), note), Err(Error::Invalid(_))));
+    }
+    assert!(matches!(t.owner.plan_subsets("search", Some(&good), note), Err(Error::Invalid(_))), "keine Stufen");
+    t.owner.plan_subsets("title_abstract", Some(&good), note).unwrap();
+    let planned = station(&t.owner, "title_abstract").subsets.unwrap();
+    assert_eq!(planned.people, [r1, r2], "doppelte Personen fallen weg");
+    assert_eq!(done(&t.owner.setup().unwrap()).len(), 7);
+
+    // Der Pilot ist eine Stichprobe und bleibt ungeteilt, auch mit einer Vorgabe.
+    t.owner.plan_subsets("pilot_title_abstract", Some(&plan("position", 2, vec![])), note).unwrap();
+    let pilot = open(&t, "pilot_title_abstract", |_| {});
+    assert!(t.owner.subsets(&pilot.id).unwrap().rule.is_none());
+    assert!(!t.owner.setup().unwrap().editable, "eine Stufe ist offen");
+    let drop_pilot = vec![change("pilot_title_abstract", false, "Pilot Titel/Abstract", vec![])];
+    assert!(matches!(t.owner.adjust_stations(&drop_pilot, note), Err(Error::Conflict(_))));
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    t.owner.close_stage(&pilot.id).unwrap();
+    t.owner.override_gate("pilot_title_abstract", "Test").unwrap();
+
+    // Titel/Abstract: Aufteilung und Personen entstehen mit der Runde, auch bei den anderen.
+    let stage = open(&t, "title_abstract", |_| {});
+    let view = t.owner.subsets(&stage.id).unwrap();
+    assert_eq!((view.rule.as_deref(), view.subsets.len()), (Some("title"), 2));
+    for subset in &view.subsets {
+        let people: BTreeSet<Uuid> = subset.members.iter().map(|m| m.actor_id).collect();
+        assert!(subset.assigned && people == BTreeSet::from([r1, r2]), "{people:?}");
+    }
+    assert_eq!(t.r1.subsets(&stage.id).unwrap().subsets.len(), 2);
+    assert_eq!(t.r1.station("title_abstract").unwrap().subsets.map(|p| p.n), Some(2));
     assert!(t.r1.verify_chain().unwrap().ok);
 }
 

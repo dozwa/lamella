@@ -504,6 +504,26 @@ export function installMock() {
       case "review_delete": return null;
       case "demo_create": return wait(["r1"], 800);
       case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "" };
+      // Einrichtungsassistent: ein Stand, in dem Team und Formulare noch fehlen.
+      case "setup_get": return {
+        editable: true, template_name: "Scoping Review (JBI)", version: 1,
+        stations: [
+          { key: "pilot_title_abstract", label: "Pilot Titel/Abstract", kind: "screening", description: "", has_stages: false, sample: false, gate: [{ check: "agreement_min", percent: 75 }], allowed_checks: ["agreement_min", "all_decided", "no_open_conflicts"], subsets: null },
+          { key: "title_abstract", label: "Titel/Abstract", kind: "screening", description: "", has_stages: false, sample: false, gate: [{ check: "all_decided" }], allowed_checks: ["agreement_min", "all_decided", "no_open_conflicts"], subsets: { rule: "title", n: 2, people: [] } },
+          { key: "report", label: "Bericht", kind: "report", description: "", has_stages: false, sample: false, gate: [], allowed_checks: [], subsets: null },
+        ],
+        steps: [
+          { key: "workflow", done: true, optional: false, detail: "Scoping Review (JBI), Version 1" },
+          { key: "rules", done: true, optional: false, detail: "0 Stationen mit eigenen Regeln" },
+          { key: "team", done: false, optional: false, detail: "1 von 2 Personen mit Stimme" },
+          { key: "criteria", done: true, optional: false, detail: "Version 1" },
+          { key: "subsets", done: true, optional: true, detail: "1 Stationen mit Vorgabe" },
+          { key: "search", done: true, optional: false, detail: "1 Suchen, 4 Einträge" },
+          { key: "forms", done: false, optional: false, detail: "1 Formulare fehlen" },
+        ],
+      };
+      case "stations_adjust":
+      case "subsets_plan": return 2;
       case "stage_gate": return a.stageId === "s2" ? { passed: false, checks: [
         { check: "all_decided", passed: false, numerator: 24, denominator: 38 },
         { check: "no_open_conflicts", passed: false, numerator: 9, denominator: 38 },

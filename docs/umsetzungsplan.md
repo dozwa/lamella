@@ -168,7 +168,8 @@ Stand 19.11.2026: umgesetzt. Festlegungen beim Bau:
   die Stichprobe fällt, ergibt sich aus Seed und Eintrags-ID und ist damit nachrechenbar.
 - Klärungsregel „Dritt-Entscheid“: `record_consensus` und das Einlesen weisen einen Konsens von Personen mit
   eigener Stimme zu diesem Eintrag ab.
-- Oberfläche: Anlegen in drei Schritten mit Review-Typ, Übersichtsseite mit Checkliste und Kennzahlen,
+- Oberfläche: Anlegen in drei Schritten mit Review-Typ (seit #15 Anlegen mit Titel und Typ, danach der
+  Einrichtungsassistent), Übersichtsseite mit Checkliste und Kennzahlen,
   Stationsleiste aus der Vorlage. Begriffe kommen aus `terms`.
 
 Prüfung: Pilot unter 75 % sperrt Titel/Abstract; Übersteuern öffnet. `liberal` und `single_verified` gegen
@@ -604,6 +605,20 @@ Standard-Thesauri MeSH, AGROVOC, GEMET und beliebige SKOS-Dateien). Festlegungen
   Definition (sonst Scope Note), Oberbegriffe innerhalb der Auswahl oder schon übernommene. Ein Begriff mit
   derselben Kennung oder demselben Namen wird ergänzt; eigene Namen und Definitionen bleiben. Die Quelle
   (Thesaurus, Kennung, Fassung, URI) steht am Begriff, Glossar und Methodentext nennen sie.
+
+## Einrichtungsassistent (nach Meilenstein 9, #15)
+
+Stand 09.12.2026 umgesetzt. Anlegen fragt nur Titel und Review-Typ; danach führt ein Assistent durch Ablauf,
+Regeln, Team, Kriterien, Teilmengen, Suche und Import und Formulare und zeigt am Ende den Stand.
+
+- Ablauf auf Basis der Vorlage: Stationen weglassen (nicht mit Stufen, nicht wenn eine spätere darauf aufbaut),
+  umbenennen und ihr Gate ändern. Jede Änderung ist eine neue Version im Log (`Review::adjust_stations`).
+- Teilmengen als Vorgabe je Station (`Station.subsets`, `Review::plan_subsets`): Beim Öffnen einer Runde, die
+  keine Stichprobe ist, entstehen daraus die gewöhnlichen `SubsetsDefined` und `SubsetsAssigned`. Kein neues
+  Ereignis.
+- Jeder Schritt speichert sofort, wie die Bereiche des Reviews. Der Assistent lässt sich wieder öffnen, solange
+  keine Stufe geöffnet ist (`Review::setup`, Projektion mit dem Stand je Schritt).
+- Offen: eigene Abläufe als wiederverwendbare Vorlagendatei, neue Stationen aus Bausteinen.
 
 ## Erweiterung um weitere Review-Typen
 

@@ -2233,6 +2233,10 @@ impl Review {
                 }
             }
         }
+        // Vorgabe der Station für Teilmengen: Aufteilung und Personen entstehen mit der Runde.
+        if let Some(plan) = station.subsets.clone() {
+            self.apply_subset_plan(&stage_id, &plan)?;
+        }
         tx.commit()?;
         self.get_stage(&stage_id)
     }

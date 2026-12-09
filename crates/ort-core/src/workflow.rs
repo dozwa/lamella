@@ -17,6 +17,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::agreement;
+use crate::catalog::{MAX_SUBSETS, SUBSET_RULES};
 use crate::event::Event;
 use crate::forms::{check_starter, Starter, PURPOSES};
 use crate::i18n;
@@ -239,6 +240,57 @@ pub struct Station {
     /// Zweck des Formulars einer `form`-Station; ohne Angabe `charting`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<String>,
+    /// Vorgabe für Teilmengen: Beim Öffnen einer Runde, die keine Stichprobe ist, wird die Stufe danach
+    /// aufgeteilt und die Teile reihum vergeben.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subsets: Option<SubsetPlan>,
+}
+
+/// Geplante Aufteilung einer Station: Regel und Zahl der Teile wie bei `SubsetsDefined`, dazu die
+/// Personen, die beim Öffnen reihum auf die Teile verteilt werden. Ohne Personen bleiben die Teile
+/// zur Selbstwahl.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SubsetPlan {
+    pub rule: String,
+    pub n: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<Uuid>,
+}
+
+/// Änderung einer Station im Einrichtungsassistenten: verwenden oder weglassen, Name und Gate.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StationChange {
+    pub key: String,
+    pub keep: bool,
+    pub label: String,
+    #[serde(default)]
+    pub gate: Vec<GateCheck>,
+}
+
+/// Prüfungen, die ein Gate einer Station dieser Art enthalten darf.
+pub fn allowed_checks(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "setup" => &SETUP_CHECKS,
+        "screening" => &SCREENING_CHECKS,
+        "form" => &FORM_CHECKS,
+        _ => &[],
+    }
+}
+
+/// Regeln einer geplanten Aufteilung; dieselben wie beim Festlegen an einer offenen Stufe.
+fn check_subset_plan(plan: &SubsetPlan) -> Check {
+    if !SUBSET_RULES.contains(&plan.rule.as_str()) {
+        return Err(tr!("Unbekannte Regel für die Aufteilung."));
+    }
+    if !(2..=MAX_SUBSETS).contains(&plan.n) {
+        return Err(tr!("Eine Stufe hat zwischen 2 und {} Teilmengen.", MAX_SUBSETS));
+    }
+    if plan.seed.is_some_and(|s| s < 0) {
+        return Err(tr!("Der Seed ist eine ganze Zahl ab 0."));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -346,12 +398,13 @@ impl Template {
             if !STATION_KINDS.contains(&s.kind.as_str()) {
                 return Err(tr!("Station „{}“: unbekannte Art „{}“.", name, s.kind));
             }
-            let allowed: &[&str] = match s.kind.as_str() {
-                "setup" => &SETUP_CHECKS,
-                "screening" => &SCREENING_CHECKS,
-                "form" => &FORM_CHECKS,
-                _ => &[],
-            };
+            let allowed = allowed_checks(&s.kind);
+            if let Some(plan) = &s.subsets {
+                if !matches!(s.kind.as_str(), "screening" | "form") {
+                    return Err(tr!("Station „{}“: Nur Stationen mit Stufen lassen sich aufteilen.", name));
+                }
+                check_subset_plan(plan).map_err(|e| tr!("Station „{}“: {}", name, e))?;
+            }
             for g in &s.gate {
                 if !allowed.contains(&g.check.as_str()) {
                     return Err(tr!("Station „{}“: unbekannte Prüfung „{}“.", name, g.check));
@@ -857,6 +910,9 @@ pub struct StationView {
     /// Zweck des Formulars einer `form`-Station (`charting`, `appraisal`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form: Option<String>,
+    /// Vorgabe für Teilmengen, die beim Öffnen einer Runde gilt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subsets: Option<SubsetPlan>,
 }
 
 impl Workflow {
@@ -1144,6 +1200,7 @@ impl Workflow {
                 overridden,
                 free_rounds: station.free_rounds,
                 form: (station.kind == "form").then(|| station.form.clone().unwrap_or_else(|| "charting".into())),
+                subsets: station.subsets.clone(),
                 defaults,
             });
             if blocking && !done {

@@ -45,6 +45,7 @@ import { RolesPicker, RulesGroup } from "./Rules";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
+import { SUBSET_RULES } from "./Subsets";
 import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
 import { Avatar, Banner, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
@@ -149,7 +150,7 @@ export function ReviewPage() {
   );
 }
 
-type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
+export type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
 const STATE_LABEL: Record<Station["state"], string> = { locked: t("Gesperrt"), open: t("Offen"), running: t("Läuft"), done: t("Abgeschlossen") };
 const STATE_TONE: Record<Station["state"], string | undefined> = { locked: undefined, open: "blue", running: "yellow", done: "green" };
@@ -218,9 +219,24 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
   // Stationen ohne Abschlussregel werden nie „fertig“; sie taugen nicht als nächster Schritt.
   const next = workflow.stations.find((s) => s.available && s.state !== "done" && s.state !== "locked" && (s.blocking || s.kind === "screening" || s.kind === "form"));
   const openStages = review.stages.filter((s) => !s.closed).length;
+  // Vor der ersten Stufe ist das Review in Einrichtung; der Assistent zeigt, was noch offen ist.
+  const [openSteps, setOpenSteps] = useState<number | null>(null);
+  useEffect(() => {
+    if (!manage || review.stages.length > 0) return setOpenSteps(null);
+    api.setup(review.id).then((s) => setOpenSteps(s.steps.filter((x) => !x.done && !x.optional).length)).catch(() => setOpenSteps(null));
+  }, [review]);
 
   return (
     <>
+      {openSteps !== null && (
+        <div className="setup-banner">
+          <Icon name="gear" size={14} />
+          <span>{openSteps > 0
+            ? tn("Das Review ist in Einrichtung; {n} Schritt ist noch offen.", "Das Review ist in Einrichtung; {n} Schritte sind noch offen.", openSteps)
+            : t("Das Review ist eingerichtet. Gestartet wird mit dem Öffnen der ersten Stufe.")}</span>
+          <Link to={`/reviews/${review.id}/setup`} className="link-button">{openSteps > 0 ? t("Einrichtung fortsetzen") : t("Einrichtungsassistent")}</Link>
+        </div>
+      )}
       <StationBar stations={workflow.stations} />
       <div className="stats compact">
         <Stat label={capital(records)} value={formatNumber(unique)} detail={duplicates} />
@@ -479,6 +495,17 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   return (
     <form className="sheet" onSubmit={submit}>
       <h2>{station.free_rounds || defaults.round === 1 ? t("{station}: neue Stufe", { station: station.label }) : t("{station}: Runde {n}", { station: station.label, n: defaults.round })}</h2>
+      {station.subsets && (
+        <p className="reading-note">
+          {scope === "sample" || scope === "list"
+            ? t("Die Vorgabe für Teilmengen gilt nicht für Stichproben; diese Runde bleibt ungeteilt.")
+            : t("Nach Vorgabe wird die Runde in {n} Teilmengen geteilt ({rule}){people}.", {
+              n: station.subsets.n,
+              rule: SUBSET_RULES.find(([r]) => r === station.subsets?.rule)?.[1] ?? station.subsets.rule,
+              people: station.subsets.people?.length ? t(", vergeben an {n} Personen", { n: station.subsets.people.length }) : t(", zur Selbstwahl"),
+            })}
+        </p>
+      )}
       <Group>
         <Row>
           <label htmlFor="stage-name">{t("Name")}</label>
@@ -797,7 +824,7 @@ function ExchangeTab({ review, run }: { review: ReviewDetail; run: Run }) {
   );
 }
 
-function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) {
+export function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) {
   const manage = canManage(review.role);
   const [role, setRole] = useState("reviewer");
 
@@ -856,7 +883,7 @@ function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) {
   );
 }
 
-function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail; run: Run; wantedOrigin: string }) {
+export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail; run: Run; wantedOrigin: string }) {
   const manage = canManage(review.role);
   const [searches, setSearches] = useState<Search[]>([]);
   // ID einer Suche oder leer für einen Import ohne Suchversion
@@ -959,7 +986,7 @@ function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail; run: 
   );
 }
 
-function CriteriaTab({ review, run }: { review: ReviewDetail; run: Run }) {
+export function CriteriaTab({ review, run }: { review: ReviewDetail; run: Run }) {
   const c = review.criteria;
   const schema = review.workflow.criteria_schema;
   const { view } = useThesaurus(review.id);

@@ -413,6 +413,63 @@ export interface Station {
   defaults: StageDefaults | null;
   /** Zweck des Formulars einer Formular-Station: `charting` oder `appraisal`. */
   form?: string;
+  /** Vorgabe für Teilmengen, die beim Öffnen einer Runde gilt. */
+  subsets?: SubsetPlan | null;
+}
+
+/** Geplante Aufteilung einer Station; beim Öffnen einer Runde, die keine Stichprobe ist, angewendet. */
+export interface SubsetPlan {
+  rule: SubsetRule;
+  n: number;
+  seed?: number | null;
+  /** Personen, die reihum auf die Teile verteilt werden; leer heißt Selbstwahl. */
+  people?: string[];
+}
+
+/** Gate-Prüfung einer Station, wie die Vorlage sie speichert. */
+export interface GateCheckSpec {
+  check: string;
+  percent?: number | null;
+  n?: number | null;
+  metric?: AgreementMetric | null;
+  min_x100?: number | null;
+  bound?: "lower" | null;
+}
+
+export interface SetupStation {
+  key: string;
+  label: string;
+  kind: Station["kind"];
+  description: string;
+  has_stages: boolean;
+  /** Stichproben-Station (Pilot): Teilmengen-Vorgaben greifen dort nicht. */
+  sample: boolean;
+  gate: GateCheckSpec[];
+  allowed_checks: string[];
+  subsets: SubsetPlan | null;
+}
+
+export interface SetupStep {
+  key: "workflow" | "rules" | "team" | "criteria" | "subsets" | "search" | "forms";
+  done: boolean;
+  optional: boolean;
+  detail: string;
+}
+
+/** Stand der Einrichtung; `editable`, solange keine Stufe geöffnet ist. */
+export interface SetupView {
+  editable: boolean;
+  template_name: string;
+  version: number;
+  stations: SetupStation[];
+  steps: SetupStep[];
+}
+
+export interface StationChange {
+  key: string;
+  keep: boolean;
+  label: string;
+  gate: GateCheckSpec[];
 }
 
 export interface Workflow {
@@ -1665,6 +1722,11 @@ export const api = {
   changeStageRules: (reviewId: string, stageId: string, changes: RuleChanges, reason: string) =>
     call<Stage>("stage_rules_change", { reviewId, stageId, changes, reason }),
   rules: (reviewId: string) => call<RulesView>("rules_get", { reviewId }),
+  setup: (reviewId: string) => call<SetupView>("setup_get", { reviewId }),
+  adjustStations: (reviewId: string, changes: StationChange[], changeNote: string) =>
+    call<number>("stations_adjust", { reviewId, changes, changeNote }),
+  planSubsets: (reviewId: string, station: string, plan: SubsetPlan | null, changeNote: string) =>
+    call<number>("subsets_plan", { reviewId, station, plan, changeNote }),
   setRules: (reviewId: string, defaults: Rules, stations: Record<string, RuleOverrides>, agreements: Record<string, AgreementGate>, changeNote: string) =>
     call<number>("rules_set", { reviewId, defaults, stations, agreements, changeNote }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),

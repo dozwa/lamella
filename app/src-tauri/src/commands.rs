@@ -27,11 +27,12 @@ use ort_core::service::{
     ReviewListItem, RuleChanges, RulesView, SearchView, Snapshot, StageDetail, StageView, Summary, VoteImport,
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
+use ort_core::setup::SetupView;
 use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
 use ort_core::subsets::{SubsetAssignment, SubsetsView};
 use ort_core::thesaurus::{Hit, Mode, ThesaurusView};
-use ort_core::workflow::{self, GateCheck, GateResult, RuleOverrides, Rules, TemplateInfo};
+use ort_core::workflow::{self, GateCheck, GateResult, RuleOverrides, Rules, StationChange, SubsetPlan, TemplateInfo};
 use ort_core::{i18n, tr, Identity, PublicIdentity, Review};
 use serde::Serialize;
 use serde_json::Value;
@@ -888,6 +889,35 @@ pub async fn rules_set(
     open(&state, &review_id)?
         .set_rules(&defaults, &stations, &agreements.unwrap_or_default(), &change_note)
         .map_err(err)
+}
+
+/// Stand der Einrichtung für den Assistenten.
+#[tauri::command]
+pub async fn setup_get(state: State<'_, AppState>, review_id: String) -> Res<SetupView> {
+    open(&state, &review_id)?.setup().map_err(err)
+}
+
+/// Ablauf anpassen: Stationen weglassen, umbenennen, Gates ändern.
+#[tauri::command]
+pub async fn stations_adjust(
+    state: State<'_, AppState>,
+    review_id: String,
+    changes: Vec<StationChange>,
+    change_note: String,
+) -> Res<i64> {
+    open(&state, &review_id)?.adjust_stations(&changes, &change_note).map_err(err)
+}
+
+/// Teilmengen-Vorgabe einer Station festlegen oder zurücknehmen (`plan` leer).
+#[tauri::command]
+pub async fn subsets_plan(
+    state: State<'_, AppState>,
+    review_id: String,
+    station: String,
+    plan: Option<SubsetPlan>,
+    change_note: String,
+) -> Res<i64> {
+    open(&state, &review_id)?.plan_subsets(&station, plan.as_ref(), &change_note).map_err(err)
 }
 
 /// Übernimmt die eigenen Stimmen aus einer früheren Runde derselben Station; ohne `apply` nur die

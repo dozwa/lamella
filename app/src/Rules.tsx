@@ -86,7 +86,7 @@ function ValueInput({ field, value, form, onChange }: { field: Key; value: unkno
 
 /** Schwelle der Übereinstimmung im Gate einer Station: Maßzahl, Wert und ob die untere Grenze des
  *  Bootstrap-Intervalls zählt. Prozent in ganzen Prozent, die übrigen Maßzahlen als Dezimalzahl. */
-function AgreementInput({ value, onChange }: { value: AgreementGate; onChange: (g: AgreementGate) => void }) {
+export function AgreementInput({ value, onChange }: { value: AgreementGate; onChange: (g: AgreementGate) => void }) {
   const metric = value.metric ?? "percent";
   const setMetric = (next: AgreementMetric) =>
     onChange(next === "percent"

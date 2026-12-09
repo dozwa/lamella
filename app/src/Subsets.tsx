@@ -8,7 +8,7 @@ import { api, errorText, Subset, SubsetRule, Subsets } from "./api";
 import { formatDate, formatNumber, t, tn } from "./i18n";
 import { Banner, Group, Icon, Pill } from "./ui";
 
-const RULES: [SubsetRule, string][] = [
+export const SUBSET_RULES: [SubsetRule, string][] = [
   ["random", t("zufällig")],
   ["title", t("nach Titel")],
   ["author", t("nach Autorin oder Autor")],
@@ -17,7 +17,7 @@ const RULES: [SubsetRule, string][] = [
 ];
 
 function ruleText(view: Subsets): string {
-  const label = RULES.find(([rule]) => rule === view.rule)?.[1] ?? view.rule ?? "";
+  const label = SUBSET_RULES.find(([rule]) => rule === view.rule)?.[1] ?? view.rule ?? "";
   return view.rule === "random" ? t("{rule}, Seed {seed}", { rule: label, seed: view.seed ?? "" }) : label;
 }
 
@@ -118,7 +118,7 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange, onView, stamp
       <label>
         {t("Regel")}
         <select value={rule} onChange={(e) => setRule(e.target.value as SubsetRule)}>
-          {RULES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {SUBSET_RULES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <label>

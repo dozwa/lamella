@@ -33,8 +33,11 @@ Es gibt keinen Server. Jede Person hat die App und eine eigene Kopie des Reviews
 
 1. **Mitmachen:** Jede Person speichert in der App ihre Identitätsdatei (`.ortid`) und schickt sie der Person, die
    das Review leitet.
-2. **Anlegen:** Die Leitung legt das Review an, hält die Suchen fest, importiert die Treffer (RIS, BibTeX oder
-   PubMed), entscheidet mögliche Dubletten, fügt Mitglieder über deren `.ortid` hinzu und öffnet eine Stufe.
+2. **Anlegen und einrichten:** Die Leitung legt das Review mit Titel und Review-Typ an. Danach führt der
+   Einrichtungsassistent Schritt für Schritt durch Ablauf (Stationen der Vorlage weglassen, umbenennen, Gates),
+   Regeln, Team (Mitglieder über deren `.ortid`), Kriterien, Teilmengen je Station, Suche und Import (RIS, BibTeX
+   oder PubMed, Dubletten) und Formulare und zeigt am Ende, was noch fehlt. Jeder Schritt speichert sofort; der
+   Assistent lässt sich wieder öffnen, bis die Leitung die erste Stufe öffnet.
 3. **Verteilen:** Für jedes Mitglied speichert die Leitung ein Paket (`.ortpkg`). Bei einer verblindeten Stufe
    enthält das Paket nur die eigenen Stimmen der Person. Was nicht in der Datei steht, kann niemand sehen; die
    Verblindung hängt also nicht an der Oberfläche.
@@ -80,7 +83,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 227 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 228 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer

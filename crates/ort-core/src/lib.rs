@@ -47,6 +47,7 @@ pub mod report;
 pub mod search;
 pub mod service;
 pub mod settings;
+pub mod setup;
 pub mod sources;
 pub mod store;
 pub mod subsets;

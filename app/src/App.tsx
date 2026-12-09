@@ -8,6 +8,7 @@ import { FeedbackButton } from "./Feedback";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t } from "./i18n";
 import { NewReviewPage } from "./NewReview";
+import { SetupPage } from "./Setup";
 import { ReviewPage } from "./ReviewPage";
 import { ScreeningPage } from "./Screening";
 import { folder, inFolder } from "./settings";
@@ -423,6 +424,7 @@ function Shell({ me }: { me: Person }) {
               <Route path="/neu" element={<NewReviewPage />} />
               <Route path="/settings" element={<SettingsPage me={me} onIdentity={actions.exportIdentity} />} />
               <Route path="/reviews/:reviewId" element={<ReviewPage />} />
+              <Route path="/reviews/:reviewId/setup" element={<SetupPage />} />
               <Route path="/reviews/:reviewId/stages/:stageId" element={<StagePage />} />
               <Route path="/reviews/:reviewId/stages/:stageId/screen" element={<ScreeningPage />} />
               <Route path="/reviews/:reviewId/forms/:stageId" element={<FormStagePage />} />
