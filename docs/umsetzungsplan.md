@@ -661,6 +661,25 @@ Stand 09.12.2026 umgesetzt (`sealed.rs`, `shared.rs`), ohne neues Ereignis; `mer
 - Grenzen: Die Umgebung des Ordners (wer hat wann was abgelegt, Größe der Dateien) bleibt für alle im Ordner
   sichtbar. Ein Mitglied, das den Ordner nicht verknüpft, tauscht weiter von Hand aus; beides lässt sich mischen.
 
+## Sicherung der Identität
+
+Stand 09.12.2026 umgesetzt (`backup.rs`), ohne Ereignis und ohne Änderung am Log.
+
+- „Identität sichern“ in den Einstellungen schreibt eine Datei `.ortkey` mit ID, Name, öffentlichem Schlüssel und
+  dem privaten Schlüssel, verschlüsselt mit einem Passwort (Argon2id mit 64 MiB und drei Durchläufen, dann
+  XSalsa20-Poly1305). Der lesbare Teil ist an die Verschlüsselung gebunden: Wer dort ID oder Schlüssel austauscht,
+  bekommt die Datei nicht mehr auf. Das Passwort wird nirgends gespeichert.
+- Der Startbildschirm eines Rechners ohne Identität bietet „aus einer Sicherung wiederherstellen“. Eine vorhandene
+  Identität wird nie ersetzt.
+- Entschieden zum Zweck: sichern und umziehen, nicht gleichzeitig auf mehreren Rechnern arbeiten. Die Ketten je
+  Person und Review sind fortlaufend nummeriert; zwei Rechner, die gleichzeitig schreiben, erzeugen eine Gabelung,
+  die das Einlesen abweist. Die App erklärt das beim Sichern und beim Wiederherstellen, erkennt es aber nicht
+  vorab. Eigene Ketten je Gerät wären eine Änderung am Format des Logs und sind nicht geplant.
+- Entschieden zum Umfang: nur die Identität. Die Review-Dateien kommen über ein Paket der Leitung oder den
+  gemeinsamen Ordner. Offen bleibt damit: Die Review-Datei der Leitung ist ihr vollständiger Stand und liegt nur
+  auf ihrem Rechner; eigene, noch nicht zurückgegebene Entscheidungen eines Mitglieds gehen mit dem Rechner verloren.
+- Der API-Schlüssel der KI ist nicht Teil der Sicherung.
+
 ## Prüfwerkzeug für Review-Dateien (#3)
 
 Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschieden:

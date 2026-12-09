@@ -55,6 +55,14 @@ je Mitglied ein Paket, jede Person ihre Rückmeldung. Beim Öffnen des Reviews g
 Verblindung leidet. Ein neues Mitglied liest einmal seine `.ortx`-Datei aus dem Ordner ein und ist damit im Review
 und mit dem Ordner verknüpft. Die Review-Datei selbst gehört nicht in den Ordner.
 
+**Identität sichern:** Der private Schlüssel liegt nur auf dem eigenen Rechner. Unter „Einstellungen“ speichert
+„Identität sichern“ eine Sicherung (`.ortkey`), verschlüsselt mit einem selbst gewählten Passwort. Auf einem Rechner
+ohne Identität stellt der Startbildschirm sie daraus wieder her. Gedacht ist das zum Sichern und zum Umzug:
+Gearbeitet wird immer nur auf einem Rechner zur Zeit, denn zwei Rechner, die unter derselben Identität im selben
+Review schreiben, erzeugen zwei Stände, von denen das Einlesen einen abweist. Die Reviews sind nicht Teil der
+Sicherung; sie kommen über ein Paket der Leitung oder den gemeinsamen Ordner. Das Passwort lässt sich nicht
+zurücksetzen.
+
 Beim Einlesen prüft die App jede Datei: Prüfsumme und Ed25519-Signatur jedes Ereignisses, lückenlose Ketten, die
 Rolle der Person, ob die Stufe noch offen ist, und Prüfsummen über Records und Zuweisungen. Eine veränderte Datei
 wird ganz abgewiesen; fachlich unzulässige Einträge, z. B. Stimmen nach dem Abschluss, einzeln mit Grund.
@@ -92,7 +100,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 248 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 251 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer

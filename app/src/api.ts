@@ -1772,6 +1772,12 @@ export const api = {
   /** Liest den Schlüssel; macOS fragt dabei gegebenenfalls nach dem Passwort. */
   unlockIdentity: () => call<Person>("identity_unlock"),
   exportIdentity: (path: string) => call<void>("identity_export", { path }),
+  /** Sichert die Identität samt privatem Schlüssel, verschlüsselt mit dem Passwort. */
+  backupIdentity: (path: string, password: string) => call<void>("identity_backup", { path, password }),
+  /** Wem eine Sicherung gehört, ohne sie zu öffnen. */
+  peekBackup: (path: string) => call<Person>("identity_backup_peek", { path }),
+  /** Richtet die Identität aus einer Sicherung ein; nur auf einem Rechner ohne Identität. */
+  restoreIdentity: (path: string, password: string) => call<Person>("identity_restore", { path, password }),
   /** Name aus einer Identitätsdatei, ohne sie einzulesen. */
   peekIdentity: (path: string) => call<Person>("identity_peek", { path }),
 

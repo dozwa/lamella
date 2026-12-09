@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use ort_core::backup::{self, BackupInfo};
 use ort_core::criteria::Criteria;
 use ort_core::event::now_timestamp;
 use ort_core::exchange::{self, MergeReport};
@@ -218,6 +219,39 @@ pub async fn identity_peek(path: String) -> Res<PublicIdentity> {
 pub async fn identity_export(state: State<'_, AppState>, path: String) -> Res<()> {
     let text = exchange::identity_file(&me(&state)?.public()).map_err(err)?;
     std::fs::write(path, text).map_err(err)
+}
+
+/// Sichert die eigene Identität samt privatem Schlüssel in eine Datei, verschlüsselt mit `password`. Das
+/// Passwort wird nirgends gespeichert.
+#[tauri::command]
+pub async fn identity_backup(state: State<'_, AppState>, path: String, password: String) -> Res<()> {
+    let me = me(&state)?;
+    let text = tauri::async_runtime::spawn_blocking(move || backup::backup(&me, &password).map_err(err))
+        .await
+        .map_err(err)??;
+    std::fs::write(path, text).map_err(err)
+}
+
+/// Wem eine Sicherung gehört, ohne sie zu öffnen.
+#[tauri::command]
+pub async fn identity_backup_peek(path: String) -> Res<BackupInfo> {
+    backup::backup_info(&std::fs::read_to_string(&path).map_err(err)?).map_err(err)
+}
+
+/// Richtet die Identität aus einer Sicherung ein. Nur auf einem Rechner, der noch keine hat.
+#[tauri::command]
+pub async fn identity_restore(state: State<'_, AppState>, path: String, password: String) -> Res<PublicIdentity> {
+    if state.identities.public()?.is_some() {
+        return Err(tr!("Auf diesem Rechner gibt es schon eine Identität."));
+    }
+    let text = std::fs::read_to_string(&path).map_err(err)?;
+    let identity = tauri::async_runtime::spawn_blocking(move || backup::restore(&text, &password).map_err(err))
+        .await
+        .map_err(err)??;
+    state.identities.restore(&identity)?;
+    let public = identity.public();
+    *state.me.lock().map_err(err)? = Some(identity);
+    Ok(public)
 }
 
 // ---------------------------------------------------------------- Reviews

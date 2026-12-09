@@ -85,6 +85,22 @@ impl IdentityStore {
         Ok(identity)
     }
 
+    /// Richtet eine Identität aus einer Sicherung ein. Nur auf einem Rechner ohne Identität: Eine vorhandene
+    /// wird nie ersetzt, sonst wären deren Reviews nicht mehr zu öffnen.
+    pub fn restore(&self, identity: &Identity) -> Result<(), String> {
+        if self.public_path().exists() {
+            return Err(tr!("Auf diesem Rechner gibt es schon eine Identität."));
+        }
+        if self.file_keys {
+            let _ = std::fs::remove_file(self.key_path());
+        }
+        self.write_secret(identity)?;
+        let text = serde_json::to_string_pretty(&identity.public()).map_err(|e| e.to_string())?;
+        std::fs::write(self.public_path(), text).map_err(|e| e.to_string())?;
+        self.mark_read();
+        Ok(())
+    }
+
     fn extra_path(&self, name: &str) -> PathBuf {
         self.dir.join(format!("{name}.key"))
     }

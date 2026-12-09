@@ -1753,5 +1753,11 @@
   "Der gemeinsame Ordner ist nicht erreichbar: {}": "The shared folder cannot be reached: {}",
   "Das ist kein Ordner: {}": "This is not a folder: {}",
   "Für dieses Review ist kein gemeinsamer Ordner verknüpft.": "No shared folder is linked for this review.",
-  "Der Inhalt der Datei passt nicht zu ihrem Namen.": "The content of the file does not match its name."
+  "Der Inhalt der Datei passt nicht zu ihrem Namen.": "The content of the file does not match its name.",
+  "Das Passwort braucht mindestens {} Zeichen.": "The password needs at least {} characters.",
+  "Die Schlüsselableitung ist fehlgeschlagen: {}": "Deriving the key failed: {}",
+  "Das ist keine Sicherung einer Identität.": "This is not a backup of an identity.",
+  "Diese Sicherung nutzt ein Verfahren, das die App nicht kennt.": "This backup uses a method the app does not know.",
+  "Das Passwort stimmt nicht, oder die Datei wurde verändert.": "The password is wrong, or the file was changed.",
+  "Der Schlüssel in der Sicherung passt nicht zu ihren Angaben.": "The key in the backup does not match its details."
 }

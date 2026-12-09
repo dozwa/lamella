@@ -573,6 +573,9 @@ export function installMock() {
         { check: "no_open_conflicts", passed: false, numerator: 9, denominator: 38 },
       ] } : null;
       case "identity_create": identity = { ...me, name: String(a.name) }; return identity;
+      case "identity_backup": return null;
+      case "identity_backup_peek": return me;
+      case "identity_restore": identity = me; return identity;
       case "reviews_list": return [
         { id: "r1", title: "Digitale Interventionen bei Migräne", role: "owner", color: mockColor("r1") },
         { id: "r2", title: "KI-gestützte Triage in der Notaufnahme", role: "admin", color: mockColor("r2") },

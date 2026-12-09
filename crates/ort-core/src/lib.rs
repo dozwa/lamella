@@ -19,12 +19,13 @@
 //! Begriffsverzeichnis (Synonyme, Unterbegriffe, Definitionen) und sucht die Begriffe im Text; [`vocab`]
 //! liest Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS) in einen lokalen Index, aus dem Begriffe übernommen werden.
 //! [`sealed`] verschlüsselt ein Paket für genau eine Person, [`shared`] gleicht damit über einen gemeinsamen
-//! Ordner ab.
+//! Ordner ab. [`backup`] sichert die eigene Identität in eine passwortgeschützte Datei.
 
 pub mod agreement;
 pub mod ai;
 pub mod ai_eval;
 pub mod appraisal;
+pub mod backup;
 pub mod canonical;
 pub mod catalog;
 pub mod criteria;

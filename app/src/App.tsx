@@ -7,6 +7,7 @@ import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, Re
 import { FeedbackButton } from "./Feedback";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t } from "./i18n";
+import { RestoreForm } from "./IdentityBackup";
 import { NewReviewPage } from "./NewReview";
 import { SetupPage } from "./Setup";
 import { ReviewPage } from "./ReviewPage";
@@ -95,6 +96,7 @@ function Unlock({ person, onDone }: { person: Person; onDone: (me: Person) => vo
 function Setup({ onDone }: { onDone: (me: Person) => void }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [restoring, setRestoring] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -104,6 +106,14 @@ function Setup({ onDone }: { onDone: (me: Person) => void }) {
     } catch (e) {
       setError(errorText(e));
     }
+  }
+
+  if (restoring) {
+    return (
+      <div className="setup" data-tauri-drag-region>
+        <RestoreForm onDone={onDone} onCancel={() => setRestoring(false)} />
+      </div>
+    );
   }
 
   return (
@@ -119,6 +129,7 @@ function Setup({ onDone }: { onDone: (me: Person) => void }) {
         <KeyNotes first={t("Die App erzeugt einen Schlüssel, mit dem sie jede deiner Entscheidungen signiert.")} />
         {error && <Banner kind="error">{error}</Banner>}
         <button className="primary large" type="submit">{t("Los geht’s")}</button>
+        <button type="button" className="link" onClick={() => setRestoring(true)}>{t("Ich habe schon eine Identität: aus einer Sicherung wiederherstellen")}</button>
       </form>
     </div>
   );

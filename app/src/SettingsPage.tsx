@@ -7,6 +7,7 @@ import { useNavigate } from "react-router-dom";
 
 import { api, canManage, errorText, Person, ReviewDetail } from "./api";
 import { LANGUAGES, setLanguage, t } from "./i18n";
+import { BackupDialog } from "./IdentityBackup";
 import {
   ACCENTS, Ai, DEFAULTS, forgetProjectSettings, PROJECT_COLORS, saveProjectSettings, saveSettings, ScreeningLayout, Settings, Shortcuts, storageInfo,
   useProjectSettings, useSettings,
@@ -352,6 +353,8 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
     saveSettings(patch).catch((e) => setError(errorText(e)));
   };
   const storage = storageInfo();
+  const [backup, setBackup] = useState(false);
+  const [saved, setSaved] = useState("");
 
   return (
     <>
@@ -366,7 +369,16 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
           </span>
           <button className="small" onClick={onIdentity}><Icon name="key" size={13} /> {t("Identitätsdatei speichern")}</button>
         </Row>
+        <Row>
+          <label>
+            {t("Sicherung")}
+            <small>{t("Dein privater Schlüssel liegt nur auf diesem Rechner. Mit einer passwortgeschützten Sicherung ziehst du auf einen anderen Rechner um oder stellst die Identität nach einem Verlust wieder her.")}</small>
+          </label>
+          <button className="small" onClick={() => setBackup(true)}><Icon name="lock" size={13} /> {t("Identität sichern")}</button>
+        </Row>
       </Group>
+      {backup && <BackupDialog me={me} onClose={() => setBackup(false)} onDone={(message) => { setBackup(false); setSaved(message); }} />}
+      {saved && <Banner kind="notice" onClose={() => setSaved("")}>{saved}</Banner>}
 
       <Group title={t("Sprache")} footer={t("Die Ausgabesprache übersetzt die Texte der App. Was ihr selbst geschrieben habt (Kriterien, Felder des Formulars, Namen von Suchen und Stufen), bleibt in der Sprache, in der es angelegt wurde.")}>
         <Setting label={t("Sprache der Oberfläche")} hint={t("Ein Wechsel lädt die Oberfläche neu.")}>
