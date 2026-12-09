@@ -1355,7 +1355,45 @@ export interface Report {
   /** Ampel der Bewertung und Zusammenfassung je Domäne; fehlen ohne Urteile. */
   appraisal_svg: string | null;
   appraisal_domains_svg: string | null;
+  /** KI-Vorschläge gemessen an den Entscheidungen der Menschen; leer ohne Vorschläge außerhalb verblindeter Stufen. */
+  ai_evaluation: AiEvaluation;
 }
+
+/** Anteil k/n mit 95-%-Intervall nach Wilson (0–1); ohne Fälle `null`. */
+export interface Rate { k: number; n: number; value: number | null; low: number | null; high: number | null }
+
+/** Kappa oder PABAK mit Perzentil-Bootstrap. */
+export interface Estimate { value: number | null; ci_low: number | null; ci_high: number | null; n_items: number; n_boot: number; seed: number }
+
+export interface ScreeningEval {
+  station: string;
+  label: string;
+  model: string;
+  n_suggestions: number;
+  /** Ohne finale Entscheidung der Stufe. */
+  n_open: number;
+  /** Vorschlag oder Entscheidung weder Ein- noch Ausschluss. */
+  n_unrated: number;
+  true_include: number;
+  false_include: number;
+  true_exclude: number;
+  false_exclude: number;
+  sensitivity: Rate;
+  specificity: Rate;
+  false_exclusions: Rate;
+  kappa: Estimate;
+  pabak: Estimate;
+}
+
+export interface ExtractionEval {
+  station: string;
+  label: string;
+  model: string;
+  n_suggestions: number;
+  fields: { key: string; label: string; proposed: number; accepted: number; changed: number }[];
+}
+
+export interface AiEvaluation { screening: ScreeningEval[]; extraction: ExtractionEval[] }
 
 export interface Registration {
   /** JJJJ-MM-TT */
@@ -1596,7 +1634,7 @@ export function showValue(value: FormValue | undefined): string {
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation";
 
 export interface Demo {
   key: string;

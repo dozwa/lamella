@@ -913,7 +913,6 @@
   "Feld „{}“ fehlt oder ist keine Liste von Feldern.": "Field “{}” is missing or is not a list of fields.",
   "Ein vorgeschlagener Wert ist leer.": "A suggested value is empty.",
   "- In „{}“ lagen zu einem Teil der Extraktionen Vorschläge einer KI aus dem Volltext vor. Sie können die eingetragenen Werte beeinflusst haben.\n": "- In “{}”, AI suggestions drawn from the full text were available for some of the extractions. They may have influenced the values entered.\n",
-  "\nKI-Unterstützung: Eine KI schlug aus dem Volltext Werte für die Felder des Formulars vor (Modell: {}). Vorschläge eingeholt: {}, vorgeschlagene Werte: {}, davon übernommen: {}. Jeden übernommenen Wert wählte eine Person aus; er zählt als ihre Angabe und geht wie jede andere in den Abgleich.\n": "\nAI support: An AI suggested values for the fields of the form from the full text (model: {}). Suggestions requested: {}, values suggested: {}, of which accepted: {}. Every accepted value was chosen by a person; it counts as that person's entry and is compared like any other.\n",
   "ganze Zahl": "whole number",
   "Dezimalzahl": "decimal number",
   "Auswahl, genau ein Wert": "choice, exactly one value",
@@ -1475,5 +1474,13 @@
   "1 Station mit eigenen Regeln": "1 station with its own rules",
   "1 Station mit Vorgabe": "1 station with a plan",
   "1 Formular": "1 form",
-  "1 Formular fehlt": "1 form missing"
+  "1 Formular fehlt": "1 form missing",
+  "\nKI-Unterstützung: Eine KI schlug aus dem Volltext Werte für die Felder des Formulars vor (Modell: {}). Vorschläge eingeholt: {}, vorgeschlagene Werte: {}, davon übernommen: {}, nach der Übernahme geändert: {}. Jeden übernommenen Wert wählte eine Person aus; er zählt als ihre Angabe und geht wie jede andere in den Abgleich. Die Zahlen je Feld stehen in {}.\n": "\nAI support: An AI suggested values for the fields of the form from the full text (model: {}). Suggestions requested: {}, values suggested: {}, of which accepted: {}, changed after acceptance: {}. Every accepted value was chosen by a person; it counts as that person's entry and is compared like any other. The figures per field are in {}.\n",
+  "ki-auswertung.csv": "ai-evaluation.csv",
+  "Es gibt noch keine KI-Vorschläge außerhalb verblindeter Stufen.": "There are no AI suggestions outside blinded stages yet.",
+  "{} (95-%-KI {}–{}; {} von {})": "{} (95% CI {}–{}; {} of {})",
+  "nicht bestimmbar (keine Fälle)": "not determinable (no cases)",
+  "{} (95-%-KI {} bis {})": "{} (95% CI {} to {})",
+  "nicht bestimmbar": "not determinable",
+  "Gemessen an der finalen Entscheidung der Stufe ({}: {} Vorschläge mit Einschluss oder Ausschluss auf beiden Seiten, {} noch ohne finale Entscheidung, {} sonstige) betrug die Sensitivität {}, die Spezifität {}; der Anteil falscher Ausschlüsse unter den Ausschlüssen der KI lag bei {}. Cohen's Kappa {}, PABAK {}; Intervalle für Anteile nach Wilson, für Kappa und PABAK per Bootstrap ({} Wiederholungen, Seed {}). ": "Measured against the final decision of the stage ({}: {} suggestions with inclusion or exclusion on both sides, {} still without a final decision, {} other), sensitivity was {} and specificity {}; the share of false exclusions among the AI's exclusions was {}. Cohen's kappa {}, PABAK {}; intervals for proportions after Wilson, for kappa and PABAK by bootstrap ({} replicates, seed {}). "
 }

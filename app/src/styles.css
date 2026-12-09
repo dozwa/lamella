@@ -1267,3 +1267,8 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .vocab-detail { border-left: 0.5px solid var(--line); padding-left: 14px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 420px; }
 .vocab-detail h3 { margin: 0; font-size: 15px; }
 .vocab-detail p { margin: 0; }
+
+/* KI-Auswertung im Bericht: Werte mit Intervall darunter, Tabellen mit Abstand. */
+.ai-evaluation td { vertical-align: top; }
+.ai-evaluation + .ai-evaluation { margin-top: 14px; }
+.ai-evaluation .small-text { white-space: nowrap; }

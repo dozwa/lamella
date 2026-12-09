@@ -143,7 +143,8 @@ fn finished_example_has_a_complete_report() {
     assert!(!report.protocol.deviations.is_empty(), "die Kriterien wurden nach der Registrierung geschärft");
     // Das Beispiel-Formular hat keinen wiederholbaren Abschnitt und die JBI-Vorlage keine Bewertung; dann
     // gibt es Langformat und Bewertungsdateien nicht.
-    let absent = ["groups", "appraisal", "appraisal_traffic", "appraisal_domains"];
+    // Ohne KI-Vorschläge gibt es auch keine KI-Auswertung.
+    let absent = ["groups", "appraisal", "appraisal_traffic", "appraisal_domains", "ai_evaluation"];
     for (file, _) in REPORT_FILES.iter().filter(|(file, _)| !absent.contains(file)) {
         assert!(!m.review.report_file(file).unwrap().content.is_empty(), "{file}");
     }

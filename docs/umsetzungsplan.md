@@ -606,6 +606,15 @@ Standard-Thesauri MeSH, AGROVOC, GEMET und beliebige SKOS-Dateien). Festlegungen
   derselben Kennung oder demselben Namen wird ergänzt; eigene Namen und Definitionen bleiben. Die Quelle
   (Thesaurus, Kennung, Fassung, URI) steht am Begriff, Glossar und Methodentext nennen sie.
 
+## KI-Auswertung (nach Meilenstein 9, #2)
+
+Stand 09.12.2026 umgesetzt (`ai_eval.rs`). Referenz ist die finale Entscheidung der Stufe, nicht die Stimme
+der Person, die den Vorschlag sah. Je Station und Modell: Sensitivität, Spezifität und Anteil falscher
+Ausschlüsse mit Wilson-Intervall, Cohen's Kappa und PABAK mit Bootstrap-Intervall (fester Seed). Kennzahlen
+stehen immer da, auch bei wenigen Fällen; das Intervall zeigt die Unsicherheit. Extraktion je Feld:
+vorgeschlagen, übernommen, danach geändert. Ausgabe im Bericht (Gruppe „KI-Auswertung“), im Methodentext und
+als `ki-auswertung.csv`; nie für eine verblindete Stufe.
+
 ## Einrichtungsassistent (nach Meilenstein 9, #15)
 
 Stand 09.12.2026 umgesetzt. Anlegen fragt nur Titel und Review-Typ; danach führt ein Assistent durch Ablauf,

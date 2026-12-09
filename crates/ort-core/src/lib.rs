@@ -21,6 +21,7 @@
 
 pub mod agreement;
 pub mod ai;
+pub mod ai_eval;
 pub mod appraisal;
 pub mod canonical;
 pub mod catalog;

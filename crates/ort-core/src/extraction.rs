@@ -111,17 +111,29 @@ pub(crate) struct AiUse {
     /// Vorgeschlagene und davon übernommene Werte.
     pub proposed: i64,
     pub accepted: i64,
+    /// Übernommene Werte, die die Person danach geändert hat.
+    pub changed: i64,
     /// Zeitpunkte der Vorschläge, um solche nach einer Abschaltung zu zählen.
     pub at: Vec<String>,
+    /// Modell → (Vorschläge, Feld → [vorgeschlagen, übernommen, geändert]); für `ai_eval`.
+    pub counted: BTreeMap<String, (i64, BTreeMap<String, [i64; 3]>)>,
 }
 
 impl AiUse {
-    pub(crate) fn of(extractions: &BTreeMap<(String, Uuid), ExtractionInfo>) -> Option<AiUse> {
+    pub(crate) fn of(
+        extractions: &BTreeMap<(String, Uuid), ExtractionInfo>,
+        values: &BTreeMap<(String, Uuid), BTreeMap<String, Value>>,
+    ) -> Option<AiUse> {
         if extractions.is_empty() {
             return None;
         }
         let models: BTreeSet<&str> = extractions.values().map(|x| x.model.as_str()).collect();
+        let mut counted = BTreeMap::new();
+        crate::ai_eval::count_extractions(extractions, values, &mut counted);
+        let changed = counted.values().flat_map(|(_, fields)| fields.values()).map(|c| c[2]).sum();
         Some(AiUse {
+            changed,
+            counted,
             sources_by_person: extractions.len() as i64,
             models: models.into_iter().map(str::to_string).collect(),
             proposed: extractions.values().map(|x| x.fields.len() as i64).sum(),

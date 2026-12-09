@@ -3362,6 +3362,72 @@ fn ai_suggestions_are_noted_stay_blind_and_never_count_as_votes() {
 }
 
 #[test]
+fn ai_suggestions_are_measured_against_the_final_decisions() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    for member in [&t.r1, &t.r2] {
+        send_package(&t.owner, member);
+    }
+    let records = order_of(&t.r1, &stage);
+    let suggest = |review: &Review, record: &str, model: &str, decision: &str| {
+        let answer = format!(r#"{{"decision": "{decision}"}}"#);
+        review.record_ai_suggestion(&stage, record, model, "ab", &answer).unwrap();
+    };
+    // llama3 (bei r1): richtig ein, falsch aus, richtig aus, einer noch offen. qwen (bei r2): falsch ein.
+    suggest(&t.r1, &records[0], "llama3", "include");
+    suggest(&t.r1, &records[1], "llama3", "exclude");
+    suggest(&t.r1, &records[2], "llama3", "exclude");
+    suggest(&t.r1, &records[3], "llama3", "include");
+    suggest(&t.r2, &records[2], "qwen", "include");
+    for (record, r1, r2) in [(0, "include", "include"), (1, "exclude", "include"), (2, "exclude", "exclude")] {
+        vote(&t.r1, &stage, &records[record], r1);
+        vote(&t.r2, &stage, &records[record], r2);
+    }
+    vote(&t.r1, &stage, &records[3], "include");
+    send_return(&t.r1, &t.owner);
+    send_return(&t.r2, &t.owner);
+
+    // Verblindet gibt es keine Auswertung, auch nicht als Datei.
+    assert!(t.owner.report().unwrap().ai_evaluation.is_empty());
+    assert!(matches!(t.owner.report_file("ai_evaluation"), Err(Error::Invalid(_))));
+
+    // Entblindet zählt die finale Entscheidung: Der Konflikt um den zweiten Eintrag endet mit Einschluss.
+    t.owner.unblind_stage(&stage).unwrap();
+    t.owner.record_consensus(&stage, &records[1], "include", "", None, &[], "").unwrap();
+    let evaluation = t.owner.report().unwrap().ai_evaluation;
+    assert_eq!(evaluation.screening.len(), 2);
+    let llama = evaluation.screening.iter().find(|e| e.model == "llama3").unwrap();
+    assert_eq!((llama.n_suggestions, llama.n_open, llama.n_rated()), (4, 1, 3));
+    assert_eq!((llama.true_include, llama.false_exclude, llama.true_exclude, llama.false_include), (1, 1, 1, 0));
+    assert_eq!((llama.sensitivity.k, llama.sensitivity.n), (1, 2));
+    assert_eq!(llama.sensitivity.value, Some(0.5));
+    assert!(
+        llama.sensitivity.low.unwrap() < 0.5 && llama.sensitivity.high.unwrap() > 0.5,
+        "auch wenige Fälle mit Intervall"
+    );
+    assert_eq!((llama.specificity.k, llama.specificity.n), (1, 1));
+    assert_eq!((llama.false_exclusions.k, llama.false_exclusions.n), (1, 2));
+    assert_eq!((llama.kappa.n_items, llama.kappa.seed), (3, 20_240_101));
+    assert!(llama.kappa.value.is_some() && llama.pabak.value.is_some());
+    let qwen = evaluation.screening.iter().find(|e| e.model == "qwen").unwrap();
+    assert_eq!((qwen.false_include, qwen.sensitivity.n, qwen.sensitivity.value), (1, 0, None));
+
+    let text = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "Gemessen an der finalen Entscheidung der Stufe (llama3: 3 Vorschläge mit Einschluss oder Ausschluss auf beiden Seiten, 1 noch ohne finale Entscheidung, 0 sonstige)",
+        "die Sensitivität 50,0 % (95-%-KI",
+        "1 von 2)",
+        "Seed 20240101",
+    ] {
+        assert!(text.contains(part), "{part} fehlt in:\n{text}");
+    }
+    let csv = t.owner.report_file("ai_evaluation").unwrap().content;
+    assert!(csv.starts_with("kind,station,model,field,measure,value,ci_low,ci_high,k,n\n"), "{csv}");
+    assert!(csv.contains(",llama3,,sensitivity,0.5000,") && csv.contains(",qwen,,false_include,1,"), "{csv}");
+}
+
+#[test]
 fn the_lead_switches_ai_off_and_the_methods_text_names_its_use() {
     let t = Team::new();
     t.owner.publish_criteria(&criteria("")).unwrap();
@@ -3599,6 +3665,8 @@ fn ai_extraction_proposes_values_from_the_fulltext_and_the_person_takes_them_ove
     assert_eq!((entry.values["design"].clone(), entry.values["n"].clone()), (json!("Kohorte"), json!(118)));
     assert_eq!(entry.ai.suggestion.unwrap().accepted, Some(chosen.to_vec()));
     assert!(matches!(t.r1.apply_ai_extraction(&pilot.id, record, &info.id, &chosen), Err(Error::Conflict(_))));
+    // Ein übernommener Wert lässt sich danach ändern; die Auswertung zählt ihn als geändert.
+    t.r1.record_form_value(&pilot.id, record, "country", &json!("Slowakei")).unwrap();
     t.r1.complete_form_entry(&pilot.id, record, Some(60)).unwrap();
 
     // Verblindet reist der Vorschlag nur zur Leitung, wird dort angenommen und bleibt unsichtbar.
@@ -3616,11 +3684,22 @@ fn ai_extraction_proposes_values_from_the_fulltext_and_the_person_takes_them_ove
     let text = methods(&t.owner);
     for part in [
         "Eine KI schlug aus dem Volltext Werte für die Felder des Formulars vor (Modell: gpt)",
-        "Vorschläge eingeholt: 1, vorgeschlagene Werte: 3, davon übernommen: 2",
+        "Vorschläge eingeholt: 1, vorgeschlagene Werte: 3, davon übernommen: 2, nach der Übernahme geändert: 1",
+        "Die Zahlen je Feld stehen in ki-auswertung.csv",
         "Sie können die eingetragenen Werte beeinflusst haben",
     ] {
         assert!(text.contains(part), "{part} fehlt in:\n{text}");
     }
+    // Je Feld: vorgeschlagen, übernommen, danach geändert.
+    let evaluation = t.owner.report().unwrap().ai_evaluation;
+    let extraction = &evaluation.extraction[0];
+    assert_eq!((extraction.model.as_str(), extraction.n_suggestions), ("gpt", 1));
+    let counts: Vec<(&str, i64, i64, i64)> =
+        extraction.fields.iter().map(|f| (f.key.as_str(), f.proposed, f.accepted, f.changed)).collect();
+    assert!(counts.contains(&("country", 1, 1, 1)) && counts.contains(&("design", 1, 1, 0)), "{counts:?}");
+    assert_eq!(counts.iter().map(|c| c.1).sum::<i64>(), 3);
+    let csv = t.owner.report_file("ai_evaluation").unwrap().content;
+    assert!(csv.contains(",gpt,") && csv.contains(",changed,1,"), "{csv}");
 
     // Abgeschaltet gibt es keinen neuen Vorschlag; in einer Screening-Stufe ohnehin nicht.
     t.owner.set_ai_policy(false).unwrap();

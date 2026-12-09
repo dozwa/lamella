@@ -4,9 +4,9 @@
 import React, { useEffect, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, Checklist, errorText, FlowLevel, Protocol, Report, ReportFileKind, ReviewDetail, term } from "./api";
+import { AiEvaluation, api, canManage, Checklist, errorText, Estimate, FlowLevel, Protocol, Rate, Report, ReportFileKind, ReviewDetail, term } from "./api";
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
-import { formatDate, formatNumber, Key, outputLanguage, t, tIn, tn } from "./i18n";
+import { formatDate, formatNumber, formatPercent, Key, outputLanguage, t, tIn, tn } from "./i18n";
 import { today } from "./Search";
 import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat } from "./ui";
 import { PublicationDialog } from "./Publication";
@@ -28,6 +28,7 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   appraisal: { name: "bewertung.csv", type: "CSV", extension: "csv" },
   appraisal_traffic: { name: "bewertung-ampel.svg", type: "SVG", extension: "svg" },
   appraisal_domains: { name: "bewertung-domaenen.svg", type: "SVG", extension: "svg" },
+  ai_evaluation: { name: "ki-auswertung.csv", type: "CSV", extension: "csv" },
 };
 
 const DEVIATION_LABEL: Record<string, string> = {
@@ -205,6 +206,85 @@ function ChecklistGroup({ checklist, onSave }: { checklist: Checklist; onSave: (
           ))}
         </tbody>
       </table>
+    </Group>
+  );
+}
+
+/** Anteil, darunter 95-%-Intervall und Fälle; ohne Fälle ein Strich. */
+function RateCell({ r }: { r: Rate }) {
+  if (r.value === null || r.low === null || r.high === null) return <td>–<div className="muted small-text">{t("keine Fälle")}</div></td>;
+  return (
+    <td>
+      {formatPercent(100 * r.value, 1)}
+      <div className="muted small-text">{formatNumber(100 * r.low, 1)}–{formatPercent(100 * r.high, 1)}</div>
+      <div className="muted small-text">{t("{k} von {n}", { k: r.k, n: r.n })}</div>
+    </td>
+  );
+}
+
+/** Kappa oder PABAK, darunter das Bootstrap-Intervall. */
+function EstimateCell({ e }: { e: Estimate }) {
+  if (e.value === null) return <td>–<div className="muted small-text">{t("nicht bestimmbar")}</div></td>;
+  return (
+    <td>
+      {formatNumber(e.value, 2)}
+      {e.ci_low !== null && e.ci_high !== null && (
+        <div className="muted small-text">{formatNumber(e.ci_low, 2)} {t("bis")} {formatNumber(e.ci_high, 2)}</div>
+      )}
+    </td>
+  );
+}
+
+/** KI-Vorschläge gemessen an den Entscheidungen der Menschen: Screening je Station und Modell, Extraktion je Feld. */
+function AiEvaluationGroup({ evaluation, onSave }: { evaluation: AiEvaluation; onSave: () => void }) {
+  return (
+    <Group
+      title={t("KI-Auswertung")}
+      action={<button className="small" onClick={onSave}><Icon name="csv" size={13} /> {t("Speichern")}</button>}
+      footer={t("Screening: jeder Vorschlag gegen die finale Entscheidung der Stufe, Intervalle 95 % (Anteile nach Wilson, Kappa und PABAK per Bootstrap). Extraktion: je Feld, was die KI vorschlug, was übernommen und danach noch geändert wurde. Verblindete Stufen fehlen.")}
+    >
+      {evaluation.screening.length > 0 && (
+        <table className="table ai-evaluation">
+          <thead>
+            <tr>
+              <th>{t("Station")}</th><th>{t("Modell")}</th><th>{t("Bewertet")}</th><th>{t("Sensitivität")}</th>
+              <th>{t("Spezifität")}</th><th>{t("Falsche Ausschlüsse")}</th><th>Kappa</th><th>PABAK</th>
+            </tr>
+          </thead>
+          <tbody>
+            {evaluation.screening.map((e) => (
+              <tr key={`${e.station}-${e.model}`}>
+                <td>{e.label}</td>
+                <td>{e.model}</td>
+                <td>
+                  {e.true_include + e.false_include + e.true_exclude + e.false_exclude}
+                  <div className="muted small-text">{t("von {n} Vorschlägen; {open} offen", { n: e.n_suggestions, open: e.n_open })}</div>
+                </td>
+                <RateCell r={e.sensitivity} />
+                <RateCell r={e.specificity} />
+                <RateCell r={e.false_exclusions} />
+                <EstimateCell e={e.kappa} />
+                <EstimateCell e={e.pabak} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {evaluation.extraction.map((e) => (
+        <table className="table ai-evaluation" key={`${e.station}-${e.model}`}>
+          <thead>
+            <tr>
+              <th>{t("{station} · {model}", { station: e.label, model: e.model })}</th>
+              <th>{t("Vorgeschlagen")}</th><th>{t("Übernommen")}</th><th>{t("Danach geändert")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {e.fields.map((f) => (
+              <tr key={f.key}><td>{f.label}</td><td>{f.proposed}</td><td>{f.accepted}</td><td>{f.changed}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
     </Group>
   );
 }
@@ -483,6 +563,10 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
             <button className="small" onClick={() => saveFile("appraisal")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
           </div>
         </Group>
+      )}
+
+      {(report.ai_evaluation.screening.length > 0 || report.ai_evaluation.extraction.length > 0) && (
+        <AiEvaluationGroup evaluation={report.ai_evaluation} onSave={() => saveFile("ai_evaluation")} />
       )}
 
       <ProtocolGroup

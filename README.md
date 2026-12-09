@@ -83,7 +83,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 228 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 230 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
@@ -321,6 +321,12 @@ in der Veröffentlichung oder der Registrierung genannt sein.
   der Stufe; ein übernommener Wert gilt als Angabe der Person und geht wie jede andere in den Abgleich. Der
   Methodentext nennt Modell, Zahl der Vorschläge und der übernommenen Werte. Die Vorlage des Prompts lässt
   sich wie beim Screening ändern, im Programm und je Review; Felder, Volltext und Antwortformat gehen immer mit.
+- **KI-Auswertung:** Der Bericht misst die KI-Vorschläge an den Entscheidungen der Menschen, je Station und
+  Modell. Im Screening gilt die finale Entscheidung der Stufe als Referenz: Sensitivität, Spezifität und Anteil
+  falscher Ausschlüsse mit 95-%-Intervall nach Wilson, Cohen's Kappa und PABAK mit Bootstrap-Intervall (fester
+  Seed). Bei der Extraktion zählt er je Feld, was vorgeschlagen, übernommen und danach geändert wurde. Die Zahlen
+  stehen auch bei wenigen Fällen da; das Intervall zeigt die Unsicherheit. Der Methodentext übernimmt sie,
+  `ki-auswertung.csv` enthält alle Kennzahlen. Verblindete Stufen zählen nicht.
 - **Fokusmodus:** Beim Screening und bei der Eingabe im Formular blendet „Fokus“ (anfangs Taste F) Seitenleiste, Liste
   und Nebensächliches aus und schaltet das Fenster in den Vollbildmodus; Esc beendet ihn.
 - **Leitlinien:** Zu jeder Vorlage außer dem freien Ablauf liegt eine Zusammenfassung ihrer Leitlinie in der App

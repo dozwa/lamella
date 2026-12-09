@@ -1844,7 +1844,7 @@ impl Review {
             n_people: if blind { None } else { Some(people.len() as i64) },
             n_resolved: parts.values.consensus.len() as i64,
             rows,
-            ai: AiUse::of(&parts.values.extractions).filter(|_| !blind),
+            ai: AiUse::of(&parts.values.extractions, &parts.values.values).filter(|_| !blind),
         })
     }
 

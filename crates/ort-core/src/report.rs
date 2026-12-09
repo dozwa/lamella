@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 14] = [
+pub const REPORT_FILES: [(&str, &str); 15] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -46,6 +46,7 @@ pub const REPORT_FILES: [(&str, &str); 14] = [
     ("appraisal", "bewertung.csv"),
     ("appraisal_traffic", "bewertung-ampel.svg"),
     ("appraisal_domains", "bewertung-domaenen.svg"),
+    ("ai_evaluation", "ki-auswertung.csv"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -248,6 +249,8 @@ pub struct Report {
     /// Ampel der Bewertung und Zusammenfassung je Domäne als SVG; fehlen ohne Urteile.
     pub appraisal_svg: Option<String>,
     pub appraisal_domains_svg: Option<String>,
+    /// KI-Vorschläge gemessen an den Entscheidungen der Menschen; leer ohne Vorschläge.
+    pub ai_evaluation: crate::ai_eval::AiEvaluation,
 }
 
 /// Umfang der Tabelle der eingeschlossenen Quellen.
@@ -331,6 +334,42 @@ struct TableRow<'a> {
 /// Herkunft außerhalb von Datenbanken und Registern.
 fn is_other(origin: &str) -> bool {
     matches!(origin, "citation" | "other")
+}
+
+/// KI-Vorschläge aller Stationen gemessen an den Entscheidungen der Menschen (`ai_eval`).
+fn ai_evaluation(data: &Data, charting: &[ChartStation]) -> crate::ai_eval::AiEvaluation {
+    let mut out = crate::ai_eval::AiEvaluation::default();
+    for station in data.workflow.template.stations.iter().filter(|s| s.kind == "screening") {
+        let stages = stages_of(&data.workflow, &data.stages, station);
+        out.screening.extend(crate::ai_eval::screening(&station.key, &i18n::text(&station.label), &stages));
+    }
+    for chart in charting {
+        let mut counted: BTreeMap<String, (i64, BTreeMap<String, [i64; 3]>)> = BTreeMap::new();
+        for ai in chart.stages.iter().filter_map(|(_, summary)| summary.ai.as_ref()) {
+            for (model, (n, fields)) in &ai.counted {
+                let entry = counted.entry(model.clone()).or_default();
+                entry.0 += n;
+                for (key, c) in fields {
+                    let slot = entry.1.entry(key.clone()).or_default();
+                    for (sum, add) in slot.iter_mut().zip(c) {
+                        *sum += add;
+                    }
+                }
+            }
+        }
+        let labels: Vec<(String, String)> = chart
+            .stages
+            .last()
+            .map(|(_, s)| s.fields.iter().map(|f| (f.key.clone(), f.label.clone())).collect())
+            .unwrap_or_default();
+        out.extraction.extend(crate::ai_eval::extraction(
+            &chart.station.key,
+            &i18n::text(&chart.station.label),
+            counted,
+            &labels,
+        ));
+    }
+    out
 }
 
 fn stages_of<'a>(workflow: &Workflow, stages: &'a [StageState], station: &Station) -> Vec<&'a StageState> {
@@ -630,6 +669,7 @@ impl Review {
             table,
             appraisal_svg: self.appraisal_file(&data, "appraisal_traffic").ok(),
             appraisal_domains_svg: self.appraisal_file(&data, "appraisal_domains").ok(),
+            ai_evaluation: ai_evaluation(&data, &charting),
         })
     }
 
@@ -786,6 +826,13 @@ impl Review {
             "table" => self.table_csv(&data, &self.charting(&data))?,
             "deviations" => deviations_markdown(&self.protocol()?),
             "appraisal" | "appraisal_traffic" | "appraisal_domains" => self.appraisal_file(&data, kind)?,
+            "ai_evaluation" => {
+                let evaluation = ai_evaluation(&data, &self.charting(&data));
+                if evaluation.is_empty() {
+                    return Err(invalid(tr!("Es gibt noch keine KI-Vorschläge außerhalb verblindeter Stufen.")));
+                }
+                evaluation.csv()
+            }
             // Langformat der wiederholbaren Abschnitte aus derselben Station wie die Tabelle der Quellen.
             "groups" => {
                 let charting = self.charting(&data);
@@ -1688,7 +1735,58 @@ fn ai_text(data: &Data, label: &str, stages: &[&StageState], limitations: &mut V
         outcome(Some("accepted")),
         outcome(Some("declined")),
         outcome(None)
-    )
+    ) + &ai_evaluation_text(&crate::ai_eval::screening("", label, stages))
+}
+
+/// Anteil mit Intervall als Satzteil: „80,0 % (95-%-KI 49,0–94,3 %; 8 von 10)“.
+fn rate_text(r: &crate::ai_eval::Rate) -> String {
+    match (r.value, r.low, r.high) {
+        (Some(v), Some(low), Some(high)) => tr!(
+            "{} (95-%-KI {}–{}; {} von {})",
+            percent(decimal(100.0 * v, 1)),
+            decimal(100.0 * low, 1),
+            percent(decimal(100.0 * high, 1)),
+            r.k,
+            r.n
+        ),
+        _ => tr!("nicht bestimmbar (keine Fälle)"),
+    }
+}
+
+/// Kappa oder PABAK mit Bootstrap-Intervall als Satzteil.
+fn estimate_text(e: &crate::agreement::Estimate) -> String {
+    match (e.value, e.ci_low, e.ci_high) {
+        (Some(v), Some(low), Some(high)) => {
+            tr!("{} (95-%-KI {} bis {})", decimal(v, 2), decimal(low, 2), decimal(high, 2))
+        }
+        (Some(v), _, _) => decimal(v, 2),
+        _ => tr!("nicht bestimmbar"),
+    }
+}
+
+/// Wie gut die Vorschläge je Modell zu den finalen Entscheidungen passten.
+fn ai_evaluation_text(evaluations: &[crate::ai_eval::ScreeningEval]) -> String {
+    let mut out = String::new();
+    for e in evaluations {
+        out.push_str(&tr!(
+            "Gemessen an der finalen Entscheidung der Stufe ({}: {} Vorschläge mit Einschluss oder Ausschluss auf beiden Seiten, {} noch ohne finale Entscheidung, {} sonstige) betrug die Sensitivität {}, die Spezifität {}; der Anteil falscher Ausschlüsse unter den Ausschlüssen der KI lag bei {}. Cohen's Kappa {}, PABAK {}; Intervalle für Anteile nach Wilson, für Kappa und PABAK per Bootstrap ({} Wiederholungen, Seed {}). ",
+            e.model,
+            e.n_rated(),
+            e.n_open,
+            e.n_unrated,
+            rate_text(&e.sensitivity),
+            rate_text(&e.specificity),
+            rate_text(&e.false_exclusions),
+            estimate_text(&e.kappa),
+            estimate_text(&e.pabak),
+            crate::workflow::GATE_BOOT,
+            crate::workflow::GATE_SEED
+        ));
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
 }
 
 /// Was der Methodentext über KI-Vorschläge zur Extraktion einer Station sagt, über alle ihre Runden.
@@ -1713,11 +1811,13 @@ fn extraction_ai_text(data: &Data, label: &str, chart: &ChartStation, limitation
         ));
     }
     tr!(
-        "\nKI-Unterstützung: Eine KI schlug aus dem Volltext Werte für die Felder des Formulars vor (Modell: {}). Vorschläge eingeholt: {}, vorgeschlagene Werte: {}, davon übernommen: {}. Jeden übernommenen Wert wählte eine Person aus; er zählt als ihre Angabe und geht wie jede andere in den Abgleich.\n",
+        "\nKI-Unterstützung: Eine KI schlug aus dem Volltext Werte für die Felder des Formulars vor (Modell: {}). Vorschläge eingeholt: {}, vorgeschlagene Werte: {}, davon übernommen: {}, nach der Übernahme geändert: {}. Jeden übernommenen Wert wählte eine Person aus; er zählt als ihre Angabe und geht wie jede andere in den Abgleich. Die Zahlen je Feld stehen in {}.\n",
         models.into_iter().collect::<Vec<_>>().join(", "),
         sum(|u| u.sources_by_person),
         sum(|u| u.proposed),
-        sum(|u| u.accepted)
+        sum(|u| u.accepted),
+        sum(|u| u.changed),
+        i18n::text("ki-auswertung.csv")
     )
 }
 

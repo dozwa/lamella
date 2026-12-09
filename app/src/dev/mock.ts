@@ -58,6 +58,24 @@ function reportExtras(jbi: boolean) {
     table: jbi ? { n_sources: 3, n_charted: 2, n_fields: 6, n_sections: 1 } : { n_sources: 0, n_charted: 0, n_fields: 0, n_sections: 0 },
     appraisal_svg: null,
     appraisal_domains_svg: null,
+    ai_evaluation: {
+      screening: [{
+        station: "title_abstract", label: "Titel/Abstract", model: "llama3", n_suggestions: 42, n_open: 4, n_unrated: 2,
+        true_include: 8, false_include: 6, true_exclude: 20, false_exclude: 2,
+        sensitivity: { k: 8, n: 10, value: 0.8, low: 0.49, high: 0.943 },
+        specificity: { k: 20, n: 26, value: 0.769, low: 0.579, high: 0.89 },
+        false_exclusions: { k: 2, n: 22, value: 0.091, low: 0.025, high: 0.278 },
+        kappa: { value: 0.55, ci_low: 0.27, ci_high: 0.8, n_items: 36, n_boot: 1000, seed: 20240101 },
+        pabak: { value: 0.56, ci_low: 0.28, ci_high: 0.83, n_items: 36, n_boot: 1000, seed: 20240101 },
+      }],
+      extraction: [{
+        station: "charting", label: "Charting", model: "gpt", n_suggestions: 5,
+        fields: [
+          { key: "country", label: "Land", proposed: 5, accepted: 4, changed: 1 },
+          { key: "design", label: "Studiendesign", proposed: 5, accepted: 3, changed: 0 },
+        ],
+      }],
+    },
   };
 }
 
