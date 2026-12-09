@@ -3138,6 +3138,89 @@ fn same_walk_runs_with_the_umbrella_template() {
     assert!(matches!(t.owner.report_file("findings"), Err(Error::Invalid(_))));
 }
 
+/// Unterschiedliche Studienlisten je Review: Die Matrix führt jede Primärstudie einmal, auch bei anderer
+/// Schreibweise, und die CCA folgt Pieper et al. (2014) insgesamt und je Paar.
+#[test]
+fn overlap_counts_shared_primary_studies_across_reviews() {
+    let t = walk_to("umbrella_review", Some("extraction"));
+    let stage = open(&t, "extraction", |_| {});
+    let view = t.owner.form_stage(&stage.id).unwrap();
+    assert_eq!(view.rows.len(), 4);
+    // Review 1 und 2 teilen sich genau eine Studie, in anderer Schreibweise; sonst überschneidet sich nichts.
+    let lists: [&[&str]; 4] = [
+        &["Meyer 2019", "B 2001", "C 2002", "D 2003", "E 2004"],
+        &["meyer  2019", "F 2005", "G 2006", "H 2007", "I 2008"],
+        &["J 2009", "K 2010", "L 2011", "M 2012"],
+        &["N 2013", "O 2014", "P 2015"],
+    ];
+    for reviewer in [&t.r1, &t.r2] {
+        for (row, list) in view.rows.iter().zip(lists) {
+            let record = row.record_id.to_string();
+            let set = |field: &str, index: i64, value: &str| {
+                reviewer.record_form_value_at(&stage.id, &record, field, index, &json!(value), None).unwrap();
+            };
+            set("objectives", 0, "x");
+            set("outcome", 1, "x");
+            set("outcome_result", 1, "x");
+            for (i, study) in list.iter().enumerate() {
+                set("primary_study", i as i64 + 1, study);
+            }
+            reviewer.complete_form_entry(&stage.id, &record, Some(60)).unwrap();
+        }
+        send_return(reviewer, &t.owner);
+    }
+    // Verblindet gibt es keine Matrix.
+    assert!(t.owner.report().unwrap().overlap.is_none_or(|o| o.reviews.is_empty()));
+    t.owner.unblind_stage(&stage.id).unwrap();
+
+    let report = t.owner.report().unwrap();
+    assert_eq!(report.problems, Vec::<String>::new());
+    let overlap = report.overlap.expect("Matrix der Primärstudien");
+    assert_eq!((overlap.reviews.len(), overlap.studies.len(), overlap.n_mentions), (4, 16, 17));
+    // (N − r) / (r·c − r) = (17 − 16) / (16·4 − 16) = 1/48
+    let close = |value: Option<f64>, expected: f64| (value.unwrap() - expected).abs() < 1e-12;
+    assert!(close(overlap.cca, 1.0 / 48.0), "{:?}", overlap.cca);
+    assert_eq!(ort_core::synthesis::cca_level(overlap.cca.unwrap()), "slight");
+    let at = |row: usize| overlap.review_ids.iter().position(|id| *id == view.rows[row].record_id).unwrap();
+    for pair in &overlap.pairs {
+        let shared = [pair.a, pair.b].iter().all(|i| *i == at(0) || *i == at(1));
+        if shared {
+            // Zwei Listen mit je fünf Studien, eine gemeinsam: (10 − 9) / (9·2 − 9) = 1/9
+            assert_eq!((pair.shared, pair.union), (1, 9));
+            assert!(close(pair.cca, 1.0 / 9.0));
+            assert_eq!(ort_core::synthesis::cca_level(pair.cca.unwrap()), "high");
+        } else {
+            assert_eq!((pair.shared, pair.cca), (0, Some(0.0)), "{pair:?}");
+        }
+    }
+    // Die gemeinsame Studie steht einmal in der Matrix, in der zuerst gelesenen Schreibweise.
+    let both: Vec<&String> = overlap
+        .studies
+        .iter()
+        .zip(&overlap.matrix)
+        .filter(|(_, row)| row.iter().filter(|x| **x).count() == 2)
+        .map(|(s, _)| s)
+        .collect();
+    assert_eq!(both.len(), 1);
+    assert_eq!(instance_fold(both[0]), "meyer 2019");
+    let csv = t.owner.report_file("overlap").unwrap().content;
+    assert_eq!(csv.lines().count(), 17);
+    assert_eq!(csv.lines().filter(|l| l.ends_with(",2")).count(), 1, "{csv}");
+    assert_eq!(csv.lines().skip(1).filter(|l| l.ends_with(",1")).count(), 15, "{csv}");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "Die 4 abgeglichenen Reviews schlossen zusammen 16 verschiedene Primärstudien ein (17 Nennungen)",
+        "Die korrigierte überdeckte Fläche (CCA) betrug 2,1 %, eine leichte Überschneidung nach Pieper et al. (2014)",
+    ] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+}
+
+/// Schreibweise ohne Groß- und Kleinschreibung und mit einfachen Leerzeichen.
+fn instance_fold(label: &str) -> String {
+    label.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Qualitative Evidenzsynthese nach JBI: Befunde mit Belegzitat, Seite und Glaubwürdigkeit werden
 /// abgeglichen und als Liste für die Meta-Aggregation ausgegeben, berichtet wird nach ENTREQ.
 #[test]
