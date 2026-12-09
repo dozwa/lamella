@@ -2,7 +2,7 @@
 
 <img src="docs/img/logo/lamella-logo-horizontal.jpg" alt="Lamella" width="420">
 
-Lamella hieß bis Dezember 2026 „Open Review Tool“; Repository, Crates (`ort-core`, `ort-verify`) und Dateiformate tragen weiter den alten Namen.
+Lamella hieß bis Dezember 2026 „Open Review Tool“; Crates (`ort-core`, `ort-verify`), Dateiformate und der Eintrag im Schlüsselbund tragen weiter den alten Namen.
 
 Open-Source-Werkzeug für das Screening in Scoping Reviews (JBI) und Systematic Reviews, als native Mac-App.
 Kernideen: ein unveränderliches, signiertes Event-Log für alle Entscheidungen, ein Stufen-Workflow mit Pilot,
@@ -96,7 +96,7 @@ nur die Oberfläche fremde Stimmen aus, solange die Stufe verblindet ist.
 
 ## Installieren
 
-Bis es signierte Versionen gibt: die App aus dem CI-Artefakt `open-review-tool-macos` laden oder selbst bauen
+Bis es signierte Versionen gibt: die App aus dem CI-Artefakt `lamella-macos` laden oder selbst bauen
 (siehe unten). macOS blockiert eine heruntergeladene, unsignierte App beim ersten Öffnen; freigeben unter
 Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“. Eine selbst gebaute App startet ohne diesen Schritt.
 

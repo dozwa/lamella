@@ -10,7 +10,7 @@ use ort_core::tr;
 /// Postfach der Entwicklung.
 const MAIL: &str = "dorian.zwanzig@gmail.com";
 /// Formular für ein neues Issue im Repository.
-const ISSUES: &str = "https://github.com/dozwa/open-review-tool/issues/new";
+const ISSUES: &str = "https://github.com/dozwa/lamella/issues/new";
 
 const MAX_TITLE: usize = 200;
 /// Der Text reist im Link; GitHub nimmt Links bis etwa 8.000 Zeichen an.
@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn github_link_opens_the_issue_form_with_a_label() {
         let url = link("github", "feature", "Excel-Export", "Wäre schön?", "ORT 1").unwrap();
-        assert!(url.starts_with("https://github.com/dozwa/open-review-tool/issues/new?labels=enhancement&title=Excel-Export&body=W%C3%A4re%20sch%C3%B6n%3F"));
+        assert!(url.starts_with("https://github.com/dozwa/lamella/issues/new?labels=enhancement&title=Excel-Export&body=W%C3%A4re%20sch%C3%B6n%3F"));
         assert!(link("github", "bug", "x", "y", "z").unwrap().contains("labels=bug&"));
     }
 
