@@ -1,0 +1,144 @@
+{
+  "key": "robis",
+  "purpose": "appraisal",
+  "name": "ROBIS (systematische Reviews)",
+  "source": "Gerüst nach ROBIS (Whiting et al. 2016, J Clin Epidemiol 69:225–234): vier Domänen und das Gesamturteil mit ihren Stufen. Signalfragen und Hinweise stehen nur im Original.",
+  "url": "https://www.bristol.ac.uk/population-health-sciences/projects/robis/",
+  "fields": [
+    {
+      "key": "d1",
+      "label": "D1 Kriterien für die Eignung der Studien",
+      "description": "Ob die Kriterien vorab feststanden und zur Frage passen.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringe Bedenken",
+        "Hohe Bedenken",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "d1_note",
+      "label": "Begründung: D1 Kriterien für die Eignung der Studien",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Domänen",
+      "analysis": ""
+    },
+    {
+      "key": "d2",
+      "label": "D2 Identifikation und Auswahl der Studien",
+      "description": "Ob die Suche und die Auswahl Studien übersehen haben können.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringe Bedenken",
+        "Hohe Bedenken",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "d2_note",
+      "label": "Begründung: D2 Identifikation und Auswahl der Studien",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Domänen",
+      "analysis": ""
+    },
+    {
+      "key": "d3",
+      "label": "D3 Datenerhebung und Bewertung der Studien",
+      "description": "Ob Daten und Bewertungen der Studien verzerrt sein können.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringe Bedenken",
+        "Hohe Bedenken",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "d3_note",
+      "label": "Begründung: D3 Datenerhebung und Bewertung der Studien",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Domänen",
+      "analysis": ""
+    },
+    {
+      "key": "d4",
+      "label": "D4 Synthese und Befunde",
+      "description": "Ob die Synthese die Ergebnisse verzerrt haben kann.",
+      "type": "choice",
+      "required": true,
+      "group": "Domänen",
+      "analysis": "",
+      "options": [
+        "Geringe Bedenken",
+        "Hohe Bedenken",
+        "Unklar"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar"
+      ]
+    },
+    {
+      "key": "d4_note",
+      "label": "Begründung: D4 Synthese und Befunde",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Domänen",
+      "analysis": ""
+    },
+    {
+      "key": "overall",
+      "label": "Verzerrungsrisiko des Reviews",
+      "description": "Gesamturteil nach Phase 3 des Originals.",
+      "type": "choice",
+      "required": true,
+      "group": "Gesamturteil",
+      "analysis": "",
+      "options": [
+        "Niedriges Risiko",
+        "Hohes Risiko",
+        "Unklares Risiko"
+      ],
+      "judgement": "overall",
+      "unrated": [
+        "Unklares Risiko"
+      ]
+    },
+    {
+      "key": "overall_note",
+      "label": "Begründung des Gesamturteils",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Gesamturteil",
+      "analysis": ""
+    }
+  ]
+}

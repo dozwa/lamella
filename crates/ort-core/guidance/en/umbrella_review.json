@@ -1,0 +1,203 @@
+{
+  "key": "umbrella_review",
+  "title": "Umbrella review (JBI)",
+  "summary": "Summary of the JBI Manual chapter on umbrella reviews, the PRIOR statement and measuring overlap after Pieper et al., in our own words. The original is authoritative.",
+  "sources": [
+    {
+      "key": "jbi",
+      "citation": "Aromataris E, Fernandez R, Godfrey C, Holly C, Khalil H, Tungpunkom P. Umbrella Reviews (2020). In: Aromataris E, Lockwood C, Porritt K, Pilla B, Jordan Z (eds). JBI Manual for Evidence Synthesis. JBI, 2024.",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829653",
+      "license": "© JBI",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "prior",
+      "citation": "Gates M, Gates A, Pieper D, et al. Reporting guideline for overviews of reviews of healthcare interventions: development of the PRIOR statement. BMJ 2022;378:e070849.",
+      "url": "https://doi.org/10.1136/bmj-2022-070849",
+      "license": "CC BY-NC 4.0",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "pieper",
+      "citation": "Pieper D, Antoine SL, Mathes T, Neugebauer EAM, Eikermann M. Systematic review finds overlapping reviews were not mentioned in every other overview. J Clin Epidemiol 2014;67(4):368–375.",
+      "url": "https://doi.org/10.1016/j.jclinepi.2013.11.007",
+      "license": "© Elsevier",
+      "accessed": "2026-12-09"
+    }
+  ],
+  "entries": [
+    {
+      "id": "definition",
+      "title": "What an umbrella review is",
+      "source": "jbi",
+      "section": "Chapter 9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829653",
+      "text": [
+        "An umbrella review summarises the results of existing research syntheses on one question. The unit is the completed review, not the primary study: systematic reviews and meta-analyses following accepted methods are included.",
+        "Reviews based on theory, text or opinion are not. Which kinds of reviews count is fixed in the protocol beforehand."
+      ],
+      "points": [],
+      "stations": [],
+      "areas": [
+        "report",
+        "criteria"
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Question and criteria",
+      "source": "jbi",
+      "section": "9.2.5",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829851",
+      "text": [
+        "The question names participants, interventions or phenomena, outcomes and context. Outcomes are set beforehand, wanted and unwanted ones; surrogate outcomes are explained.",
+        "Add the kinds of reviews to include. The protocol comes before the start and is registered."
+      ],
+      "points": [],
+      "stations": [
+        "protocol"
+      ],
+      "areas": [
+        "criteria",
+        "members",
+        "registration"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Search in three steps",
+      "source": "jbi",
+      "section": "9.2.6",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829871",
+      "text": [
+        "First a short search to choose the terms, then a search per database with filters for reviews, finally the reference lists of the included reviews.",
+        "Besides MEDLINE, Embase and CINAHL this includes sources of reviews such as the Cochrane Library, JBI Evidence Synthesis, PROSPERO and Epistemonikos, depending on the topic also subject databases and grey literature."
+      ],
+      "points": [],
+      "stations": [
+        "search",
+        "citation_search"
+      ],
+      "areas": [
+        "search",
+        "imports"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "Selection",
+      "source": "jbi",
+      "section": "9.2.7",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829895",
+      "text": [
+        "At least two people check titles, abstracts and full texts independently against the criteria. Differences are settled by discussion or by a third person.",
+        "The app starts with a pilot on a sample so that the team understands the criteria alike."
+      ],
+      "points": [],
+      "stations": [
+        "pilot_title_abstract",
+        "title_abstract",
+        "fulltext_retrieval",
+        "fulltext",
+        "bundling"
+      ],
+      "areas": [
+        "fulltext",
+        "sources"
+      ]
+    },
+    {
+      "id": "appraisal",
+      "title": "Appraisal of the reviews",
+      "source": "jbi",
+      "section": "9.2.8",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829915",
+      "text": [
+        "Two people appraise each included review independently, without knowing the other's judgements; differences are discussed, with a third person if needed. JBI uses its own checklist for systematic reviews and research syntheses.",
+        "Whether and when a review is excluded because of its appraisal is fixed in the protocol beforehand. Skeletons for AMSTAR 2 and ROBIS are available as alternatives; questions and rules are only in the originals."
+      ],
+      "points": [],
+      "stations": [
+        "appraisal"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "extraction",
+      "title": "Data extraction",
+      "source": "jbi",
+      "section": "9.2.9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829937",
+      "text": [
+        "Two people extract independently with a piloted form: objectives, participants, setting, sources searched and period, number, kind and origin of the primary studies, their appraisal in the review, kind of synthesis and the results per outcome.",
+        "Only what the review reports is extracted; primary studies are not read themselves."
+      ],
+      "points": [],
+      "stations": [
+        "extraction_pilot",
+        "extraction"
+      ],
+      "areas": [
+        "forms"
+      ]
+    },
+    {
+      "id": "overlap",
+      "title": "Overlap of primary studies",
+      "source": "pieper",
+      "section": "",
+      "url": "https://doi.org/10.1016/j.jclinepi.2013.11.007",
+      "text": [
+        "The same primary study can sit in several reviews and then count more than once. JBI asks for such overlap to be made visible.",
+        "The app builds a citation matrix from the primary studies of each review and computes the corrected covered area (CCA) after Pieper et al.: below 6% slight, up to 10% moderate, up to 15% high, above that very high. The CCA per pair of reviews shows which reviews overlap most."
+      ],
+      "points": [],
+      "stations": [
+        "extraction"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Summary of evidence",
+      "source": "jbi",
+      "section": "9.3.9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355830364",
+      "text": [
+        "At the end there is a table of results per review. For quantitative reviews a traffic light marks each outcome: green beneficial, amber no difference, red detrimental; blank if the review does not report the outcome.",
+        "Confidence in the evidence follows the ideas of GRADE. The team works out both; the form records the traffic light per outcome."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Reporting after PRIOR",
+      "source": "prior",
+      "section": "",
+      "url": "https://doi.org/10.1136/bmj-2022-070849",
+      "text": [
+        "PRIOR is the reporting guideline for overviews of reviews, with 27 items. It names the overlap of primary studies, discrepant data across reviews and the risk of bias of the reviews and their primary studies specifically.",
+        "The checklist in the report shows what the app already covers."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    }
+  ]
+}

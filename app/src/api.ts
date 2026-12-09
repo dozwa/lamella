@@ -1357,6 +1357,32 @@ export interface Report {
   appraisal_domains_svg: string | null;
   /** KI-Vorschläge gemessen an den Entscheidungen der Menschen; leer ohne Vorschläge außerhalb verblindeter Stufen. */
   ai_evaluation: AiEvaluation;
+  /** Überschneidung der Primärstudien (Umbrella Review); fehlt ohne Abschnitt mit Primärstudien. */
+  overlap: Overlap | null;
+  /** CCA je Paar als SVG; fehlt unter zwei Reviews. */
+  overlap_svg: string | null;
+  /** Befunde mit Glaubwürdigkeit (qualitative Evidenzsynthese). */
+  findings: FindingCounts | null;
+}
+
+export interface Overlap {
+  reviews: string[];
+  review_ids: string[];
+  studies: string[];
+  /** `matrix[studie][review]` */
+  matrix: boolean[][];
+  n_mentions: number;
+  /** CCA nach Pieper et al. (2014), 0–1. */
+  cca: number | null;
+  pairs: { a: number; b: number; shared: number; union: number; cca: number | null }[];
+}
+
+export interface FindingCounts {
+  n_sources: number;
+  n_findings: number;
+  /** eindeutig, glaubwürdig, nicht gestützt */
+  by_level: [number, number, number];
+  unrated: number;
 }
 
 /** Anteil k/n mit 95-%-Intervall nach Wilson (0–1); ohne Fälle `null`. */
@@ -1449,8 +1475,33 @@ export interface Checklist {
 
 // ---------------------------------------------------------------- Formulare
 
-export type FieldType = "text" | "integer" | "decimal" | "choice" | "multi_choice" | "quote";
-export type FormValue = string | number | string[] | null;
+export type FieldType = "text" | "integer" | "decimal" | "choice" | "multi_choice" | "quote" | "finding";
+
+/** Glaubwürdigkeit eines Befunds nach JBI; im Wert steht der Schlüssel. */
+export type Credibility = "unequivocal" | "credible" | "unsupported";
+
+/** Wert eines Feldes vom Typ Befund: Text, Belegzitat (Illustration), Seite, Glaubwürdigkeit. */
+export interface FindingValue {
+  finding: string;
+  illustration?: string;
+  page?: number;
+  credibility?: Credibility;
+}
+
+export type FormValue = string | number | string[] | FindingValue | null;
+
+export const CREDIBILITY_LABEL: Record<Credibility, string> = {
+  unequivocal: t("eindeutig"),
+  credible: t("glaubwürdig"),
+  unsupported: t("nicht gestützt"),
+};
+
+/** Kürzel der Glaubwürdigkeit wie bei JBI. */
+export const CREDIBILITY_CODE: Record<Credibility, string> = { unequivocal: "U", credible: "C", unsupported: "NS" };
+
+export function isFinding(value: FormValue | undefined): value is FindingValue {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /** Stelle im Volltext, aus der ein Wert stammt. */
 export interface ValueSource {
@@ -1465,6 +1516,7 @@ export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   choice: t("Auswahl"),
   multi_choice: t("Mehrfachauswahl"),
   quote: t("Zitat"),
+  finding: t("Befund"),
 };
 
 export interface FormField {
@@ -1482,6 +1534,8 @@ export interface FormField {
   judgement?: "" | "domain" | "overall";
   /** Auswahlwerte eines Urteils ohne Einstufung (unklar, keine Angabe). */
   unrated?: string[];
+  /** Bezeichnungsfeld eines wiederholbaren Abschnitts mit den Primärstudien je Review (Überschneidungsmatrix). */
+  overlap?: boolean;
 }
 
 export interface FormVersion {
@@ -1629,12 +1683,19 @@ export interface Frequency {
 /** Wert eines Formularfeldes als Text. */
 export function showValue(value: FormValue | undefined): string {
   if (value === null || value === undefined) return "";
+  if (isFinding(value)) {
+    let out = value.finding;
+    if (value.illustration) out += ` „${value.illustration}“`;
+    if (value.page) out += " " + t("(S. {page})", { page: value.page });
+    if (value.credibility) out += ` [${CREDIBILITY_CODE[value.credibility]}]`;
+    return out;
+  }
   return Array.isArray(value) ? value.join("; ") : String(value);
 }
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "overlap" | "overlap_matrix" | "findings";
 
 export interface Demo {
   key: string;

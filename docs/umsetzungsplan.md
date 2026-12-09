@@ -682,6 +682,27 @@ Prüfung: Dezimalwerte überstehen Abgabe, Paket, Einlesen und Export zeichengle
 - Umbrella: Quellenart Review, Bewertung der Reviews, Matrix der sich überschneidenden Primärstudien.
 - Qualitativ: Feldtyp Befund mit Belegzitat, passende Bewertungsformulare.
 
+Stand 09.12.2026 umgesetzt. Festlegungen beim Bau:
+
+- **Vorlagen:** „Umbrella Review (JBI)“ (`umbrella_review`, Begriff „Reviews“) und „Qualitative
+  Evidenzsynthese (JBI)“ (`qualitative_review`, Begriff „Studien“, Kriterien nach PICo) nach dem JBI Manual:
+  Auswahl, Bewertung und Extraktion doppelt und verblindet, Pilot mit 75 %, Extraktionspilot je Art. Das JBI
+  Manual nennt für beide keine Berichtsleitlinie; die App wählt PRIOR (Gates et al. 2022, 27 Punkte) für das
+  Umbrella Review und ENTREQ (Tong et al. 2012, 21 Punkte), beide als eigene Kurzfassung mit Status je Punkt.
+- **Überschneidung:** Ein wiederholbarer Abschnitt, dessen Bezeichnungsfeld `overlap` trägt, hält die
+  Primärstudien je Review (höchstens einer je Formular). Aus den abgeglichenen Einträgen der letzten
+  Extraktionsstation entstehen Zitationsmatrix (`ueberschneidung.csv`), CCA je Paar als Dreieck
+  (`ueberschneidung.svg`) und die CCA insgesamt nach Pieper et al. (2014) mit Stufe im Methodentext
+  (`synthesis.rs`, nur Projektion). Gleich ist eine Studie, wenn ihre Bezeichnung nach Groß- und
+  Kleinschreibung und Leerraum gleich ist; die Vorlage bittet um dieselbe Schreibweise.
+- **Befunde:** Feldtyp `finding` mit Befund, Belegzitat, Seite und Glaubwürdigkeit nach JBI (eindeutig,
+  glaubwürdig, nicht gestützt; im Wert als Schlüssel, in Ausgaben als U/C/NS). Abgleich, Export und
+  KI-Extraktion wie bei anderen Feldern; eine Markierung im Volltext geht ins Belegzitat. Liste aller
+  abgeglichenen Befunde in `befunde.csv` und Zählung je Stufe im Methodentext. Kategorien, synthetisierte
+  Befunde und ConQual bleiben außerhalb der App.
+- **Bewertung:** Gerüste für AMSTAR 2 und ROBIS (Reviews) und die JBI-Checkliste für qualitative Forschung,
+  wie bei RoB 2 nur Struktur mit eigenen Kurzthemen; Wortlaut und Entscheidungsregeln stehen im Original.
+
 ## Quer durch alle Meilensteine
 
 - **Austausch:** Jedes neue Ereignis bekommt in `exchange.rs`-Tests drei Fälle: richtige Rolle, falsche Rolle,

@@ -1,0 +1,176 @@
+{
+  "key": "qualitative_review",
+  "title": "Qualitative Evidenzsynthese (JBI)",
+  "summary": "Zusammenfassung des Kapitels zu systematischen Reviews qualitativer Evidenz im JBI Manual und der ENTREQ-Erklärung, in eigenen Worten. Maßgeblich ist das Original.",
+  "sources": [
+    {
+      "key": "jbi",
+      "citation": "Porritt K, Evans C, Bennett C, Loveday H, Bjerrum M, Salmond S, Munn Z, Pollock D, Pang D, Vineetha K, Seah B, Lockwood C. Systematic reviews of qualitative evidence (2024). In: Aromataris E, Lockwood C, Porritt K, Pilla B, Jordan Z (Hrsg.). JBI Manual for Evidence Synthesis. JBI, 2024.",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355860482",
+      "license": "© JBI",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "entreq",
+      "citation": "Tong A, Flemming K, McInnes E, Oliver S, Craig J. Enhancing transparency in reporting the synthesis of qualitative research: ENTREQ. BMC Med Res Methodol 2012;12:181.",
+      "url": "https://doi.org/10.1186/1471-2288-12-181",
+      "license": "CC BY 2.0",
+      "accessed": "2026-12-09"
+    }
+  ],
+  "entries": [
+    {
+      "id": "definition",
+      "title": "Was eine qualitative Evidenzsynthese ist",
+      "source": "jbi",
+      "section": "Kapitel 3",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355860482",
+      "text": [
+        "Ein systematischer Review qualitativer Evidenz bündelt Befunde qualitativer Studien zu Erfahrungen, Sichtweisen und Bedeutungen. JBI verwendet dafür die Meta-Aggregation: Befunde werden zu Kategorien und diese zu synthetisierten Befunden zusammengeführt, die Handlungsempfehlungen tragen können."
+      ],
+      "points": [],
+      "stations": [],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Frage nach PICo und Kriterien",
+      "source": "jbi",
+      "section": "3.3.7 und 3.3.8",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863895732",
+      "text": [
+        "Die Frage nennt Population, Phänomen von Interesse und Kontext (PICo). Die Kriterien folgen diesen Elementen, ohne sich zu wiederholen, und nennen die Arten der Studien: qualitative Ansätze wie Phänomenologie, Grounded Theory oder Ethnografie, Mixed-Methods-Studien nur mit trennbarem qualitativen Teil, dazu Datenquellen, Veröffentlichungsstatus, Sprache und Zeitraum mit Begründung."
+      ],
+      "points": [],
+      "stations": [
+        "protocol"
+      ],
+      "areas": [
+        "criteria",
+        "members",
+        "registration"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Suche",
+      "source": "jbi",
+      "section": "3.3.9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863895769",
+      "text": [
+        "Die Suche ist umfassend und folgt den drei Schritten von JBI. Begriffe für qualitative Methoden und für Erfahrungen und Sichtweisen gehören in die Suchstrings; Zitationssuche vorwärts und rückwärts und Handsuche ergänzen sie. Grenzen bei Datum und Sprache nur mit Begründung."
+      ],
+      "points": [],
+      "stations": [
+        "search",
+        "citation_search"
+      ],
+      "areas": [
+        "search",
+        "imports"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "Auswahl",
+      "source": "jbi",
+      "section": "3.3.10",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863928560",
+      "text": [
+        "Dubletten werden entfernt. Titel und Abstracts und danach die Volltexte prüfen je zwei Personen unabhängig; Abweichungen klärt eine dritte Person. Für beide Schritte empfiehlt JBI einen Pilot.",
+        "Passt eine Studie nur zum Teil, wird festgehalten, ob der passende Teil trennbar ist und wie entschieden wurde."
+      ],
+      "points": [],
+      "stations": [
+        "pilot_title_abstract",
+        "title_abstract",
+        "fulltext_retrieval",
+        "fulltext",
+        "bundling"
+      ],
+      "areas": [
+        "fulltext",
+        "sources"
+      ]
+    },
+    {
+      "id": "appraisal",
+      "title": "Kritische Bewertung",
+      "source": "jbi",
+      "section": "3.3.11",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863928570",
+      "text": [
+        "Nach einer Erprobung bewerten zwei Personen jede Studie unabhängig mit der JBI-Checkliste für qualitative Forschung: zehn Fragen, beantwortet mit ja, nein oder unklar. Sie betreffen die Stimmigkeit von Philosophie, Methodologie, Erhebung, Auswertung und Deutung, die Rolle der Forschenden, die Stimmen der Teilnehmenden, die Ethik und ob die Schlüsse aus den Daten folgen.",
+        "Ob eine Studie wegen ihrer Bewertung ausgeschlossen wird, entscheidet das Team nach Regeln, die vorab im Protokoll stehen."
+      ],
+      "points": [],
+      "stations": [
+        "appraisal"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "extraction",
+      "title": "Befunde extrahieren",
+      "source": "jbi",
+      "section": "3.3.12",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863928582",
+      "text": [
+        "Zuerst die Merkmale der Studie: Population, Phänomen, Kontext, Methodologie, Methoden, Setting und kultureller Hintergrund. Dann die Befunde: die Deutung der Autorinnen und Autoren, jeweils mit einer Illustration aus der Studie, etwa einem Zitat von Teilnehmenden. Die Ebene, Thema oder Unterthema, legt das Team fest.",
+        "Jeder Befund bekommt eine Glaubwürdigkeit: eindeutig, wenn die Illustration ihn klar und reich stützt; glaubwürdig, wenn sie ihn stützt, aber knapp oder weniger eindeutig ist; nicht gestützt, wenn die Daten ihn nicht tragen. Mindestens zwei Personen extrahieren unabhängig nach einer Erprobung."
+      ],
+      "points": [
+        "Im Formular ist das der Feldtyp „Befund“: Text, Belegzitat, Seite und Glaubwürdigkeit."
+      ],
+      "stations": [
+        "extraction_pilot",
+        "extraction"
+      ],
+      "areas": [
+        "forms"
+      ]
+    },
+    {
+      "id": "synthesis",
+      "title": "Meta-Aggregation und ConQual",
+      "source": "jbi",
+      "section": "3.3.13 und 3.3.15",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863895800",
+      "text": [
+        "Eine Kategorie fasst mindestens zwei ähnliche Befunde zusammen; ihre Beschreibung braucht die Zustimmung des Teams. Ein synthetisierter Befund fasst mehrere Kategorien zusammen. Abweichende Befunde werden erklärt, nicht hineingezwungen. Nicht gestützte Befunde gehen nicht in die Synthese ein und werden gesondert aufgeführt.",
+        "Das Vertrauen in jeden synthetisierten Befund bewertet JBI mit ConQual aus Verlässlichkeit und Glaubwürdigkeit. Die App liefert dafür die Liste aller Befunde mit Glaubwürdigkeit; Kategorien und ConQual erarbeitet das Team."
+      ],
+      "points": [],
+      "stations": [
+        "extraction",
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Bericht nach ENTREQ",
+      "source": "entreq",
+      "section": "",
+      "url": "https://doi.org/10.1186/1471-2288-12-181",
+      "text": [
+        "ENTREQ ist die Berichtsleitlinie für Synthesen qualitativer Forschung mit 21 Punkten in fünf Bereichen: Einleitung, Methoden und Methodologie, Suche und Auswahl, Bewertung und Synthese der Befunde.",
+        "Die Checkliste im Bericht zeigt, was die App schon belegt."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    }
+  ]
+}

@@ -58,6 +58,22 @@ function reportExtras(jbi: boolean) {
     table: jbi ? { n_sources: 3, n_charted: 2, n_fields: 6, n_sections: 1 } : { n_sources: 0, n_charted: 0, n_fields: 0, n_sections: 0 },
     appraisal_svg: null,
     appraisal_domains_svg: null,
+    // Vorschau: Überschneidung dreier Reviews und einige Befunde, damit beide Gruppen sichtbar sind.
+    overlap: {
+      reviews: ["Meier 2021", "Ahmed 2022", "Liu 2023"],
+      review_ids: ["a", "b", "c"],
+      studies: ["Berg 2015", "Costa 2017", "Diaz 2019", "Evans 2020"],
+      matrix: [[true, true, false], [true, false, true], [false, true, true], [true, false, false]],
+      n_mentions: 7,
+      cca: 0.375,
+      pairs: [
+        { a: 0, b: 1, shared: 1, union: 4, cca: 0.25 },
+        { a: 0, b: 2, shared: 1, union: 4, cca: 0.25 },
+        { a: 1, b: 2, shared: 1, union: 3, cca: 1 / 3 },
+      ],
+    },
+    overlap_svg: null,
+    findings: { n_sources: 3, n_findings: 12, by_level: [5, 6, 1], unrated: 0 },
     ai_evaluation: {
       screening: [{
         station: "title_abstract", label: "Titel/Abstract", model: "llama3", n_suggestions: 42, n_open: 4, n_unrated: 2,

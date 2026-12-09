@@ -46,9 +46,11 @@ const FORM_CHECKS: [&str; 4] = ["form_confirmed", "all_extracted", "no_open_diff
 const BUILT_TOOLS: [&str; 6] = ["protocol", "search", "import", "fulltext", "citation", "bundling"];
 pub const WORKFLOW_TYPES: [&str; 3] = ["WorkflowVersionPublished", "GateEvaluated", "GateOverridden"];
 
-const BUILTIN: [&str; 5] = [
+const BUILTIN: [&str; 7] = [
     include_str!("../templates/jbi_scoping.json"),
     include_str!("../templates/systematic_review.json"),
+    include_str!("../templates/umbrella_review.json"),
+    include_str!("../templates/qualitative_review.json"),
     include_str!("../templates/rapid_review.json"),
     include_str!("../templates/state_of_the_art.json"),
     include_str!("../templates/free.json"),
@@ -1221,7 +1223,15 @@ mod tests {
         let templates = builtin_templates();
         assert_eq!(
             templates.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(),
-            ["jbi_scoping", "systematic_review", "rapid_review", "state_of_the_art", "free"]
+            [
+                "jbi_scoping",
+                "systematic_review",
+                "umbrella_review",
+                "qualitative_review",
+                "rapid_review",
+                "state_of_the_art",
+                "free"
+            ]
         );
         let jbi = &templates[0];
         assert_eq!(jbi.stations.len(), 12);
@@ -1239,14 +1249,21 @@ mod tests {
         );
         assert_eq!(systematic.station("appraisal").unwrap().form.as_deref(), Some("appraisal"));
         assert_eq!(systematic.report.get("checklist").and_then(Value::as_str), Some("PRISMA 2020"));
-        let rapid = &templates[2];
+        // Umbrella und qualitative Synthese nach JBI: Primärstudien je Review, Befunde mit Belegzitat.
+        let umbrella = &templates[2];
+        assert_eq!(umbrella.report.get("checklist").and_then(Value::as_str), Some("PRIOR"));
+        assert!(umbrella.forms[0].fields.iter().any(|f| f.overlap && f.repeat));
+        let qualitative = &templates[3];
+        assert_eq!(qualitative.report.get("checklist").and_then(Value::as_str), Some("ENTREQ"));
+        assert!(qualitative.forms[0].fields.iter().any(|f| f.kind == "finding" && f.repeat));
+        let rapid = &templates[4];
         assert_eq!(rapid.rules.decision_rule.value, "single_verified");
         let pilot = rapid.station("pilot_title_abstract").unwrap();
         let rules = rapid.rules_for(pilot);
         assert_eq!((rules.decision_rule.value.as_str(), rules.decision_rule.editable), ("unanimous", false));
         assert_eq!((rules.min_reviewers.value, rules.blind.value, pilot.gate[0].metric()), (2, true, "cohen"));
         assert_eq!(pilot.gate[0].requirement(), "Cohens Kappa mindestens 0,80");
-        for free in &templates[3..] {
+        for free in &templates[5..] {
             assert!(free.stations.iter().all(|s| s.gate.is_empty()), "{} sperrt nichts", free.key);
             assert_eq!(free.rules.min_reviewers.value, 1);
         }

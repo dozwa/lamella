@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 15] = [
+pub const REPORT_FILES: [(&str, &str); 18] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -47,6 +47,9 @@ pub const REPORT_FILES: [(&str, &str); 15] = [
     ("appraisal_traffic", "bewertung-ampel.svg"),
     ("appraisal_domains", "bewertung-domaenen.svg"),
     ("ai_evaluation", "ki-auswertung.csv"),
+    ("overlap", "ueberschneidung.csv"),
+    ("overlap_matrix", "ueberschneidung.svg"),
+    ("findings", "befunde.csv"),
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -251,6 +254,11 @@ pub struct Report {
     pub appraisal_domains_svg: Option<String>,
     /// KI-Vorschläge gemessen an den Entscheidungen der Menschen; leer ohne Vorschläge.
     pub ai_evaluation: crate::ai_eval::AiEvaluation,
+    /// Überschneidung der Primärstudien (Umbrella Review); fehlt ohne Abschnitt mit Primärstudien.
+    pub overlap: Option<crate::synthesis::Overlap>,
+    pub overlap_svg: Option<String>,
+    /// Befunde mit Glaubwürdigkeit (qualitative Evidenzsynthese); fehlt ohne Feld vom Typ Befund.
+    pub findings: Option<crate::synthesis::FindingCounts>,
 }
 
 /// Umfang der Tabelle der eingeschlossenen Quellen.
@@ -334,6 +342,51 @@ struct TableRow<'a> {
 /// Herkunft außerhalb von Datenbanken und Registern.
 fn is_other(origin: &str) -> bool {
     matches!(origin, "citation" | "other")
+}
+
+/// Überschneidung der Primärstudien und Befunde als Absätze des Methodentexts.
+fn synthesis_text(view: Option<&crate::forms::FormStageView>, sources: &str) -> String {
+    let Some(view) = view else { return String::new() };
+    let mut out = String::new();
+    if let Some(o) = crate::synthesis::overlap(view).filter(|o| o.reviews.len() >= 2) {
+        out.push_str(&tr!(
+            "\nÜberschneidung der Primärstudien: Die {} abgeglichenen {} schlossen zusammen {} verschiedene Primärstudien ein ({} Nennungen). ",
+            o.reviews.len(),
+            sources,
+            o.studies.len(),
+            o.n_mentions
+        ));
+        match o.cca {
+            Some(value) => out.push_str(&tr!(
+                "Die korrigierte überdeckte Fläche (CCA) betrug {}, eine {} Überschneidung nach Pieper et al. (2014). Die Matrix steht in {}, die CCA je Paar in {}.\n",
+                percent(decimal(100.0 * value, 1)),
+                match crate::synthesis::cca_level(value) {
+                    "slight" => tr!("leichte"),
+                    "moderate" => tr!("mäßige"),
+                    "high" => tr!("hohe"),
+                    _ => tr!("sehr hohe"),
+                },
+                i18n::text("ueberschneidung.csv"),
+                i18n::text("ueberschneidung.svg")
+            )),
+            None => out.push_str(&tr!("Eine CCA ist erst mit mindestens zwei Reviews mit Primärstudien bestimmbar.\n")),
+        }
+    }
+    if let Some(rows) = crate::synthesis::findings(view).filter(|r| !r.is_empty()) {
+        let c = crate::synthesis::finding_counts(&rows);
+        out.push_str(&tr!(
+            "\nBefunde: Aus {} {} wurden {} Befunde mit Belegzitat extrahiert und abgeglichen. Glaubwürdigkeit nach JBI: eindeutig {}, glaubwürdig {}, nicht gestützt {}, ohne Angabe {}. Nicht gestützte Befunde gehen nach JBI nicht in die Meta-Aggregation ein; die Liste aller Befunde steht in {}.\n",
+            c.n_sources,
+            sources,
+            c.n_findings,
+            c.by_level[0],
+            c.by_level[1],
+            c.by_level[2],
+            c.unrated,
+            i18n::text("befunde.csv")
+        ));
+    }
+    out
 }
 
 /// KI-Vorschläge aller Stationen gemessen an den Entscheidungen der Menschen (`ai_eval`).
@@ -657,6 +710,9 @@ impl Review {
             n_sections: crate::forms::sections(&fields).len() as i64,
         };
         let checklist = self.checklist(&data, &charting, &protocol, &table, n_limitations)?;
+        let view = self.main_form_view(&charting);
+        let overlap = view.as_ref().and_then(crate::synthesis::overlap);
+        let findings = view.as_ref().and_then(crate::synthesis::findings);
         Ok(Report {
             problems: data.flow.check(),
             svg: diagram_svg(&data.flow),
@@ -670,7 +726,17 @@ impl Review {
             appraisal_svg: self.appraisal_file(&data, "appraisal_traffic").ok(),
             appraisal_domains_svg: self.appraisal_file(&data, "appraisal_domains").ok(),
             ai_evaluation: ai_evaluation(&data, &charting),
+            overlap_svg: overlap.as_ref().filter(|o| o.reviews.len() >= 2).map(|o| o.svg()),
+            overlap,
+            findings: findings.as_deref().map(crate::synthesis::finding_counts),
         })
+    }
+
+    /// Ansicht der Formular-Station, aus der Tabelle, Überschneidung und Befunde stammen, über alle Runden;
+    /// `None` ohne solche Station oder solange sie verblindet ist.
+    fn main_form_view(&self, charting: &[ChartStation]) -> Option<crate::forms::FormStageView> {
+        let stage = main_charting(charting)?.stages.last()?.0.config.id;
+        self.form_stage_in(&stage, true).ok().filter(|v| !v.stage.blind_active)
     }
 
     /// Urteile aller Bewertungsstationen ohne Pilot, je Formular zusammengefasst (späteste Runde je Quelle).
@@ -742,6 +808,7 @@ impl Review {
     ) -> Result<Option<Checklist>> {
         let forms = self.form_defs()?;
         let fields = || forms.list.iter().flat_map(|f| f.current().fields.iter());
+        let view = self.main_form_view(charting);
         let have = Evidence {
             registered: protocol.registration.is_some(),
             criteria_version: Criteria::from_payload(self.state()?.criteria.as_ref()).version,
@@ -761,6 +828,9 @@ impl Review {
             n_charted: table.n_charted,
             has_choice_fields: fields().any(|f| matches!(f.kind.as_str(), "choice" | "multi_choice")),
             n_limitations,
+            overlap_planned: fields().any(|f| f.overlap),
+            overlap_ready: view.as_ref().and_then(crate::synthesis::overlap).is_some_and(|o| o.reviews.len() >= 2),
+            n_findings: view.as_ref().and_then(crate::synthesis::findings).map_or(0, |r| r.len() as i64),
         };
         Ok(protocol::checklist(&data.workflow, &have))
     }
@@ -826,6 +896,25 @@ impl Review {
             "table" => self.table_csv(&data, &self.charting(&data))?,
             "deviations" => deviations_markdown(&self.protocol()?),
             "appraisal" | "appraisal_traffic" | "appraisal_domains" => self.appraisal_file(&data, kind)?,
+            "overlap" | "overlap_matrix" => {
+                let charting = self.charting(&data);
+                let overlap = self.main_form_view(&charting).as_ref().and_then(crate::synthesis::overlap);
+                let overlap = overlap.filter(|o| o.reviews.len() >= 2).ok_or_else(|| {
+                    invalid(tr!("Es gibt noch keine Überschneidung: Dafür braucht es mindestens zwei abgeglichene Reviews mit Primärstudien."))
+                })?;
+                match kind {
+                    "overlap" => overlap.csv(),
+                    _ => overlap.svg(),
+                }
+            }
+            "findings" => {
+                let charting = self.charting(&data);
+                let rows = self.main_form_view(&charting).as_ref().and_then(crate::synthesis::findings);
+                let rows = rows
+                    .filter(|r| !r.is_empty())
+                    .ok_or_else(|| invalid(tr!("Es gibt noch keine abgeglichenen Befunde.")))?;
+                crate::synthesis::findings_csv(&rows)
+            }
             "ai_evaluation" => {
                 let evaluation = ai_evaluation(&data, &self.charting(&data));
                 if evaluation.is_empty() {
@@ -836,7 +925,7 @@ impl Review {
             // Langformat der wiederholbaren Abschnitte aus derselben Station wie die Tabelle der Quellen.
             "groups" => {
                 let charting = self.charting(&data);
-                let main = charting.iter().rev().find(|c| !is_sample(c.station) && !is_appraisal(c.station));
+                let main = main_charting(&charting);
                 let stage = main.and_then(|c| c.stages.last()).map(|(stage, _)| stage.config.id);
                 let stage = stage.ok_or_else(|| invalid(tr!("Es gibt noch keine Formular-Stufe.")))?;
                 // Ohne wiederholbaren Abschnitt oder solange die Stufe verblindet ist, gibt es die Datei nicht.
@@ -1138,6 +1227,9 @@ impl Review {
             }
             let stages: Vec<&StageState> = chart.stages.iter().map(|(stage, _)| *stage).collect();
             out.push_str(&subsets_text(&stages, &flow.sources_term));
+            if main_charting(charting).is_some_and(|m| m.station.key == chart.station.key) {
+                out.push_str(&synthesis_text(self.main_form_view(charting).as_ref(), &flow.sources_term));
+            }
         }
 
         let changes = protocol.deviations.iter().filter(|d| d.kind != "gate").map(|d| {
@@ -1823,8 +1915,13 @@ fn extraction_ai_text(data: &Data, label: &str, chart: &ChartStation, limitation
 
 /// Felder und Zeilen der Tabelle der eingeschlossenen Quellen. Die Werte kommen aus der letzten
 /// Formular-Station, die alle Quellen bearbeitet; für eine Quelle gilt ihre späteste Runde.
+/// Die Formular-Station der Tabelle: die letzte, die keine Stichprobe und keine Bewertung ist.
+fn main_charting<'a, 'b>(charting: &'b [ChartStation<'a>]) -> Option<&'b ChartStation<'a>> {
+    charting.iter().rev().find(|c| !is_sample(c.station) && !is_appraisal(c.station))
+}
+
 fn table_rows<'a>(data: &'a Data, charting: &[ChartStation]) -> (Vec<Field>, Vec<TableRow<'a>>) {
-    let main = charting.iter().rev().find(|c| !is_sample(c.station) && !is_appraisal(c.station));
+    let main = main_charting(charting);
     let fields = main.and_then(|c| c.stages.last()).map(|(_, s)| s.columns.clone()).unwrap_or_default();
     let mut found: BTreeMap<Uuid, (&'static str, Vec<String>)> = BTreeMap::new();
     for (_, summary) in main.into_iter().flat_map(|c| &c.stages) {

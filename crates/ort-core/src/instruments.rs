@@ -1,17 +1,20 @@
 //! Mitgelieferte Instrumente der Bewertung (Verzerrungsrisiko, kritische Bewertung). Sie sind nur
 //! Gerüste: Domänen, Urteilsstufen und kurze eigene Hinweise, dazu Quelle und Adresse des Originals.
 //! Signalfragen und Entscheidungsregeln der Originale gibt die App nicht wieder (Lizenzen: RoB 2 und
-//! ROBINS-I CC BY-NC-ND 4.0, JBI-Checklisten nur für die Forschung freigegeben). Die Texte stehen
+//! ROBINS-I CC BY-NC-ND 4.0, AMSTAR 2 CC BY-NC 4.0, JBI-Checklisten nur für die Forschung freigegeben). Die Texte stehen
 //! deutsch in den Dateien und werden wie die Vorlagen über den Katalog übersetzt.
 
 use crate::forms::Starter;
 
 /// Schlüssel und Inhalt, in der Reihenfolge des Angebots.
-const BUILTIN: [(&str, &str); 4] = [
+const BUILTIN: [(&str, &str); 7] = [
     ("general", include_str!("../instruments/general.json")),
     ("rob2", include_str!("../instruments/rob2.json")),
     ("robins_i", include_str!("../instruments/robins_i.json")),
     ("jbi_checklist", include_str!("../instruments/jbi_checklist.json")),
+    ("amstar2", include_str!("../instruments/amstar2.json")),
+    ("robis", include_str!("../instruments/robis.json")),
+    ("jbi_qualitative", include_str!("../instruments/jbi_qualitative.json")),
 ];
 
 /// Alle mitgelieferten Instrumente, deutsch wie in den Dateien.

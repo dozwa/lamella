@@ -6,7 +6,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 
 import { AiEvaluation, api, canManage, Checklist, errorText, Estimate, FlowLevel, Protocol, Rate, Report, ReportFileKind, ReviewDetail, term } from "./api";
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
-import { formatDate, formatNumber, formatPercent, Key, outputLanguage, t, tIn, tn } from "./i18n";
+import { capital, formatDate, formatNumber, formatPercent, Key, outputLanguage, t, tIn, tn } from "./i18n";
 import { today } from "./Search";
 import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat } from "./ui";
 import { PublicationDialog } from "./Publication";
@@ -29,7 +29,19 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   appraisal_traffic: { name: "bewertung-ampel.svg", type: "SVG", extension: "svg" },
   appraisal_domains: { name: "bewertung-domaenen.svg", type: "SVG", extension: "svg" },
   ai_evaluation: { name: "ki-auswertung.csv", type: "CSV", extension: "csv" },
+  overlap: { name: "ueberschneidung.csv", type: "CSV", extension: "csv" },
+  overlap_matrix: { name: "ueberschneidung.svg", type: "SVG", extension: "svg" },
+  findings: { name: "befunde.csv", type: "CSV", extension: "csv" },
 };
+
+/** Stufe der Überschneidung nach Pieper et al. (2014), aus der CCA (0–1). */
+function ccaLevel(cca: number): string {
+  const percent = 100 * cca;
+  if (percent <= 5) return t("leicht");
+  if (percent <= 10) return t("mäßig");
+  if (percent <= 15) return t("hoch");
+  return t("sehr hoch");
+}
 
 const DEVIATION_LABEL: Record<string, string> = {
   criteria: t("Kriterien"),
@@ -362,9 +374,10 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
   }
 
   /** Speichert eine Grafik des Berichts als PNG, gezeichnet aus dem SVG des Kerns. */
-  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" = "diagram") {
+  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" | "overlap_matrix" = "diagram") {
     if (!report) return;
-    const svg = kind === "diagram" ? report.svg : kind === "appraisal_traffic" ? report.appraisal_svg : report.appraisal_domains_svg;
+    const svgs = { diagram: report.svg, appraisal_traffic: report.appraisal_svg, appraisal_domains: report.appraisal_domains_svg, overlap_matrix: report.overlap_svg };
+    const svg = svgs[kind];
     if (!svg) return;
     const name = tIn(lang, FILES[kind].name).replace(/\.svg$/, ".png");
     const path = await save({ defaultPath: await inFolder("export", name, review.id), filters: [{ name: "PNG", extensions: ["png"] }] });
@@ -561,6 +574,67 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
               <span className="muted">{t("CSV, je Quelle, Eintrag und Domäne eine Zeile")}</span>
             </div>
             <button className="small" onClick={() => saveFile("appraisal")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
+          </div>
+        </Group>
+      )}
+
+      {report.overlap && (
+        <Group
+          title={t("Überschneidung der Primärstudien")}
+          footer={t("Aus den Primärstudien je abgeglichenem Review. CCA (corrected covered area) nach Pieper et al. 2014: bis 5 % leicht, bis 10 % mäßig, bis 15 % hoch, darüber sehr hoch. Dieselbe Studie zählt nur, wenn sie in allen Reviews gleich geschrieben ist.")}
+        >
+          <div className="report-stats">
+            <Stat label={capital(term(review.workflow.terms, "sources", t("Quellen")))} value={report.overlap.reviews.length} />
+            <Stat label={t("Primärstudien")} value={report.overlap.studies.length} />
+            <Stat label={t("Nennungen")} value={report.overlap.n_mentions} />
+            <Stat
+              label={t("CCA")}
+              value={report.overlap.cca === null ? "–" : formatPercent(100 * report.overlap.cca, 1)}
+              detail={report.overlap.cca === null ? t("ab zwei Reviews mit Primärstudien") : ccaLevel(report.overlap.cca)}
+            />
+          </div>
+          {report.overlap_svg && <div className="appraisal-plot" dangerouslySetInnerHTML={{ __html: report.overlap_svg }} />}
+          <div className="report-file">
+            <div>
+              <strong>{t("Zitationsmatrix")}</strong>
+              <span className="muted">{t("CSV, je Primärstudie eine Zeile, je Review eine Spalte")}</span>
+            </div>
+            <button className="small" disabled={report.overlap.reviews.length < 2} onClick={() => saveFile("overlap")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
+          </div>
+          {report.overlap_svg && (
+            <div className="report-file">
+              <div>
+                <strong>{t("CCA je Paar")}</strong>
+                <span className="muted">{t("Dreieck mit der Überschneidung jedes Paars von Reviews, mit Legende")}</span>
+              </div>
+              <span className="inline-actions">
+                <button className="small" onClick={() => saveFile("overlap_matrix")}><Icon name="download" size={13} /> SVG</button>
+                <button className="small" onClick={() => savePng("overlap_matrix")}><Icon name="download" size={13} /> PNG</button>
+              </span>
+            </div>
+          )}
+        </Group>
+      )}
+
+      {report.findings && (
+        <Group
+          title={t("Befunde")}
+          footer={t("Abgeglichene Befunde mit Belegzitat, Grundlage der Meta-Aggregation nach JBI. Nicht gestützte Befunde gehen nicht in die Synthese ein; Kategorien und ConQual erarbeitet das Team.")}
+        >
+          <div className="report-stats">
+            <Stat label={capital(term(review.workflow.terms, "sources", t("Quellen")))} value={report.findings.n_sources} />
+            <Stat label={t("Befunde")} value={report.findings.n_findings} />
+            <Stat label={t("eindeutig")} value={report.findings.by_level[0]} />
+            <Stat label={t("glaubwürdig")} value={report.findings.by_level[1]} />
+            <Stat label={t("nicht gestützt")} value={report.findings.by_level[2]} />
+            {report.findings.unrated > 0 && <Stat label={t("ohne Angabe")} value={report.findings.unrated} />}
+          </div>
+          <div className="report-file">
+            <div>
+              <strong>{t("Liste der Befunde")}</strong>
+              <span className="muted">{t("CSV, je Befund eine Zeile mit Quelle, Belegzitat, Seite und Glaubwürdigkeit (U, C, NS)")}</span>
+            </div>
+            <button className="small" disabled={report.findings.n_findings === 0} onClick={() => saveFile("findings")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
           </div>
         </Group>
       )}

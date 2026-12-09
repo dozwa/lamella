@@ -1,0 +1,236 @@
+{
+  "key": "jbi_qualitative",
+  "purpose": "appraisal",
+  "name": "JBI-Checkliste qualitative Forschung (Gerüst)",
+  "source": "Gerüst nach der JBI-Checkliste zur kritischen Bewertung qualitativer Forschung: zehn Fragen mit kurzem eigenem Thema, Antwortstufen und Gesamturteil. Den Wortlaut der Fragen gibt nur das Original wieder; die Checkliste ist für die Forschung freigegeben.",
+  "url": "https://jbi.global/critical-appraisal-tools",
+  "fields": [
+    {
+      "key": "q1",
+      "label": "Frage 1: Philosophie und Methodologie stimmig",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q2",
+      "label": "Frage 2: Methodologie und Fragestellung stimmig",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q3",
+      "label": "Frage 3: Methodologie und Datenerhebung stimmig",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q4",
+      "label": "Frage 4: Methodologie und Auswertung stimmig",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q5",
+      "label": "Frage 5: Methodologie und Deutung stimmig",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q6",
+      "label": "Frage 6: Standort der Forschenden benannt",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q7",
+      "label": "Frage 7: Einfluss der Forschenden benannt",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q8",
+      "label": "Frage 8: Stimmen der Teilnehmenden vertreten",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q9",
+      "label": "Frage 9: Ethik",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "q10",
+      "label": "Frage 10: Schlüsse folgen aus den Daten",
+      "description": "Die Frage steht im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Fragen",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Unklar",
+        "Nicht zutreffend"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Unklar",
+        "Nicht zutreffend"
+      ]
+    },
+    {
+      "key": "overall",
+      "label": "Gesamturteil",
+      "description": "Wie die Studie nach der Bewertung behandelt wird; Regeln dafür gehören vorab ins Protokoll.",
+      "type": "choice",
+      "required": true,
+      "group": "Gesamturteil",
+      "analysis": "",
+      "options": [
+        "Einschließen",
+        "Ausschließen",
+        "Weitere Angaben einholen"
+      ],
+      "judgement": "overall",
+      "unrated": [
+        "Weitere Angaben einholen"
+      ]
+    },
+    {
+      "key": "overall_note",
+      "label": "Anmerkungen",
+      "description": "",
+      "type": "text",
+      "required": false,
+      "group": "Gesamturteil",
+      "analysis": ""
+    }
+  ]
+}

@@ -9,6 +9,10 @@ import {
   api,
   canManage,
   canVote,
+  Credibility,
+  CREDIBILITY_LABEL,
+  FindingValue,
+  isFinding,
   EntryStatus,
   errorText,
   Extraction,
@@ -308,6 +312,80 @@ export function FormStagePage() {
 
 // ---------------------------------------------------------------- Eingabe
 
+/** Eingabe eines Befunds: Text, Belegzitat, Seite und Glaubwürdigkeit. Geschrieben wird beim Verlassen
+ *  eines Teils, die Glaubwürdigkeit sofort; ohne Befundtext ist der Wert leer. */
+function FindingInput({ id, value, disabled, onCommit, onFocus }: {
+  id: string;
+  value: FormValue;
+  disabled: boolean;
+  onCommit: (value: FormValue) => void;
+  onFocus?: () => void;
+}) {
+  const given: FindingValue = isFinding(value) ? value : { finding: "" };
+  const [draft, setDraft] = useState<FindingValue>(given);
+  useEffect(() => setDraft(isFinding(value) ? value : { finding: "" }), [value]);
+  const commit = (next: FindingValue) => {
+    const out: FindingValue = { finding: next.finding.trim() };
+    if (next.illustration?.trim()) out.illustration = next.illustration.trim();
+    if (next.page && next.page >= 1) out.page = Math.trunc(next.page);
+    if (next.credibility) out.credibility = next.credibility;
+    onCommit(out.finding ? out : null);
+  };
+  return (
+    <div className="finding-input">
+      <textarea
+        id={id}
+        rows={2}
+        placeholder={t("Befund in den Worten der Studie")}
+        value={draft.finding}
+        disabled={disabled}
+        onChange={(e) => setDraft({ ...draft, finding: e.target.value })}
+        onBlur={() => commit(draft)}
+      />
+      <textarea
+        id={`${id}-illustration`}
+        rows={2}
+        placeholder={t("Belegzitat (Illustration); eine Markierung im Volltext lässt sich übernehmen")}
+        value={draft.illustration ?? ""}
+        disabled={disabled}
+        onFocus={onFocus}
+        onChange={(e) => setDraft({ ...draft, illustration: e.target.value })}
+        onBlur={() => commit(draft)}
+      />
+      <div className="finding-meta">
+        <label>
+          {t("Seite")}{" "}
+          <input
+            className="narrow-input"
+            type="number"
+            min={1}
+            step={1}
+            value={draft.page ?? ""}
+            disabled={disabled}
+            onChange={(e) => setDraft({ ...draft, page: e.target.value === "" ? undefined : Number(e.target.value) })}
+            onBlur={() => commit(draft)}
+          />
+        </label>
+        <label>
+          {t("Glaubwürdigkeit")}{" "}
+          <select
+            value={draft.credibility ?? ""}
+            disabled={disabled || !draft.finding.trim()}
+            onChange={(e) => {
+              const next = { ...draft, credibility: (e.target.value || undefined) as Credibility | undefined };
+              setDraft(next);
+              commit(next);
+            }}
+          >
+            <option value="">–</option>
+            {(Object.keys(CREDIBILITY_LABEL) as Credibility[]).map((c) => <option key={c} value={c}>{CREDIBILITY_LABEL[c]}</option>)}
+          </select>
+        </label>
+      </div>
+    </div>
+  );
+}
+
 /** Eingabe eines Feldes. Geschrieben wird beim Verlassen des Feldes, bei Auswahlen sofort. */
 function FieldInput({ field, value, disabled, onCommit, onFocus, place }: {
   field: FormField;
@@ -363,6 +441,8 @@ function FieldInput({ field, value, disabled, onCommit, onFocus, place }: {
           onBlur={() => onCommit(text.trim() === "" ? null : Math.trunc(Number(text)))}
         />
       );
+    case "finding":
+      return <FindingInput id={id} value={value} disabled={disabled} onCommit={onCommit} onFocus={onFocus} />;
     case "decimal":
       return <input id={id} className="narrow-input" inputMode="decimal" placeholder={t("z. B. 12,5")} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={() => onCommit(text.trim() || null)} />;
     default:
@@ -572,10 +652,21 @@ export function FormEntryPage() {
     const index = mode === "extract" ? Number(n ?? 0) : 0;
     const field = entry?.form.fields.find((f) => f.key === key);
     if (!field || !mark.text || !active) return;
-    // Was im Feld steht, auch wenn es noch nicht gespeichert ist.
-    const box = document.getElementById(`field-${active}`) as HTMLTextAreaElement | null;
-    const before = (box?.value ?? showValue(values[active] ?? null)).trim();
-    const value = before ? `${before}\n${mark.text}` : mark.text;
+    let value: FormValue;
+    if (field.type === "finding") {
+      // Beim Befund geht die Markierung ins Belegzitat, mit ihrer Seite; der Befundtext bleibt.
+      const own = values[active];
+      const text = (document.getElementById(`field-${active}`) as HTMLTextAreaElement | null)?.value.trim() ?? "";
+      const given: FindingValue = isFinding(own) ? own : { finding: "" };
+      const finding = text || given.finding || mark.text;
+      const illustration = given.illustration ? `${given.illustration}\n${mark.text}` : mark.text;
+      value = { ...given, finding, illustration, page: given.page ?? mark.page };
+    } else {
+      // Was im Feld steht, auch wenn es noch nicht gespeichert ist.
+      const box = document.getElementById(`field-${active}`) as HTMLTextAreaElement | null;
+      const before = (box?.value ?? showValue(values[active] ?? null)).trim();
+      value = before ? `${before}\n${mark.text}` : mark.text;
+    }
     // Beim Prüfen ist der Platz eine Bezeichnung (`feld#Bezeichnung`), kein Index.
     if (mode === "verify") await resolve(field, value, n ?? null);
     else await commit(field, value, { page: mark.page, highlight: mark.id }, index);
@@ -703,7 +794,7 @@ export function FormEntryPage() {
           value={shown}
           disabled={mode !== "extract"}
           onCommit={(value) => void commit(field, value, undefined, index)}
-          onFocus={field.type === "text" || field.type === "quote" ? () => setActive(place) : undefined}
+          onFocus={field.type === "text" || field.type === "quote" || field.type === "finding" ? () => setActive(place) : undefined}
         />
         {active === place && takeTarget && (marks?.items.length ?? 0) > 0 && reading !== "abstract" && (
           <p className="muted small-text">{t("Markierungen im Volltext lassen sich in dieses Feld übernehmen.")}</p>

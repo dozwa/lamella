@@ -140,6 +140,12 @@ pub struct Evidence {
     pub n_appraised: i64,
     /// Limitationen und Abweichungen im Methodentext.
     pub n_limitations: i64,
+    /// Ein Formular nennt je Review seine Primärstudien (Umbrella Review).
+    pub overlap_planned: bool,
+    /// Die Überschneidung ist bestimmt: mindestens zwei abgeglichene Reviews.
+    pub overlap_ready: bool,
+    /// Abgeglichene Befunde mit Belegzitat (qualitative Evidenzsynthese).
+    pub n_findings: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -224,11 +230,79 @@ const PRISMA_2020_ITEMS: [(i64, &str, &str); 27] = [
     (27, "Weitere Angaben", "Verfügbarkeit von Daten, Code und Material"),
 ];
 
+pub const PRIOR: &str = "PRIOR";
+
+/// Punkte von PRIOR, der Berichtsleitlinie für Übersichten von Reviews, in eigenen Worten (Gates et al.
+/// 2022, BMJ 378:e070849), Unterpunkte im Thema zusammengefasst.
+const PRIOR_ITEMS: [(i64, &str, &str); 27] = [
+    (1, "Titel", "Bericht als Übersicht von Reviews kennzeichnen"),
+    (2, "Zusammenfassung", "Strukturierte Zusammenfassung"),
+    (3, "Einleitung", "Begründung vor dem Stand des Wissens"),
+    (4, "Einleitung", "Ziele und Fragestellung"),
+    (5, "Methoden", "Einschlusskriterien und verwendete Definition eines systematischen Reviews"),
+    (6, "Methoden", "Informationsquellen mit Tag der letzten Suche"),
+    (7, "Methoden", "Vollständige Suchstrategien"),
+    (8, "Methoden", "Auswahl der Reviews und Umgang mit sich überschneidenden Fragestellungen"),
+    (9, "Methoden", "Datenerhebung, Überschneidung der Primärstudien und abweichende Angaben"),
+    (10, "Methoden", "Erhobene Endpunkte und weitere Angaben"),
+    (11, "Methoden", "Bewertung der Reviews und ihrer Primärstudien"),
+    (12, "Methoden", "Methoden der Synthese"),
+    (13, "Methoden", "Verzerrung durch fehlende Ergebnisse"),
+    (14, "Methoden", "Bewertung des Vertrauens in die Evidenz"),
+    (15, "Ergebnisse", "Auswahl mit Zahlen, Flussdiagramm und knapp ausgeschlossenen Reviews"),
+    (16, "Ergebnisse", "Merkmale der Reviews"),
+    (17, "Ergebnisse", "Ausmaß der Überschneidung der Primärstudien"),
+    (18, "Ergebnisse", "Verzerrungsrisiko der Reviews und ihrer Primärstudien"),
+    (19, "Ergebnisse", "Zusammenfassung der Evidenz je Endpunkt"),
+    (20, "Ergebnisse", "Verzerrung durch fehlende Ergebnisse"),
+    (21, "Ergebnisse", "Vertrauen in die Evidenz"),
+    (22, "Diskussion", "Diskussion mit Abweichungen, Limitationen und Folgerungen"),
+    (23, "Weitere Angaben", "Registrierung, Protokoll und Änderungen"),
+    (24, "Weitere Angaben", "Finanzierung und Unterstützung"),
+    (25, "Weitere Angaben", "Interessenkonflikte"),
+    (26, "Weitere Angaben", "Kontakt und Beiträge der Autorinnen und Autoren"),
+    (27, "Weitere Angaben", "Verfügbarkeit von Daten, Formularen und Code"),
+];
+
+pub const ENTREQ: &str = "ENTREQ";
+
+/// Punkte von ENTREQ, der Berichtsleitlinie für Synthesen qualitativer Forschung, in eigenen Worten (Tong
+/// et al. 2012, BMC Med Res Methodol 12:181).
+const ENTREQ_ITEMS: [(i64, &str, &str); 21] = [
+    (1, "Einleitung", "Ziel und Fragestellung"),
+    (2, "Methoden und Methodologie", "Methode der Synthese mit Begründung"),
+    (3, "Methoden und Methodologie", "Vorgehen bei der Suche, vorab geplant oder schrittweise"),
+    (4, "Methoden und Methodologie", "Ein- und Ausschlusskriterien"),
+    (5, "Suche und Auswahl", "Informationsquellen mit Tag der Suche"),
+    (6, "Suche und Auswahl", "Suchstrategie mit Begriffen und Grenzen"),
+    (7, "Suche und Auswahl", "Vorgehen bei der Auswahl und Zahl der Personen"),
+    (8, "Suche und Auswahl", "Merkmale der eingeschlossenen Studien"),
+    (9, "Suche und Auswahl", "Ergebnis der Auswahl mit Zahlen und Gründen"),
+    (10, "Bewertung", "Begründung der Bewertung"),
+    (11, "Bewertung", "Verwendetes Instrument"),
+    (12, "Bewertung", "Ablauf der Bewertung"),
+    (13, "Bewertung", "Ergebnis der Bewertung und Folgen für den Einschluss"),
+    (14, "Synthese", "Welche Teile der Studien extrahiert wurden und wie"),
+    (15, "Synthese", "Verwendete Software"),
+    (16, "Synthese", "Zahl der Personen bei Kodierung und Analyse"),
+    (17, "Synthese", "Vorgehen bei der Kodierung"),
+    (18, "Synthese", "Vergleich innerhalb und zwischen den Studien"),
+    (19, "Synthese", "Ableitung der Themen, induktiv oder deduktiv"),
+    (20, "Synthese", "Zitate aus den Studien als Belege"),
+    (21, "Synthese", "Ergebnis der Synthese über die einzelnen Studien hinaus"),
+];
+
 /// Checkliste mit Stand je Punkt. `None`, wenn die Vorlage keine Checkliste nennt, die die App kennt.
 pub fn checklist(workflow: &Workflow, have: &Evidence) -> Option<Checklist> {
     let name = workflow.template.report.get("checklist").and_then(Value::as_str)?;
     if name == PRISMA_2020 {
         return Some(prisma_2020(workflow, have));
+    }
+    if name == PRIOR {
+        return Some(prior(workflow, have));
+    }
+    if name == ENTREQ {
+        return Some(entreq(workflow, have));
     }
     if name != PRISMA_SCR {
         return None;
@@ -411,6 +485,168 @@ fn prisma_2020(workflow: &Workflow, have: &Evidence) -> Checklist {
     Checklist { name: PRISMA_2020.to_string(), items }
 }
 
+/// Stand von PRIOR. Synthese, Verzerrung durch fehlende Ergebnisse und Vertrauen in die Evidenz bleiben
+/// beim Team; die Überschneidung der Primärstudien rechnet die App.
+fn prior(workflow: &Workflow, have: &Evidence) -> Checklist {
+    let extraction = i18n::text(workflow.template.term("extraction"));
+    let sources = i18n::text(workflow.template.term("sources"));
+    let state = |ready: bool, found: String, missing: String| match ready {
+        true => ("ready", found),
+        false => ("open", missing),
+    };
+    let own = |hint: String| ("manual", hint);
+    let items = PRIOR_ITEMS
+        .iter()
+        .map(|(number, section, topic)| {
+            let (status, material) = match number {
+                4 => own(tr!("Schreibt ihr selbst. Die Elemente der Fragestellung stehen in den Kriterien.")),
+                5 => state(
+                    have.criteria_version > 0,
+                    tr!("Reiter „Kriterien“, Version {}. Wie ihr einen systematischen Review abgrenzt, schreibt ihr selbst.", have.criteria_version),
+                    tr!("Kriterien veröffentlichen."),
+                ),
+                6 => state(
+                    have.n_searches > 0,
+                    tr!("Suchanhang: Quellen und Tag der Suche."),
+                    tr!("Suchen im Reiter „Suche“ festhalten."),
+                ),
+                7 => state(
+                    have.n_searches > 0,
+                    tr!("Suchanhang: Suchstring, Grenzen und Treffer je Quelle."),
+                    tr!("Suchen im Reiter „Suche“ festhalten."),
+                ),
+                8 => state(
+                    have.selection_started,
+                    tr!("Methodentext, Abschnitte zur Auswahl. Den Umgang mit Reviews zur selben Frage schreibt ihr selbst."),
+                    tr!("Entsteht mit der ersten Stufe der Auswahl."),
+                ),
+                9 => state(
+                    have.charting_started && have.overlap_planned,
+                    tr!("Methodentext, Abschnitt „{}“, mit der Überschneidung der Primärstudien.", extraction),
+                    tr!("Entsteht mit der ersten Stufe im {}; das Formular braucht einen Abschnitt mit den Primärstudien je Review.", extraction),
+                ),
+                10 => state(
+                    have.form_published,
+                    tr!("Die Felder des Formulars stehen im Methodentext."),
+                    tr!("Formular veröffentlichen."),
+                ),
+                11 => state(
+                    have.appraisal_started,
+                    tr!("Instrumente und Vorgehen der Bewertung stehen im Methodentext."),
+                    tr!("Entsteht mit der ersten Runde der Bewertung."),
+                ),
+                15 => state(
+                    have.has_levels,
+                    tr!("Flussdiagramm und ausgeschlossene Volltexte mit Grund."),
+                    tr!("Entsteht mit der ersten Stufe der Auswahl."),
+                ),
+                16 => state(
+                    have.n_charted > 0,
+                    tr!("Tabelle der eingeschlossenen {}.", sources),
+                    tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
+                ),
+                17 => state(
+                    have.overlap_ready,
+                    tr!("Matrix in ueberschneidung.csv, CCA je Paar in ueberschneidung.svg und insgesamt im Methodentext."),
+                    match have.overlap_planned {
+                        true => tr!("Entsteht, sobald mindestens zwei Reviews mit ihren Primärstudien abgeglichen sind."),
+                        false => tr!("Im Formular einen wiederholbaren Abschnitt mit den Primärstudien je Review anlegen."),
+                    },
+                ),
+                18 => state(
+                    have.n_appraised > 0,
+                    tr!("Die Urteile je Quelle und Domäne stehen in bewertung.csv und in der Ampel."),
+                    tr!("Entsteht, sobald Urteile abgeglichen sind."),
+                ),
+                12 | 13 | 14 | 19 | 20 | 21 => own(tr!("Schreibt ihr selbst. Eine Synthese rechnet die App nicht.")),
+                22 if have.n_limitations > 0 => (
+                    "ready",
+                    tr!("Methodentext, Abschnitt „Abweichungen und Limitationen“. Das betrifft das Vorgehen; die Grenzen der Evidenz schreibt ihr selbst."),
+                ),
+                23 => state(
+                    have.registered,
+                    tr!("Registrierung und Abweichungen stehen im Bericht unter „Protokoll“."),
+                    tr!("Registrierung im Bericht unter „Protokoll“ eintragen. Gibt es kein Protokoll, gehört das in den Text."),
+                ),
+                27 => own(tr!("Schreibt ihr selbst. Das Reproduktionspaket des Berichts lässt sich in einem Repositorium veröffentlichen.")),
+                _ => own(tr!("Schreibt ihr selbst.")),
+            };
+            ChecklistItem { number: *number, section: i18n::text(section), topic: i18n::text(topic), status, material }
+        })
+        .collect();
+    Checklist { name: PRIOR.to_string(), items }
+}
+
+/// Stand von ENTREQ. Kodierung, Themen und Synthese schreibt das Team; Befunde mit Belegzitat liefert die App.
+fn entreq(workflow: &Workflow, have: &Evidence) -> Checklist {
+    let extraction = i18n::text(workflow.template.term("extraction"));
+    let sources = i18n::text(workflow.template.term("sources"));
+    let state = |ready: bool, found: String, missing: String| match ready {
+        true => ("ready", found),
+        false => ("open", missing),
+    };
+    let own = |hint: String| ("manual", hint);
+    let items = ENTREQ_ITEMS
+        .iter()
+        .map(|(number, section, topic)| {
+            let (status, material) = match number {
+                2 => own(tr!("Schreibt ihr selbst, etwa Meta-Aggregation nach JBI.")),
+                3 | 5 => state(
+                    have.n_searches > 0,
+                    tr!("Suchanhang: Quellen, Versionen und Tag der Suche."),
+                    tr!("Suchen im Reiter „Suche“ festhalten."),
+                ),
+                4 => state(
+                    have.criteria_version > 0,
+                    tr!("Reiter „Kriterien“, Version {}.", have.criteria_version),
+                    tr!("Kriterien veröffentlichen."),
+                ),
+                6 => state(
+                    have.n_searches > 0,
+                    tr!("Suchanhang: Suchstring, Grenzen und Treffer je Quelle."),
+                    tr!("Suchen im Reiter „Suche“ festhalten."),
+                ),
+                7 => state(
+                    have.selection_started,
+                    tr!("Methodentext, Abschnitte zur Auswahl, mit Zahl der Personen und Regeln."),
+                    tr!("Entsteht mit der ersten Stufe der Auswahl."),
+                ),
+                8 => state(
+                    have.n_charted > 0,
+                    tr!("Tabelle der eingeschlossenen {}.", sources),
+                    tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
+                ),
+                9 => state(
+                    have.has_levels,
+                    tr!("Flussdiagramm und ausgeschlossene Volltexte mit Grund."),
+                    tr!("Entsteht mit der ersten Stufe der Auswahl."),
+                ),
+                11 | 12 => state(
+                    have.appraisal_started,
+                    tr!("Instrumente und Vorgehen der Bewertung stehen im Methodentext."),
+                    tr!("Entsteht mit der ersten Runde der Bewertung."),
+                ),
+                13 => state(
+                    have.n_appraised > 0,
+                    tr!("Die Urteile je Quelle und Domäne stehen in bewertung.csv. Ob die Bewertung über den Einschluss entschied, schreibt ihr selbst."),
+                    tr!("Entsteht, sobald Urteile abgeglichen sind."),
+                ),
+                14 | 16 => state(
+                    have.charting_started,
+                    tr!("Methodentext, Abschnitt „{}“, mit Zahl der Personen und Regeln.", extraction),
+                    tr!("Entsteht mit der ersten Stufe im {}.", extraction),
+                ),
+                15 => own(tr!("Schreibt ihr selbst. Auswahl, Extraktion und Bewertung liefen in dieser App.")),
+                20 if have.n_findings > 0 => ("ready", tr!("Die Befunde mit Belegzitat und Glaubwürdigkeit stehen in befunde.csv.")),
+                20 => ("open", tr!("Entsteht, sobald Befunde mit Belegzitat abgeglichen sind.")),
+                _ => own(tr!("Schreibt ihr selbst.")),
+            };
+            ChecklistItem { number: *number, section: i18n::text(section), topic: i18n::text(topic), status, material }
+        })
+        .collect();
+    Checklist { name: ENTREQ.to_string(), items }
+}
+
 /// Checkliste als Markdown-Tabelle.
 pub fn checklist_markdown(list: &Checklist) -> String {
     let mut out = tr!(
@@ -475,11 +711,20 @@ mod tests {
     fn checklist_items_are_translated() {
         for language in &i18n::LANGUAGES[1..] {
             let catalog = i18n::catalog(language.code).unwrap();
-            let texts = PRISMA_SCR_ITEMS.iter().chain(&PRISMA_2020_ITEMS).flat_map(|(_, s, t)| [*s, *t]);
+            let texts = PRISMA_SCR_ITEMS
+                .iter()
+                .chain(&PRISMA_2020_ITEMS)
+                .chain(&PRIOR_ITEMS)
+                .chain(&ENTREQ_ITEMS)
+                .flat_map(|(_, s, t)| [*s, *t]);
             let missing: Vec<&str> = texts.filter(|t| !catalog.contains_key(*t)).collect();
             assert!(missing.is_empty(), "{}: {missing:?}", language.code);
         }
         let numbers: Vec<i64> = PRISMA_2020_ITEMS.iter().map(|(n, _, _)| *n).collect();
         assert_eq!(numbers, (1..=27).collect::<Vec<_>>());
+        let numbers: Vec<i64> = PRIOR_ITEMS.iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(numbers, (1..=27).collect::<Vec<_>>());
+        let numbers: Vec<i64> = ENTREQ_ITEMS.iter().map(|(n, _, _)| *n).collect();
+        assert_eq!(numbers, (1..=21).collect::<Vec<_>>());
     }
 }

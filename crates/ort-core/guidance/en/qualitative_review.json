@@ -1,0 +1,176 @@
+{
+  "key": "qualitative_review",
+  "title": "Qualitative evidence synthesis (JBI)",
+  "summary": "Summary of the JBI Manual chapter on systematic reviews of qualitative evidence and of the ENTREQ statement, in our own words. The original is authoritative.",
+  "sources": [
+    {
+      "key": "jbi",
+      "citation": "Porritt K, Evans C, Bennett C, Loveday H, Bjerrum M, Salmond S, Munn Z, Pollock D, Pang D, Vineetha K, Seah B, Lockwood C. Systematic reviews of qualitative evidence (2024). In: Aromataris E, Lockwood C, Porritt K, Pilla B, Jordan Z (eds). JBI Manual for Evidence Synthesis. JBI, 2024.",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355860482",
+      "license": "© JBI",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "entreq",
+      "citation": "Tong A, Flemming K, McInnes E, Oliver S, Craig J. Enhancing transparency in reporting the synthesis of qualitative research: ENTREQ. BMC Med Res Methodol 2012;12:181.",
+      "url": "https://doi.org/10.1186/1471-2288-12-181",
+      "license": "CC BY 2.0",
+      "accessed": "2026-12-09"
+    }
+  ],
+  "entries": [
+    {
+      "id": "definition",
+      "title": "What a qualitative evidence synthesis is",
+      "source": "jbi",
+      "section": "Chapter 3",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355860482",
+      "text": [
+        "A systematic review of qualitative evidence brings together findings of qualitative studies on experiences, views and meanings. JBI uses meta-aggregation: findings are combined into categories and these into synthesised findings that can support recommendations for practice."
+      ],
+      "points": [],
+      "stations": [],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Question after PICo and criteria",
+      "source": "jbi",
+      "section": "3.3.7 and 3.3.8",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863895732",
+      "text": [
+        "The question names population, phenomenon of interest and context (PICo). The criteria follow these elements without repeating themselves and name the kinds of studies: qualitative approaches such as phenomenology, grounded theory or ethnography, mixed-methods studies only with a separable qualitative part, plus data sources, publication status, language and period with a reason."
+      ],
+      "points": [],
+      "stations": [
+        "protocol"
+      ],
+      "areas": [
+        "criteria",
+        "members",
+        "registration"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Search",
+      "source": "jbi",
+      "section": "3.3.9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863895769",
+      "text": [
+        "The search is comprehensive and follows JBI's three steps. Terms for qualitative methods and for experiences and views belong in the search strings; forward and backward citation searching and hand searching add to them. Limits on date and language only with a reason."
+      ],
+      "points": [],
+      "stations": [
+        "search",
+        "citation_search"
+      ],
+      "areas": [
+        "search",
+        "imports"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "Selection",
+      "source": "jbi",
+      "section": "3.3.10",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863928560",
+      "text": [
+        "Duplicates are removed. Two people check titles and abstracts and then full texts independently; a third person settles differences. JBI recommends a pilot for both steps.",
+        "If a study fits only in part, record whether the fitting part can be separated and how it was decided."
+      ],
+      "points": [],
+      "stations": [
+        "pilot_title_abstract",
+        "title_abstract",
+        "fulltext_retrieval",
+        "fulltext",
+        "bundling"
+      ],
+      "areas": [
+        "fulltext",
+        "sources"
+      ]
+    },
+    {
+      "id": "appraisal",
+      "title": "Critical appraisal",
+      "source": "jbi",
+      "section": "3.3.11",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863928570",
+      "text": [
+        "After a pilot, two people appraise each study independently with the JBI checklist for qualitative research: ten questions answered yes, no or unclear. They cover the congruity of philosophy, methodology, data collection, analysis and interpretation, the role of the researchers, the voices of participants, ethics and whether the conclusions follow from the data.",
+        "Whether a study is excluded because of its appraisal is decided by the team following rules set in the protocol beforehand."
+      ],
+      "points": [],
+      "stations": [
+        "appraisal"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "extraction",
+      "title": "Extracting findings",
+      "source": "jbi",
+      "section": "3.3.12",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863928582",
+      "text": [
+        "First the characteristics of the study: population, phenomenon, context, methodology, methods, setting and cultural background. Then the findings: the authors' interpretation, each with an illustration from the study such as a participant quote. The team decides the level, theme or subtheme.",
+        "Each finding gets a credibility: unequivocal if the illustration supports it clearly and richly; credible if it supports it but is brief or less clear; not supported if the data do not bear it out. At least two people extract independently after a pilot."
+      ],
+      "points": [
+        "In the form this is the field type “finding”: text, illustration, page and credibility."
+      ],
+      "stations": [
+        "extraction_pilot",
+        "extraction"
+      ],
+      "areas": [
+        "forms"
+      ]
+    },
+    {
+      "id": "synthesis",
+      "title": "Meta-aggregation and ConQual",
+      "source": "jbi",
+      "section": "3.3.13 and 3.3.15",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/863895800",
+      "text": [
+        "A category combines at least two similar findings; its description needs the team's agreement. A synthesised finding combines several categories. Diverging findings are explained, not forced in. Findings that are not supported do not enter the synthesis and are listed separately.",
+        "JBI rates confidence in each synthesised finding with ConQual from dependability and credibility. The app provides the list of all findings with their credibility; the team works out categories and ConQual."
+      ],
+      "points": [],
+      "stations": [
+        "extraction",
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Reporting after ENTREQ",
+      "source": "entreq",
+      "section": "",
+      "url": "https://doi.org/10.1186/1471-2288-12-181",
+      "text": [
+        "ENTREQ is the reporting guideline for syntheses of qualitative research, with 21 items in five domains: introduction, methods and methodology, literature search and selection, appraisal and synthesis of findings.",
+        "The checklist in the report shows what the app already covers."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    }
+  ]
+}

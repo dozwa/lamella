@@ -1,0 +1,400 @@
+{
+  "key": "qualitative_review",
+  "name": "Qualitative Evidenzsynthese (JBI)",
+  "review_type": "qualitative",
+  "description": "Systematischer Review qualitativer Evidenz nach dem JBI Manual: Frage nach PICo, Auswahl und Bewertung doppelt, Extraktion der Befunde mit Belegzitat und Glaubwürdigkeit, Liste für die Meta-Aggregation, Bericht nach ENTREQ.",
+  "terms": {
+    "record": "Eintrag",
+    "records": "Einträge",
+    "source": "Studie",
+    "sources": "Studien",
+    "extraction": "Datenextraktion"
+  },
+  "criteria_schema": [
+    {
+      "key": "population",
+      "label": "Population"
+    },
+    {
+      "key": "phenomenon",
+      "label": "Phänomen von Interesse"
+    },
+    {
+      "key": "context",
+      "label": "Kontext"
+    },
+    {
+      "key": "study_types",
+      "label": "Arten von Studien"
+    },
+    {
+      "key": "limits",
+      "label": "Einschränkungen"
+    }
+  ],
+  "source_types": [
+    {
+      "key": "phenomenology",
+      "label": "Phänomenologie"
+    },
+    {
+      "key": "grounded_theory",
+      "label": "Grounded Theory"
+    },
+    {
+      "key": "ethnography",
+      "label": "Ethnografie"
+    },
+    {
+      "key": "descriptive",
+      "label": "Qualitative Beschreibung"
+    },
+    {
+      "key": "mixed",
+      "label": "Mixed Methods (qualitativer Teil)"
+    },
+    {
+      "key": "other",
+      "label": "Sonstiges"
+    }
+  ],
+  "rules": {
+    "decision_rule": {
+      "value": "unanimous",
+      "editable": true
+    },
+    "min_reviewers": {
+      "value": 2,
+      "editable": true
+    },
+    "maybe_as": {
+      "value": "include",
+      "editable": true
+    },
+    "conflict_rule": {
+      "value": "discussion_third",
+      "editable": true
+    },
+    "blind": {
+      "value": true,
+      "editable": true
+    }
+  },
+  "stations": [
+    {
+      "key": "protocol",
+      "kind": "setup",
+      "label": "Protokoll und Team",
+      "description": "Protokoll mit Frage nach PICo und Kriterien veröffentlichen, registrieren und das Team zusammenstellen.",
+      "tool": "protocol",
+      "gate": [
+        {
+          "check": "criteria_published"
+        },
+        {
+          "check": "min_writers",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "key": "search",
+      "kind": "setup",
+      "label": "Suche",
+      "description": "Umfassende Suche in drei Schritten, mit Begriffen für qualitative Methoden und Erfahrungen. Grenzen bei Sprache und Datum nur mit Begründung. Je Quelle eine Suchversion.",
+      "tool": "search",
+      "gate": [
+        {
+          "check": "search_documented"
+        }
+      ]
+    },
+    {
+      "key": "import",
+      "kind": "setup",
+      "label": "Import und Dubletten",
+      "description": "Treffer je Suche einlesen. Gleiche Einträge werden erkannt, mögliche Dubletten einzeln entschieden.",
+      "tool": "import",
+      "gate": [
+        {
+          "check": "records_imported"
+        },
+        {
+          "check": "no_unresolved_duplicates"
+        }
+      ]
+    },
+    {
+      "key": "pilot_title_abstract",
+      "kind": "screening",
+      "label": "Pilot Titel/Abstract",
+      "description": "Zwei Personen erproben die Kriterien unabhängig an derselben Zufallsstichprobe. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien schärfen und eine neue Runde öffnen.",
+      "input": {
+        "scope": "sample",
+        "sample_size": 25
+      },
+      "rules": {
+        "decision_rule": {
+          "value": "unanimous",
+          "editable": false
+        }
+      },
+      "gate": [
+        {
+          "check": "agreement_min",
+          "percent": 75
+        }
+      ]
+    },
+    {
+      "key": "title_abstract",
+      "kind": "screening",
+      "label": "Titel/Abstract",
+      "description": "Alle Einträge ohne Dubletten, zwei unabhängige Stimmen, Abweichungen klärt eine dritte Person.",
+      "input": {
+        "scope": "all"
+      },
+      "gate": [
+        {
+          "check": "all_decided"
+        },
+        {
+          "check": "no_open_conflicts"
+        }
+      ]
+    },
+    {
+      "key": "fulltext_retrieval",
+      "kind": "setup",
+      "label": "Berichte beschaffen",
+      "description": "Jeder eingeschlossene Eintrag ist als Volltext beschafft oder mit Grund nicht beschaffbar.",
+      "tool": "fulltext",
+      "gate": [
+        {
+          "check": "all_fulltext_status"
+        }
+      ]
+    },
+    {
+      "key": "fulltext",
+      "kind": "screening",
+      "label": "Volltext-Screening",
+      "description": "Studien mit beschafftem Volltext auf Eignung prüfen, zwei unabhängige Stimmen, danach Klärung. Jeder Ausschluss braucht genau einen Hauptgrund. Später beschaffte Volltexte laufen als weitere Runde.",
+      "input": {
+        "scope": "from_station",
+        "station": "title_abstract"
+      },
+      "reason_required": true,
+      "requires_fulltext": true,
+      "gate": [
+        {
+          "check": "all_decided"
+        },
+        {
+          "check": "no_open_conflicts"
+        }
+      ]
+    },
+    {
+      "key": "citation_search",
+      "kind": "setup",
+      "label": "Zitationssuche",
+      "description": "Referenzlisten und zitierende Arbeiten der eingeschlossenen Studien durchsehen. Die Suche wird wie jede andere festgehalten; neue Einträge laufen als weitere Runde durch die Auswahl.",
+      "tool": "citation",
+      "gate": [
+        {
+          "check": "citation_search_documented"
+        },
+        {
+          "check": "all_records_assigned"
+        }
+      ]
+    },
+    {
+      "key": "bundling",
+      "kind": "setup",
+      "label": "Studien bündeln",
+      "description": "Mehrere Berichte derselben Studie zu einer Studie zusammenfassen und jeder Studie ihren methodischen Ansatz geben.",
+      "tool": "bundling",
+      "gate": [
+        {
+          "check": "source_types_set"
+        }
+      ]
+    },
+    {
+      "key": "appraisal",
+      "kind": "form",
+      "form": "appraisal",
+      "label": "Kritische Bewertung",
+      "description": "Nach einer Erprobung bewerten zwei Personen jede Studie unabhängig mit der JBI-Checkliste für qualitative Forschung; danach Klärung. Ob und wie die Bewertung über den Einschluss entscheidet, steht vorab im Protokoll.",
+      "gate": [
+        {
+          "check": "all_sources_assigned"
+        },
+        {
+          "check": "all_extracted"
+        },
+        {
+          "check": "no_open_differences"
+        }
+      ]
+    },
+    {
+      "key": "extraction_pilot",
+      "kind": "form",
+      "label": "Extraktions-Pilot",
+      "description": "Je Ansatz zwei Studien, die alle unabhängig extrahieren. Danach das Formular und die Ebene der Befunde abstimmen und bestätigen.",
+      "input": {
+        "scope": "sample",
+        "sample_size": 2
+      },
+      "gate": [
+        {
+          "check": "form_confirmed"
+        }
+      ]
+    },
+    {
+      "key": "extraction",
+      "kind": "form",
+      "label": "Datenextraktion",
+      "description": "Zwei Personen extrahieren jede Studie unabhängig: Merkmale der Studie und alle Befunde mit Belegzitat, Seite und Glaubwürdigkeit; danach Klärung.",
+      "gate": [
+        {
+          "check": "all_sources_assigned"
+        },
+        {
+          "check": "all_extracted"
+        },
+        {
+          "check": "no_open_differences"
+        }
+      ]
+    },
+    {
+      "key": "report",
+      "kind": "report",
+      "label": "Auswertung und Bericht",
+      "description": "Flussdiagramm, Tabelle der Studien, Bewertung, Liste der Befunde mit Glaubwürdigkeit und Methodentext. Kategorien, synthetisierte Befunde und ConQual erarbeitet das Team."
+    }
+  ],
+  "forms": [
+    {
+      "purpose": "charting",
+      "name": "Extraktionsformular für qualitative Studien",
+      "fields": [
+        {
+          "key": "population",
+          "label": "Population",
+          "description": "",
+          "type": "text",
+          "required": true,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "phenomenon",
+          "label": "Phänomen von Interesse",
+          "description": "",
+          "type": "text",
+          "required": true,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "context",
+          "label": "Kontext",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "methodology",
+          "label": "Methodologie",
+          "description": "Etwa Phänomenologie, Grounded Theory, Ethnografie.",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "methods",
+          "label": "Methoden",
+          "description": "Datenerhebung und Auswertung.",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "setting",
+          "label": "Setting",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "culture",
+          "label": "Kultureller und geografischer Hintergrund",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "participants",
+          "label": "Zahl der Teilnehmenden",
+          "description": "",
+          "type": "integer",
+          "required": false,
+          "group": "Studie",
+          "analysis": ""
+        },
+        {
+          "key": "finding_label",
+          "label": "Kurzbezeichnung",
+          "description": "Thema oder Unterthema, wie die Studie es nennt. Alle, die extrahieren, verwenden dieselbe Bezeichnung.",
+          "type": "text",
+          "required": true,
+          "group": "Befunde",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "finding",
+          "label": "Befund mit Belegzitat",
+          "description": "Der Befund in den Worten der Studie, das Belegzitat (Illustration) mit Seite und die Glaubwürdigkeit: eindeutig, glaubwürdig oder nicht gestützt.",
+          "type": "finding",
+          "required": true,
+          "group": "Befunde",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "notes",
+          "label": "Anmerkungen",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Anmerkungen",
+          "analysis": ""
+        }
+      ]
+    }
+  ],
+  "instruments": [
+    "jbi_qualitative",
+    "jbi_checklist",
+    "general"
+  ],
+  "report": {
+    "checklist": "ENTREQ",
+    "diagram": "prisma_2020"
+  }
+}

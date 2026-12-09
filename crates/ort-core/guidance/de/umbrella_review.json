@@ -1,0 +1,203 @@
+{
+  "key": "umbrella_review",
+  "title": "Umbrella Review (JBI)",
+  "summary": "Zusammenfassung des Kapitels zu Umbrella Reviews im JBI Manual, der PRIOR-Erklärung und der Messung von Überschneidungen nach Pieper et al., in eigenen Worten. Maßgeblich ist das Original.",
+  "sources": [
+    {
+      "key": "jbi",
+      "citation": "Aromataris E, Fernandez R, Godfrey C, Holly C, Khalil H, Tungpunkom P. Umbrella Reviews (2020). In: Aromataris E, Lockwood C, Porritt K, Pilla B, Jordan Z (Hrsg.). JBI Manual for Evidence Synthesis. JBI, 2024.",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829653",
+      "license": "© JBI",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "prior",
+      "citation": "Gates M, Gates A, Pieper D, et al. Reporting guideline for overviews of reviews of healthcare interventions: development of the PRIOR statement. BMJ 2022;378:e070849.",
+      "url": "https://doi.org/10.1136/bmj-2022-070849",
+      "license": "CC BY-NC 4.0",
+      "accessed": "2026-12-09"
+    },
+    {
+      "key": "pieper",
+      "citation": "Pieper D, Antoine SL, Mathes T, Neugebauer EAM, Eikermann M. Systematic review finds overlapping reviews were not mentioned in every other overview. J Clin Epidemiol 2014;67(4):368–375.",
+      "url": "https://doi.org/10.1016/j.jclinepi.2013.11.007",
+      "license": "© Elsevier",
+      "accessed": "2026-12-09"
+    }
+  ],
+  "entries": [
+    {
+      "id": "definition",
+      "title": "Was ein Umbrella Review ist",
+      "source": "jbi",
+      "section": "Kapitel 9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829653",
+      "text": [
+        "Ein Umbrella Review fasst die Ergebnisse vorhandener Forschungssynthesen zu einer Frage zusammen. Die Einheit ist der abgeschlossene Review, nicht die Primärstudie: eingeschlossen werden systematische Reviews und Meta-Analysen nach anerkannten Methoden.",
+        "Reviews, die sich auf Theorie, Text oder Meinung stützen, gehören nicht dazu. Welche Arten von Reviews zählen, steht vorab im Protokoll."
+      ],
+      "points": [],
+      "stations": [],
+      "areas": [
+        "report",
+        "criteria"
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "Frage und Kriterien",
+      "source": "jbi",
+      "section": "9.2.5",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829851",
+      "text": [
+        "Die Frage nennt Teilnehmende, Interventionen oder Phänomene, Endpunkte und Kontext. Endpunkte werden vorab festgelegt, erwünschte wie unerwünschte; Surrogatendpunkte werden erklärt.",
+        "Dazu kommen die Arten der Reviews, die eingeschlossen werden. Das Protokoll steht vor dem Start und wird registriert."
+      ],
+      "points": [],
+      "stations": [
+        "protocol"
+      ],
+      "areas": [
+        "criteria",
+        "members",
+        "registration"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Suche in drei Schritten",
+      "source": "jbi",
+      "section": "9.2.6",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829871",
+      "text": [
+        "Zuerst eine kurze Suche zur Wahl der Begriffe, dann eine Suche je Datenbank mit Filtern für Reviews, zuletzt die Referenzlisten der eingeschlossenen Reviews.",
+        "Neben MEDLINE, Embase und CINAHL gehören Quellen für Reviews dazu, etwa die Cochrane Library, JBI Evidence Synthesis, PROSPERO und Epistemonikos, je nach Thema auch Fachdatenbanken und graue Literatur."
+      ],
+      "points": [],
+      "stations": [
+        "search",
+        "citation_search"
+      ],
+      "areas": [
+        "search",
+        "imports"
+      ]
+    },
+    {
+      "id": "selection",
+      "title": "Auswahl",
+      "source": "jbi",
+      "section": "9.2.7",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829895",
+      "text": [
+        "Mindestens zwei Personen prüfen Titel, Abstracts und Volltexte unabhängig gegen die Kriterien. Abweichungen werden im Gespräch oder durch eine dritte Person geklärt.",
+        "Die App beginnt mit einem Pilot an einer Stichprobe, damit das Team die Kriterien gleich versteht."
+      ],
+      "points": [],
+      "stations": [
+        "pilot_title_abstract",
+        "title_abstract",
+        "fulltext_retrieval",
+        "fulltext",
+        "bundling"
+      ],
+      "areas": [
+        "fulltext",
+        "sources"
+      ]
+    },
+    {
+      "id": "appraisal",
+      "title": "Bewertung der Reviews",
+      "source": "jbi",
+      "section": "9.2.8",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829915",
+      "text": [
+        "Jeder eingeschlossene Review wird von zwei Personen unabhängig bewertet, ohne die Urteile der anderen zu kennen; Abweichungen werden besprochen, notfalls mit einer dritten Person. JBI verwendet dafür die eigene Checkliste für systematische Reviews und Forschungssynthesen.",
+        "Ob und ab wann ein Review wegen seiner Bewertung ausgeschlossen wird, steht vorab im Protokoll. Als Alternativen liegen Gerüste für AMSTAR 2 und ROBIS bereit; Fragen und Regeln stehen nur in den Originalen."
+      ],
+      "points": [],
+      "stations": [
+        "appraisal"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "extraction",
+      "title": "Datenextraktion",
+      "source": "jbi",
+      "section": "9.2.9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355829937",
+      "text": [
+        "Zwei Personen extrahieren unabhängig mit einem erprobten Formular: Ziele, Teilnehmende, Setting, durchsuchte Quellen und Zeitraum, Zahl, Art und Herkunft der Primärstudien, deren Bewertung im Review, Art der Synthese und die Ergebnisse je Endpunkt.",
+        "Extrahiert wird nur, was der Review berichtet; Primärstudien werden nicht selbst nachgelesen."
+      ],
+      "points": [],
+      "stations": [
+        "extraction_pilot",
+        "extraction"
+      ],
+      "areas": [
+        "forms"
+      ]
+    },
+    {
+      "id": "overlap",
+      "title": "Überschneidung der Primärstudien",
+      "source": "pieper",
+      "section": "",
+      "url": "https://doi.org/10.1016/j.jclinepi.2013.11.007",
+      "text": [
+        "Dieselbe Primärstudie kann in mehreren Reviews stecken und dann mehrfach zählen. JBI verlangt, solche Überschneidungen kenntlich zu machen.",
+        "Die App bildet dafür aus den Primärstudien je Review eine Zitationsmatrix und berechnet die korrigierte überdeckte Fläche (CCA) nach Pieper et al.: unter 6 % leicht, bis 10 % mäßig, bis 15 % hoch, darüber sehr hoch. Die CCA je Paar von Reviews zeigt, welche Reviews sich am stärksten überschneiden."
+      ],
+      "points": [],
+      "stations": [
+        "extraction"
+      ],
+      "areas": [
+        "forms",
+        "report"
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Zusammenfassung der Evidenz",
+      "source": "jbi",
+      "section": "9.3.9",
+      "url": "https://jbi-global-wiki.refined.site/space/MANUAL/355830364",
+      "text": [
+        "Am Ende steht je Review eine Tabelle der Ergebnisse. Für quantitative Reviews markiert eine Ampel je Endpunkt: grün günstig, gelb kein Unterschied, rot ungünstig; leer, wenn der Review den Endpunkt nicht berichtet.",
+        "Das Vertrauen in die Evidenz folgt den Gedanken von GRADE. Beides erarbeitet das Team; das Formular hält die Ampel je Endpunkt fest."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Bericht nach PRIOR",
+      "source": "prior",
+      "section": "",
+      "url": "https://doi.org/10.1136/bmj-2022-070849",
+      "text": [
+        "PRIOR ist die Berichtsleitlinie für Übersichten von Reviews mit 27 Punkten. Eigens sind darin die Überschneidung der Primärstudien, abweichende Angaben verschiedener Reviews und das Verzerrungsrisiko der Reviews und ihrer Primärstudien genannt.",
+        "Die Checkliste im Bericht zeigt, was die App schon belegt."
+      ],
+      "points": [],
+      "stations": [
+        "report"
+      ],
+      "areas": [
+        "report"
+      ]
+    }
+  ]
+}

@@ -3055,6 +3055,9 @@ fn walk_to(template: &str, stop: Option<&str>) -> Team {
                                 "decimal" => json!("1,5"),
                                 "choice" => json!(field.options[0]),
                                 "multi_choice" => json!([field.options[0]]),
+                                "finding" => {
+                                    json!({"finding": "x", "illustration": "„x“", "page": 2, "credibility": "credible"})
+                                }
                                 _ => json!("x"),
                             };
                             // Wiederholbare Abschnitte bekommen einen Eintrag.
@@ -3106,6 +3109,58 @@ fn same_walk_runs_with_the_scoping_template() {
 
 /// Der Systematic Review läuft mit Gruppen in der Extraktion und einer Bewertung durch und berichtet nach
 /// PRISMA 2020: Berichte im Diagramm, Studien am Ende, 27 Punkte in der Checkliste.
+/// Umbrella Review nach JBI: Die Primärstudien je Review ergeben Zitationsmatrix und CCA, berichtet wird
+/// nach PRIOR. Im Ablauf nennt jedes Review dieselbe Primärstudie „x“: volle Überschneidung.
+#[test]
+fn same_walk_runs_with_the_umbrella_template() {
+    let t = walk("umbrella_review");
+    let report = t.owner.report().unwrap();
+    assert_eq!(report.flow.sources_term, "Reviews");
+    let overlap = report.overlap.clone().expect("Matrix der Primärstudien");
+    assert_eq!((overlap.reviews.len(), overlap.studies.len(), overlap.n_mentions), (4, 1, 4));
+    assert_eq!(overlap.cca, Some(1.0));
+    assert_eq!(overlap.pairs.len(), 6);
+    assert!(overlap.pairs.iter().all(|p| (p.shared, p.union, p.cca) == (1, 1, Some(1.0))));
+    assert!(report.overlap_svg.as_deref().is_some_and(|s| s.starts_with("<svg") && s.contains(">100<")));
+    let csv = t.owner.report_file("overlap").unwrap().content;
+    assert!(csv.starts_with("primary_study,") && csv.contains("\nx,1,1,1,1,4\n"), "{csv}");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "Die 4 abgeglichenen Reviews schlossen zusammen 1 verschiedene Primärstudien ein (4 Nennungen)",
+        "Die korrigierte überdeckte Fläche (CCA) betrug 100,0 %, eine sehr hohe Überschneidung nach Pieper et al. (2014)",
+    ] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+    let checklist = report.checklist.unwrap();
+    assert_eq!((checklist.name.as_str(), checklist.items.len()), ("PRIOR", 27));
+    assert_eq!((checklist.items[16].number, checklist.items[16].status), (17, "ready"));
+    assert!(report.findings.is_none());
+    assert!(matches!(t.owner.report_file("findings"), Err(Error::Invalid(_))));
+}
+
+/// Qualitative Evidenzsynthese nach JBI: Befunde mit Belegzitat, Seite und Glaubwürdigkeit werden
+/// abgeglichen und als Liste für die Meta-Aggregation ausgegeben, berichtet wird nach ENTREQ.
+#[test]
+fn same_walk_runs_with_the_qualitative_template() {
+    let t = walk("qualitative_review");
+    let report = t.owner.report().unwrap();
+    let findings = report.findings.clone().expect("Befunde");
+    assert_eq!((findings.n_sources, findings.n_findings, findings.by_level, findings.unrated), (4, 4, [0, 4, 0], 0));
+    let csv = t.owner.report_file("findings").unwrap().content;
+    assert!(csv.starts_with("record_id,source,authors,year,title,entry,field,finding,illustration,page,credibility\n"));
+    assert!(csv.lines().nth(1).unwrap().ends_with(",x,Befund mit Belegzitat,x,„x“,2,C"), "{csv}");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    let part = "Befunde: Aus 4 Studien wurden 4 Befunde mit Belegzitat extrahiert und abgeglichen. Glaubwürdigkeit nach JBI: eindeutig 0, glaubwürdig 4, nicht gestützt 0, ohne Angabe 0.";
+    assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    // Die Tabelle der Quellen zeigt den Befund als Text mit Kürzel.
+    let table = t.owner.report_file("table").unwrap().content;
+    assert!(table.contains("(S. 2) [C]"), "{table}");
+    let checklist = report.checklist.unwrap();
+    assert_eq!((checklist.name.as_str(), checklist.items.len()), ("ENTREQ", 21));
+    assert_eq!((checklist.items[19].number, checklist.items[19].status), (20, "ready"));
+    assert!(report.overlap.is_none());
+}
+
 #[test]
 fn same_walk_runs_with_the_systematic_template() {
     let t = walk("systematic_review");

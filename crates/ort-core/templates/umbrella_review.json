@@ -1,0 +1,485 @@
+{
+  "key": "umbrella_review",
+  "name": "Umbrella Review (JBI)",
+  "review_type": "umbrella",
+  "description": "Übersicht systematischer Reviews nach dem JBI Manual: zwei unabhängige verblindete Stimmen, Bewertung jedes Reviews doppelt, Extraktion doppelt mit den Primärstudien je Review, Überschneidung als Matrix mit CCA, Bericht nach PRIOR.",
+  "terms": {
+    "record": "Eintrag",
+    "records": "Einträge",
+    "source": "Review",
+    "sources": "Reviews",
+    "extraction": "Datenextraktion"
+  },
+  "criteria_schema": [
+    {
+      "key": "population",
+      "label": "Population"
+    },
+    {
+      "key": "intervention",
+      "label": "Intervention oder Phänomen"
+    },
+    {
+      "key": "outcome",
+      "label": "Endpunkte"
+    },
+    {
+      "key": "context",
+      "label": "Kontext"
+    },
+    {
+      "key": "review_types",
+      "label": "Arten von Reviews"
+    },
+    {
+      "key": "limits",
+      "label": "Einschränkungen"
+    }
+  ],
+  "source_types": [
+    {
+      "key": "sr_meta",
+      "label": "Systematischer Review mit Meta-Analyse"
+    },
+    {
+      "key": "sr",
+      "label": "Systematischer Review ohne Meta-Analyse"
+    },
+    {
+      "key": "qualitative",
+      "label": "Qualitative Evidenzsynthese"
+    },
+    {
+      "key": "mixed",
+      "label": "Mixed-Methods-Review"
+    },
+    {
+      "key": "other",
+      "label": "Sonstiges"
+    }
+  ],
+  "rules": {
+    "decision_rule": {
+      "value": "unanimous",
+      "editable": true
+    },
+    "min_reviewers": {
+      "value": 2,
+      "editable": true
+    },
+    "maybe_as": {
+      "value": "include",
+      "editable": true
+    },
+    "conflict_rule": {
+      "value": "discussion_third",
+      "editable": true
+    },
+    "blind": {
+      "value": true,
+      "editable": true
+    }
+  },
+  "stations": [
+    {
+      "key": "protocol",
+      "kind": "setup",
+      "label": "Protokoll und Team",
+      "description": "Protokoll mit Kriterien und Arten der eingeschlossenen Reviews veröffentlichen, registrieren und das Team zusammenstellen.",
+      "tool": "protocol",
+      "gate": [
+        {
+          "check": "criteria_published"
+        },
+        {
+          "check": "min_writers",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "key": "search",
+      "kind": "setup",
+      "label": "Suche",
+      "description": "Suche in drei Schritten: erste Suche zur Wahl der Begriffe, dann je Datenbank, etwa Cochrane Library, JBI Evidence Synthesis, Epistemonikos, PROSPERO, MEDLINE, Embase, CINAHL, mit Filter für Reviews. Je Quelle eine Suchversion.",
+      "tool": "search",
+      "gate": [
+        {
+          "check": "search_documented"
+        }
+      ]
+    },
+    {
+      "key": "import",
+      "kind": "setup",
+      "label": "Import und Dubletten",
+      "description": "Treffer je Suche einlesen. Gleiche Einträge werden erkannt, mögliche Dubletten einzeln entschieden.",
+      "tool": "import",
+      "gate": [
+        {
+          "check": "records_imported"
+        },
+        {
+          "check": "no_unresolved_duplicates"
+        }
+      ]
+    },
+    {
+      "key": "pilot_title_abstract",
+      "kind": "screening",
+      "label": "Pilot Titel/Abstract",
+      "description": "Mindestens zwei Personen bewerten unabhängig dieselbe Zufallsstichprobe. Weiter geht es ab 75 % Übereinstimmung; sonst Kriterien schärfen und eine neue Runde öffnen.",
+      "input": {
+        "scope": "sample",
+        "sample_size": 25
+      },
+      "rules": {
+        "decision_rule": {
+          "value": "unanimous",
+          "editable": false
+        }
+      },
+      "gate": [
+        {
+          "check": "agreement_min",
+          "percent": 75
+        }
+      ]
+    },
+    {
+      "key": "title_abstract",
+      "kind": "screening",
+      "label": "Titel/Abstract",
+      "description": "Alle Einträge ohne Dubletten, zwei unabhängige Stimmen, Abweichungen im Gespräch oder durch eine dritte Person klären.",
+      "input": {
+        "scope": "all"
+      },
+      "gate": [
+        {
+          "check": "all_decided"
+        },
+        {
+          "check": "no_open_conflicts"
+        }
+      ]
+    },
+    {
+      "key": "fulltext_retrieval",
+      "kind": "setup",
+      "label": "Berichte beschaffen",
+      "description": "Jeder eingeschlossene Eintrag ist als Volltext beschafft oder mit Grund nicht beschaffbar.",
+      "tool": "fulltext",
+      "gate": [
+        {
+          "check": "all_fulltext_status"
+        }
+      ]
+    },
+    {
+      "key": "fulltext",
+      "kind": "screening",
+      "label": "Volltext-Screening",
+      "description": "Berichte mit beschafftem Volltext auf Eignung prüfen, danach Klärung. Jeder Ausschluss braucht genau einen Hauptgrund. Später beschaffte Volltexte laufen als weitere Runde.",
+      "input": {
+        "scope": "from_station",
+        "station": "title_abstract"
+      },
+      "reason_required": true,
+      "requires_fulltext": true,
+      "gate": [
+        {
+          "check": "all_decided"
+        },
+        {
+          "check": "no_open_conflicts"
+        }
+      ]
+    },
+    {
+      "key": "citation_search",
+      "kind": "setup",
+      "label": "Zitationssuche",
+      "description": "Dritter Schritt der Suche: Referenzlisten der eingeschlossenen Reviews durchsehen. Die Suche wird wie jede andere festgehalten, Treffer mit der Herkunft „Zitationssuche“ eingelesen; neue Einträge laufen als weitere Runde durch die Auswahl.",
+      "tool": "citation",
+      "gate": [
+        {
+          "check": "citation_search_documented"
+        },
+        {
+          "check": "all_records_assigned"
+        }
+      ]
+    },
+    {
+      "key": "bundling",
+      "kind": "setup",
+      "label": "Reviews bündeln",
+      "description": "Mehrere Berichte desselben Reviews, etwa Protokoll und Aktualisierung, zu einem Review zusammenfassen und jedem Review seine Art geben.",
+      "tool": "bundling",
+      "gate": [
+        {
+          "check": "source_types_set"
+        }
+      ]
+    },
+    {
+      "key": "appraisal",
+      "kind": "form",
+      "form": "appraisal",
+      "label": "Bewertung der Reviews",
+      "description": "Zwei Personen bewerten jedes Review unabhängig und verblindet, nach JBI mit der Checkliste für systematische Reviews und Forschungssynthesen; danach Klärung. Ob die Bewertung über den Einschluss entscheidet, steht vorab im Protokoll.",
+      "gate": [
+        {
+          "check": "all_sources_assigned"
+        },
+        {
+          "check": "all_extracted"
+        },
+        {
+          "check": "no_open_differences"
+        }
+      ]
+    },
+    {
+      "key": "extraction_pilot",
+      "kind": "form",
+      "label": "Extraktions-Pilot",
+      "description": "Je Art des Reviews zwei Reviews, die alle unabhängig extrahieren. Danach das Formular abstimmen und bestätigen.",
+      "input": {
+        "scope": "sample",
+        "sample_size": 2
+      },
+      "gate": [
+        {
+          "check": "form_confirmed"
+        }
+      ]
+    },
+    {
+      "key": "extraction",
+      "kind": "form",
+      "label": "Datenextraktion",
+      "description": "Zwei Personen extrahieren jedes Review unabhängig, mit seinen Primärstudien und den Ergebnissen je Endpunkt; danach Klärung. Extrahiert wird nur, was das Review berichtet.",
+      "gate": [
+        {
+          "check": "all_sources_assigned"
+        },
+        {
+          "check": "all_extracted"
+        },
+        {
+          "check": "no_open_differences"
+        }
+      ]
+    },
+    {
+      "key": "report",
+      "kind": "report",
+      "label": "Auswertung und Bericht",
+      "description": "Flussdiagramm, Tabelle der Reviews, Bewertung, Überschneidung der Primärstudien mit CCA und Methodentext. Zusammenfassung der Evidenz und Vertrauen in die Evidenz schreibt das Team."
+    }
+  ],
+  "forms": [
+    {
+      "purpose": "charting",
+      "name": "Extraktionsformular für Reviews",
+      "fields": [
+        {
+          "key": "objectives",
+          "label": "Ziele des Reviews",
+          "description": "",
+          "type": "text",
+          "required": true,
+          "group": "Review",
+          "analysis": ""
+        },
+        {
+          "key": "participants",
+          "label": "Teilnehmende",
+          "description": "Population der eingeschlossenen Primärstudien.",
+          "type": "text",
+          "required": false,
+          "group": "Review",
+          "analysis": ""
+        },
+        {
+          "key": "setting",
+          "label": "Setting und Kontext",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Review",
+          "analysis": ""
+        },
+        {
+          "key": "synthesis",
+          "label": "Art der Synthese",
+          "description": "Etwa Meta-Analyse, narrative Synthese, Meta-Aggregation.",
+          "type": "text",
+          "required": false,
+          "group": "Review",
+          "analysis": ""
+        },
+        {
+          "key": "n_databases",
+          "label": "Zahl der durchsuchten Datenbanken",
+          "description": "",
+          "type": "integer",
+          "required": false,
+          "group": "Suche im Review",
+          "analysis": ""
+        },
+        {
+          "key": "search_range",
+          "label": "Zeitraum der Suche",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Suche im Review",
+          "analysis": ""
+        },
+        {
+          "key": "n_primary",
+          "label": "Zahl der Primärstudien",
+          "description": "Wie im Review berichtet.",
+          "type": "integer",
+          "required": false,
+          "group": "Suche im Review",
+          "analysis": ""
+        },
+        {
+          "key": "primary_designs",
+          "label": "Arten der Primärstudien",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Suche im Review",
+          "analysis": ""
+        },
+        {
+          "key": "countries",
+          "label": "Länder der Primärstudien",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Suche im Review",
+          "analysis": ""
+        },
+        {
+          "key": "review_appraisal",
+          "label": "Bewertung der Primärstudien im Review",
+          "description": "Instrument und Ergebnis, wie im Review berichtet.",
+          "type": "text",
+          "required": false,
+          "group": "Suche im Review",
+          "analysis": ""
+        },
+        {
+          "key": "primary_study",
+          "label": "Primärstudie",
+          "description": "Erste Autorin oder erster Autor und Jahr, besser mit DOI. Dieselbe Schreibweise in allen Reviews, sonst zählt die Studie doppelt.",
+          "type": "text",
+          "required": true,
+          "group": "Primärstudien",
+          "analysis": "",
+          "repeat": true,
+          "overlap": true
+        },
+        {
+          "key": "primary_design",
+          "label": "Design",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Primärstudien",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome",
+          "label": "Endpunkt",
+          "description": "Endpunkt mit Zeitpunkt.",
+          "type": "text",
+          "required": true,
+          "group": "Ergebnisse je Endpunkt",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_result",
+          "label": "Ergebnis",
+          "description": "Effektschätzer mit Konfidenzintervall oder Befund, wie berichtet.",
+          "type": "text",
+          "required": true,
+          "group": "Ergebnisse je Endpunkt",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_studies",
+          "label": "Zahl der Studien",
+          "description": "",
+          "type": "integer",
+          "required": false,
+          "group": "Ergebnisse je Endpunkt",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_participants",
+          "label": "Zahl der Teilnehmenden",
+          "description": "",
+          "type": "integer",
+          "required": false,
+          "group": "Ergebnisse je Endpunkt",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_heterogeneity",
+          "label": "Heterogenität",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Ergebnisse je Endpunkt",
+          "analysis": "",
+          "repeat": true
+        },
+        {
+          "key": "outcome_indicator",
+          "label": "Ampel",
+          "description": "Für die Zusammenfassung der Evidenz nach JBI: günstig, kein Unterschied oder ungünstig.",
+          "type": "choice",
+          "required": false,
+          "group": "Ergebnisse je Endpunkt",
+          "analysis": "",
+          "repeat": true,
+          "options": [
+            "Günstig",
+            "Kein Unterschied",
+            "Ungünstig"
+          ]
+        },
+        {
+          "key": "notes",
+          "label": "Anmerkungen",
+          "description": "",
+          "type": "text",
+          "required": false,
+          "group": "Anmerkungen",
+          "analysis": ""
+        }
+      ]
+    }
+  ],
+  "instruments": [
+    "jbi_checklist",
+    "amstar2",
+    "robis",
+    "general"
+  ],
+  "report": {
+    "checklist": "PRIOR",
+    "diagram": "prisma_2020"
+  }
+}

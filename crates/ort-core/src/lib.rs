@@ -52,6 +52,7 @@ pub mod setup;
 pub mod sources;
 pub mod store;
 pub mod subsets;
+pub mod synthesis;
 pub mod thesaurus;
 pub mod vocab;
 pub mod workflow;

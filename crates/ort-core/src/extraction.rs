@@ -210,6 +210,9 @@ fn kind_label(kind: &str) -> String {
         "choice" => tr!("Auswahl, genau ein Wert"),
         "multi_choice" => tr!("Mehrfachauswahl"),
         "quote" => tr!("wörtliches Zitat"),
+        "finding" => {
+            tr!("Befund: die Deutung der Autorinnen und Autoren in einem Satz; das Belegzitat gehört in „quote“")
+        }
         _ => tr!("Text"),
     }
 }
@@ -299,6 +302,12 @@ fn coerce(field: &Field, value: &Value) -> Option<Value> {
             _ => return None,
         },
         ("integer", Value::String(s)) => json!(s.trim().parse::<i64>().ok()?),
+        // Ein Befund kommt als Satz; Belegzitat und Seite setzt `proposal` aus „quote“ und „page“. Die
+        // Glaubwürdigkeit beurteilen die Menschen.
+        ("finding", Value::String(s)) => json!({"finding": s.trim().chars().take(MAX_VALUE).collect::<String>()}),
+        ("finding", Value::Object(parts)) => {
+            json!({"finding": parts.get("finding").and_then(Value::as_str)?.trim().chars().take(MAX_VALUE).collect::<String>()})
+        }
         ("decimal", Value::Number(n)) => json!(n.to_string()),
         ("decimal", Value::String(s)) => json!(s.trim()),
         ("choice", Value::String(s)) => json!(option(s)?),
@@ -374,6 +383,13 @@ fn proposal(field: &Field, given: &Value) -> Option<Proposed> {
         .take(MAX_EVIDENCE)
         .collect();
     let page = page.and_then(|p| p.as_i64().or_else(|| p.as_str()?.trim().parse().ok())).filter(|p| *p >= 1);
+    let mut value = value;
+    if let (Some(parts), false) = (value.as_object_mut(), quote.is_empty()) {
+        parts.insert("illustration".into(), json!(quote.chars().take(MAX_VALUE).collect::<String>()));
+        if let Some(page) = page {
+            parts.insert("page".into(), json!(page));
+        }
+    }
     Some(Proposed { value, quote, page })
 }
 
@@ -651,6 +667,7 @@ mod tests {
             repeat: false,
             judgement: String::new(),
             unrated: Vec::new(),
+            overlap: false,
         }
     }
 

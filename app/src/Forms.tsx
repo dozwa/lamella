@@ -76,7 +76,9 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
       // Ein Urteil gibt es nur bei einer Auswahl mit genau einem Wert.
       const judgement = f.type === "choice" ? f.judgement ?? "" : "";
       const unrated = judgement ? (f.unrated ?? []).filter((u) => options.includes(u)) : [];
-      return { key, label: f.label, description: f.description, type: f.type, required: f.required, group: f.group, repeat, analysis: f.analysis, options, judgement, unrated };
+      // Primärstudien markiert nur die Bezeichnung eines wiederholbaren Abschnitts.
+      const overlap = Boolean(repeat && f.overlap && firstOf(fields.indexOf(f)));
+      return { key, label: f.label, description: f.description, type: f.type, required: f.required, group: f.group, repeat, analysis: f.analysis, options, judgement, unrated, overlap };
     });
     onSave({ form_id: form?.id, purpose, name, fields: out, change_note: note });
   }
@@ -121,6 +123,16 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
                 />{" "}
                 {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
                 {f.repeat && <small> · {t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+              </label>
+            )}
+            {f.repeat && firstOf(i) && (
+              <label className="check wide" title={t("Für Umbrella Reviews: Aus den Bezeichnungen entstehen Zitationsmatrix und CCA im Bericht. Höchstens ein Abschnitt je Formular.")}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(f.overlap)}
+                  onChange={(e) => setFields(fields.map((g, j) => ({ ...g, overlap: j === i ? e.target.checked : e.target.checked ? false : g.overlap })))}
+                />{" "}
+                {t("Die Einträge sind Primärstudien (Überschneidungsmatrix)")}
               </label>
             )}
             <label className="wide">
@@ -227,7 +239,7 @@ function FormCard({ form, manage, onEdit, onConfirm }: { form: Form; manage: boo
                 {f.options && f.options.length > 0 && <div className="muted small-text">{f.options.join(" · ")}</div>}
               </td>
               <td>{FIELD_TYPE_LABEL[f.type] ?? f.type}</td>
-              <td>{f.group}{f.repeat && <> <Pill tone="gray">{t("wiederholbar")}</Pill></>}</td>
+              <td>{f.group}{f.repeat && <> <Pill tone="gray">{t("wiederholbar")}</Pill></>}{f.overlap && <> <Pill tone="blue">{t("Primärstudien")}</Pill></>}</td>
               <td>{f.analysis}</td>
             </tr>
           ))}

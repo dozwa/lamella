@@ -39,7 +39,25 @@ use crate::tr;
 use crate::workflow::{CheckResult, GateResult, SchemaElement, Station, Workflow};
 
 pub const FORM_TYPES: [&str; 2] = ["FormVersionPublished", "FormConfirmed"];
-pub const FIELD_TYPES: [&str; 6] = ["text", "integer", "decimal", "choice", "multi_choice", "quote"];
+pub const FIELD_TYPES: [&str; 7] = ["text", "integer", "decimal", "choice", "multi_choice", "quote", "finding"];
+
+/// Glaubwürdigkeit eines Befunds nach JBI (Meta-Aggregation): eindeutig, glaubwürdig, nicht gestützt. Im
+/// Wert stehen diese Schlüssel, angezeigt werden sie übersetzt; in Tabellen als U, C und NS.
+pub const CREDIBILITY: [&str; 3] = ["unequivocal", "credible", "unsupported"];
+
+/// Teile eines Befunds (Feldtyp `finding`): der Befund in den Worten der Autorinnen und Autoren, das
+/// Belegzitat (Illustration), die Seite und die Glaubwürdigkeit.
+pub const FINDING_PARTS: [&str; 4] = ["finding", "illustration", "page", "credibility"];
+
+/// Kürzel der Glaubwürdigkeit in Tabellen, wie bei JBI üblich.
+pub fn credibility_code(key: &str) -> &'static str {
+    match key {
+        "unequivocal" => "U",
+        "credible" => "C",
+        "unsupported" => "NS",
+        _ => "",
+    }
+}
 pub const PURPOSES: [&str; 2] = ["charting", "appraisal"];
 /// Höchstzahl der Felder eines Formulars und der Auswahlwerte eines Feldes.
 pub const MAX_FIELDS: usize = 200;
@@ -88,6 +106,10 @@ pub struct Field {
     /// Auswahlwerte eines Urteils, die kein Risiko einstufen (unklar, keine Angabe, nicht zutreffend).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unrated: Vec<String>,
+    /// Die Bezeichnungen dieses wiederholbaren Abschnitts sind Primärstudien (Umbrella Review): Aus ihnen
+    /// entsteht die Matrix der Überschneidungen. Nur beim ersten Feld eines wiederholbaren Abschnitts.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub overlap: bool,
 }
 
 /// Arten eines Urteils, siehe [`Field::judgement`].
@@ -198,6 +220,12 @@ pub fn check_fields(fields: &[Field]) -> Check {
         check_judgement(f)?;
     }
     check_sections(fields)?;
+    if fields.iter().any(|f| f.overlap && !f.repeat) {
+        return Err(tr!("Primärstudien markiert nur das erste Feld eines wiederholbaren Abschnitts."));
+    }
+    if fields.iter().filter(|f| f.overlap).count() > 1 {
+        return Err(tr!("Ein Formular hat höchstens einen Abschnitt mit Primärstudien."));
+    }
     // Ein Gesamturteil je Formular, in wiederholbaren Abschnitten eines je Eintrag.
     let overall = |list: Vec<&Field>| list.iter().filter(|f| f.judgement == "overall").count() <= 1;
     if !overall(fields.iter().filter(|f| !f.repeat).collect())
@@ -247,6 +275,12 @@ fn check_sections(fields: &[Field]) -> Check {
         if first && fields[..index].iter().any(|g| g.group == f.group) {
             return Err(tr!("Die Felder des wiederholbaren Abschnitts „{}“ stehen zusammen.", f.group));
         }
+        if f.overlap && !first {
+            return Err(tr!(
+                "Feld „{}“: Primärstudien markiert nur das erste Feld eines wiederholbaren Abschnitts.",
+                f.label
+            ));
+        }
         if first && !(f.kind == "text" && f.required) {
             return Err(tr!(
                 "Das erste Feld des wiederholbaren Abschnitts „{}“ ist die Bezeichnung des Eintrags: ein Textfeld mit Pflicht.",
@@ -271,6 +305,20 @@ pub fn check_starter(starter: &Starter) -> Check {
 pub fn check_shape(value: &Value) -> Check {
     let short = |s: &str| s.chars().count() <= MAX_VALUE;
     match value {
+        // Ein Befund: Texte, Seite als ganze Zahl, Glaubwürdigkeit als Schlüssel.
+        Value::Object(parts) if parts.keys().all(|k| FINDING_PARTS.contains(&k.as_str())) => {
+            let fine = parts.iter().all(|(k, v)| match (k.as_str(), v) {
+                (_, Value::Null) => true,
+                ("page", Value::Number(n)) => n.as_i64().is_some_and(|n| n >= 1),
+                ("credibility", Value::String(s)) => CREDIBILITY.contains(&s.as_str()),
+                ("finding" | "illustration", Value::String(s)) => short(s),
+                _ => false,
+            });
+            match fine {
+                true => Ok(()),
+                false => Err(tr!("Ein Befund hat Text, Belegzitat, Seite und eine bekannte Glaubwürdigkeit.")),
+            }
+        }
         Value::Null => Ok(()),
         Value::String(s) if short(s) => Ok(()),
         Value::String(_) => Err(tr!("Ein Wert hat höchstens {} Zeichen.", MAX_VALUE)),
@@ -297,6 +345,12 @@ pub fn check_value(field: &Field, value: &Value) -> Check {
     match (field.kind.as_str(), value) {
         (_, Value::Null) => Ok(()),
         ("text" | "quote", Value::String(_)) => Ok(()),
+        ("finding", Value::Object(parts))
+            if parts.get("finding").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) =>
+        {
+            Ok(())
+        }
+        ("finding", _) => Err(tr!("Feld „{}“ erwartet einen Befund mit Text.", label)),
         ("integer", Value::Number(_)) => Ok(()),
         ("integer", _) => Err(tr!("Feld „{}“ erwartet eine ganze Zahl.", label)),
         ("decimal", Value::String(s)) if is_decimal(s) => Ok(()),
@@ -318,6 +372,20 @@ pub fn check_value(field: &Field, value: &Value) -> Check {
 /// Doppelte, Leeres als `null`.
 pub fn normal(value: &Value) -> Value {
     match value {
+        // Befund: Texte ohne Rand, leere Teile weg; ohne Befundtext ist der Wert leer.
+        Value::Object(parts) => {
+            let kept: serde_json::Map<String, Value> = parts
+                .iter()
+                .filter_map(|(k, v)| match normal(v) {
+                    Value::Null => None,
+                    v => Some((k.clone(), v)),
+                })
+                .collect();
+            match kept.contains_key("finding") {
+                true => Value::Object(kept),
+                false => Value::Null,
+            }
+        }
         Value::String(s) if s.trim().is_empty() => Value::Null,
         Value::String(s) => Value::String(s.trim().to_string()),
         Value::Array(items) => {
@@ -337,6 +405,21 @@ pub fn show(value: &Value) -> String {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
         Value::Array(items) => items.iter().map(show).collect::<Vec<_>>().join("; "),
+        Value::Object(parts) => {
+            let text = |k: &str| parts.get(k).and_then(Value::as_str).unwrap_or_default();
+            let mut out = text("finding").to_string();
+            if !text("illustration").is_empty() {
+                out.push_str(&format!(" „{}“", text("illustration")));
+            }
+            if let Some(page) = parts.get("page").and_then(Value::as_i64) {
+                out.push_str(&tr!(" (S. {})", page));
+            }
+            let code = credibility_code(text("credibility"));
+            if !code.is_empty() {
+                out.push_str(&format!(" [{code}]"));
+            }
+            out
+        }
         other => other.to_string(),
     }
 }
@@ -2129,7 +2212,42 @@ mod tests {
             repeat: false,
             judgement: String::new(),
             unrated: Vec::new(),
+            overlap: false,
         }
+    }
+
+    #[test]
+    fn findings_carry_text_illustration_page_and_credibility() {
+        let finding = field("finding", "finding", false);
+        let ok = |v: Value| check_value(&finding, &v).is_ok();
+        assert!(ok(
+            json!({"finding": "Pflege braucht Zeit", "illustration": "„keine Zeit“", "page": 3, "credibility": "unequivocal"})
+        ));
+        assert!(ok(json!({"finding": "nur Text"})) && ok(Value::Null));
+        assert!(!ok(json!({"illustration": "ohne Befund"})), "ohne Befundtext");
+        assert!(!ok(json!({"finding": "x", "credibility": "sicher"})), "unbekannte Glaubwürdigkeit");
+        assert!(!ok(json!({"finding": "x", "page": 0})) && !ok(json!({"finding": "x", "extra": 1})));
+        assert!(!ok(json!("nur ein Text")));
+        // Normalform: ohne Rand und leere Teile; ohne Befund leer. Anzeige mit Kürzel der Glaubwürdigkeit.
+        let value = json!({"finding": " B ", "illustration": "", "page": 2, "credibility": "credible"});
+        assert_eq!(normal(&value), json!({"finding": "B", "page": 2, "credibility": "credible"}));
+        assert_eq!(normal(&json!({"finding": "  ", "page": 2})), Value::Null);
+        assert_eq!(
+            show(&json!({"finding": "B", "illustration": "z", "page": 2, "credibility": "unsupported"})),
+            "B „z“ (S. 2) [NS]"
+        );
+        // Primärstudien markiert nur die Bezeichnung eines wiederholbaren Abschnitts, höchstens einmal.
+        let label = |key: &str, group: &str| Field {
+            repeat: true,
+            group: group.into(),
+            overlap: true,
+            ..field(key, "text", true)
+        };
+        assert!(check_fields(&[label("study", "Primärstudien")]).is_ok());
+        assert!(check_fields(&[Field { overlap: true, ..field("study", "text", true) }]).is_err());
+        assert!(check_fields(&[label("a", "A"), label("b", "B")]).is_err());
+        let second = Field { repeat: true, group: "A".into(), overlap: true, ..field("b", "text", false) };
+        assert!(check_fields(&[label("a", "A"), second]).is_err());
     }
 
     #[test]

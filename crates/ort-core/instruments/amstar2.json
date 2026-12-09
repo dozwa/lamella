@@ -1,0 +1,275 @@
+{
+  "key": "amstar2",
+  "purpose": "appraisal",
+  "name": "AMSTAR 2 (systematische Reviews)",
+  "source": "Gerüst nach AMSTAR 2 (Shea et al. 2017, BMJ 358:j4008): 16 Punkte mit kurzem eigenem Thema, Antwortstufen und Gesamturteil. Fragen und Kriterien zu jedem Punkt stehen nur im Original.",
+  "url": "https://amstar.ca/Amstar-2.php",
+  "fields": [
+    {
+      "key": "i1",
+      "label": "Punkt 1: PICO-Elemente in Frage und Kriterien",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i2",
+      "label": "Punkt 2: Protokoll vorab und Abweichungen begründet",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Teilweise ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i3",
+      "label": "Punkt 3: Wahl der Studiendesigns begründet",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i4",
+      "label": "Punkt 4: Umfassende Suche",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Teilweise ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i5",
+      "label": "Punkt 5: Auswahl der Studien doppelt",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i6",
+      "label": "Punkt 6: Datenextraktion doppelt",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i7",
+      "label": "Punkt 7: Liste ausgeschlossener Studien mit Gründen",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Teilweise ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i8",
+      "label": "Punkt 8: Studien ausreichend beschrieben",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Teilweise ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i9",
+      "label": "Punkt 9: Verzerrungsrisiko der Studien bewertet",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Teilweise ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i10",
+      "label": "Punkt 10: Finanzierung der Studien berichtet",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i11",
+      "label": "Punkt 11: Angemessene Methoden der Meta-Analyse",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Keine Meta-Analyse"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Meta-Analyse"
+      ]
+    },
+    {
+      "key": "i12",
+      "label": "Punkt 12: Einfluss des Verzerrungsrisikos auf die Meta-Analyse",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Keine Meta-Analyse"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Meta-Analyse"
+      ]
+    },
+    {
+      "key": "i13",
+      "label": "Punkt 13: Verzerrungsrisiko bei der Deutung berücksichtigt",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i14",
+      "label": "Punkt 14: Heterogenität erklärt und diskutiert",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "i15",
+      "label": "Punkt 15: Publikationsbias untersucht",
+      "description": "Kritische Domäne. Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein",
+        "Keine Meta-Analyse"
+      ],
+      "judgement": "domain",
+      "unrated": [
+        "Keine Meta-Analyse"
+      ]
+    },
+    {
+      "key": "i16",
+      "label": "Punkt 16: Interessenkonflikte berichtet",
+      "description": "Die Frage und ihre Kriterien stehen im Original.",
+      "type": "choice",
+      "required": true,
+      "group": "Punkte",
+      "analysis": "",
+      "options": [
+        "Ja",
+        "Nein"
+      ],
+      "judgement": "domain"
+    },
+    {
+      "key": "overall",
+      "label": "Vertrauen in die Ergebnisse",
+      "description": "Gesamturteil nach den Regeln des Originals: Schwächen in kritischen Domänen wiegen schwerer.",
+      "type": "choice",
+      "required": true,
+      "group": "Gesamturteil",
+      "analysis": "",
+      "options": [
+        "Hoch",
+        "Mäßig",
+        "Gering",
+        "Kritisch gering"
+      ],
+      "judgement": "overall"
+    },
+    {
+      "key": "overall_note",
+      "label": "Begründung des Gesamturteils",
+      "description": "Welche Schwächen das Urteil tragen.",
+      "type": "text",
+      "required": false,
+      "group": "Gesamturteil",
+      "analysis": ""
+    }
+  ]
+}

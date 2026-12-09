@@ -9,8 +9,9 @@ Zusammenarbeit ohne Server über Austauschdateien.
 > `docs/umsetzungsplan.md` in Meilensteinen gebaut; fertig sind 0 (Fundament), 1 (Vorlage und Ablauf),
 > 2 (Kriterien und Screening-Ansicht), 3 (Suche, Import, Dubletten), 4 (Volltext mit Markierungen und Kommentaren),
 > 5 (Bericht, Teil 1), 6 (Zitationssuche, Bündeln, Quellenart), 7 (Formulare und Charting), 8 (Bericht,
-> Teil 2 und Update, ohne das Rückschreiben nach Zotero) und 9 (Vorlagen „Rapid Review“ und
-> „State-of-the-Art-Review“).
+> Teil 2 und Update, ohne das Rückschreiben nach Zotero), 9 (Vorlagen „Rapid Review“ und
+> „State-of-the-Art-Review“), 10 (Systematic Review) und 11 (Umbrella Review und qualitative Evidenzsynthese
+> nach JBI, mit Überschneidungsmatrix und Befunden).
 > Enthalten: Identität mit Schlüssel im Schlüsselbund, Reviews mit Rollen, Review-Typ als Vorlage mit Stationen,
 > Gates und Runden, Kriterien mit Kürzeln und Erläuterungen, Suchen mit Versionen und Peer-Review-Vermerk, Import
 > von RIS, BibTeX und PubMed (nbib) mit Suchversion und Herkunft, exakte und unscharfe Dubletten, Stufen mit drei
@@ -70,7 +71,7 @@ die Schlüsselbund-Sicherung von macOS.
 | --- | --- |
 | `crates/ort-core/` | Fachkern ohne Oberfläche: Event-Log (`event.rs`, `store.rs`), Register der Ereignistypen (`catalog.rs`), Projektionen, Vorlagen und Ablauf (`workflow.rs`), Kriterien (`criteria.rs`), Suchen (`search.rs`), Dubletten (`duplicates.rs`), Volltexte (`fulltext.rs`), Bericht (`report.rs`), Sprachen (`i18n.rs`, Kataloge in `i18n/`), Leitlinien (`guidance.rs`), Vorbereitung der Registrierung (`registration.rs`), Bündel und Quellenart (`sources.rs`), Übereinstimmung, Import, Fachlogik (`service.rs`), Austausch (`exchange.rs`), Reproduktionspaket und seine Prüfung (`publication.rs`), Begriffsverzeichnis (`thesaurus.rs`) und Standard-Thesauri (`vocab.rs`) |
 | `crates/ort-core/guidance/`, `crates/ort-core/registration/` | Leitlinien je Vorlage als Zusammenfassung mit Verweis auf das Original; Felder des Registrierungsformulars von OSF |
-| `crates/ort-core/templates/` | Mitgelieferte Vorlagen: „JBI Scoping Review“, „Rapid Review“, „State-of-the-Art-Review“ und „Freier Ablauf“ |
+| `crates/ort-core/templates/` | Mitgelieferte Vorlagen: „JBI Scoping Review“, „Systematic Review“, „Umbrella Review (JBI)“, „Qualitative Evidenzsynthese (JBI)“, „Rapid Review“, „State-of-the-Art-Review“ und „Freier Ablauf“ |
 | `crates/ort-core/tests/` | Tests für Log, Projektionen, Referenzwerte, Import, Austausch, Vorlagen und Gates und den Ablauf mit vier Personen |
 | `crates/ort-verify/` | Prüfwerkzeug für die Kommandozeile: prüft ein Reproduktionspaket ohne die App |
 | `app/src-tauri/` | Tauri-Hülle: Befehle für die Oberfläche, Identität und Schlüsselbund |
@@ -83,14 +84,14 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 230 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 234 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
   Kette, doppeltes Einlesen, Paket für eine andere Person, untergeschobene Records, selbst vergebene Rollen.
 - **Vorlagen und Gates:** Pilot unter 75 % sperrt Titel/Abstract, eine neue Runde oder ein Übersteuern mit
   Begründung öffnet es; `liberal` und `single_verified` gegen Handrechnung; die Prüfstichprobe lässt sich aus Seed
-  und ID nachrechnen; Dritt-Entscheid wird auch beim Einlesen erzwungen; derselbe Durchlauf mit allen vier Vorlagen, ohne dass im Test ein Schlüssel einer Station steht.
+  und ID nachrechnen; Dritt-Entscheid wird auch beim Einlesen erzwungen; derselbe Durchlauf mit allen Vorlagen, ohne dass im Test ein Schlüssel einer Station steht.
 - **Kriterien und Gründe:** Volltext-Ausschluss ohne Hauptgrund oder mit unbekanntem Kürzel wird in der App und
   beim Einlesen abgewiesen, ebenso ein solcher Konsens; eine Stufe prüft gegen ihre eigene Kriterienversion;
   Filter nach Konflikt, Person und Stimmenzahl sind verblindet auch bei der Leitung gesperrt.
