@@ -72,6 +72,17 @@ der Methodentext nennt Prüfdatum, Zahlen und Umgang, und `rueckzuege.csv` liste
 lassen sich nicht prüfen und werden ausgewiesen. In neuen Reviews der Vorlagen Scoping, Systematic, Umbrella und
 Rapid Review steht die Prüfung als Station vor dem Bericht.
 
+**Zeitstempel:** Die Signaturen im Log belegen, wer etwas entschieden hat; die Zeitangaben stammen von den
+Rechnern des Teams. Trägt die Leitung in den Einstellungen einen Zeitstempeldienst nach RFC 3161 ein (etwa den der
+eigenen Einrichtung oder ihres Forschungsnetzes; die App bringt keinen mit), lässt sie den Stand des Logs dort
+stempeln: von selbst nach der Registrierung, nach dem Abschluss einer Stufe mit Gate und vor einem
+Reproduktionspaket, dazu jederzeit per Knopf unter „Nachweis“. An den Dienst geht nur ein Hash über das letzte
+Ereignis jeder Kette. Der Zeitstempel steht als Ereignis im Log; App und `ort-verify` prüfen die Signatur des
+Dienstes und rechnen den Hash nach. Ob das Zertifikat des Dienstes zu einer vertrauenswürdigen Stelle führt, prüft
+die App nicht: Jeder Zeitstempel lässt sich speichern und mit
+`openssl ts -verify -digest <SHA-256 des Stands> -in zeitstempel.tst -token_in -CAfile <Wurzelzertifikat>` prüfen.
+Je Review lässt sich das selbsttätige Stempeln abstellen.
+
 Beim Einlesen prüft die App jede Datei: Prüfsumme und Ed25519-Signatur jedes Ereignisses, lückenlose Ketten, die
 Rolle der Person, ob die Stufe noch offen ist, und Prüfsummen über Records und Zuweisungen. Eine veränderte Datei
 wird ganz abgewiesen; fachlich unzulässige Einträge, z. B. Stimmen nach dem Abschluss, einzeln mit Grund.
@@ -109,7 +120,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 253 Tests, dazu 9 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung, Antworten von Crossref). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 261 Tests, dazu 9 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung, Antworten von Crossref). Die Prüfung der Zeitstempel läuft gegen echte Zeitstempel von fünf Diensten (RSA und ECDSA). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer

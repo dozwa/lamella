@@ -24,7 +24,7 @@ export function readMockSettings(): { settings: Settings; stored: boolean } {
 
 function view(reviewId: string): ProjectView {
   const program = readMockSettings().settings;
-  const project = projects.get(reviewId) ?? { output_language: null, export_dir: null, package_dir: null, screening: null, ai_prompt: null, ai_extraction_prompt: null, ai_publication: null, color: reviewId === "r1" ? "green" : "", shared_dir: "" };
+  const project = projects.get(reviewId) ?? { output_language: null, export_dir: null, package_dir: null, screening: null, ai_prompt: null, ai_extraction_prompt: null, ai_publication: null, color: reviewId === "r1" ? "green" : "", shared_dir: "", timestamp_off: false };
   return {
     project,
     effective: {

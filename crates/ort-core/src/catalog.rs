@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 49] = [
+pub static CATALOG: [Spec; 50] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -379,6 +379,15 @@ pub static CATALOG: [Spec; 49] = [
         writer: Writer::Manage,
         stage: StageRule::None,
         check: retraction_check_recorded,
+    },
+    Spec {
+        name: "LogStateTimestamped",
+        label: "Stand des Logs mit Zeitstempel belegt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: log_state_timestamped,
     },
     Spec {
         name: "RetractionReviewed",
@@ -877,6 +886,27 @@ fn retraction_check_recorded(p: &Value) -> Check {
         }
     }
     Ok(())
+}
+
+/// Form und Zusammenhang der Nutzlast; die Signatur des Dienstes prüfen Projektion und Prüfwerkzeug.
+fn log_state_timestamped(p: &Value) -> Check {
+    use crate::timestamp::{heads_of, heads_sha256, MAX_HEADS, MAX_TOKEN_TEXT};
+    uuid(p, "anchor")?;
+    filled(p, "tsa")?;
+    short(p, "tsa", 255)?;
+    integer(p, "n_events", 1)?;
+    if crate::tsp::seconds(text(p, "time")?).is_err() {
+        return Err(tr!("Feld „{}“ ist kein Datum.", "time"));
+    }
+    let heads = heads_of(p).filter(|h| !h.is_empty()).ok_or_else(|| tr!("Feld „{}“ ist keine Liste.", "heads"))?;
+    if heads.len() > MAX_HEADS {
+        return Err(tr!("Feld „{}“ hat höchstens {} Einträge.", "heads", MAX_HEADS));
+    }
+    if heads_sha256(&heads).ok().as_deref() != Some(text(p, "heads_sha256")?) {
+        return Err(tr!("Feld „{}“ hat einen unzulässigen Wert.", "heads_sha256"));
+    }
+    filled(p, "token")?;
+    short(p, "token", MAX_TOKEN_TEXT)
 }
 
 fn retraction_reviewed(p: &Value) -> Check {
@@ -1924,6 +1954,30 @@ mod tests {
         ];
         for payload in bad {
             assert!(validate("ExternalDuplicatesRecorded", 1, None, &payload).is_err(), "{payload}");
+        }
+    }
+
+    #[test]
+    fn timestamp_payloads_are_checked() {
+        let head = json!([Uuid::nil().to_string(), "main", 3, "a".repeat(64)]);
+        let heads = crate::timestamp::heads_of(&json!({"heads": [head]})).unwrap();
+        let ok = json!({"anchor": Uuid::new_v4().to_string(), "tsa": "tsa.example", "time": "2026-12-01T10:00:00Z", "heads": [head],
+            "heads_sha256": crate::timestamp::heads_sha256(&heads).unwrap(), "n_events": 3, "token": "MIIB"});
+        assert_eq!(validate("LogStateTimestamped", 1, None, &ok), Ok(()));
+        for (key, value) in [
+            ("time", json!("01.12.2026")),
+            ("tsa", json!("")),
+            ("token", json!("")),
+            ("n_events", json!(0)),
+            ("heads_sha256", json!("b".repeat(64))),
+            ("heads", json!([])),
+            ("heads", json!([head, head])),
+            ("heads", json!([[Uuid::nil().to_string(), "main", 0, "a".repeat(64)]])),
+            ("heads", json!([[Uuid::nil().to_string(), "main", 3, "kurz"]])),
+        ] {
+            let mut bad = ok.clone();
+            bad[key] = value.clone();
+            assert!(validate("LogStateTimestamped", 1, None, &bad).is_err(), "{key}: {value}");
         }
     }
 

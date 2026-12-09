@@ -245,6 +245,8 @@ pub struct Settings {
     pub export_dir: String,
     /// Ordner, in dem Dialoge für Pakete und Rückmeldungen beginnen.
     pub package_dir: String,
+    /// Adresse eines Zeitstempeldienstes nach RFC 3161 ([`crate::timestamp`]); leer heißt keine Zeitstempel.
+    pub timestamp_url: String,
 }
 
 impl Default for Settings {
@@ -263,6 +265,7 @@ impl Default for Settings {
             ai: Ai::default(),
             export_dir: String::new(),
             package_dir: String::new(),
+            timestamp_url: String::new(),
         }
     }
 }
@@ -284,6 +287,8 @@ pub struct ProjectSettings {
     pub color: String,
     /// Gemeinsamer Ordner des Teams für den Austausch ([`crate::shared`]); leer heißt nicht verknüpft.
     pub shared_dir: String,
+    /// Zeitstempel in diesem Review nicht von selbst holen ([`crate::timestamp`]).
+    pub timestamp_off: bool,
 }
 
 /// Was für ein Review gilt: der Wert des Projekts, sonst der des Programms.
@@ -330,6 +335,13 @@ fn check_language(code: &str) -> Result<()> {
 
 /// Ein Ordner ist leer (keine Wahl) oder ein vollständiger Pfad. Ob es ihn gerade gibt, wird nicht
 /// geprüft: Ein Laufwerk darf fehlen, der Dialog beginnt dann woanders.
+fn check_timestamp_url(url: &str) -> Result<()> {
+    match url.is_empty() || crate::timestamp::is_service_url(url) {
+        true => Ok(()),
+        false => Err(invalid(tr!("Die Adresse des Zeitstempeldienstes beginnt mit http:// oder https://."))),
+    }
+}
+
 fn check_dir(path: &str) -> Result<()> {
     match path.is_empty() || Path::new(path).is_absolute() {
         true => Ok(()),
@@ -349,7 +361,8 @@ impl Settings {
         self.shortcuts.check()?;
         self.ai.check()?;
         check_dir(&self.export_dir)?;
-        check_dir(&self.package_dir)
+        check_dir(&self.package_dir)?;
+        check_timestamp_url(&self.timestamp_url)
     }
 
     /// Liest die Einstellungen aus dem Datenverzeichnis. Ohne Datei gelten die Standardwerte. Eine
@@ -380,6 +393,9 @@ impl Settings {
             if check_dir(dir).is_err() {
                 dir.clear();
             }
+        }
+        if check_timestamp_url(&settings.timestamp_url).is_err() {
+            settings.timestamp_url.clear();
         }
         if settings.shortcuts.check().is_err() {
             // Ein Kürzel, das mit dieser Version dazukam, darf ein selbst gewähltes nicht verdrängen.

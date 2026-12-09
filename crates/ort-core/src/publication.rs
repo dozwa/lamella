@@ -459,6 +459,9 @@ pub struct Verification {
     pub flow: Option<Flow>,
     pub registration: Option<Registration>,
     pub deviations: Vec<Deviation>,
+    /// Zeitstempel im Log, geprüft, und was sie belegen.
+    pub timestamps: Vec<crate::timestamp::Examined>,
+    pub milestones: Vec<crate::timestamp::Milestone>,
 }
 
 /// Liest, was geprüft werden soll: ein Reproduktionspaket (die Datei selbst oder den Ordner, in dem sie
@@ -563,7 +566,10 @@ fn check_all(bundle: &Bundle, file: bool, expected_owner_key: Option<&str>, name
     let people: BTreeSet<Uuid> = bundle.events.iter().map(|e| e.actor_id).collect();
     let attested = attestation(&bundle.events);
     let owner = owner_key(&bundle.events).map(|(_, key)| fingerprint(&key));
+    let (stamps, milestones) = crate::timestamp::overview(&bundle.events);
     let mut out = Verification {
+        timestamps: stamps.clone(),
+        milestones,
         ok: false,
         review_file: file,
         review_id: bundle.review_id,
@@ -713,6 +719,27 @@ fn check_all(bundle: &Bundle, file: bool, expected_owner_key: Option<&str>, name
         check("attestation", tr!("Bestätigter Stand"), problems, passed);
     }
 
+    // Zeitstempel: Signatur des Dienstes, Hash über die Kettenköpfe, Ereignisse im Log
+    if !stamps.is_empty() {
+        let problems: Vec<String> = stamps
+            .iter()
+            .filter(|x| !x.valid)
+            .map(|x| tr!("Zeitstempel vom {} ({}): {}", x.stamp.time, x.stamp.tsa, x.problem))
+            .collect();
+        let unchecked: i64 = stamps.iter().map(|x| x.n_unchecked).sum();
+        let mut passed = tr!(
+            "{} Zeitstempel nach RFC 3161 passen zum Log, der letzte vom {}. Nicht geprüft ist, ob die Zertifikate der Dienste zu einer vertrauenswürdigen Stelle führen.",
+            stamps.len(),
+            stamps.last().map(|x| x.stamp.time.as_str()).unwrap_or_default()
+        );
+        if unchecked > 0 {
+            passed.push_str(&tr!(
+                " {} genannte Ketten fehlen in dieser Datei und ließen sich nicht nachrechnen.",
+                unchecked
+            ));
+        }
+        check("timestamps", tr!("Zeitstempel"), problems, passed);
+    }
     // 6. Zahlen des Flussdiagramms
     match review.report() {
         Ok(report) => {
@@ -809,6 +836,30 @@ pub fn verification_text(v: &Verification, compared_key: bool) -> String {
         for d in &v.deviations {
             let note = if d.note.trim().is_empty() { String::new() } else { format!(" ({})", d.note.trim()) };
             out.push_str(&format!("    - {} {}{note}\n", day(&d.at), d.title));
+        }
+    }
+    if !v.timestamps.is_empty() {
+        out.push_str(&tr!("\nZeitstempel (RFC 3161, Zeiten in UTC)\n"));
+        for x in &v.timestamps {
+            let state = if x.valid { tr!("passt zum Log") } else { tr!("FEHLER: {}", x.problem) };
+            out.push_str(&tr!(
+                "    {}  {}: {} Ereignisse in {} Ketten, {}\n",
+                x.stamp.time,
+                x.stamp.tsa,
+                x.stamp.n_events,
+                x.stamp.n_chains,
+                state
+            ));
+            out.push_str(&tr!("        SHA-256 des Stands: {}\n", x.stamp.heads_sha256));
+            if let Some(signer) = &x.signer {
+                out.push_str(&tr!("        Zertifikat: {} (Fingerabdruck {})\n", signer.subject, signer.fingerprint));
+            }
+            for label in &x.covers {
+                out.push_str(&tr!("        belegt: {}\n", label));
+            }
+        }
+        for m in v.milestones.iter().filter(|m| m.stamped.is_none()) {
+            out.push_str(&tr!("    ohne Zeitstempel: {}\n", m.label));
         }
     }
     if let Some(key) = &v.owner_key {

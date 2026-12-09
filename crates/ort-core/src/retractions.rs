@@ -484,7 +484,7 @@ impl Review {
 
 // ---------------------------------------------------------------- Bericht
 
-fn local_date(iso: &str) -> String {
+pub(crate) fn local_date(iso: &str) -> String {
     let day = &iso[..iso.len().min(10)];
     let parts: Vec<&str> = day.split('-').collect();
     match parts.as_slice() {

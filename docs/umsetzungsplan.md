@@ -709,6 +709,40 @@ Stand 09.12.2026 umgesetzt (`retractions.rs`, in der App `crossref.rs` und `Retr
 - Offen: eine regelmäßige Prüfung ohne Knopfdruck, andere Quellen als Crossref (PubMed, DataCite) und ein
   Hinweis schon beim Screening.
 
+## Log-Stand mit unabhängigem Zeitstempel (#9)
+
+Stand 09.12.2026 umgesetzt (`tsp.rs`, `timestamp.rs`, in der App `timestamp.rs` und `Timestamps.tsx`). Die offenen
+Fragen des Issues sind so entschieden:
+
+- **Verfahren:** nur RFC 3161. Eine Verankerung in der Bitcoin-Blockchain (OpenTimestamps) ist nicht umgesetzt:
+  Die Bestätigung käme erst nach 10 bis 60 Minuten und wäre im Hochschulkontext schwerer zu vermitteln.
+- **Dienst:** Die App bringt keinen mit. Die Leitung trägt die Adresse in den Einstellungen des Programms ein.
+  Getestet ist die Prüfung mit echten Zeitstempeln von DFN, DigiCert, Sectigo, Microsoft und dem belgischen
+  Staatsdienst. Im Log steht nur der Rechnername des Dienstes, nie die Adresse mit Pfad oder Zugangsdaten.
+- **Was wird gestempelt:** der zusammengeführte Stand der Leitung. Der Hash ist die SHA-256-Prüfsumme über das
+  letzte Ereignis jeder Kette (Person, Kette, Nummer, Hash), dieselbe Rechnung wie bei der Bestätigung des
+  Reproduktionspakets. Ein Zeitstempel deckt nur, was die Leitung bis dahin eingelesen hat.
+- **Wann:** von selbst nach `ProtocolRegistered` und nach jedem `GateEvaluated` (Abschluss einer Stufe mit Gate),
+  dazu vor einem Reproduktionspaket, wenn seit dem letzten Zeitstempel etwas dazukam; je Review abschaltbar
+  (Einstellung dieses Rechners). Der Bericht ist eine Projektion ohne Ereignis; an seine Stelle tritt das
+  Reproduktionspaket. Dort steht der Zeitstempel vor der Bestätigung der Leitung, damit das Paket ihn enthält.
+  Ohne Netz geht die Arbeit weiter: Der Meilenstein bleibt offen und wird beim Öffnen von „Nachweis“ oder beim
+  nächsten Meilenstein nachgeholt. Dazu der Knopf „Jetzt stempeln“.
+- **Ereignis:** `LogStateTimestamped` (Hauptkette, nur Leitung) mit Kettenköpfen, Prüfsumme, Name des Dienstes,
+  Zeit und dem Zeitstempel selbst. Beim Festhalten prüft der Kern Signatur, Hash und die Zufallszahl der
+  Anfrage. Das Register prüft beim Einlesen nur Form und Prüfsumme der Kettenköpfe, damit eine spätere Version
+  der Prüfung keine Kette abreißen lässt; ob die Signatur stimmt, zeigen Projektion und Prüfwerkzeug.
+- **Prüfung:** Signatur des Dienstes (RSA PKCS #1 v1.5, ECDSA P-256 und P-384; SHA-256, -384, -512), Bindung des
+  Zertifikats an die Signatur (`signingCertificate`), Gültigkeit des Zertifikats zum Zeitpunkt, Hash über die
+  Kettenköpfe und ob die genannten Ereignisse so im Log stehen. In der Datei eines Mitglieds fehlen verblindete
+  Ketten; sie zählen als nicht nachgerechnet. `ort-verify` nennt Zeit, Dienst, Zertifikat und was belegt ist.
+- **Grenze:** Die App prüft nicht, ob das Zertifikat zu einer vertrauenswürdigen Stelle führt und ob es
+  widerrufen wurde; sie führt keine Liste solcher Stellen. Dafür lässt sich jeder Zeitstempel als Datei speichern
+  und mit `openssl ts -verify` prüfen. Ein Zeitstempel belegt, dass Ereignisse spätestens zu einem Zeitpunkt
+  vorlagen, nicht, in welcher Reihenfolge Ketten verschiedener Personen entstanden.
+- Offen: OpenTimestamps als zweiter Weg, eine mitgelieferte Liste von Wurzelzertifikaten, Zeitstempel für den
+  eigenen Stand eines Mitglieds.
+
 ## Prüfwerkzeug für Review-Dateien (#3)
 
 Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschieden:

@@ -472,6 +472,13 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
         <FolderSetting label={t("Exporte")} hint={t("Berichte, Tabellen und andere Dateien zum Weitergeben.")} value={settings.export_dir} onChange={(path) => change({ export_dir: path ?? "" })} />
         <FolderSetting label={t("Pakete")} hint={t("Pakete, Rückmeldungen und Identitätsdateien.")} value={settings.package_dir} onChange={(path) => change({ package_dir: path ?? "" })} />
       </Group>
+
+      <Group
+        title={t("Zeitstempel")}
+        footer={t("Ein Zeitstempeldienst nach RFC 3161 bestätigt von außen, wann der Stand eines Reviews vorlag. Die App bringt keinen Dienst mit: Eingetragen wird etwa der Dienst der eigenen Einrichtung oder ihres Forschungsnetzes. An den Dienst geht nur ein Hash, kein Inhalt. Gestempelt wird in Reviews, die du leitest; im Log steht nur der Name des Dienstes.")}
+      >
+        <TextSetting label={t("Adresse des Dienstes")} hint={t("Vollständig mit http:// oder https://. Leer: keine Zeitstempel.")} value={settings.timestamp_url} placeholder="https://…" mono onSave={(timestamp_url) => change({ timestamp_url })} />
+      </Group>
     </>
   );
 }
@@ -630,6 +637,10 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
         </Row>
         <FolderSetting label={t("Exporte")} hint={t("Berichte, Tabellen und andere Dateien zum Weitergeben.")} value={project.export_dir} inherited={program.export_dir} onChange={(export_dir) => change({ export_dir })} />
         <FolderSetting label={t("Pakete")} hint={t("Pakete und Rückmeldungen dieses Reviews.")} value={project.package_dir} inherited={program.package_dir} onChange={(package_dir) => change({ package_dir })} />
+      </Group>
+
+      <Group title={t("Zeitstempel")} footer={t("Gilt für diesen Rechner. Der Dienst steht in den Einstellungen des Programms; unter „Nachweis“ lässt sich jederzeit von Hand stempeln.")}>
+        <Switch label={t("Von selbst stempeln")} hint={t("Nach der Registrierung, nach dem Abschluss einer Stufe mit Gate und vor einem Reproduktionspaket.")} checked={!project.timestamp_off} onChange={(on) => change({ timestamp_off: !on })} />
       </Group>
 
       <Group title={t("KI-Unterstützung")} footer={review.ai_allowed ? t("Adresse, Modell und Schlüssel stehen in den Einstellungen des Programms.") : t("Die Leitung hat KI-Vorschläge für dieses Review abgeschaltet. Diese Angaben wirken erst wieder, wenn sie erlaubt sind.")}>

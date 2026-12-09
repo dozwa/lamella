@@ -44,6 +44,7 @@ use tauri::{AppHandle, Runtime, State};
 use uuid::Uuid;
 
 use crate::{ai, crossref, osf, thesauri, zotero, AppState};
+use ort_core::timestamp::{self, TimestampsView};
 
 type Res<T> = Result<T, String>;
 
@@ -589,6 +590,80 @@ pub async fn duplicates_resolve(state: State<'_, AppState>, review_id: String, p
 
 // ---------------------------------------------------------------- Volltexte
 
+/// Zeitstempel des Reviews, dazu was auf diesem Rechner eingestellt ist.
+#[derive(Serialize)]
+pub struct TimestampsStatus {
+    #[serde(flatten)]
+    view: TimestampsView,
+    /// Name des eingetragenen Dienstes; leer, wenn keiner eingetragen ist.
+    service: String,
+    /// Holt die App Zeitstempel in diesem Review von selbst?
+    auto: bool,
+    /// Warum der letzte Versuch, von selbst zu stempeln, scheiterte.
+    failed: String,
+}
+
+fn timestamps_status(state: &State<'_, AppState>, review: &Review, failed: String) -> Res<TimestampsStatus> {
+    Ok(TimestampsStatus {
+        view: review.timestamps().map_err(err)?,
+        service: timestamp::service_name(&Settings::load(&state.data_dir).timestamp_url),
+        auto: !review.project_settings().map_err(err)?.timestamp_off,
+        failed,
+    })
+}
+
+/// Stempelt den jetzigen Stand beim eingetragenen Dienst. Die Review-Datei ist geschlossen, solange der
+/// Dienst antwortet.
+async fn stamp(state: &State<'_, AppState>, review_id: &str) -> Res<()> {
+    let url = Settings::load(&state.data_dir).timestamp_url;
+    if url.is_empty() {
+        return Err(tr!("In den Einstellungen ist kein Zeitstempeldienst eingetragen."));
+    }
+    let request = open(state, review_id)?.timestamp_request().map_err(err)?;
+    let (lang, address, query) = (i18n::current(), url.clone(), request.query.clone());
+    let response =
+        tauri::async_runtime::spawn_blocking(move || i18n::with(lang, || crate::timestamp::ask(&address, &query)))
+            .await
+            .map_err(err)??;
+    open(state, review_id)?.record_timestamp(&request, &url, &response).map(|_| ()).map_err(err)
+}
+
+/// Holt von selbst einen Zeitstempel, wenn einer fällig ist, ein Dienst eingetragen und das Review es nicht
+/// abgestellt hat. Ein Fehler hält die Arbeit nicht auf: Der Meilenstein bleibt offen und lässt sich nachholen.
+async fn stamp_if_due(state: &State<'_, AppState>, review_id: &str, everything: bool) -> String {
+    let due = || -> Res<bool> {
+        let review = open(state, review_id)?;
+        let off = review.project_settings().map_err(err)?.timestamp_off;
+        Ok(!off
+            && !Settings::load(&state.data_dir).timestamp_url.is_empty()
+            && review.timestamp_due(everything).map_err(err)?)
+    };
+    match due() {
+        Ok(true) => stamp(state, review_id).await.err().unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+#[tauri::command]
+pub async fn timestamps_get(state: State<'_, AppState>, review_id: String) -> Res<TimestampsStatus> {
+    // Was beim Abschluss einer Stufe oder bei der Registrierung nicht gelang, wird hier nachgeholt.
+    let failed = stamp_if_due(&state, &review_id, false).await;
+    timestamps_status(&state, &open(&state, &review_id)?, failed)
+}
+
+#[tauri::command]
+pub async fn timestamp_now(state: State<'_, AppState>, review_id: String) -> Res<TimestampsStatus> {
+    stamp(&state, &review_id).await?;
+    timestamps_status(&state, &open(&state, &review_id)?, String::new())
+}
+
+/// Speichert einen Zeitstempel als Datei (`TimeStampToken`), etwa für `openssl ts -verify`.
+#[tauri::command]
+pub async fn timestamp_export(state: State<'_, AppState>, review_id: String, id: String, path: String) -> Res<()> {
+    let (_, token) = open(&state, &review_id)?.timestamp_token(&uuid(&id)?).map_err(err)?;
+    std::fs::write(path, token).map_err(err)
+}
+
 /// Prüfungen auf Rückzüge, Hinweise und was bei den eingeschlossenen Quellen noch offen ist.
 #[tauri::command]
 pub async fn retractions_get(state: State<'_, AppState>, review_id: String) -> Res<RetractionsView> {
@@ -1060,7 +1135,9 @@ pub async fn stage_unblind(state: State<'_, AppState>, review_id: String, stage_
 
 #[tauri::command]
 pub async fn stage_close(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<Snapshot> {
-    open(&state, &review_id)?.close_stage(&uuid(&stage_id)?).map_err(err)
+    let snapshot = open(&state, &review_id)?.close_stage(&uuid(&stage_id)?).map_err(err)?;
+    stamp_if_due(&state, &review_id, false).await;
+    Ok(snapshot)
 }
 
 /// Was das Gate beim Schließen ergäbe; `None`, wenn die Station keines hat.
@@ -1153,7 +1230,10 @@ pub async fn protocol_register(
     identifier: String,
     note: String,
 ) -> Res<Protocol> {
-    open(&state, &review_id)?.register_protocol(&registered_on, &registry, &identifier, &note).map_err(err)
+    let protocol =
+        open(&state, &review_id)?.register_protocol(&registered_on, &registry, &identifier, &note).map_err(err)?;
+    stamp_if_due(&state, &review_id, false).await;
+    Ok(protocol)
 }
 
 /// Mitgelieferte Leitlinien: Zusammenfassungen je Vorlage mit Verweis auf das Original.
@@ -1267,6 +1347,8 @@ pub async fn publication_export(
     details: publication::Details,
     lang: Option<String>,
 ) -> Res<String> {
+    // Der Zeitstempel muss vor der Bestätigung der Leitung im Log stehen, damit das Paket ihn enthält.
+    stamp_if_due(&state, &review_id, true).await;
     let review = open(&state, &review_id)?;
     let files = in_language(lang.as_deref(), || review.export_publication(&details))?.map_err(err)?;
     let target = Path::new(&folder).join(format!("reproduktionspaket-{}", &now_timestamp()[..10]));

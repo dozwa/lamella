@@ -204,3 +204,128 @@ pub fn check_retractions(owner: &Review, scope: &str, updates: &[(&str, ort_core
         .collect();
     owner.record_retraction_check(scope, &answers).unwrap();
 }
+
+/// Ein Zeitstempeldienst für Tests: beantwortet eine Anfrage nach RFC 3161 mit einem Zeitstempel, den ein
+/// fester Schlüssel (P-256) signiert. Das Zertifikat ist selbst ausgestellt.
+pub mod tsa {
+    use p256::ecdsa::signature::Signer;
+    use p256::ecdsa::{Signature, SigningKey};
+    use sha2::{Digest, Sha256};
+
+    const SHA256: &[u8] = &[0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
+    const ECDSA_SHA256: &[u8] = &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+    const TST_INFO: &[u8] = &[0x06, 0x0b, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x01, 0x04];
+    const SIGNED_DATA: &[u8] = &[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02];
+
+    fn wrap(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
+        let content = parts.concat();
+        let mut out = vec![tag];
+        match content.len() {
+            n if n < 0x80 => out.push(n as u8),
+            n if n < 0x100 => out.extend([0x81, n as u8]),
+            n => out.extend([0x82, (n >> 8) as u8, n as u8]),
+        }
+        out.extend(content);
+        out
+    }
+
+    fn key() -> SigningKey {
+        SigningKey::from_slice(&[7u8; 32]).unwrap()
+    }
+
+    fn sign(data: &[u8]) -> Vec<u8> {
+        let signature: Signature = key().sign(data);
+        signature.to_der().as_bytes().to_vec()
+    }
+
+    fn name() -> Vec<u8> {
+        let common_name = wrap(0x30, &[&[0x06, 0x03, 0x55, 0x04, 0x03], &wrap(0x0c, &[b"Test-TSA"])]);
+        wrap(0x30, &[&wrap(0x31, &[&common_name])])
+    }
+
+    /// Das Zertifikat des Dienstes, gültig von 2020 bis 2049.
+    pub fn certificate() -> Vec<u8> {
+        let algorithm = wrap(0x30, &[ECDSA_SHA256]);
+        let point = key().verifying_key().to_encoded_point(false);
+        let key_algorithm = wrap(
+            0x30,
+            &[
+                &[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01],
+                &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07],
+            ],
+        );
+        let spki = wrap(0x30, &[&key_algorithm, &wrap(0x03, &[&[0], point.as_bytes()])]);
+        let validity = wrap(0x30, &[&wrap(0x17, &[b"200101000000Z"]), &wrap(0x17, &[b"491231235959Z"])]);
+        let tbs = wrap(
+            0x30,
+            &[&[0xa0, 0x03, 0x02, 0x01, 0x02], &[0x02, 0x01, 0x01], &algorithm, &name(), &validity, &name(), &spki],
+        );
+        let signature = sign(&tbs);
+        wrap(0x30, &[&tbs, &algorithm, &wrap(0x03, &[&[0], &signature])])
+    }
+
+    /// Antwort (`TimeStampResp`) auf eine Anfrage, mit der Zeit `time` (`JJJJ-MM-TTThh:mm:ssZ`).
+    pub fn respond(query: &[u8], time: &str) -> Vec<u8> {
+        // Anfrage: SEQUENCE { INTEGER 1, MessageImprint, INTEGER Zufallszahl, BOOLEAN }
+        let imprint = &query[5..5 + 2 + query[6] as usize];
+        let rest = &query[5 + imprint.len()..];
+        let nonce = &rest[..2 + rest[1] as usize];
+        let digits: String = time.chars().filter(char::is_ascii_digit).collect();
+        let info = wrap(
+            0x30,
+            &[
+                &[0x02, 0x01, 0x01],
+                &[0x06, 0x03, 0x2a, 0x03, 0x04],
+                imprint,
+                &[0x02, 0x02, 0x10, 0x01],
+                &wrap(0x18, &[format!("{digits}Z").as_bytes()]),
+                nonce,
+            ],
+        );
+        let certificate = certificate();
+        let attribute = |oid: &[u8], value: &[u8]| wrap(0x30, &[oid, &wrap(0x31, &[value])]);
+        let certificate_id =
+            wrap(0x30, &[&wrap(0x30, &[&wrap(0x30, &[&wrap(0x04, &[&Sha256::digest(&certificate)])])])]);
+        let attributes = [
+            attribute(&[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x03], TST_INFO),
+            attribute(
+                &[0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04],
+                &wrap(0x04, &[&Sha256::digest(&info)]),
+            ),
+            attribute(&[0x06, 0x0b, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x2f], &certificate_id),
+        ]
+        .concat();
+        let signature = sign(&wrap(0x31, &[&attributes]));
+        let hash = wrap(0x30, &[SHA256]);
+        let signer = wrap(
+            0x30,
+            &[
+                &[0x02, 0x01, 0x01],
+                &wrap(0x30, &[&name(), &[0x02, 0x01, 0x01]]),
+                &hash,
+                &wrap(0xa0, &[&attributes]),
+                &wrap(0x30, &[ECDSA_SHA256]),
+                &wrap(0x04, &[&signature]),
+            ],
+        );
+        let content = wrap(0x30, &[TST_INFO, &wrap(0xa0, &[&wrap(0x04, &[&info])])]);
+        let signed = wrap(
+            0x30,
+            &[
+                &[0x02, 0x01, 0x03],
+                &wrap(0x31, &[&hash]),
+                &content,
+                &wrap(0xa0, &[&certificate]),
+                &wrap(0x31, &[&signer]),
+            ],
+        );
+        let token = wrap(0x30, &[SIGNED_DATA, &wrap(0xa0, &[&signed])]);
+        wrap(0x30, &[&[0x30, 0x03, 0x02, 0x01, 0x00], &token])
+    }
+}
+
+/// Stempelt den jetzigen Stand der Leitung beim Testdienst.
+pub fn stamp(owner: &Review, time: &str) -> ort_core::timestamp::Examined {
+    let request = owner.timestamp_request().unwrap();
+    owner.record_timestamp(&request, "https://tsa.example/tsr", &tsa::respond(&request.query, time)).unwrap()
+}

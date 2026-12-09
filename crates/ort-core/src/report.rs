@@ -1325,6 +1325,8 @@ impl Review {
         let asked = workflow.template.stations.iter().any(|s| s.tool.as_deref() == Some("retractions"));
         out.push_str(&crate::retractions::methods_text(&self.retractions()?, asked));
 
+        out.push_str(&crate::timestamp::methods_text(&self.store.events()?));
+
         let changes = protocol.deviations.iter().filter(|d| d.kind != "gate").map(|d| {
             let note = if d.note.is_empty() { String::new() } else { format!(": {}", one_line(&d.note)) };
             format!("- {}: {}{note}\n", local_date(&d.at[..d.at.len().min(10)]), d.title)

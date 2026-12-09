@@ -62,6 +62,8 @@ pub mod store;
 pub mod subsets;
 pub mod synthesis;
 pub mod thesaurus;
+pub mod timestamp;
+pub mod tsp;
 pub mod vocab;
 pub mod workflow;
 

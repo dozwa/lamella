@@ -1289,3 +1289,6 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .retraction-choice small { display: block; color: var(--ink-2); }
 .retraction-list { padding: 8px 14px; color: var(--ink-2); }
 .retraction-list ul { margin: 6px 0 0; padding-left: 18px; }
+
+/* Zeitstempel: Einzelheiten mit langen Prüfsummen */
+.stamp-details { word-break: break-all; line-height: 1.6; }

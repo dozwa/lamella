@@ -523,6 +523,7 @@ const doneCount = () => records.filter((r) => listState[r.id].mine).length;
 
 export function installMock() {
   mockWindows("main");
+  const mockStamps: string[] = [];
   const retractionChecks: Record<string, unknown>[] = [];
   const retractionDecisions = new Map<string, { decision: string; note: string; by: string; at: string }>();
   let identity: typeof me | null = new URLSearchParams(location.search).has("neu") ? null : me;
@@ -575,6 +576,30 @@ export function installMock() {
         { check: "no_open_conflicts", passed: false, numerator: 9, denominator: 38 },
       ] } : null;
       case "identity_create": identity = { ...me, name: String(a.name) }; return identity;
+      case "timestamps_get":
+      case "timestamp_now": {
+        if (cmd === "timestamp_now") mockStamps.push(new Date().toISOString().slice(0, 19) + "Z");
+        const stamps = ["2026-11-04T09:12:31Z", ...mockStamps];
+        return {
+          can_stamp: true,
+          stamps: stamps.map((time, i) => ({
+            id: `ts${i}`, at: time, by: "u1", tsa: "zeitstempel.example.org", time, heads_sha256: "86f07f06b048fe2e8a82e561fc9966bc51c6a4773ce870afdd6d522c2f96d854",
+            n_events: 212 + i * 140, n_chains: 7 + i, valid: true, problem: "", serial: "9e4033c4ddc425fd", n_unchecked: 0,
+            signer: { subject: "CN=Zeitstempel 2026,O=Beispiel-Forschungsnetz,C=DE", issuer: "CN=Beispiel Issuing CA,C=DE", fingerprint: "e4ad208f5ad1af73ee276b17c9d3638d91ecf4de18aad433d6d7d0083fad5585", not_before: "2026-06-23T09:07:10Z", not_after: "2029-06-22T09:07:10Z" },
+            covers: i === 0 ? ["Registrierung des Protokolls"] : i === 1 ? ["Abschluss: Pilot Titel/Abstract"] : [],
+          })),
+          milestones: [
+            { kind: "registration", label: "Registrierung des Protokolls", at: "2026-11-04T09:12:00Z", stamped: "2026-11-04T09:12:31Z" },
+            { kind: "gate", label: "Abschluss: Pilot Titel/Abstract", at: "2026-11-20T15:02:00Z", stamped: mockStamps[0] ?? null },
+          ],
+          pending: mockStamps.length ? 0 : 1,
+          uncovered: mockStamps.length ? 0 : 140,
+          service: "zeitstempel.example.org",
+          auto: true,
+          failed: mockStamps.length ? "" : "Der Zeitstempeldienst antwortet nicht: Zeitüberschreitung",
+        };
+      }
+      case "timestamp_export": return null;
       case "retractions_get":
       case "retractions_check": {
         if (cmd === "retractions_check") retractionChecks.push({ id: `c${retractionChecks.length}`, at: new Date().toISOString(), by: "u1", scope: String(a.scope), n_checked: 21, n_without_doi: 2, n_unknown: 1, n_notices: 3 });

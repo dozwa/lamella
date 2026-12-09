@@ -62,6 +62,8 @@ export interface Settings {
   /** Leer: Der Dialog beginnt im zuletzt benutzten Ordner. */
   export_dir: string;
   package_dir: string;
+  /** Adresse eines Zeitstempeldienstes nach RFC 3161; leer: keine Zeitstempel. */
+  timestamp_url: string;
 }
 
 /** `null` heißt „wie im Programm“. */
@@ -76,6 +78,8 @@ export interface ProjectSettings {
   color: string;
   /** Gemeinsamer Ordner des Teams für den Austausch; leer: nicht verknüpft. Gesetzt wird er über `shared_folder_set`. */
   shared_dir: string;
+  /** Zeitstempel in diesem Review nicht von selbst holen. */
+  timestamp_off: boolean;
 }
 
 export interface Effective {
@@ -112,6 +116,7 @@ export const DEFAULTS: Settings = {
   ai: { enabled: false, url: "", model: "", prompt: "", extraction_prompt: "", publication: false, path: "/chat/completions", extra_body: "", answer_path: "/choices/0/message/content", timeout_s: 120 },
   export_dir: "",
   package_dir: "",
+  timestamp_url: "",
 };
 
 let program: Settings = DEFAULTS;

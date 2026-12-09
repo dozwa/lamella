@@ -47,6 +47,7 @@ import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
 import { SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
+import { TimestampsGroup } from "./Timestamps";
 import { SUBSET_RULES } from "./Subsets";
 import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
 import { Avatar, Banner, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
@@ -1065,6 +1066,7 @@ function ProofTab({ review }: { review: ReviewDetail }) {
         </Row>
         {chain && !chain.ok && chain.problems.map((p) => <Row key={p}><span className="error-text">{p}</span></Row>)}
       </Group>
+      <TimestampsGroup review={review} />
       {error && <Banner kind="error">{error}</Banner>}
     </>
   );

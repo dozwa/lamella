@@ -11,23 +11,29 @@ argon2 = "0.5.3"
 base64 = "0.22.1"
 crypto_box = { version = "0.9.1", features = ["seal"] }
 crypto_secretbox = "0.1.1"
+der = "0.7.9"
 ed25519-dalek = "2.2.0"
 flate2 = "1.1"
 getrandom = "0.2.15"
 hex = "0.4.3"
 oxrdf = "0.3"
 oxrdfio = "0.2"
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "std"] }
+p384 = { version = "0.13.0", default-features = false, features = ["ecdsa", "std"] }
 quick-xml = "0.42"
 rand = "0.8.5"
 rand_chacha = "0.3.1"
 regex = "1.11.1"
+rsa = { version = "0.9.6", default-features = false, features = ["std"] }
 rusqlite = { version = "0.32.1", features = ["bundled", "functions"] }
 serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1.0.128"
-sha2 = "0.10.9"
+sha1 = "0.10.6"
+sha2 = { version = "0.10.9", features = ["oid"] }
 thiserror = "2.0.12"
 time = "0.3.36"
 unicode-normalization = "0.1.26"
+x509-cert = { version = "0.2.5", default-features = false, features = ["std"] }
 uuid = { version = "1.10.0", features = ["v4", "serde"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 

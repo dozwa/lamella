@@ -1169,6 +1169,37 @@ export interface BundleImported {
   report: MergeReport;
 }
 
+/** Ein Zeitstempel im Log, geprüft gegen diese Datei. */
+export interface Stamp {
+  id: string;
+  at: string;
+  by: string;
+  tsa: string;
+  /** Zeitpunkt laut Dienst, UTC. */
+  time: string;
+  heads_sha256: string;
+  n_events: number;
+  n_chains: number;
+  valid: boolean;
+  problem: string;
+  signer: { subject: string; issuer: string; fingerprint: string; not_before: string; not_after: string } | null;
+  serial: string;
+  n_unchecked: number;
+  covers: string[];
+}
+
+export interface TimestampsStatus {
+  can_stamp: boolean;
+  stamps: Stamp[];
+  milestones: { kind: "registration" | "gate"; label: string; at: string; stamped: string | null }[];
+  pending: number;
+  uncovered: number;
+  /** Name des auf diesem Rechner eingetragenen Dienstes; leer: keiner. */
+  service: string;
+  auto: boolean;
+  failed: string;
+}
+
 /** Ein Hinweis von Crossref zu einem Eintrag: Rückzug, Korrektur, Expression of Concern … */
 export interface RetractionNotice {
   record_id: string;
@@ -2055,6 +2086,10 @@ export const api = {
     call<void>("package_export", { reviewId, actorId, path }),
   exportReturn: (reviewId: string, path: string) => call<number>("return_export", { reviewId, path }),
   importBundle: (path: string) => call<BundleImported>("bundle_import", { path }),
+  /** Zeitstempel des Reviews; holt dabei einen fälligen nach, wenn ein Dienst eingetragen ist. */
+  timestamps: (reviewId: string) => call<TimestampsStatus>("timestamps_get", { reviewId }),
+  timestampNow: (reviewId: string) => call<TimestampsStatus>("timestamp_now", { reviewId }),
+  exportTimestamp: (reviewId: string, id: string, path: string) => call<void>("timestamp_export", { reviewId, id, path }),
   retractions: (reviewId: string) => call<RetractionsView>("retractions_get", { reviewId }),
   /** Gleicht die DOIs mit Crossref ab und hält das Ergebnis fest. */
   checkRetractions: (reviewId: string, scope: "included" | "all") => call<RetractionsView>("retractions_check", { reviewId, scope }),

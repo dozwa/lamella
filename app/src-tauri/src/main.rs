@@ -10,6 +10,7 @@ mod feedback;
 mod identity;
 mod osf;
 mod thesauri;
+mod timestamp;
 mod zotero;
 
 use std::path::PathBuf;
@@ -76,6 +77,9 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::duplicates_list,
         commands::duplicates_resolve,
         commands::duplicates_external_set,
+        commands::timestamps_get,
+        commands::timestamp_now,
+        commands::timestamp_export,
         commands::retractions_get,
         commands::retractions_check,
         commands::retraction_review,
