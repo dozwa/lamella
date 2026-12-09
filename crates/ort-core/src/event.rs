@@ -159,6 +159,12 @@ impl Identity {
         PublicIdentity { actor_id: self.actor_id, name: self.name.clone(), public_key: self.public_key() }
     }
 
+    /// Privater Schlüssel für den Schlüsseltausch (X25519), abgeleitet aus dem Signaturschlüssel. Er gehört
+    /// zum öffentlichen Schlüssel aus [`box_public_key`] und verlässt den Kern nicht.
+    pub(crate) fn box_secret(&self) -> [u8; 32] {
+        self.key.to_scalar_bytes()
+    }
+
     pub(crate) fn sign_hash(&self, hash_hex: &str) -> Result<String> {
         let hash = hex::decode(hash_hex).map_err(|_| invalid(tr!("Prüfsumme ist kein Hex-Text.")))?;
         Ok(B64.encode(self.key.sign(&hash).to_bytes()))
@@ -178,6 +184,11 @@ pub fn parse_public_key(text: &str) -> Result<VerifyingKey> {
     let array: [u8; 32] =
         bytes.as_slice().try_into().map_err(|_| integrity(tr!("Öffentlicher Schlüssel hat die falsche Länge.")))?;
     VerifyingKey::from_bytes(&array).map_err(|_| integrity(tr!("Öffentlicher Schlüssel ist ungültig.")))
+}
+
+/// Öffentlicher Schlüssel für den Schlüsseltausch (X25519) zu einem Signaturschlüssel aus dem Log.
+pub(crate) fn box_public_key(text: &str) -> Result<[u8; 32]> {
+    Ok(parse_public_key(text)?.to_montgomery().to_bytes())
 }
 
 #[cfg(test)]

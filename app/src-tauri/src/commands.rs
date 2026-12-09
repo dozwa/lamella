@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ort_core::criteria::Criteria;
 use ort_core::event::now_timestamp;
-use ort_core::exchange::{self, Bundle, MergeReport};
+use ort_core::exchange::{self, MergeReport};
 use ort_core::extraction::ExtractionInfo;
 use ort_core::forms::{Form, FormEntryView, FormStageView, FormsView, Frequency};
 use ort_core::fulltext::{
@@ -20,6 +20,7 @@ use ort_core::protocol::Protocol;
 use ort_core::publication;
 use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
+use ort_core::sealed;
 use ort_core::search::Search;
 use ort_core::service::{
     AiScreeningImport, AiScreeningMeta, ChainReport, Conflict, DuplicateList, ExtendSpec, ExtensionPreview,
@@ -28,6 +29,7 @@ use ort_core::service::{
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::setup::SetupView;
+use ort_core::shared::{SharedStatus, SyncReport};
 use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
 use ort_core::subsets::{SubsetAssignment, SubsetsView};
@@ -1354,19 +1356,51 @@ pub struct BundleImported {
     report: MergeReport,
 }
 
-/// Paket oder Rückmeldung einlesen. Ein Paket zu einem unbekannten Review legt es neu an.
+/// Paket oder Rückmeldung einlesen, auch versiegelt aus dem gemeinsamen Ordner. Ein Paket zu einem
+/// unbekannten Review legt es neu an; stammt die Datei aus einem gemeinsamen Ordner, ist er damit verknüpft.
 #[tauri::command]
 pub async fn bundle_import(state: State<'_, AppState>, path: String) -> Res<BundleImported> {
-    let text = std::fs::read_to_string(&path).map_err(err)?;
-    let bundle = Bundle::from_json(&text).map_err(err)?;
-    let target = review_path(&state, &bundle.review_id);
     let me = me(&state)?;
-    let (created, report) = if target.exists() {
-        (false, exchange::merge(&Review::open(&target, me).map_err(err)?, &bundle).map_err(err)?)
+    let bundle = sealed::read_file(Path::new(&path), &me).map_err(err)?;
+    let target = review_path(&state, &bundle.review_id);
+    let (created, review, report) = if target.exists() {
+        let review = Review::open(&target, me).map_err(err)?;
+        let report = exchange::merge(&review, &bundle).map_err(err)?;
+        (false, review, report)
     } else {
-        (true, exchange::create_from_package(&target, me, &bundle).map_err(err)?.1)
+        let (review, report) = exchange::create_from_package(&target, me, &bundle).map_err(err)?;
+        (true, review, report)
     };
+    review.adopt_shared_folder(Path::new(&path)).map_err(err)?;
     Ok(BundleImported { review_id: bundle.review_id, title: bundle.title, created, report })
+}
+
+/// Der gemeinsame Ordner dieses Reviews auf diesem Rechner und wann zuletzt abgeglichen wurde.
+#[tauri::command]
+pub async fn shared_status(state: State<'_, AppState>, review_id: String) -> Res<SharedStatus> {
+    open(&state, &review_id)?.shared_status().map_err(err)
+}
+
+/// Verknüpft den gemeinsamen Ordner; ohne Pfad wird die Verknüpfung gelöst. Im Ordner ändert das nichts.
+#[tauri::command]
+pub async fn shared_folder_set(state: State<'_, AppState>, review_id: String, path: Option<String>) -> Res<()> {
+    open(&state, &review_id)?.set_shared_folder(path.as_deref().map(Path::new)).map_err(err)
+}
+
+/// Gleicht mit dem gemeinsamen Ordner ab: Neues einlesen, den eigenen Stand ablegen. Bei einem großen
+/// Review dauert das einige Sekunden.
+#[tauri::command]
+pub async fn shared_sync(state: State<'_, AppState>, review_id: String) -> Res<SyncReport> {
+    let (path, me) = (review_path(&state, &uuid(&review_id)?), me(&state)?);
+    let lang = i18n::current();
+    tauri::async_runtime::spawn_blocking(move || {
+        // Nacheinander: Zwei Abgleiche zugleich (beim Öffnen und per Knopf) kämen sich in der Datei in die Quere.
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        i18n::with(lang, || Review::open(&path, me).and_then(|review| review.sync_shared()).map_err(err))
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]

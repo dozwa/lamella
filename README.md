@@ -47,6 +47,14 @@ Es gibt keinen Server. Jede Person hat die App und eine eigene Kopie des Reviews
 5. **Zusammenführen:** Die Leitung liest die Rückmeldungen ein, entblindet, klärt Konflikte, schließt die Stufe mit
    Snapshot und verteilt neue Pakete.
 
+**Gemeinsamer Ordner (optional):** Statt die Dateien von Hand weiterzugeben, verknüpft jedes Mitglied im Bereich
+„Austausch“ denselben Ordner eines Sync-Dienstes oder Laufwerks (Nextcloud, Seafile, Laufwerk der Hochschule).
+„Abgleichen“ liest ein, was für die eigene Person neu im Ordner liegt, und legt den eigenen Stand ab: die Leitung
+je Mitglied ein Paket, jede Person ihre Rückmeldung. Beim Öffnen des Reviews geschieht das von selbst. Jede Datei
+(`.ortx`) ist für genau eine Person verschlüsselt, der Ordner darf also dem ganzen Team gehören, ohne dass die
+Verblindung leidet. Ein neues Mitglied liest einmal seine `.ortx`-Datei aus dem Ordner ein und ist damit im Review
+und mit dem Ordner verknüpft. Die Review-Datei selbst gehört nicht in den Ordner.
+
 Beim Einlesen prüft die App jede Datei: Prüfsumme und Ed25519-Signatur jedes Ereignisses, lückenlose Ketten, die
 Rolle der Person, ob die Stufe noch offen ist, und Prüfsummen über Records und Zuweisungen. Eine veränderte Datei
 wird ganz abgewiesen; fachlich unzulässige Einträge, z. B. Stimmen nach dem Abschluss, einzeln mit Grund.
@@ -84,7 +92,7 @@ Tauri 2 mit der WebView von macOS, React 18.
 
 ## Wie es geprüft ist
 
-- **Kern:** 240 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 248 Tests, dazu 7 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer

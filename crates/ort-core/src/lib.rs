@@ -18,6 +18,8 @@
 //! das Reproduktionspaket zum Veröffentlichen und prüft es ohne die App. [`thesaurus`] hält das
 //! Begriffsverzeichnis (Synonyme, Unterbegriffe, Definitionen) und sucht die Begriffe im Text; [`vocab`]
 //! liest Standard-Thesauri (MeSH, AGROVOC, GEMET, SKOS) in einen lokalen Index, aus dem Begriffe übernommen werden.
+//! [`sealed`] verschlüsselt ein Paket für genau eine Person, [`shared`] gleicht damit über einen gemeinsamen
+//! Ordner ab.
 
 pub mod agreement;
 pub mod ai;
@@ -45,11 +47,13 @@ pub mod protocol;
 pub mod publication;
 pub mod registration;
 pub mod report;
+pub mod sealed;
 pub mod search;
 pub mod sensitivity;
 pub mod service;
 pub mod settings;
 pub mod setup;
+pub mod shared;
 pub mod sources;
 pub mod store;
 pub mod subsets;

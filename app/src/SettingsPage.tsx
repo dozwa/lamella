@@ -513,6 +513,19 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
       setError(errorText(e));
     }
   }
+  async function setSharedFolder(path: string | null) {
+    setError("");
+    try {
+      await api.setSharedFolder(review.id, path);
+      forgetProjectSettings(review.id);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  async function chooseSharedFolder() {
+    const path = await open({ multiple: false, directory: true, title: t("Gemeinsamer Ordner des Teams"), defaultPath: view?.project.shared_dir || undefined });
+    if (typeof path === "string") await setSharedFolder(path);
+  }
   async function chooseFulltextFolder() {
     const path = await open({ multiple: false, directory: true, title: t("Ordner mit den Volltexten"), defaultPath: view?.fulltext_folder ?? undefined });
     if (typeof path === "string") await setFolder(path);
@@ -590,6 +603,17 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
           <span className="inline-actions">
             <button className="small" onClick={chooseFulltextFolder}>{t("Wählen …")}</button>
             {view.fulltext_folder && <button className="small" onClick={() => setFolder(null)}>{t("Lösen")}</button>}
+          </span>
+        </Row>
+        <Row className="folder-row">
+          <label>
+            {t("Gemeinsamer Ordner")}
+            <small>{t("Ordner des Teams, über den Pakete und Rückmeldungen verschlüsselt ausgetauscht werden.")}</small>
+            <span className="folder-path">{project.shared_dir ? <code>{project.shared_dir}</code> : <span className="muted">{t("Auf diesem Rechner ist kein Ordner verknüpft.")}</span>}</span>
+          </label>
+          <span className="inline-actions">
+            <button className="small" onClick={chooseSharedFolder}>{t("Wählen …")}</button>
+            {project.shared_dir && <button className="small" onClick={() => setSharedFolder(null)}>{t("Lösen")}</button>}
           </span>
         </Row>
         <FolderSetting label={t("Exporte")} hint={t("Berichte, Tabellen und andere Dateien zum Weitergeben.")} value={project.export_dir} inherited={program.export_dir} onChange={(export_dir) => change({ export_dir })} />

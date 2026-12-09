@@ -29,6 +29,7 @@ import {
   StageParams,
   Station,
   StationCheck,
+  SyncReport,
   term,
 } from "./api";
 import { CriteriaEditor, CriteriaView } from "./Criteria";
@@ -45,6 +46,7 @@ import { RolesPicker, RulesGroup } from "./Rules";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
+import { SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
 import { SUBSET_RULES } from "./Subsets";
 import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
 import { Avatar, Banner, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
@@ -75,6 +77,9 @@ export function ReviewPage() {
   // Meldungen gehören zum Bereich, in dem sie entstanden.
   useEffect(() => setNotice(""), [tab]);
 
+  // Ergebnis des letzten Abgleichs mit dem gemeinsamen Ordner, für den Bereich „Austausch“.
+  const [shared, setShared] = useState<SyncReport | null>(null);
+
   async function load() {
     try {
       const loaded = await api.review(reviewId);
@@ -90,7 +95,25 @@ export function ReviewPage() {
     const problems = (location.state as { problems?: string[] } | null)?.problems;
     setError(problems?.length ? t("Das Review ist angelegt, aber nicht alles hat geklappt: {problems}", { problems: problems.join(" · ") }) : "");
     setNotice("");
-    load();
+    setShared(null);
+    // Mit verknüpftem Ordner gleicht das Öffnen ab; ein Fehler dabei hält niemanden auf.
+    let current = true;
+    load()
+      .then(() => syncIfLinked(reviewId))
+      .then(async (report) => {
+        if (!current || !report) return;
+        setShared(report);
+        // Gemeldet wird nur, was sich geändert hat oder Aufmerksamkeit braucht.
+        const news = report.received.some((r) => r.report.accepted + r.report.records_added + r.report.rejected.length > 0);
+        if (!news && report.unreadable.length === 0) return;
+        setNotice(syncSummary(report));
+        await load();
+        refreshSidebar();
+      })
+      .catch((e) => current && setError(t("Der Abgleich mit dem gemeinsamen Ordner ist nicht gelungen: {error}", { error: errorText(e) })));
+    return () => {
+      current = false;
+    };
   }, [reviewId]);
 
   async function run(action: () => Promise<string | void>, done = "") {
@@ -131,7 +154,7 @@ export function ReviewPage() {
         {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
         {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
         {tab === "overview" && <OverviewTab review={review} run={run} goTo={setTab} />}
-        {tab === "exchange" && <ExchangeTab review={review} run={run} />}
+        {tab === "exchange" && <ExchangeTab review={review} run={run} shared={shared} onShared={setShared} />}
         {tab === "members" && <MembersTab review={review} run={run} />}
         {tab === "search" && <SearchTab review={review} run={run} wantedOrigin={params.get("origin") ?? ""} />}
         {tab === "imports" && <ImportsTab review={review} run={run} wantedOrigin={params.get("origin") ?? ""} />}
@@ -746,7 +769,7 @@ function ListPicker({ review, value, onChange }: { review: ReviewDetail; value: 
   );
 }
 
-function ExchangeTab({ review, run }: { review: ReviewDetail; run: Run }) {
+function ExchangeTab({ review, run, shared, onShared }: { review: ReviewDetail; run: Run; shared: SyncReport | null; onShared: (report: SyncReport | null) => void }) {
   const manage = canManage(review.role);
   const me = review.members.find((m) => m.is_me);
 
@@ -786,6 +809,7 @@ function ExchangeTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
   return (
     <>
+      <SharedFolderGroup review={review} run={run} report={shared} onReport={onShared} />
       <div className="exchange-cards">
         <button className="exchange-card" onClick={importBundle}>
           <Icon name="download" size={20} />

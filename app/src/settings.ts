@@ -74,6 +74,8 @@ export interface ProjectSettings {
   ai_extraction_prompt: string | null;
   ai_publication: boolean | null;
   color: string;
+  /** Gemeinsamer Ordner des Teams für den Austausch; leer: nicht verknüpft. Gesetzt wird er über `shared_folder_set`. */
+  shared_dir: string;
 }
 
 export interface Effective {

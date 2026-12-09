@@ -166,6 +166,38 @@ impl Store {
         Ok(())
     }
 
+    /// Kennzeichen des Stands dieser Datei: ändert sich, sobald ein Ereignis, ein Eintrag, ein Import, eine
+    /// Zuweisung oder ein Name dazukommt. Der Abgleich über einen Ordner schreibt nur, wenn es sich ändert.
+    pub fn state_token(&self) -> Result<String> {
+        let counts: (i64, i64, i64, i64) = self.conn.query_row(
+            "SELECT (SELECT count(*) FROM event), (SELECT count(*) FROM record),
+                    (SELECT count(*) FROM import_batch WHERE status = 'done'), (SELECT count(*) FROM stage_assignment)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+        let names: String = self.conn.query_row(
+            "SELECT coalesce(group_concat(actor_id || ':' || name, char(10)), '') FROM (SELECT actor_id, name FROM person ORDER BY actor_id)",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(format!(
+            "{}.{}.{}.{}.{}",
+            counts.0,
+            counts.1,
+            counts.2,
+            counts.3,
+            crate::event::sha256_hex(names.as_bytes())
+        ))
+    }
+
+    /// Zahl der Ereignisse einer Person.
+    pub fn n_events_of(&self, actor_id: &Uuid) -> Result<usize> {
+        let n: i64 =
+            self.conn
+                .query_row("SELECT count(*) FROM event WHERE actor_id = ?1", [actor_id.to_string()], |r| r.get(0))?;
+        Ok(n as usize)
+    }
+
     pub fn review_id(&self) -> Result<Uuid> {
         let text = self.meta("review_id")?.ok_or_else(|| invalid(tr!("Die Datei enthält kein Review.")))?;
         Uuid::parse_str(&text).map_err(|_| invalid(tr!("Ungültige Review-ID in der Datei.")))

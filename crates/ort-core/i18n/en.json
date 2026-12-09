@@ -1742,5 +1742,16 @@
   "{}: {} zusätzlich eingeschlossen, {} zusätzlich ausgeschlossen (davon am Ende des Reviews eingeschlossen: {}). ": "{}: {} additionally included, {} additionally excluded (of these included at the end of the review: {}). ",
   "Uneinig waren die Stimmen bei {}; entschieden wurde {}-mal für den Einschluss und {}-mal für den Ausschluss (Diskussion {}, dritte Person {}, Leitung {}, Regel der Stufe {}). ": "The votes disagreed on {}; the decision was inclusion {} times and exclusion {} times (discussion {}, third person {}, lead {}, rule of the stage {}). ",
   "Zu Einträgen, die unter einer anderen Regel weitergekommen wären, gibt es in späteren Stationen keine Stimmen; eine Schätzung übersehener Einträge lässt sich daraus nicht ableiten. Die Einträge stehen in {}.\n": "For records that would have moved on under another rule there are no votes in later stations; an estimate of missed records cannot be derived from this. The records are listed in {}.\n",
-  "Es gibt noch keine entschiedenen Einträge mit mindestens zwei Stimmen außerhalb verblindeter Stufen.": "There are no decided records with at least two votes outside blinded stages yet."
+  "Es gibt noch keine entschiedenen Einträge mit mindestens zwei Stimmen außerhalb verblindeter Stufen.": "There are no decided records with at least two votes outside blinded stages yet.",
+  "Ein Reproduktionspaket wird nicht versiegelt.": "A reproduction package is not sealed.",
+  "Die Datei ließ sich nicht verschlüsseln.": "The file could not be encrypted.",
+  "Die Datei ist unvollständig oder keine versiegelte Datei.": "The file is incomplete or not a sealed file.",
+  "Die Datei ist keine versiegelte Datei des Open Review Tool.": "The file is not a sealed file of the Open Review Tool.",
+  "Diese Datei ist für eine andere Person bestimmt.": "This file is meant for another person.",
+  "Die Datei ist unvollständig oder verändert und lässt sich nicht öffnen.": "The file is incomplete or was changed and cannot be opened.",
+  "Der Inhalt der Datei passt nicht zu ihrem Umschlag.": "The content of the file does not match its envelope.",
+  "Der gemeinsame Ordner ist nicht erreichbar: {}": "The shared folder cannot be reached: {}",
+  "Das ist kein Ordner: {}": "This is not a folder: {}",
+  "Für dieses Review ist kein gemeinsamer Ordner verknüpft.": "No shared folder is linked for this review.",
+  "Der Inhalt der Datei passt nicht zu ihrem Namen.": "The content of the file does not match its name."
 }

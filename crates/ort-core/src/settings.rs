@@ -282,6 +282,8 @@ pub struct ProjectSettings {
     pub ai_publication: Option<bool>,
     /// Kennfarbe in der Liste der Reviews; leer heißt ohne.
     pub color: String,
+    /// Gemeinsamer Ordner des Teams für den Austausch ([`crate::shared`]); leer heißt nicht verknüpft.
+    pub shared_dir: String,
 }
 
 /// Was für ein Review gilt: der Wert des Projekts, sonst der des Programms.
@@ -473,6 +475,7 @@ impl ProjectSettings {
         check_language(self.output_language.as_deref().unwrap_or_default())?;
         check_dir(self.export_dir.as_deref().unwrap_or_default())?;
         check_dir(self.package_dir.as_deref().unwrap_or_default())?;
+        check_dir(&self.shared_dir)?;
         match self.color.is_empty() {
             true => Ok(()),
             false => one_of(&self.color, &PROJECT_COLORS, tr!("Kennfarbe")),

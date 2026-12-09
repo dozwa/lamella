@@ -1169,6 +1169,26 @@ export interface BundleImported {
   report: MergeReport;
 }
 
+/** Ergebnis eines Abgleichs mit dem gemeinsamen Ordner. */
+export interface SyncReport {
+  folder: string;
+  synced_at: string;
+  written: { actor_id: string; name: string; kind: "package" | "return"; events: number }[];
+  /** Eigene Dateien, die schon auf dem neuesten Stand waren. */
+  unchanged: number;
+  received: { actor_id: string; name: string; kind: "package" | "return"; report: MergeReport }[];
+  /** Dateien für die eigene Person, die sich nicht einlesen ließen; sie werden wieder versucht. */
+  unreadable: { file: string; name: string; reason: string }[];
+  removed: number;
+}
+
+export interface SharedStatus {
+  /** Leer: kein Ordner verknüpft. */
+  folder: string;
+  reachable: boolean;
+  last_sync: string;
+}
+
 export interface StageParams {
   name: string;
   kind: string;
@@ -1992,6 +2012,10 @@ export const api = {
     call<void>("package_export", { reviewId, actorId, path }),
   exportReturn: (reviewId: string, path: string) => call<number>("return_export", { reviewId, path }),
   importBundle: (path: string) => call<BundleImported>("bundle_import", { path }),
+  sharedStatus: (reviewId: string) => call<SharedStatus>("shared_status", { reviewId }),
+  setSharedFolder: (reviewId: string, path: string | null) => call<void>("shared_folder_set", { reviewId, path }),
+  /** Liest Neues aus dem gemeinsamen Ordner ein und legt den eigenen Stand dort ab. */
+  sharedSync: (reviewId: string) => call<SyncReport>("shared_sync", { reviewId }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   /** Öffnet die Rückmeldung als Entwurf im Mailprogramm oder als Issue-Formular im Browser; gesendet wird dort. */
   openFeedback: (channel: "email" | "github", kind: "bug" | "feature", title: string, body: string) =>
@@ -2001,7 +2025,7 @@ export const api = {
 /** Tabellen und Listen aus anderen Programmen: Stichproben, Entscheidungen, KI-Läufe. */
 export const TABLE_FILTER = [{ name: t("Tabelle oder Liste"), extensions: ["csv", "tsv", "txt"] }];
 
-export const BUNDLE_FILTER = [{ name: t("Paket oder Rückmeldung"), extensions: ["ortpkg", "ortvotes"] }];
+export const BUNDLE_FILTER = [{ name: t("Paket oder Rückmeldung"), extensions: ["ortpkg", "ortvotes", "ortx"] }];
 
 /** Dateiname ohne Zeichen, die macOS oder andere Systeme stören. */
 export function safeFileName(text: string): string {

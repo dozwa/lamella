@@ -48,6 +48,7 @@ fn project_settings_stay_on_this_computer() {
     let own = ProjectSettings {
         color: "green".into(),
         export_dir: Some("/tmp/berichte".into()),
+        shared_dir: "/tmp/gemeinsam".into(),
         screening: Some(Screening { show_list: false, ..Screening::default() }),
         ..ProjectSettings::default()
     };
@@ -61,6 +62,7 @@ fn project_settings_stay_on_this_computer() {
     t.viewer.set_project_settings(&ProjectSettings { color: "red".into(), ..ProjectSettings::default() }).unwrap();
     let package = wire(&export_package(&t.owner, &t.r1.me().actor_id).unwrap());
     assert!(!package.to_json().unwrap().contains("/tmp/berichte"));
+    assert!(!package.to_json().unwrap().contains("/tmp/gemeinsam"));
     send_package(&t.owner, &t.r1);
     assert_eq!(t.r1.project_settings().unwrap(), ProjectSettings::default());
     assert_eq!(t.r1.list_item().unwrap().color, "");
@@ -94,6 +96,20 @@ fn return_twice_changes_nothing() {
     let second = merge(&t.owner, &ret).unwrap();
     assert_eq!((second.accepted, second.rejected.len()), (0, 0));
     assert_eq!(second.already_known, ret.events.len());
+}
+
+/// Auch ein Paket ändert beim zweiten Einlesen nichts: Der Abgleich über einen Ordner verlässt sich darauf.
+#[test]
+fn package_twice_changes_nothing() {
+    let (t, _) = screened();
+    send_return(&t.r1, &t.owner);
+    let package = wire(&export_package(&t.owner, &t.r2.me().actor_id).unwrap());
+    merge(&t.r2, &package).unwrap();
+    let (events, records) = (t.r2.events().unwrap().len(), t.r2.records(None, true).unwrap().len());
+    let second = merge(&t.r2, &package).unwrap();
+    assert_eq!((second.accepted, second.records_added, second.rejected.len()), (0, 0, 0));
+    assert_eq!(second.already_known, package.events.len());
+    assert_eq!((t.r2.events().unwrap().len(), t.r2.records(None, true).unwrap().len()), (events, records));
 }
 
 #[test]

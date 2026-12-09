@@ -634,6 +634,33 @@ Stand 09.12.2026 umgesetzt, als reine Projektion (`sensitivity.rs`) ohne neues E
   Einträge, die alle ausgeschlossen haben; der Methodentext sagt das ausdrücklich.
 - „Erste“ und „zweite“ Stimme folgen der Reihenfolge der Stimmen je Eintrag, nicht einer festen Person.
 
+## Gemeinsamer Ordner (#7)
+
+Stand 09.12.2026 umgesetzt (`sealed.rs`, `shared.rs`), ohne neues Ereignis; `merge` und `authorize` sind unverändert.
+
+- Jedes Mitglied verknüpft optional denselben Ordner mit dem Review (`ProjectSettings.shared_dir`, nur auf diesem
+  Rechner). Ein Abgleich liest erst, was für die eigene Person neu im Ordner liegt, und legt dann den eigenen Stand
+  ab: wer leitet, je Mitglied ein Paket; jede Person ihre Rückmeldung an alle, die leiten. Er läuft beim Öffnen des
+  Reviews und per Knopf „Abgleichen“.
+- Entschieden zur Verblindung: Verschlüsselung je Empfänger, keine Unterordner mit Rechten. Jede Datei ist eine
+  „Sealed Box“ (X25519 mit Einmalschlüssel des Absenders, XSalsa20-Poly1305, Bibliothek `crypto_box`) für genau eine
+  Person. Ihr Schlüssel wird aus dem Ed25519-Schlüssel abgeleitet, den das Log schon kennt; die Identitätsdatei
+  bleibt, wie sie ist. Die Bibliothek rät allgemein davon ab, einen Schlüssel für Signatur und Schlüsseltausch zu
+  nutzen; hier ist es eine bewusste Abwägung, damit niemand eine neue Identitätsdatei verteilen muss. Wer eine Datei
+  geschrieben hat, belegt wie bisher die Signatur jedes Ereignisses, nicht die Verschlüsselung.
+- Entschieden zu den Dateinamen: eine Datei je Absender, Empfängerin und Art,
+  `<Review>.<von>.<an>.<pkg|votes>.ortx`, nur mit pseudonymen IDs. Auch der lesbare Umschlag nennt keinen Namen.
+- Entschieden zu halb geschriebenen Dateien: Geschrieben wird unter anderem Namen und dann umbenannt. Beim Lesen
+  fällt eine unvollständige Datei an der Verschlüsselung sicher auf; sie wird als „noch nicht lesbar“ gemeldet und
+  beim nächsten Abgleich wieder versucht.
+- Entschieden zum Aufräumen: Es gibt nichts aufzuräumen. Jede Datei wird durch den neuesten Stand ersetzt, und nur,
+  wenn er sich geändert hat. Eigene Dateien an Personen, die sie nicht mehr bekommen, entfernt der Abgleich; fremde
+  Dateien fasst er nie an.
+- Ein neues Mitglied liest seine `.ortx`-Datei über „Datei einlesen“ ein; der Ordner ist damit verknüpft. Den
+  öffentlichen Schlüssel der Person braucht die Leitung vorher wie bisher über die `.ortid`.
+- Grenzen: Die Umgebung des Ordners (wer hat wann was abgelegt, Größe der Dateien) bleibt für alle im Ordner
+  sichtbar. Ein Mitglied, das den Ordner nicht verknüpft, tauscht weiter von Hand aus; beides lässt sich mischen.
+
 ## Prüfwerkzeug für Review-Dateien (#3)
 
 Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschieden:
