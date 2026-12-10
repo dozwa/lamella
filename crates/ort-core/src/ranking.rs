@@ -150,6 +150,11 @@ impl Features {
         self.rows.is_empty()
     }
 
+    /// Zahl der Merkmale, die nach `max_df` bleiben (wie `len(vocabulary_)` in scikit-learn).
+    pub fn n_kept(&self) -> usize {
+        self.idf.iter().filter(|i| i.is_some()).count()
+    }
+
     /// Ein Text als Zeile im selben Raum, etwa der Suchtext als Pseudo-Dokument; unbekannte Wörter fallen weg.
     fn transform(&self, text: &str) -> Vec<(u32, f64)> {
         let toks = tokens(text);

@@ -39,6 +39,14 @@
   oder fehlenden Eintrag, ein verändertes Votum, ein weggelassenes letztes Ereignis einer Kette, fehlende
   Zuweisungen, eine fehlende Bestätigung und einen fremden Schlüssel. Mit einer verblindeten Stufe entsteht
   kein Paket, und in ein Review lässt es sich nicht einlesen.
+- **Relevanzsortierung:** Gegen ASReview 3.1 (ELAS u4, scikit-learn 1.10) auf fünf Datensätzen aus SYNERGY+ 4.0
+  (Appenzeller-Herzog 2019, Bos 2018, Hall 2011, Muthu 2020, Wolters 2018; je fünf Läufe mit denselben zwei
+  Starteinträgen): Die TF-IDF-Merkmale stimmen überein (bei Muthu 2020 drei von 111.709 nicht, Wörter mit
+  kombinierenden Zeichen trennt Rust anders als Python), die Werte nach denselben Entscheidungen haben eine
+  Rangkorrelation von 1,0, und alle 25 Läufe sichten in derselben Reihenfolge (gleiches WSS@95 und Recall nach
+  10 %). Lamella braucht dafür etwa die halbe Zeit. Wiederholen: `scripts/ranking-compare.py` mit dem Beispiel
+  `ranking_simulate`. Der Test fürs Aufhören rechnet gegen einen von Hand gerechneten Wert der
+  hypergeometrischen Verteilung.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 
 Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe
