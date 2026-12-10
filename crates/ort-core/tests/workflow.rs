@@ -3202,6 +3202,17 @@ fn walk_end(template: &str, t: Team) -> Team {
     assert_eq!(report.problems, Vec::<String>::new(), "{template}");
     assert!(report.flow.complete, "{template}: {:?}", report.flow.levels);
     assert_eq!(report.flow.included, Some(4), "{template}");
+    // Der Methodentext nennt je Ebene dieselben Zahlen wie das Flussdiagramm.
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for level in &report.flow.levels {
+        let line = format!(
+            "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
+            level.assessed, level.included, level.excluded
+        );
+        assert!(methods.contains(&line), "{template}, {}: {line} fehlt in:\n{methods}", level.label);
+    }
+    let identified = format!("Übernommen aus 1 Quelle: {} {}", report.flow.identified, report.flow.records_term);
+    assert!(methods.contains(&identified), "{template}: {identified} fehlt in:\n{methods}");
     for member in [&t.r1, &t.r2, &t.viewer] {
         send_package(&t.owner, member);
         assert_eq!(states(member), states(&t.owner), "alle sehen denselben Stand");
