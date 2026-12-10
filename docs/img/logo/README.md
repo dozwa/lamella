@@ -4,10 +4,13 @@ Name des Werkzeugs: **Lamella**. Lamellen heißen die Hornplättchen im Schnabel
 mit denen er Nahrung aus großen Wassermengen filtert, so wie das Screening die relevanten Quellen aus
 vielen Treffern. Die Brille verbindet das Motiv mit dem Erdmännchen von queskat.
 
-Die Bilder sind KI-generierte Entwürfe (Raster). Im Einsatz sind bisher: das App-Icon (aus `lamella-icon.jpg`
-ausgeschnitten, Ecken freigestellt, in `app/src-tauri/icons` und als `app/public/logo.png` auf dem
-Startbildschirm) und die waagerechte Marke im README. Bis 64 px (Mac-Icon in 16 und 32 pt, `32x32.png`,
-`app/public/favicon.png`) steht das vereinfachte Motiv aus `lamella-favicon.jpg`, darüber das ausgearbeitete. Der Schriftzug in der App ist gesetzt, kein Bild.
+Die Bilder sind KI-generierte Entwürfe (Raster); `svg/` hält ihre Vektorfassungen, nachgezeichnet mit
+`vectorize.py` (Farben reduzieren, je Farbe potrace). Im Einsatz sind bisher: das App-Icon (aus
+`svg/lamella-icon.svg`, in `app/src-tauri/icons` und als `app/public/logo.png` auf dem Startbildschirm) und die
+waagerechte Marke im README. Bis 64 px (Mac-Icon in 16 und 32 pt, `32x32.png`, `app/public/favicon.png`) steht
+das vereinfachte Motiv aus `svg/lamella-favicon.svg`, darüber das ausgearbeitete. Die SVGs haben viel Rand: Für
+die Icons wird die Kachel ohne Rand gerendert und auf das Raster der Mac-Icons gesetzt (im `.icns` 824 von
+1024 px, wie bei Apple). Der Schriftzug in der App ist gesetzt, kein Bild.
 
 | Datei | Inhalt |
 |---|---|
@@ -25,5 +28,5 @@ Startbildschirm) und die waagerechte Marke im README. Bis 64 px (Mac-Icon in 16 
 - Untertitel schwarz, Schriftzug petrol: angleichen.
 - Farbwerte im Markenblatt sind von der KI geschätzt (#FF857B, #0B434B, #227B84, #FBF9F4);
   im Bild nachmessen, bevor sie in `app/src/styles.css` übernommen werden.
-- Vektorisieren (SVG) und Schriftzug mit echter Schrift setzen.
+- Schriftzug mit echter Schrift setzen (die SVGs der Wort-Bild-Marken sind nachgezeichnet, nicht gesetzt).
 - Name noch nicht in Markenregistern (DPMA, EUIPO) geprüft.
