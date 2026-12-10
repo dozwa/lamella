@@ -5,12 +5,14 @@ import "@fontsource-variable/literata/wght.css";
 import "@fontsource-variable/literata/wght-italic.css";
 import "@fontsource-variable/hanken-grotesk/wght.css";
 import "@fontsource-variable/hanken-grotesk/wght-italic.css";
+import { WINDOWS } from "./platform";
 import { loadSettings, presetSettings } from "./settings";
 import "./styles.css";
 
 async function start() {
   const native = "__TAURI_INTERNALS__" in window;
   document.documentElement.classList.toggle("native", native);
+  if (WINDOWS) document.documentElement.dataset.platform = "windows";
   // Vorschau im Browser (nur Entwicklung): Rust-Befehle durch Beispieldaten ersetzen, mit `?bridge=<port>`
   // durch die Entwicklungsbrücke zum echten Kern.
   if (import.meta.env.DEV && !native) {

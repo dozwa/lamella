@@ -6,7 +6,7 @@
 | App | Lamella Dev | Lamella |
 | Kennung | `org.openreviewtool.desktop.dev` | `org.openreviewtool.desktop` |
 | Version | `0.4.0-dev` | `0.4.0` |
-| Gebaut | bei jedem Push, als CI-Artefakt `lamella-dev-macos` | wenn `dev` nach `main` gemergt wird |
+| Gebaut | bei jedem Push, als CI-Artefakte `lamella-dev-macos` und `lamella-dev-windows` (Installer) | wenn `dev` nach `main` gemergt wird |
 | Zu finden | am CI-Lauf, mit Zugang zum Repository | auf der Releases-Seite |
 
 Beide Apps lassen sich nebeneinander installieren. Jede hat ihren eigenen Datenordner
@@ -59,7 +59,8 @@ Der Merge startet `.github/workflows/release.yml`. Der Workflow erledigt den Res
   `v0.4.0` getaggt.
 - **Die App** Lamella wird für Apple Silicon gebaut (nicht für Intel-Macs: Dort kann im Projekt niemand
   testen), signiert und notarisiert, wenn die Secrets liegen, und in den **Entwurf** eines Release gelegt, mit
-  den Einträgen des Changelogs als Text.
+  den Einträgen des Changelogs als Text. Windows gibt es bisher nur als Dev-App aus der CI; Releases für
+  Windows folgen, wenn sie dort jemand geprüft hat.
 - **Auf `dev`:** `main` wird zurückgemergt, und die Version wird `0.4.1-dev`.
 
 **Bevor der Entwurf veröffentlicht wird:** die App aus dem Entwurf laden und starten, und das Handbuch im

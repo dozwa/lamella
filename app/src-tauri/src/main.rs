@@ -9,6 +9,7 @@ mod crossref;
 mod feedback;
 mod identity;
 mod osf;
+mod system;
 mod thesauri;
 mod timestamp;
 mod update;
@@ -18,6 +19,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use ort_core::tr;
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem};
 use tauri::{Emitter, Manager};
 
@@ -251,17 +253,24 @@ fn main() {
             ort_core::i18n::set_default(&ort_core::settings::Settings::load(&data_dir).language);
             app.manage(state(data_dir, dev)?);
 
-            // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,.
-            let menu = Menu::default(app.handle())?;
-            if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
-                let label = tr!("Einstellungen …");
-                first.insert(&MenuItem::with_id(app, commands::SETTINGS_MENU, label, true, Some("CmdOrCtrl+,"))?, 1)?;
-                if update::asks(app.handle()) {
-                    let label = tr!("Nach Updates suchen …");
-                    first.insert(&MenuItem::with_id(app, update::MENU, label, true, None::<&str>)?, 1)?;
+            // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,. Unter Windows hat das Fenster
+            // keine Menüleiste: Einstellungen und Updates erreicht man über die Seitenleiste.
+            #[cfg(target_os = "macos")]
+            {
+                let menu = Menu::default(app.handle())?;
+                if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+                    let label = tr!("Einstellungen …");
+                    first.insert(
+                        &MenuItem::with_id(app, commands::SETTINGS_MENU, label, true, Some("CmdOrCtrl+,"))?,
+                        1,
+                    )?;
+                    if update::asks(app.handle()) {
+                        let label = tr!("Nach Updates suchen …");
+                        first.insert(&MenuItem::with_id(app, update::MENU, label, true, None::<&str>)?, 1)?;
+                    }
                 }
+                app.set_menu(menu)?;
             }
-            app.set_menu(menu)?;
             Ok(())
         })
         .on_menu_event(|app, event| {

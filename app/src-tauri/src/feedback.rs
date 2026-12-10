@@ -134,15 +134,8 @@ pub fn link(channel: &str, kind: &str, title: &str, body: &str, system: &str) ->
 
 /// App- und Systemversion, wie sie unter der Rückmeldung stehen.
 pub fn system() -> String {
-    let macos = std::process::Command::new("sw_vers")
-        .arg("-productVersion")
-        .output()
-        .ok()
-        .and_then(|out| String::from_utf8(out.stdout).ok())
-        .map(|version| version.trim().to_string())
-        .filter(|version| !version.is_empty());
-    match macos {
-        Some(version) => format!("Lamella {} · macOS {version}", env!("CARGO_PKG_VERSION")),
+    match crate::system::name() {
+        Some(system) => format!("Lamella {} · {system}", env!("CARGO_PKG_VERSION")),
         None => format!("Lamella {}", env!("CARGO_PKG_VERSION")),
     }
 }

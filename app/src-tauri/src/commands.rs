@@ -176,8 +176,7 @@ pub async fn storage_reveal(state: State<'_, AppState>, review_id: Option<String
         Some(id) => review_path(&state, &uuid(&id)?),
         None => state.data_dir.join("reviews"),
     };
-    std::process::Command::new("open").arg("-R").arg(path).spawn().map_err(err)?;
-    Ok(())
+    crate::system::reveal(&path).map_err(err)
 }
 
 // ---------------------------------------------------------------- Identität
@@ -328,7 +327,7 @@ pub async fn review_rename(state: State<'_, AppState>, review_id: String, title:
     open(&state, &review_id)?.rename(&title).map_err(err)
 }
 
-/// Wohin gelöschte Reviews kommen: in den Papierkorb des Macs. Mit `ORT_DATA_DIR` (Entwicklung, Tests)
+/// Wohin gelöschte Reviews kommen: in den Papierkorb des Macs (Windows: `system::to_trash`). Mit `ORT_DATA_DIR` (Entwicklung, Tests)
 /// bleibt der eigene Papierkorb unberührt, sie liegen dann im Datenordner unter `papierkorb`.
 fn trash_dir(state: &AppState) -> Res<PathBuf> {
     if std::env::var_os("ORT_DATA_DIR").is_some() {
@@ -359,13 +358,22 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     let path = review_path(&state, &id);
     // Öffnen und Schließen prüft, dass es ein Review dieser Person ist, und räumt das Journal auf.
     drop(open(&state, &review_id)?);
+    let files = state.data_dir.join("beispiele").join(id.to_string());
+    // Windows: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
+    #[cfg(windows)]
+    if std::env::var_os("ORT_DATA_DIR").is_none() {
+        crate::system::to_trash(&path)?;
+        if files.exists() {
+            crate::system::to_trash(&files)?;
+        }
+        return Ok(());
+    }
     let trash = trash_dir(&state)?;
     std::fs::create_dir_all(&trash).map_err(err)?;
     std::fs::rename(&path, free_name(&trash, &id.to_string(), "ortreview")).map_err(err)?;
     for suffix in ["-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
     }
-    let files = state.data_dir.join("beispiele").join(id.to_string());
     if files.exists() {
         let stem = format!("{} {id}", tr!("Volltexte"));
         std::fs::rename(&files, free_name(&trash, &stem, "")).map_err(err)?;
@@ -798,8 +806,7 @@ pub async fn fulltext_open_external(state: State<'_, AppState>, review_id: Strin
         (_, Some(path)) => path,
         _ => return Err(tr!("Die Datei ist nicht zu finden.")),
     };
-    std::process::Command::new("open").arg(path).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(path).map_err(err)
 }
 
 #[tauri::command]
@@ -1599,8 +1606,7 @@ pub async fn open_url(url: String) -> Res<()> {
     if !url.starts_with("https://") {
         return Err(tr!("Nur https-Links werden geöffnet."));
     }
-    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(&url).map_err(err)
 }
 
 /// Öffnet eine Rückmeldung an die Entwicklung als Entwurf im Mailprogramm (`email`) oder als ausgefülltes
@@ -1608,8 +1614,7 @@ pub async fn open_url(url: String) -> Res<()> {
 #[tauri::command]
 pub async fn feedback_open(channel: String, kind: String, title: String, body: String) -> Res<()> {
     let url = crate::feedback::link(&channel, &kind, &title, &body, &crate::feedback::system())?;
-    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(&url).map_err(err)
 }
 
 /// Öffnet ein festes Ziel im Browser: Handbuch (`guide`, `guide:<Seite>`), Datenschutzerklärung (`privacy`),
@@ -1618,8 +1623,7 @@ pub async fn feedback_open(channel: String, kind: String, title: String, body: S
 pub async fn link_open(which: String) -> Res<()> {
     let url =
         crate::feedback::target(&which, i18n::current()).ok_or_else(|| tr!("Dieses Ziel kennt die App nicht."))?;
-    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(&url).map_err(err)
 }
 
 /// Version der App, für „Über Lamella“.

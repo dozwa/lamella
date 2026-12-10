@@ -2,6 +2,7 @@
 // auf diesem Rechner; jede Änderung wird sofort gespeichert.
 
 import React, { useEffect, useState } from "react";
+import { WINDOWS } from "./platform";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useNavigate } from "react-router-dom";
 
@@ -119,7 +120,7 @@ function Location({ label, hint, path, onReveal }: { label: string; hint: string
         <span className="folder-path"><code>{path}</code></span>
       </label>
       <span className="inline-actions">
-        <button className="small" onClick={onReveal}>{t("Im Finder zeigen")}</button>
+        <button className="small" onClick={onReveal}>{WINDOWS ? t("Im Explorer zeigen") : t("Im Finder zeigen")}</button>
       </span>
     </Row>
   );
@@ -172,7 +173,7 @@ function ShortcutRows({ value, onChange, onError }: { value: Shortcuts; onChange
   function set(action: ShortcutAction, shortcut: string) {
     const taken = shortcut ? SHORTCUT_ACTIONS.find((other) => other !== action && value[other] === shortcut) : undefined;
     if (taken) return onError(t("„{shortcut}“ gehört schon zu „{action}“.", { shortcut: shortcutLabel(shortcut), action: SHORTCUT_LABEL[taken] }));
-    if (shortcut && !allowed(shortcut)) return onError(t("„{shortcut}“ ist fest belegt. Mit ⌃, ⌥ oder ⌘ davor geht die Taste.", { shortcut: shortcutLabel(shortcut) }));
+    if (shortcut && !allowed(shortcut)) return onError((WINDOWS ? t("„{shortcut}“ ist fest belegt. Mit Strg oder Alt davor geht die Taste.", { shortcut: shortcutLabel(shortcut) }) : t("„{shortcut}“ ist fest belegt. Mit ⌃, ⌥ oder ⌘ davor geht die Taste.", { shortcut: shortcutLabel(shortcut) })));
     onChange({ ...value, [action]: shortcut });
   }
   return (
@@ -277,7 +278,7 @@ function ApiKeySetting({ onError }: { onError: (text: string) => void }) {
       setKey("");
     }).catch((e) => onError(errorText(e)));
   return (
-    <Setting label={t("API-Schlüssel")} hint={t("Liegt im Schlüsselbund dieses Rechners, nicht in den Einstellungen. Ein lokales Modell braucht meist keinen.")}>
+    <Setting label={t("API-Schlüssel")} hint={WINDOWS ? t("Liegt in der Anmeldeinformationsverwaltung dieses Rechners, nicht in den Einstellungen. Ein lokales Modell braucht meist keinen.") : t("Liegt im Schlüsselbund dieses Rechners, nicht in den Einstellungen. Ein lokales Modell braucht meist keinen.")}>
       {stored ? (
         <>
           <Pill tone="green">{t("hinterlegt")}</Pill>
@@ -454,7 +455,7 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
         title={t("Tastenkürzel")}
         action={<Reset onClick={() => change({ shortcuts: DEFAULTS.shortcuts })} />}
         footer={t("Zum Ändern auf ein Kürzel klicken und die neue Taste oder Kombination drücken, etwa ⌥M.")}
-        more={t("Die Tasten 1 bis 9 wählen den Ausschlussgrund und Esc beendet den Fokusmodus; beide sind fest. Beim Tippen in einem Feld gelten nur Kürzel mit ⌃ oder ⌘.")}
+        more={WINDOWS ? t("Die Tasten 1 bis 9 wählen den Ausschlussgrund und Esc beendet den Fokusmodus; beide sind fest. Beim Tippen in einem Feld gelten nur Kürzel mit Strg.") : t("Die Tasten 1 bis 9 wählen den Ausschlussgrund und Esc beendet den Fokusmodus; beide sind fest. Beim Tippen in einem Feld gelten nur Kürzel mit ⌃ oder ⌘.")}
       >
         <ShortcutRows value={settings.shortcuts} onChange={(shortcuts) => change({ shortcuts })} onError={setError} />
       </Group>
@@ -512,7 +513,7 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
     const lead = canManage(review.role)
       ? " " + t("Du leitest dieses Review: Ohne diese Datei kannst du keine Pakete mehr verteilen und keine Rückmeldungen zusammenführen.")
       : "";
-    const text = t("Die Datei des Reviews „{title}“ kommt in den Papierkorb dieses Macs. Bei den anderen Mitgliedern ändert sich nichts.", { title: review.title }) + lead;
+    const text = t("Die Datei des Reviews „{title}“ kommt in den Papierkorb dieses Rechners. Bei den anderen Mitgliedern ändert sich nichts.", { title: review.title }) + lead;
     const ok = await ask(text, { title: t("Review löschen?"), kind: "warning", okLabel: t("Löschen"), cancelLabel: t("Abbrechen") });
     if (!ok) return;
     setError("");

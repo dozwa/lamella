@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { WINDOWS } from "./platform";
 import { createRoot } from "react-dom/client";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -54,12 +55,16 @@ function KeyNotes({ first }: { first: string }) {
     <>
       <p className="hint">
         <Icon name="key" size={14} />
-        <span>{first} {t("Er liegt im Schlüsselbund dieses Macs unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")}</span>
+        <span>{first} {WINDOWS
+          ? t("Er liegt in der Anmeldeinformationsverwaltung von Windows unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")
+          : t("Er liegt im Schlüsselbund dieses Macs unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")}</span>
       </p>
-      <p className="hint">
-        <Icon name="lock" size={14} />
-        <span>{t("Nach einem Update der App fragt macOS nach dem Passwort deines Schlüsselbunds (in der Regel dein Anmeldepasswort), bevor die App den Schlüssel wieder lesen darf. Mit „Immer erlauben“ bleibt es bis zum nächsten Update bei dieser einen Abfrage.")}</span>
-      </p>
+      {!WINDOWS && (
+        <p className="hint">
+          <Icon name="lock" size={14} />
+          <span>{t("Nach einem Update der App fragt macOS nach dem Passwort deines Schlüsselbunds (in der Regel dein Anmeldepasswort), bevor die App den Schlüssel wieder lesen darf. Mit „Immer erlauben“ bleibt es bis zum nächsten Update bei dieser einen Abfrage.")}</span>
+        </p>
+      )}
     </>
   );
 }
@@ -86,7 +91,9 @@ function Unlock({ person, onDone }: { person: Person; onDone: (me: Person) => vo
       <div className="setup-card">
         <img className="setup-logo" src="/logo.png" alt="" />
         <h1>Lamella</h1>
-        <p className="subtitle">{t("Hallo {name}. Die App braucht deinen Schlüssel aus dem Schlüsselbund.", { name: person.name })}</p>
+        <p className="subtitle">{WINDOWS
+          ? t("Hallo {name}. Die App braucht deinen Schlüssel aus der Anmeldeinformationsverwaltung.", { name: person.name })
+          : t("Hallo {name}. Die App braucht deinen Schlüssel aus dem Schlüsselbund.", { name: person.name })}</p>
         <KeyNotes first={t("Mit diesem Schlüssel signiert die App jede deiner Entscheidungen.")} />
         {error && <Banner kind="error">{error}</Banner>}
         <button className="primary large" onClick={unlock} disabled={busy} autoFocus>{t("Schlüssel lesen")}</button>
