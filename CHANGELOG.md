@@ -46,6 +46,7 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   was andere Auswahlregeln ergeben hätten (#10). Ein Gate kann Kappa oder Alpha statt Prozent verlangen (#4).
 - **Über Lamella** in den Einstellungen: Version, Handbuch, Datenschutzerklärung, Nutzungsbedingungen,
   Unterstützen (#19, #21). Das [Handbuch](https://github.com/dozwa/lamella/wiki) steht im Wiki (#20).
+- **Die Version steht unten in der Seitenleiste**, damit immer zu sehen ist, mit welchem Stand du arbeitest.
 
 ### Geändert
 
