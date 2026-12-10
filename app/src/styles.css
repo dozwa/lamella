@@ -1455,3 +1455,6 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .update-notes li { margin: 3px 0; }
 .update-notes p { margin: 6px 0; }
 .update-hint { color: var(--accent); }
+
+/* Ein selten gebrauchter Knopf rechts abgesetzt, damit er nicht an die Stelle eines häufigen rückt. */
+.station-actions .push-right { margin-left: auto; }

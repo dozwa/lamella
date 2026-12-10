@@ -377,13 +377,15 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                 {station.kind === "report" && station.available && (
                   <button onClick={() => goTo("report")}>{t("Bericht öffnen")}</button>
                 )}
-                {canOpen && creating?.key !== station.key && (
+                {canOpen && creating?.key !== station.key && overriding !== station.key && (
                   <button className={station.state === "open" ? "primary" : ""} onClick={() => setCreating(station)}>
                     <Icon name="plus" size={14} /> {station.free_rounds || station.rounds.length === 0 ? t("Stufe öffnen") : t("Neue Runde öffnen")}
                   </button>
                 )}
-                {canOverride && overriding !== station.key && (
-                  <button className="ghost" onClick={() => { setOverriding(station.key); setReason(""); }}>{t("Übersteuern …")}</button>
+                {/* Übersteuern steht abgesetzt rechts: Nach dem Öffnen einer Runde rückt es nicht unter die Maus,
+                    und neben dem Formular einer neuen Runde erscheint es nicht. */}
+                {canOverride && overriding !== station.key && creating?.key !== station.key && (
+                  <button className="ghost push-right" onClick={() => { setOverriding(station.key); setReason(""); setCreating(null); }}>{t("Übersteuern …")}</button>
                 )}
               </div>
 

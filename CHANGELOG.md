@@ -94,6 +94,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   einer weiteren Suche ist sie im Import vorgewählt. Enter in einer Suchzeile springt zum nächsten Feld, statt
   die ganze Suche zu speichern. Beim Erweitern der Prüfmenge verwirft eine Änderung am Anlass die Vorschau nicht
   mehr. Bei vollem Datenträger sagt die Meldung das und dass nichts gespeichert wurde (#30).
+- **Dubletten ohne Fehlklicks:** Der vorgeschlagene Eintrag steht immer links, „Vorschlag übernehmen“ ist der
+  Hauptknopf, und nach einer Entscheidung sind die Knöpfe kurz gesperrt, damit ein zweiter Klick nicht das
+  nachrückende Paar entscheidet. „Alle mit gleichem Titel bestätigen“ zeigt vorher, was entschieden wird (#30).
+- „Übersteuern …“ steht in einer Station abgesetzt rechts und erscheint nicht neben dem Formular einer neuen
+  Runde; beide Formulare sind nie gleichzeitig offen (#30).
 
 ## Versionen
 

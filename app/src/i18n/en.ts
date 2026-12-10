@@ -238,7 +238,6 @@ export const en = {
   "doppelt": "double",
   "Doppelt, unabhängig": "Double, independent",
   "Du leitest das Review: Typ wählen, Treffer importieren, Team einladen.": "You lead the review: choose the type, import the records, invite the team.",
-  "Dublette, linken behalten": "Duplicate, keep left",
   "Dublette, rechten behalten": "Duplicate, keep right",
   "Dubletten": "Duplicates",
   "Dubletten entfernt": "Duplicates removed",
@@ -1948,4 +1947,8 @@ export const en = {
   "Änderungen verwerfen?": "Discard changes?",
   "Verwerfen und weiter": "Discard and continue",
   "Hierbleiben": "Stay here",
+  "Vorschlag übernehmen": "Accept suggestion",
+  "… und {n} weitere": "… and {n} more",
+  "{n} Paare mit gleichem Titel werden als Dubletten entschieden; je Paar bleibt der vorgeschlagene Eintrag.": "{n} pairs with the same title will be marked as duplicates; in each pair the suggested record is kept.",
+  "Alle bestätigen?": "Confirm all?",
 } satisfies Record<string, Entry>;
