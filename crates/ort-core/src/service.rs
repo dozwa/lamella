@@ -327,6 +327,8 @@ pub struct Progress {
 #[derive(Clone, Debug, Serialize)]
 pub struct StageDetail {
     pub stage: StageView,
+    /// Verfahren der Relevanzsortierung, wenn die Leitung sie eingeschaltet hat.
+    pub ranking: Option<String>,
     pub role: String,
     pub progress: Progress,
     /// Kriterien, mit denen die Stufe geöffnet wurde.
@@ -363,7 +365,8 @@ pub struct RecordFilter {
     /// dem Begriffsverzeichnis. Ein Wort, das kein Schlagwort ist, wird als Text gesucht.
     pub keyword: Option<String>,
     pub query: Option<String>,
-    /// Reihenfolge der Liste (`subsets::ORDERS`); ohne Angabe die der Stufe.
+    /// Reihenfolge der Liste (`subsets::ORDERS` oder `relevance`, wenn die Leitung die Relevanzsortierung
+    /// eingeschaltet hat); ohne Angabe die der Stufe.
     pub sort: Option<String>,
     /// Nur diese Teilmenge.
     pub subset: Option<usize>,
@@ -2935,6 +2938,7 @@ impl Review {
         Ok(StageDetail {
             progress: self.progress(&stage)?,
             stage: stage_view(&stage),
+            ranking: stage.ranking.last().filter(|r| r.method != "off").map(|r| r.method.clone()),
             role,
             newer_criteria: Criteria::from_payload(state.criteria.as_ref()).version > criteria.version,
             criteria,
@@ -3256,12 +3260,24 @@ impl Review {
         let stage = self.stage_state(stage_id)?;
         let me = self.me.actor_id;
         let mut keys = self.store.stage_keys(stage_id)?;
-        subsets::sort(&mut keys, order);
+        match order {
+            "relevance" => {
+                let places = self.relevance(stage_id, &stage)?;
+                keys.sort_by_key(|k| places.get(&k.id).copied().unwrap_or(usize::MAX));
+            }
+            _ => subsets::sort(&mut keys, order),
+        }
         let next = keys.into_iter().find(|r| stage.wants_vote_from(&r.id.to_string(), &me));
         Ok(NextRecord {
             record: next.map(|r| self.record_item(&r.id.to_string())).transpose()?,
             progress: self.progress(&stage)?,
         })
+    }
+
+    /// Rang der Einträge nach der Relevanzsortierung; ein Fehler, wenn sie für die Stufe aus ist.
+    fn relevance(&self, stage_id: &Uuid, stage: &StageState) -> Result<std::collections::HashMap<Uuid, usize>> {
+        self.ranking_places(stage_id, stage)?
+            .ok_or_else(|| invalid(tr!("Die Relevanzsortierung ist für diese Stufe ausgeschaltet.")))
     }
 
     /// Einträge der Stufe für die Liste der Screening-Seite. Solange die Stufe verblindet ist, sind
@@ -3309,11 +3325,17 @@ impl Review {
         let query = filter.query.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_lowercase);
         let limit = filter.limit.unwrap_or(LIST_LIMIT);
         let order = filter.sort.as_deref().filter(|o| !o.is_empty()).unwrap_or("position");
-        if !subsets::ORDERS.contains(&order) {
+        if !subsets::ORDERS.contains(&order) && order != "relevance" {
             return Err(invalid(tr!("Unbekannte Reihenfolge der Liste.")));
         }
         let mut rows = self.store.stage_records(stage_id)?;
-        if order != "position" {
+        if order == "relevance" {
+            // Was noch meine Stimme braucht, zuerst, jeweils nach Relevanz.
+            let places = self.relevance(stage_id, &stage)?;
+            rows.sort_by_key(|r| {
+                (!stage.wants_vote_from(&r.id.to_string(), &me), places.get(&r.id).copied().unwrap_or(usize::MAX))
+            });
+        } else if order != "position" {
             rows.sort_by_cached_key(|r| subsets::sort_key(order, &key_of(r)));
         }
         let split = stage.subsets.as_ref();

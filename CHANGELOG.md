@@ -16,6 +16,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ### Neu
 
+- **Relevanzsortierung beim Screening (aktives Lernen):** Die Leitung schaltet sie auf der Seite einer
+  Screening-Stufe ein. Die Liste zeigt dann zuerst, was nach den bisherigen Entscheidungen am ehesten
+  relevant ist, nach dem Standardmodell von ASReview (TF-IDF und lineare SVM, neu nach jeder Entscheidung).
+  Sie schließt nichts aus, lernt in verblindeten Stufen nur aus den eigenen Stimmen und steht mit Seed im
+  Methodentext. Dazu zeigt die Stufe, wie viele relevante Einträge mit 95 % Konfidenz mindestens gefunden sind.
 - **Ausgewählter Text im Volltext lässt sich sofort weiterverwenden:** Neben Farbe und „Kommentieren“
   stehen „Kopieren“ und „In Feld übernehmen“, mit einer Auswahl aller Textfelder des Formulars. Bisher ging
   das erst, nachdem die Stelle markiert war. Übernommener Text wird zugleich markiert, damit der Wert auf

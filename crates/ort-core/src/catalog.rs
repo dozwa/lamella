@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 50] = [
+pub static CATALOG: [Spec; 51] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -181,6 +181,15 @@ pub static CATALOG: [Spec; 50] = [
         writer: Writer::Manage,
         stage: StageRule::Open,
         check: verification_extended,
+    },
+    Spec {
+        name: "ScreeningRankingSet",
+        label: "Relevanzsortierung eingestellt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: screening_ranking_set,
     },
     Spec {
         name: "AiScreeningRecorded",
@@ -1327,6 +1336,16 @@ fn verification_extended(p: &Value) -> Check {
     optional(p, "seed", |p, key| integer(p, key, 0))?;
     optional(p, "origin", is_text)?;
     optional(p, "note", is_text)
+}
+
+/// Relevanzsortierung einer Screening-Stufe: Verfahren (`ranking::METHODS`), seine Version und der Seed;
+/// `off` schaltet sie aus. Werte des Modells stehen nie im Log.
+fn screening_ranking_set(p: &Value) -> Check {
+    one_of(p, "method", &crate::ranking::METHODS)?;
+    if p.get("method").and_then(Value::as_str) != Some("off") {
+        integer(p, "version", 1)?;
+    }
+    optional(p, "seed", |p, key| integer(p, key, 0))
 }
 
 /// Regeln, nach denen mehrere Läufe eines KI-Screenings einen Eintrag einschließen.

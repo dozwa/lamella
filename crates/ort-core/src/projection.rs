@@ -310,6 +310,19 @@ pub struct StageState {
     /// Erweiterungen der Prüfmenge bei `single_verified`, je Vermerk (`extension`). Jeder Eintrag
     /// darin braucht eine zweite Stimme, gleich wie die erste entschied.
     pub extensions: BTreeMap<Uuid, Extension>,
+    /// Einstellungen der Relevanzsortierung in der Reihenfolge des Logs; die letzte gilt.
+    pub ranking: Vec<RankingSetting>,
+}
+
+/// Wie die Leitung die Relevanzsortierung einer Stufe eingestellt hat (`ScreeningRankingSet`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RankingSetting {
+    /// `classic` oder `off`.
+    pub method: String,
+    pub version: i64,
+    pub seed: i64,
+    pub by: Uuid,
+    pub at: String,
 }
 
 /// Eine Erweiterung der Prüfmenge, wie die Leitung sie festgelegt hat. Die Einträge stehen im
@@ -435,6 +448,7 @@ impl StageState {
             ai_withdrawn: BTreeMap::new(),
             rule_changes: Vec::new(),
             extensions: BTreeMap::new(),
+            ranking: Vec::new(),
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -494,6 +508,13 @@ impl StageState {
                         at: e.occurred_at.clone(),
                     });
                 }
+                ("ScreeningRankingSet", _) => state.ranking.push(RankingSetting {
+                    method: e.payload_str("method").unwrap_or("off").to_string(),
+                    version: e.payload.get("version").and_then(Value::as_i64).unwrap_or(0),
+                    seed: e.payload.get("seed").and_then(Value::as_i64).unwrap_or(0),
+                    by: e.actor_id,
+                    at: e.occurred_at.clone(),
+                }),
                 ("VerificationExtended", _) => {
                     let Some(id) = e.payload_str("extension").and_then(|v| Uuid::parse_str(v).ok()) else { continue };
                     let records: BTreeSet<String> = string_list(e.payload.get("records")).into_iter().collect();

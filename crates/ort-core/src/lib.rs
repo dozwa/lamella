@@ -47,6 +47,7 @@ pub mod matching;
 pub mod projection;
 pub mod protocol;
 pub mod publication;
+pub mod ranking;
 pub mod registration;
 pub mod report;
 pub mod retractions;

@@ -72,6 +72,7 @@ function Screening() {
   const [voteCount, setVoteCount] = useState("");
   // Reihenfolge der Liste; „nächster Eintrag“ folgt ihr.
   const [sort, setSort] = useState<ListOrder>("position");
+  const sortChosen = useRef(false);
   // Teilmenge: "" = alle, "mine" = die eigenen, sonst die Nummer. Wer Teilmengen hat, beginnt mit den eigenen.
   const [subset, setSubset] = useState("");
   const subsetChosen = useRef(false);
@@ -189,9 +190,13 @@ function Screening() {
     let stale = false;
     (async () => {
       try {
-        const [loaded, next] = await Promise.all([api.stage(reviewId, stageId), api.next(reviewId, stageId)]);
+        const loaded = await api.stage(reviewId, stageId);
+        // Hat die Leitung die Relevanzsortierung eingeschaltet, beginnt die Liste damit.
+        const ranked = Boolean(loaded.ranking) && !sortChosen.current;
+        const next = await api.next(reviewId, stageId, ranked ? "relevance" : undefined);
         if (stale) return;
         setDetail(loaded);
+        if (ranked) setSort("relevance");
         setProgress(next.progress);
         show(next.record, null);
         // Wer bei „eine Stimme mit Prüfung“ nur Ausschlüsse prüft, sieht in der Liste zuerst nur diese.
@@ -423,7 +428,8 @@ function Screening() {
                 ))}
               </select>
             )}
-            <select value={sort} onChange={(e) => { setSort(e.target.value as ListOrder); setLimit(PAGE); }} aria-label={t("Sortierung")}>
+            <select value={sort} onChange={(e) => { sortChosen.current = true; setSort(e.target.value as ListOrder); setLimit(PAGE); }} aria-label={t("Sortierung")}>
+              {detail?.ranking && <option value="relevance">{t("Nach Relevanz")}</option>}
               {LIST_ORDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
             {locked.size > 0 && <small className="locked-hint"><Icon name="lock" size={11} /> {t("Verblindet: Konflikt, Person und Zahl der Stimmen sind gesperrt.")}</small>}

@@ -1306,6 +1306,7 @@ impl Review {
                     }
                 }
                 out.push_str(&subsets_text(&group, records));
+                out.push_str(&ranking_text(&group, records));
             }
         }
 
@@ -1859,6 +1860,45 @@ fn subsets_text(stages: &[&StageState], units: &str) -> String {
             // Alle Stufen der Gruppe gehören zu einer Station; die Runde unterscheidet sie in jeder Sprache.
             _ => tr!("\nRunde {}: Die {} wurden {}. {}\n", stage.config.round, units, how, who),
         });
+    }
+    out
+}
+
+/// Absatz zur Relevanzsortierung einer Screening-Station: Verfahren mit seinen Werten, Seed, woraus gelernt
+/// wurde und dass sie nichts ausschloss. Ohne eingeschaltete Sortierung steht nichts da.
+fn ranking_text(stages: &[&StageState], units: &str) -> String {
+    let mut out = String::new();
+    for stage in stages {
+        let on: Vec<&crate::projection::RankingSetting> = stage.ranking.iter().filter(|r| r.method != "off").collect();
+        let Some(first) = on.first() else { continue };
+        let round = match stages.len() {
+            1 => String::new(),
+            _ => tr!("Runde {}: ", stage.config.round),
+        };
+        let seeds: BTreeSet<i64> = on.iter().map(|r| r.seed).collect();
+        let seeds = seeds.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+        out.push_str(&tr!(
+            "\n{}Die {} wurden ab {} nach Relevanz sortiert angeboten (aktives Lernen in Lamella, Verfahren „klassisch“ Version {}, wie ASReview ELAS u4: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,11, Gewichtung der Einschlüsse 9,8; nach jeder Entscheidung neu berechnet; vor dem ersten Ein- und Ausschluss BM25 über die Schlagwörter für den Einschluss samt Synonymen und Unterbegriffen; Seed {}).",
+            round,
+            units,
+            local_date(&first.at[..first.at.len().min(10)]),
+            first.version,
+            seeds
+        ));
+        out.push(' ');
+        out.push_str(&match stage.config.blind {
+            true => tr!(
+                "Solange die Runde verblindet war, lernte die Sortierung jeder Person nur aus deren eigenen Stimmen."
+            ),
+            false => tr!("Die Sortierung lernte aus den eigenen Stimmen und den Entscheidungen der Runde."),
+        });
+        if let Some(off) = stage.ranking.iter().rfind(|r| r.method == "off").filter(|r| r.at > first.at) {
+            out.push(' ');
+            out.push_str(&tr!("Ab {} war sie ausgeschaltet.", local_date(&off.at[..off.at.len().min(10)])));
+        }
+        out.push(' ');
+        out.push_str(&tr!("Sie bestimmte nur die Reihenfolge; ausgeschlossen hat sie nichts."));
+        out.push('\n');
     }
     out
 }

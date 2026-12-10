@@ -723,6 +723,8 @@ export interface Progress {
 
 export interface StageDetail {
   stage: Stage;
+  /** Verfahren der Relevanzsortierung, wenn die Leitung sie eingeschaltet hat. */
+  ranking: string | null;
   role: string;
   progress: Progress;
   /** Kriterien, mit denen die Stufe geöffnet wurde. */
@@ -841,7 +843,34 @@ export interface RecordFilter {
   limit?: number | null;
 }
 
-export type ListOrder = "position" | "title" | "author" | "year" | "year_desc";
+export type ListOrder = "position" | "title" | "author" | "year" | "year_desc" | "relevance";
+
+/** Was der Test fürs Aufhören (Callaghan & Müller-Hansen 2020) über einen Stand sagt. */
+export interface Stopping {
+  n_seen: number;
+  n_included: number;
+  n_total: number;
+  /** p-Wert für „Recall unter 95 %“ in Zehntausendsteln; null ohne Einschluss. */
+  p_x10000: number | null;
+  /** Mit 95 % Konfidenz sind mindestens 95 % der relevanten Einträge gefunden. */
+  reached: boolean;
+  /** Höchster Recall in Prozent, der mit 95 % Konfidenz erreicht ist. */
+  recall_at_least: number | null;
+  since_last_include: number;
+}
+
+/** Relevanzsortierung einer Stufe. */
+export interface RankingView {
+  method: string | null;
+  version: number;
+  seed: number;
+  since: string | null;
+  editable: boolean;
+  /** Test über die eigenen Entscheidungen. */
+  mine: Stopping | null;
+  /** Test über die Entscheidungen der Stufe; erst nach dem Entblinden. */
+  stage: Stopping | null;
+}
 
 export type SubsetRule = "random" | "title" | "author" | "year" | "position";
 
@@ -1985,6 +2014,9 @@ export const api = {
     call<void>("ai_screening_restore", { reviewId, stageId, entry }),
   withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
     call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
+  ranking: (reviewId: string, stageId: string) => call<RankingView>("ranking_get", { reviewId, stageId }),
+  setRanking: (reviewId: string, stageId: string, method: "classic" | "off", seed: number | null) =>
+    call<RankingView>("ranking_set", { reviewId, stageId, method, seed }),
   extendVerification: (reviewId: string, stageId: string, spec: ExtendSpec, apply: boolean) =>
     call<ExtensionPreview>("verification_extend", { reviewId, stageId, spec, apply }),
   withdrawExtension: (reviewId: string, stageId: string, extension: string) =>

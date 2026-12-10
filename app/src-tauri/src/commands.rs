@@ -19,6 +19,7 @@ use ort_core::matching::RecordMatch;
 use ort_core::projection::SuggestionInfo;
 use ort_core::protocol::Protocol;
 use ort_core::publication;
+use ort_core::ranking::RankingView;
 use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
 use ort_core::retractions::RetractionsView;
@@ -1020,6 +1021,27 @@ pub async fn ai_screening_withdraw(
     entry: String,
 ) -> Res<()> {
     open(&state, &review_id)?.withdraw_ai_screening(&uuid(&stage_id)?, &uuid(&entry)?).map_err(err)
+}
+
+/// Relevanzsortierung einer Stufe und der Test fürs Aufhören.
+#[tauri::command]
+pub async fn ranking_get(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<RankingView> {
+    open(&state, &review_id)?.ranking_view(&uuid(&stage_id)?).map_err(err)
+}
+
+/// Schaltet die Relevanzsortierung ein (`classic`) oder aus (`off`); nur die Leitung.
+#[tauri::command]
+pub async fn ranking_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    method: String,
+    seed: Option<i64>,
+) -> Res<RankingView> {
+    let review = open(&state, &review_id)?;
+    let stage = uuid(&stage_id)?;
+    review.set_ranking(&stage, &method, seed).map_err(err)?;
+    review.ranking_view(&stage).map_err(err)
 }
 
 /// Erweitert die Prüfmenge einer Stufe; ohne `apply` nur die Vorschau.

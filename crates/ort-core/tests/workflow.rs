@@ -4393,3 +4393,75 @@ fn retractions_are_checked_and_decided_before_the_report() {
     assert_eq!(t.owner.report().unwrap().problems, Vec::<String>::new());
     assert!(t.owner.verify_chain().unwrap().ok);
 }
+
+#[test]
+fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let by_relevance = RecordFilter { sort: Some("relevance".into()), ..RecordFilter::default() };
+
+    // Aus, solange die Leitung sie nicht einschaltet; nur die Leitung darf das.
+    assert!(matches!(t.owner.stage_records(&stage, &by_relevance), Err(Error::Invalid(_))));
+    assert_eq!(t.owner.ranking_view(&stage).unwrap().method, None);
+    send_package(&t.owner, &t.r1);
+    assert!(matches!(t.r1.set_ranking(&stage, "classic", Some(7)), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.set_ranking(&stage, "neu", None), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "classic", Some(7)).unwrap();
+    let n_events = t.owner.events().unwrap().len();
+    t.owner.set_ranking(&stage, "classic", Some(7)).unwrap();
+    assert_eq!(t.owner.events().unwrap().len(), n_events, "unverändert schreibt nichts");
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!((view.method.as_deref(), view.version, view.seed, view.editable), (Some("classic"), 1, 7, true));
+
+    // Vor der ersten Entscheidung sortieren die Schlagwörter; die Liste enthält weiter alle Einträge.
+    let all = order_of(&t.owner, &stage);
+    let ranked: Vec<String> =
+        t.owner.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect();
+    assert_eq!(ranked.len(), all.len());
+    let mut sorted = ranked.clone();
+    sorted.sort();
+    let mut expected = all.clone();
+    expected.sort();
+    assert_eq!(sorted, expected);
+    let next = t.owner.next_record_in(&stage, "relevance").unwrap().record.unwrap();
+    assert_eq!(next.id.to_string(), ranked[0]);
+
+    // Lernen: nach einem Ein- und einem Ausschluss rechnet die SVM, immer gleich.
+    vote(&t.owner, &stage, &ranked[0], "include");
+    vote(&t.owner, &stage, &ranked[1], "exclude");
+    let again = |r: &Review| -> Vec<String> {
+        r.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect()
+    };
+    let mine = again(&t.owner);
+    assert_eq!(again(&t.owner), mine);
+    assert!(!mine[..2].contains(&ranked[0]), "Entschiedenes steht hinten: {mine:?}");
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!(view.mine.as_ref().map(|s| (s.n_seen, s.n_included)), Some((2, 1)));
+    assert!(view.stage.is_none(), "verblindet: kein Test über die Stimmen aller");
+
+    // Verblindet lernt die Leitung nicht aus den Stimmen anderer, die bei ihr eingehen.
+    send_package(&t.owner, &t.r1);
+    vote(&t.r1, &stage, &all[2], "include");
+    vote(&t.r1, &stage, &all[3], "exclude");
+    send_return(&t.r1, &t.owner);
+    assert_eq!(again(&t.owner), mine);
+
+    // Ausschließen tut die Sortierung nie, und der Methodentext nennt sie.
+    assert_eq!(t.owner.my_stage_votes(&stage).unwrap().len(), 2, "keine Stimme dazugekommen");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "nach Relevanz sortiert",
+        "ELAS u4",
+        "Seed 7",
+        "nur aus deren eigenen Stimmen",
+        "ausgeschlossen hat sie nichts",
+    ] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+
+    // Ausschalten: danach wieder ein Fehler beim Sortieren.
+    t.owner.set_ranking(&stage, "off", None).unwrap();
+    assert!(matches!(t.owner.stage_records(&stage, &by_relevance), Err(Error::Invalid(_))));
+    assert!(t.owner.report_file("methods").unwrap().content.contains("war sie ausgeschaltet"));
+}

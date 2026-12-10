@@ -1873,5 +1873,15 @@
   "Das Update brach ab, bevor es installiert war.": "The update stopped before it was installed.",
   "Das Update ist installiert. Es gilt nach dem nächsten Start der App.": "The update is installed. It takes effect the next time the app starts.",
   "Nach Updates suchen …": "Check for updates …",
-  "Außer dir leitet niemand dieses Review. Es gibt niemanden, der eine Rückmeldung einliest.": "Nobody but you leads this review. There is nobody to read in a return."
+  "Außer dir leitet niemand dieses Review. Es gibt niemanden, der eine Rückmeldung einliest.": "Nobody but you leads this review. There is nobody to read in a return.",
+  "Ereignis: Relevanzsortierung eingestellt": "relevance ranking set",
+  "Die Relevanzsortierung ist für diese Stufe ausgeschaltet.": "Relevance ranking is switched off for this stage.",
+  "Runde {}: ": "Round {}: ",
+  "\n{}Die {} wurden ab {} nach Relevanz sortiert angeboten (aktives Lernen in Lamella, Verfahren „klassisch“ Version {}, wie ASReview ELAS u4: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,11, Gewichtung der Einschlüsse 9,8; nach jeder Entscheidung neu berechnet; vor dem ersten Ein- und Ausschluss BM25 über die Schlagwörter für den Einschluss samt Synonymen und Unterbegriffen; Seed {}).": "\n{}From {2} on, the {1} were offered in order of relevance (active learning in Lamella, method “classic” version {3}, as ASReview ELAS u4: TF-IDF of words and word pairs, linear SVM with squared hinge loss, C = 0.11, weight of inclusions 9.8; recomputed after every decision; before the first inclusion and exclusion BM25 over the inclusion keywords with synonyms and narrower terms; seed {4}).",
+  "Solange die Runde verblindet war, lernte die Sortierung jeder Person nur aus deren eigenen Stimmen.": "While the round was blinded, each person's ranking learned only from that person's own votes.",
+  "Die Sortierung lernte aus den eigenen Stimmen und den Entscheidungen der Runde.": "The ranking learned from the person's own votes and the decisions of the round.",
+  "Ab {} war sie ausgeschaltet.": "From {} on it was switched off.",
+  "Sie bestimmte nur die Reihenfolge; ausgeschlossen hat sie nichts.": "It only set the order; it excluded nothing.",
+  "Die Relevanzsortierung gibt es nur in Screening-Stufen.": "Relevance ranking exists only in screening stages.",
+  "Unbekanntes Verfahren der Relevanzsortierung.": "Unknown method of relevance ranking."
 }

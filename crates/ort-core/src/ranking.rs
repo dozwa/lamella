@@ -1,0 +1,686 @@
+//! Relevanzsortierung beim Screening (aktives Lernen) und die Hilfe zum Aufhören. Nur Projektion:
+//! Die Sortierung ordnet die Liste, aus der eine Person den nächsten Eintrag bekommt; sie schließt nie
+//! etwas aus und zählt nie als Stimme. Im Log steht nur, dass und mit welchem Verfahren die Leitung sie
+//! für eine Stufe eingeschaltet hat (`ScreeningRankingSet`), nie ein Wert des Modells.
+//!
+//! Verfahren `classic`, Version 1, baut das Standardmodell von ASReview nach (ELAS u4, ASReview 2 und 3,
+//! `asreview/models/models.py`): Merkmale TF-IDF über Titel und Abstract aus Wörtern und Wortpaaren
+//! (Kleinschreibung, Wörter aus mindestens zwei Wortzeichen, `1 + ln(tf)`, idf `ln((1+n)/(1+df)) + 1`,
+//! Wörter in mehr als 95 % der Einträge fallen weg, Zeilen L2-normiert), eine lineare SVM mit quadriertem
+//! Hinge-Verlust (C = 0,11, Achsenabschnitt als Merkmal mit Wert 1, duale Koordinatenabstiegsmethode nach
+//! Hsieh et al. 2008 wie liblinear), Gewichtung „balanced“ mit Verhältnis 9,8 (jeder Einschluss wiegt 1,
+//! jeder Ausschluss n₁/(9,8·n₀), dann auf die Summe n skaliert) und als Nächstes der Eintrag mit dem
+//! höchsten Wert. Abweichung: Die SVM mischt die Reihenfolge je Durchgang mit festem Seed (ChaCha8), damit
+//! die Sortierung auf jedem Rechner gleich ist; ASReview setzt dort keinen Seed.
+//!
+//! Vor dem ersten Ein- und Ausschluss (Kaltstart): Ohne Einschluss sortiert BM25 (k1 = 1,2, b = 0,75)
+//! nach den Schlagwörtern für den Einschluss samt Synonymen und Unterbegriffen aus dem Begriffsverzeichnis;
+//! gibt es Ausschlüsse, aber noch keinen Einschluss, gilt dieser Suchtext als ein eingeschlossenes
+//! Pseudo-Dokument. Mit Einschlüssen, aber ohne Ausschluss, gelten 100 zufällig gezogene ungesichtete
+//! Einträge vorläufig als Ausschlüsse (AutoTAR, Cormack & Grossman 2015), in jeder Lage neu gezogen.
+//!
+//! Aufhören: der Test von Callaghan & Müller-Hansen (2020, `buscar`) ohne Verzerrungsfaktor. Er prüft die
+//! Hypothese „Der Recall liegt unter dem Ziel“ an den zuletzt gesichteten Einträgen als Stichprobe.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, OnceLock};
+
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
+use regex::Regex;
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::error::{conflict, invalid, Result};
+use crate::event::sha256_hex;
+use crate::projection::{RankingSetting, StageState, VoteInfo};
+use crate::service::{require, stage_criteria, Review, MANAGE_ROLES, ROLES};
+use crate::tr;
+use serde_json::json;
+
+/// Verfahren, die sich einschalten lassen; `off` schaltet aus.
+pub const METHODS: [&str; 2] = ["classic", "off"];
+/// Version des Verfahrens `classic`, die diese App rechnet. Ändern sich Werte, kommt eine neue Version.
+pub const CLASSIC_VERSION: i64 = 1;
+
+/// Werte von `classic` Version 1 (ASReview ELAS u4).
+pub const C: f64 = 0.11;
+pub const RATIO: f64 = 9.8;
+pub const MAX_DF: f64 = 0.95;
+const MAX_ITER: usize = 5000;
+const TOL: f64 = 1e-4;
+/// Wie viele ungesichtete Einträge vorläufig als Ausschluss gelten, solange es keinen echten gibt.
+const PSEUDO_EXCLUDES: usize = 100;
+const BM25_K1: f64 = 1.2;
+const BM25_B: f64 = 0.75;
+
+/// Ziel des Tests fürs Aufhören und die Ziele, für die die Ansicht zeigt, welches sicher erreicht ist.
+pub const RECALL_TARGET: f64 = 0.95;
+pub const ALPHA: f64 = 0.05;
+
+fn token_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| Regex::new(r"(?u)\b\w\w+\b").expect("Muster"))
+}
+
+/// Wörter eines Texts wie im `TfidfVectorizer` von scikit-learn: kleingeschrieben, je mindestens zwei
+/// Wortzeichen.
+pub fn tokens(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    token_pattern().find_iter(&lower).map(|m| m.as_str().to_string()).collect()
+}
+
+/// Merkmale aller Einträge einer Stufe. Gebaut über alle Einträge, nicht nur die gesichteten (wie ASReview).
+pub struct Features {
+    /// TF-IDF je Eintrag, dünn und nach Merkmal sortiert, L2-normiert.
+    rows: Vec<Vec<(u32, f64)>>,
+    /// Wörter (Unigramme) je Eintrag mit Anzahl, für BM25.
+    words: Vec<Vec<(u32, u32)>>,
+    lengths: Vec<u32>,
+    /// Merkmal je Wort oder Wortpaar (Paare als „a b“).
+    vocab: HashMap<String, u32>,
+    /// idf je Merkmal; `None`, wenn es wegen `max_df` wegfällt.
+    idf: Vec<Option<f64>>,
+    /// Zahl der Einträge, die ein Wort enthalten (für BM25).
+    df: Vec<u32>,
+    n_features: u32,
+}
+
+fn grams(words: &[String]) -> impl Iterator<Item = String> + '_ {
+    words.iter().cloned().chain(words.windows(2).map(|w| format!("{} {}", w[0], w[1])))
+}
+
+impl Features {
+    pub fn build(texts: &[String]) -> Features {
+        let mut vocab: HashMap<String, u32> = HashMap::new();
+        let mut counts: Vec<Vec<(u32, u32)>> = Vec::with_capacity(texts.len());
+        let mut words: Vec<Vec<(u32, u32)>> = Vec::with_capacity(texts.len());
+        let mut lengths = Vec::with_capacity(texts.len());
+        for text in texts {
+            let toks = tokens(text);
+            lengths.push(toks.len() as u32);
+            let mut doc: BTreeMap<u32, u32> = BTreeMap::new();
+            let mut uni: BTreeMap<u32, u32> = BTreeMap::new();
+            for (k, gram) in grams(&toks).enumerate() {
+                let next = vocab.len() as u32;
+                let id = *vocab.entry(gram).or_insert(next);
+                *doc.entry(id).or_default() += 1;
+                if k < toks.len() {
+                    *uni.entry(id).or_default() += 1;
+                }
+            }
+            counts.push(doc.into_iter().collect());
+            words.push(uni.into_iter().collect());
+        }
+        let n_features = vocab.len() as u32;
+        let mut df = vec![0u32; n_features as usize];
+        for doc in &counts {
+            for (id, _) in doc {
+                df[*id as usize] += 1;
+            }
+        }
+        let n = texts.len() as f64;
+        let idf: Vec<Option<f64>> = df
+            .iter()
+            .map(|d| {
+                let d = *d as f64;
+                (d <= MAX_DF * n || texts.len() < 2).then(|| ((1.0 + n) / (1.0 + d)).ln() + 1.0)
+            })
+            .collect();
+        let rows = counts
+            .iter()
+            .map(|doc| {
+                let mut row: Vec<(u32, f64)> = doc
+                    .iter()
+                    .filter_map(|(id, tf)| idf[*id as usize].map(|w| (*id, (1.0 + (*tf as f64).ln()) * w)))
+                    .collect();
+                normalise(&mut row);
+                row
+            })
+            .collect();
+        Features { rows, words, lengths, vocab, idf, df, n_features }
+    }
+
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// Ein Text als Zeile im selben Raum, etwa der Suchtext als Pseudo-Dokument; unbekannte Wörter fallen weg.
+    fn transform(&self, text: &str) -> Vec<(u32, f64)> {
+        let toks = tokens(text);
+        let mut doc: BTreeMap<u32, u32> = BTreeMap::new();
+        for gram in grams(&toks) {
+            if let Some(id) = self.vocab.get(&gram) {
+                *doc.entry(*id).or_default() += 1;
+            }
+        }
+        let mut row: Vec<(u32, f64)> = doc
+            .into_iter()
+            .filter_map(|(id, tf)| self.idf[id as usize].map(|w| (id, (1.0 + (tf as f64).ln()) * w)))
+            .collect();
+        normalise(&mut row);
+        row
+    }
+
+    /// BM25 jedes Eintrags für den Suchtext; 0 für Einträge ohne eines seiner Wörter.
+    fn bm25(&self, query: &str) -> Vec<f64> {
+        let mut terms: Vec<u32> = tokens(query).iter().filter_map(|t| self.vocab.get(t).copied()).collect();
+        terms.sort_unstable();
+        terms.dedup();
+        let n = self.len() as f64;
+        let mean = self.lengths.iter().map(|l| *l as f64).sum::<f64>() / n.max(1.0);
+        self.words
+            .iter()
+            .zip(&self.lengths)
+            .map(|(doc, len)| {
+                terms
+                    .iter()
+                    .filter_map(|t| doc.binary_search_by_key(t, |(id, _)| *id).ok().map(|at| (t, doc[at].1 as f64)))
+                    .map(|(t, tf)| {
+                        let d = self.df[*t as usize] as f64;
+                        let idf = ((n - d + 0.5) / (d + 0.5) + 1.0).ln();
+                        idf * tf * (BM25_K1 + 1.0)
+                            / (tf + BM25_K1 * (1.0 - BM25_B + BM25_B * *len as f64 / mean.max(1.0)))
+                    })
+                    .sum()
+            })
+            .collect()
+    }
+}
+
+fn normalise(row: &mut [(u32, f64)]) {
+    let norm = row.iter().map(|(_, v)| v * v).sum::<f64>().sqrt();
+    if norm > 0.0 {
+        row.iter_mut().for_each(|(_, v)| *v /= norm);
+    }
+}
+
+fn dot(w: &[f64], row: &[(u32, f64)]) -> f64 {
+    row.iter().map(|(id, v)| w[*id as usize] * v).sum()
+}
+
+/// Lineare SVM mit quadriertem Hinge-Verlust und L2-Regularisierung, dual gelöst (Hsieh et al. 2008, ohne
+/// Schrumpfen). `weights` je Beispiel wie `sample_weight` in scikit-learn (C_i = C·w_i). Der letzte
+/// Eintrag des Ergebnisses ist der Achsenabschnitt (Merkmal mit Wert 1, mitregularisiert wie liblinear).
+fn svm(rows: &[&[(u32, f64)]], labels: &[bool], weights: &[f64], n_features: usize, c: f64, seed: u64) -> Vec<f64> {
+    let bias = n_features;
+    let mut w = vec![0.0; n_features + 1];
+    let mut alpha = vec![0.0; rows.len()];
+    let y: Vec<f64> = labels.iter().map(|l| if *l { 1.0 } else { -1.0 }).collect();
+    let d: Vec<f64> = weights.iter().map(|wi| 1.0 / (2.0 * c * wi)).collect();
+    let q: Vec<f64> = rows.iter().zip(&d).map(|(r, d)| r.iter().map(|(_, v)| v * v).sum::<f64>() + 1.0 + d).collect();
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    for _ in 0..MAX_ITER {
+        order.shuffle(&mut rng);
+        let (mut max_pg, mut min_pg) = (f64::NEG_INFINITY, f64::INFINITY);
+        for &i in &order {
+            let g = y[i] * (dot(&w, rows[i]) + w[bias]) - 1.0 + d[i] * alpha[i];
+            let pg = if alpha[i] == 0.0 { g.min(0.0) } else { g };
+            max_pg = max_pg.max(pg);
+            min_pg = min_pg.min(pg);
+            if pg.abs() > 1e-12 {
+                let old = alpha[i];
+                alpha[i] = (alpha[i] - g / q[i]).max(0.0);
+                let step = (alpha[i] - old) * y[i];
+                for (id, v) in rows[i] {
+                    w[*id as usize] += step * v;
+                }
+                w[bias] += step;
+            }
+        }
+        if max_pg - min_pg <= TOL {
+            break;
+        }
+    }
+    w
+}
+
+/// Gewichte „balanced“ von ASReview: Einschluss 1, Ausschluss n₁/(ratio·n₀), skaliert auf die Summe n.
+fn balanced(labels: &[bool], ratio: f64) -> Vec<f64> {
+    let n1 = labels.iter().filter(|l| **l).count() as f64;
+    let n0 = labels.len() as f64 - n1;
+    let raw: Vec<f64> = labels.iter().map(|l| if *l { 1.0 } else { n1 / (ratio * n0) }).collect();
+    let sum: f64 = raw.iter().sum();
+    raw.iter().map(|w| w * labels.len() as f64 / sum).collect()
+}
+
+/// Seed aus Text, etwa aus Stufe, Person und Seed der Einstellung.
+pub fn seed_of(text: &str) -> u64 {
+    u64::from_str_radix(&sha256_hex(text.as_bytes())[..16], 16).unwrap_or(0)
+}
+
+/// Rangfolge der Einträge ohne Entscheidung (Indizes in `features`), relevanteste zuerst; Gleichstand bleibt
+/// in der Reihenfolge der Stufe.
+pub fn rank(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, seed: u64) -> Vec<usize> {
+    let scores = scores(features, labels, query, seed);
+    let mut order: Vec<usize> = (0..features.len()).filter(|i| !labels.contains_key(i)).collect();
+    order.sort_by(|a, b| scores[*b].partial_cmp(&scores[*a]).unwrap_or(std::cmp::Ordering::Equal));
+    order
+}
+
+/// Wert jedes Eintrags (Indizes in `features`): je höher, desto eher relevant. `labels` sind die
+/// Entscheidungen, aus denen gelernt wird (Index → eingeschlossen), `query` der Suchtext für den Kaltstart.
+pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, seed: u64) -> Vec<f64> {
+    let unseen: Vec<usize> = (0..features.len()).filter(|i| !labels.contains_key(i)).collect();
+    let n1 = labels.values().filter(|l| **l).count();
+    let n0 = labels.len() - n1;
+    let pseudo_doc;
+    let mut rows: Vec<&[(u32, f64)]> = labels.keys().map(|i| features.rows[*i].as_slice()).collect();
+    let mut ys: Vec<bool> = labels.values().copied().collect();
+    if n1 == 0 && (n0 == 0 || query.trim().is_empty()) {
+        // Ohne Einschluss: nach dem Suchtext, sonst in der Reihenfolge der Stufe.
+        features.bm25(query)
+    } else {
+        if n1 == 0 {
+            pseudo_doc = features.transform(query);
+            rows.push(&pseudo_doc);
+            ys.push(true);
+        }
+        if n0 == 0 {
+            let mut pool = unseen;
+            pool.shuffle(&mut ChaCha8Rng::seed_from_u64(seed ^ labels.len() as u64));
+            for i in pool.into_iter().take(PSEUDO_EXCLUDES) {
+                rows.push(&features.rows[i]);
+                ys.push(false);
+            }
+        }
+        if !ys.iter().any(|y| !*y) {
+            features.bm25(query)
+        } else {
+            let weights = balanced(&ys, RATIO);
+            let w = svm(&rows, &ys, &weights, features.n_features as usize, C, seed);
+            let bias = w[features.n_features as usize];
+            (0..features.len()).map(|i| dot(&w, &features.rows[i]) + bias).collect()
+        }
+    }
+}
+
+/// Merkmale einer Stufe für die Dauer des Programms: Gebaut werden sie einmal je Stufe und Bestand an
+/// Einträgen, gerechnet wird danach bei jeder Entscheidung nur noch die SVM.
+pub fn features_cached(key: &str, texts: impl FnOnce() -> Vec<String>) -> std::sync::Arc<Features> {
+    type Slot = Option<(String, std::sync::Arc<Features>)>;
+    static CACHE: OnceLock<Mutex<Slot>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    let mut slot = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((k, f)) = slot.as_ref() {
+        if k == key {
+            return f.clone();
+        }
+    }
+    let features = std::sync::Arc::new(Features::build(&texts()));
+    *slot = Some((key.to_string(), features.clone()));
+    features
+}
+
+// ---------------------------------------------------------------- Im Review
+
+/// Was die Stufenseite über die Relevanzsortierung zeigt.
+#[derive(Clone, Debug, Serialize)]
+pub struct RankingView {
+    /// Eingeschaltetes Verfahren; `None`, wenn aus.
+    pub method: Option<String>,
+    pub version: i64,
+    pub seed: i64,
+    /// Seit wann die geltende Einstellung gilt.
+    pub since: Option<String>,
+    /// Ob ich sie ändern darf (Leitung, Screening-Stufe offen).
+    pub editable: bool,
+    /// Test fürs Aufhören über die eigenen Entscheidungen, in der Reihenfolge, in der ich sie traf.
+    pub mine: Option<Stopping>,
+    /// Derselbe Test über die Entscheidungen der Stufe; erst nach dem Entblinden.
+    pub stage: Option<Stopping>,
+}
+
+/// Ob eine Entscheidung zum Lernen als Einschluss zählt; „vielleicht“ zählt mit (vorsichtig).
+fn as_label(decision: &str) -> Option<bool> {
+    match decision {
+        "include" | "maybe" => Some(true),
+        "exclude" => Some(false),
+        _ => None,
+    }
+}
+
+impl Review {
+    /// Schaltet die Relevanzsortierung einer offenen Screening-Stufe ein oder aus (Leitung).
+    pub fn set_ranking(&self, stage_id: &Uuid, method: &str, seed: Option<i64>) -> Result<()> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.form_id.is_some() {
+            return Err(invalid(tr!("Die Relevanzsortierung gibt es nur in Screening-Stufen.")));
+        }
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if !METHODS.contains(&method) {
+            return Err(invalid(tr!("Unbekanntes Verfahren der Relevanzsortierung.")));
+        }
+        let current = stage.ranking.last().filter(|r| r.method != "off");
+        if current.map_or("off", |r| r.method.as_str()) == method
+            && seed.is_none_or(|s| current.is_some_and(|r| r.seed == s))
+        {
+            return Ok(());
+        }
+        let payload = match method {
+            "off" => json!({"method": "off"}),
+            _ => {
+                let seed = seed.unwrap_or_else(|| rand::random::<u32>() as i64);
+                if seed < 0 {
+                    return Err(invalid(tr!("Der Seed ist eine ganze Zahl ab 0.")));
+                }
+                json!({"method": method, "version": CLASSIC_VERSION, "seed": seed})
+            }
+        };
+        self.append("ScreeningRankingSet", Some(*stage_id), payload)?;
+        Ok(())
+    }
+
+    /// Die geltende Einstellung, wenn die Sortierung an ist.
+    fn ranking_setting(stage: &StageState) -> Option<&RankingSetting> {
+        stage.ranking.last().filter(|r| r.method != "off")
+    }
+
+    /// Woraus die Person lernt: In einer verblindeten Stufe nur aus den eigenen Stimmen, sonst aus der
+    /// eigenen Stimme, der Entscheidung der Stufe oder, solange es keine gibt, den Stimmen der anderen.
+    fn ranking_labels(&self, stage: &StageState) -> BTreeMap<String, bool> {
+        let me = self.me.actor_id;
+        let mut labels: BTreeMap<String, bool> = BTreeMap::new();
+        if !stage.blind_active() {
+            for ((record, _), vote) in &stage.votes {
+                if let Some(l) = as_label(&stage.mapped(vote)) {
+                    let entry = labels.entry(record.clone()).or_insert(l);
+                    *entry = *entry || l;
+                }
+            }
+            for (record, decision) in stage.final_decisions() {
+                if let Some(l) = decision.decision.as_deref().and_then(as_label) {
+                    labels.insert(record, l);
+                }
+            }
+        }
+        for ((record, actor), vote) in &stage.votes {
+            if *actor == me {
+                if let Some(l) = as_label(&vote.decision) {
+                    labels.insert(record.clone(), l);
+                }
+            }
+        }
+        labels
+    }
+
+    /// Suchtext für den Kaltstart: Schlagwörter für den Einschluss mit Synonymen und Unterbegriffen.
+    fn ranking_query(&self, stage: &StageState) -> Result<String> {
+        let state = self.state()?;
+        let criteria = stage_criteria(&state, stage);
+        let thesaurus = self.thesaurus()?;
+        let mut words: Vec<String> = Vec::new();
+        for keyword in &criteria.include_keywords {
+            words.push(keyword.trim_end_matches('*').to_string());
+            for concept in thesaurus.resolve(keyword) {
+                for (c, _) in thesaurus.descendants(&concept.id) {
+                    words.extend(c.labels().map(str::to_string));
+                }
+            }
+        }
+        Ok(words.join(" "))
+    }
+
+    /// Rang jedes Eintrags der Stufe (ID → Platz, 0 zuerst) für mich, wenn die Sortierung an ist.
+    /// Eingeschlossen in die Rangfolge sind alle Einträge; wonach ich noch nicht gefragt werde, sortiert
+    /// die aufrufende Stelle selbst nach hinten.
+    pub(crate) fn ranking_places(&self, stage_id: &Uuid, stage: &StageState) -> Result<Option<HashMap<Uuid, usize>>> {
+        let Some(setting) = Self::ranking_setting(stage) else { return Ok(None) };
+        let rows = self.store.stage_records(stage_id)?;
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        // Stufen-IDs sind eindeutig; die Prüfsumme der IDs merkt, wenn sich der Bestand ändert.
+        let key = format!(
+            "{}:{}",
+            stage_id,
+            sha256_hex(ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",").as_bytes())
+        );
+        let features =
+            features_cached(&key, || rows.iter().map(|r| format!("{} {}", r.title, r.abstract_text)).collect());
+        let index: HashMap<String, usize> = ids.iter().enumerate().map(|(i, id)| (id.to_string(), i)).collect();
+        let labels: BTreeMap<usize, bool> = self
+            .ranking_labels(stage)
+            .into_iter()
+            .filter_map(|(record, l)| index.get(&record).map(|i| (*i, l)))
+            .collect();
+        let query = self.ranking_query(stage)?;
+        let seed = seed_of(&format!("{stage_id}:{}:{}", self.me.actor_id, setting.seed));
+        let scores = scores(&features, &labels, &query, seed);
+        let mut order: Vec<usize> = (0..ids.len()).collect();
+        order.sort_by(|a, b| scores[*b].partial_cmp(&scores[*a]).unwrap_or(std::cmp::Ordering::Equal));
+        Ok(Some(order.into_iter().enumerate().map(|(place, i)| (ids[i], place)).collect()))
+    }
+
+    /// Einstellung der Relevanzsortierung und der Test fürs Aufhören.
+    pub fn ranking_view(&self, stage_id: &Uuid) -> Result<RankingView> {
+        let state = self.state()?;
+        let role = require(&state, &self.me.actor_id, &ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        let setting = Self::ranking_setting(&stage);
+        let me = self.me.actor_id;
+        let total = self.store.stage_keys(stage_id)?.len();
+        let mine: Vec<(String, bool)> = {
+            let mut own: Vec<(&VoteInfo, bool)> = stage
+                .votes
+                .iter()
+                .filter(|((_, a), _)| *a == me)
+                .filter_map(|(_, v)| as_label(&v.decision).map(|l| (v, l)))
+                .collect();
+            own.sort_by_key(|(v, _)| v.at.clone());
+            own.into_iter().map(|(v, l)| (v.at.clone(), l)).collect()
+        };
+        let stage_seen = (!stage.blind_active()).then(|| {
+            let mut first: BTreeMap<&str, &str> = BTreeMap::new();
+            for ((record, _), vote) in &stage.votes {
+                let at = first.entry(record.as_str()).or_insert(vote.at.as_str());
+                if vote.at.as_str() < *at {
+                    *at = vote.at.as_str();
+                }
+            }
+            let finals = stage.final_decisions();
+            let mut seen: Vec<(&str, bool)> = finals
+                .iter()
+                .filter_map(|(r, f)| {
+                    let l = f.decision.as_deref().and_then(as_label)?;
+                    Some((first.get(r.as_str()).copied().unwrap_or(""), l))
+                })
+                .collect();
+            seen.sort();
+            seen.into_iter().map(|(_, l)| l).collect::<Vec<bool>>()
+        });
+        let labels: Vec<bool> = mine.into_iter().map(|(_, l)| l).collect();
+        Ok(RankingView {
+            method: setting.map(|r| r.method.clone()),
+            version: setting.map_or(0, |r| r.version),
+            seed: setting.map_or(0, |r| r.seed),
+            since: setting.map(|r| r.at.clone()),
+            editable: MANAGE_ROLES.contains(&role) && !stage.closed && stage.config.form_id.is_none(),
+            mine: (!labels.is_empty()).then(|| stopping(&labels, total)),
+            stage: stage_seen.filter(|s| !s.is_empty()).map(|s| stopping(&s, total)),
+        })
+    }
+}
+
+// ---------------------------------------------------------------- Aufhören
+
+/// ln(k!) für k = 0..=n.
+fn ln_factorials(n: usize) -> Vec<f64> {
+    let mut out = Vec::with_capacity(n + 1);
+    out.push(0.0);
+    for k in 1..=n {
+        out.push(out[k - 1] + (k as f64).ln());
+    }
+    out
+}
+
+/// P(X ≤ k) für X hypergeometrisch: Population `m`, darin `big_k` Treffer, `n` Ziehungen.
+fn hypergeom_cdf(k: usize, m: usize, big_k: usize, n: usize, lf: &[f64]) -> f64 {
+    let ln_choose = |a: usize, b: usize| lf[a] - lf[b] - lf[a - b];
+    let low = (n + big_k).saturating_sub(m);
+    let high = k.min(big_k).min(n);
+    if high < low {
+        return 0.0;
+    }
+    let total = ln_choose(m, n);
+    let sum: f64 = (low..=high).map(|j| (ln_choose(big_k, j) + ln_choose(m - big_k, n - j) - total).exp()).sum();
+    sum.min(1.0)
+}
+
+/// p-Wert für die Hypothese „Recall unter `target`“ (Callaghan & Müller-Hansen 2020, buscar, ohne
+/// Verzerrung). `seen` sind die Entscheidungen in der Reihenfolge, in der gesichtet wurde (eingeschlossen =
+/// true), `total` die Zahl aller Einträge. `None`, solange nichts eingeschlossen ist.
+pub fn p_below(seen: &[bool], total: usize, target: f64) -> Option<f64> {
+    let r_seen = seen.iter().filter(|s| **s).count();
+    if r_seen == 0 || seen.is_empty() || total < seen.len() {
+        return None;
+    }
+    let lf = ln_factorials(total);
+    let n = seen.len();
+    let mut k = 0usize;
+    let mut best = 1.0f64;
+    // Urne i: die letzten i gesichteten Einträge.
+    for i in 1..=n {
+        if seen[n - i] {
+            k += 1;
+        }
+        let k_hat = (r_seen as f64 / target + 1.0 - (r_seen - k) as f64).floor();
+        let m = total - (n - i);
+        if k_hat < 0.0 {
+            continue;
+        }
+        let k_hat = (k_hat as usize).min(m);
+        best = best.min(hypergeom_cdf(k, m, k_hat, i, &lf));
+    }
+    Some(best)
+}
+
+/// Was der Test fürs Aufhören über einen Stand sagt.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Stopping {
+    /// Gesichtete Einträge und darunter eingeschlossene.
+    pub n_seen: usize,
+    pub n_included: usize,
+    pub n_total: usize,
+    /// p-Wert für „Recall unter 95 %“ in Zehntausendsteln; `None` ohne Einschluss.
+    pub p_x10000: Option<i64>,
+    /// Ob die Hypothese bei α = 5 % abgelehnt ist: Mit 95 % Konfidenz sind mindestens 95 % gefunden.
+    pub reached: bool,
+    /// Höchster Recall in Prozent (50 bis 99), der mit 95 % Konfidenz erreicht ist; `None`, wenn nicht einmal 50 %.
+    pub recall_at_least: Option<i64>,
+    /// Ausschlüsse in Folge seit dem letzten Einschluss; nur ein Hinweis, kein Kriterium.
+    pub since_last_include: usize,
+}
+
+pub fn stopping(seen: &[bool], total: usize) -> Stopping {
+    let p = p_below(seen, total, RECALL_TARGET);
+    let recall_at_least = (50..=99).rev().find(|r| p_below(seen, total, *r as f64 / 100.0).is_some_and(|p| p < ALPHA));
+    Stopping {
+        n_seen: seen.len(),
+        n_included: seen.iter().filter(|s| **s).count(),
+        n_total: total,
+        p_x10000: p.map(|p| (p * 10000.0).round() as i64),
+        reached: p.is_some_and(|p| p < ALPHA),
+        recall_at_least,
+        since_last_include: seen.iter().rev().take_while(|s| !**s).count(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts() -> Vec<String> {
+        let mut out = Vec::new();
+        for i in 0..40 {
+            out.push(format!("Physical activity intervention for older adults, trial {i}"));
+            out.push(format!("Soil nitrogen in maize fields under irrigation, plot {i}"));
+        }
+        out
+    }
+
+    #[test]
+    fn tokens_follow_scikit_learn() {
+        assert_eq!(tokens("A b-Test, Über 2x a1"), ["test", "über", "2x", "a1"]);
+    }
+
+    #[test]
+    fn learns_from_one_include_and_one_exclude() {
+        let f = Features::build(&texts());
+        let labels = BTreeMap::from([(0, true), (1, false)]);
+        let order = rank(&f, &labels, "", 7);
+        assert_eq!(order.len(), 78);
+        // Die ersten 39 sind die übrigen Einträge zum gleichen Thema wie der Einschluss.
+        assert!(order[..39].iter().all(|i| i % 2 == 0), "{order:?}");
+        assert_eq!(rank(&f, &labels, "", 7), order, "gleicher Seed, gleiche Reihenfolge");
+    }
+
+    #[test]
+    fn cold_start_follows_the_keywords() {
+        let f = Features::build(&texts());
+        let order = rank(&f, &BTreeMap::new(), "nitrogen maize", 1);
+        assert!(order[..40].iter().all(|i| i % 2 == 1));
+        // Nur Ausschlüsse: Der Suchtext gilt als Einschluss.
+        let order = rank(&f, &BTreeMap::from([(0, false), (2, false)]), "nitrogen", 1);
+        assert!(order[..40].iter().all(|i| i % 2 == 1));
+        // Nur ein Einschluss: vorläufige Ausschlüsse aus dem Rest.
+        let order = rank(&f, &BTreeMap::from([(1, true)]), "", 1);
+        assert!(order[..20].iter().all(|i| i % 2 == 1));
+    }
+
+    #[test]
+    fn hypergeometric_matches_known_values() {
+        let lf = ln_factorials(100);
+        // scipy.stats.hypergeom.cdf(1, 50, 5, 10) = 0.7419...
+        assert!((hypergeom_cdf(1, 50, 5, 10, &lf) - 0.741_906).abs() < 1e-4);
+        assert!((hypergeom_cdf(5, 50, 5, 10, &lf) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn stopping_needs_a_long_run_without_includes() {
+        // 20 Einschlüsse früh, danach nur Ausschlüsse.
+        let mut seen = vec![true; 20];
+        assert!(!stopping(&seen, 1000).reached);
+        seen.extend(std::iter::repeat_n(false, 400));
+        // Bei 1000 Einträgen könnten unter den 580 ungesichteten noch zwei fehlen (p ≈ 0,35) ...
+        assert!(!stopping(&seen, 1000).reached);
+        // ... bei 500 unter 80 kaum noch: (80/480)·(79/479) ≈ 0,027.
+        let late = stopping(&seen, 500);
+        assert_eq!(late.p_x10000, Some(275));
+        assert!(late.reached, "{late:?}");
+        assert_eq!(late.since_last_include, 400);
+        assert!(late.recall_at_least.is_some_and(|r| r >= 95));
+        assert_eq!(stopping(&[false; 10], 100).p_x10000, None);
+    }
+
+    /// Zeiten mit 20.000 Einträgen: `cargo test -p ort-core --release --lib ranking -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn timing_with_20000_records() {
+        let words: Vec<String> = (0..5000).map(|i| format!("w{i}")).collect();
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let texts: Vec<String> = (0..20_000)
+            .map(|_| {
+                let mut pick = words.clone();
+                pick.shuffle(&mut rng);
+                pick[..250].join(" ")
+            })
+            .collect();
+        let start = std::time::Instant::now();
+        let f = Features::build(&texts);
+        println!("Merkmale: {:?}, {} Merkmale", start.elapsed(), f.n_features);
+        let labels: BTreeMap<usize, bool> = (0..2000).map(|i| (i, i % 20 == 0)).collect();
+        let start = std::time::Instant::now();
+        let order = rank(&f, &labels, "", 1);
+        println!("Rangfolge nach 2.000 Entscheidungen: {:?}", start.elapsed());
+        assert_eq!(order.len(), 18_000);
+    }
+}

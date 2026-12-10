@@ -320,6 +320,17 @@ const members = [
 ];
 // Aufteilung der Stufen in Teilmengen, je Stufe: Regel, Seed und die Personen je Teil.
 const subsetState = new Map<string, { rule: string; seed: number | null; people: string[][]; assigned: boolean[] }>();
+// Relevanzsortierung der Vorschau: an oder aus, mit einem festen Stand des Tests fürs Aufhören.
+let rankingMethod: string | null = null;
+function rankingView() {
+  const done = doneCount();
+  return {
+    method: rankingMethod, version: rankingMethod ? 1 : 0, seed: rankingMethod ? 4711 : 0, since: rankingMethod ? "2026-12-10T09:00:00Z" : null, editable: true,
+    mine: done ? { n_seen: done, n_included: Math.ceil(done / 4), n_total: records.length, p_x10000: 3500, reached: false, recall_at_least: 80, since_last_include: 2 } : null,
+    stage: null,
+  };
+}
+
 function subsetsView(stageId: string, total: number) {
   const split = subsetState.get(stageId);
   const n = split?.people.length ?? 0;
@@ -682,7 +693,7 @@ export function installMock() {
         const s = stageOf(a.stageId);
         const old = s.criteria_version === "1";
         return {
-          stage: s, role: "owner", progress: { done: doneCount(), total: records.length },
+          stage: s, ranking: rankingMethod, role: "owner", progress: { done: doneCount(), total: records.length },
           criteria: old ? { ...criteria, version: 1, previous_version: null } : criteria, newer_criteria: old,
           criteria_schema: criteriaSchema, members, terms, ai_allowed: aiAllowed, ai_screenings: [], ai_withdrawn: [], extensions: [],
         };
@@ -957,6 +968,8 @@ export function installMock() {
         return "Ok";
       }
       case "subsets_get": return subsetsView(String(a.stageId), records.length);
+      case "ranking_set": rankingMethod = a.method === "off" ? null : String(a.method); return rankingView();
+      case "ranking_get": return rankingView();
       case "subsets_define": {
         const n = Number(a.n);
         if (n === 0) subsetState.delete(String(a.stageId));

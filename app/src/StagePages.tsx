@@ -11,6 +11,7 @@ import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
 import { Glossary, TermText, useThesaurus } from "./Thesaurus";
 import { RuleChangeDialog, RuleChangesGroup } from "./Rules";
+import { RankingGroup } from "./Ranking";
 import { AiScreeningDialog, AiScreeningGroup, ExtendDialog, ExtensionsGroup, VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
@@ -351,6 +352,8 @@ export function StagePage() {
         }}
         onRestore={(entry) => run(() => api.restoreAiScreening(reviewId, stageId, entry), t("KI-Screening wiederhergestellt."))}
       />
+
+      <RankingGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} stamp={summary} />
 
       <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} onView={setSubsets} stamp={summary} />
 
