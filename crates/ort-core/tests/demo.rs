@@ -101,6 +101,51 @@ fn screening_example_has_conflicts_and_open_records() {
     assert!(m.review.verify_chain().unwrap().ok);
 }
 
+/// Der Pilot zum Üben: Volltext-Screening offen, eine erfundene Person hat abgestimmt, die eigene Person gibt
+/// die zweite Stimme an mehrseitigen PDFs, in denen steht, was das Formular wissen will.
+#[test]
+fn pilot_example_waits_for_my_fulltext_votes() {
+    let m = make("pilot", "de");
+    let s = states(&m.review);
+    for done in ["title_abstract", "fulltext_retrieval"] {
+        assert_eq!(s[done], "done", "{done}");
+    }
+    assert_eq!(s["fulltext"], "running");
+    let stage = m.review.list_stages().unwrap().into_iter().find(|s| !s.closed).unwrap();
+    assert!(stage.blind_active && stage.reason_required);
+    let n = stage.n_records as usize;
+    assert!((5..=12).contains(&n), "{n} Volltexte");
+    let texts = m.review.fulltext_overview().unwrap();
+    assert_eq!(texts.retrieved as usize, n);
+    let folder = demo::fulltext_folder(&m.dir.path().join("beispiele"), &m.id);
+    assert_eq!(files_in(&folder), n);
+    // Das PDF hat eine Textebene mit Methoden und Ergebnissen, auf mehr als einer Seite.
+    let row = texts.rows.iter().find(|r| r.fulltext.as_ref().is_some_and(|f| f.status == "retrieved")).unwrap();
+    let bytes = m.review.read_fulltext(&row.record_id, None).unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(bytes.starts_with(b"%PDF-1.4"));
+    for part in ["(2 Methods)", "(3 Results)", "(Participants)", "/Count 2"] {
+        assert!(text.contains(part), "{part} fehlt");
+    }
+    // Jeder Volltext wird der eigenen Person vorgelegt; mit ihren Stimmen und geklärten Konflikten schließt
+    // die Runde.
+    let mut voted = 0;
+    while let Some(record) = m.review.next_record(&stage.id).unwrap().record {
+        m.review.cast_vote(&stage.id, &record.id.to_string(), "include", None, &[], "").unwrap();
+        voted += 1;
+    }
+    assert_eq!(voted, n);
+    m.review.unblind_stage(&stage.id).unwrap();
+    let conflicts = m.review.conflicts(&stage.id).unwrap();
+    assert!(!conflicts.is_empty(), "einige Volltexte passen nicht");
+    for c in conflicts {
+        m.review.record_consensus(&stage.id, &c.record.id.to_string(), "include", "discussion", None, &[], "").unwrap();
+    }
+    m.review.close_stage(&stage.id).unwrap();
+    assert_eq!(states(&m.review)["fulltext"], "done");
+    assert!(m.review.verify_chain().unwrap().ok);
+}
+
 #[test]
 fn fulltext_example_is_half_way_through_the_extraction() {
     let m = make("fulltext", "de");

@@ -22,7 +22,7 @@ use crate::service::{ImportSource, PairDecision, StageView};
 use crate::{Identity, Review};
 
 /// Die Beispiele in der Reihenfolge, in der die App sie anbietet.
-pub const KEYS: [&str; 5] = ["setup", "screening", "fulltext", "finished", "team"];
+pub const KEYS: [&str; 6] = ["setup", "screening", "pilot", "fulltext", "finished", "team"];
 
 /// Ein Beispiel für die Auswahl in der App.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -300,10 +300,49 @@ const TEAM: Topic = Topic {
     ],
 };
 
+const DIABETES: Topic = Topic {
+    slug: "dm",
+    title: ("Pilot: Volltext-Screening und Charting", "Pilot: full-text screening and charting"),
+    population: ("Erwachsene mit Typ-2-Diabetes", "Adults with type 2 diabetes"),
+    concept: ("Digitale Bewegungsförderung", "Digital physical activity promotion"),
+    context: ("Primärversorgung und Alltag", "Primary care and everyday life"),
+    wrong_population: ("Falsche Population", "Wrong population"),
+    wrong_concept: ("Keine digitale Bewegungsförderung", "No digital physical activity promotion"),
+    query: "(\"type 2 diabetes\"[tiab] OR \"Diabetes Mellitus, Type 2\"[mh]) AND (\"physical activity\"[tiab] OR exercise[tiab]) AND (app[tiab] OR digital[tiab] OR wearable[tiab])",
+    keywords: "type 2 diabetes, physical activity, app",
+    interventions: [
+        "step counter app with feedback",
+        "wearable activity tracker with coaching",
+        "video-based home exercise programme",
+        "text message activity prompts",
+        "gamified walking app",
+        "online group exercise class",
+        "smartwatch activity reminders",
+        "telephone-supported web programme",
+    ],
+    populations: [
+        ("adults with type 2 diabetes", true),
+        ("older adults with type 2 diabetes", true),
+        ("adults with newly diagnosed type 2 diabetes", true),
+        ("adults with type 1 diabetes", false),
+        ("pregnant women with gestational diabetes", false),
+    ],
+    outcome: "daily step count and HbA1c",
+    setting: "general practices",
+    journals: ["Diabetes and Digital Health", "Journal of Physical Activity in Primary Care", "Lifestyle Medicine Reports"],
+    terms: &[
+        term(("Typ-2-Diabetes", "Type 2 diabetes"), &["type 2 diabetes", "T2DM", "diabetes mellitus, type 2"], ("Diabetes mit Insulinresistenz und relativem Insulinmangel.", "Diabetes with insulin resistance and relative insulin deficiency."), None),
+        term(("Körperliche Aktivität", "Physical activity"), &["physical activity", "exercise", "step count"], ("Jede Bewegung, die den Energieverbrauch über den Ruhewert hebt.", "Any movement that raises energy expenditure above resting level."), None),
+        term(("App", "App"), &["app", "mobile app*", "smartphone app*"], ("Anwendung auf einem Mobiltelefon, die Nutzende selbst bedienen.", "Application on a mobile phone that users operate themselves."), None),
+        term(("Wearable", "Wearable"), &["wearable*", "activity tracker*", "smartwatch*"], ("Am Körper getragenes Gerät, das Bewegung misst.", "Device worn on the body that measures movement."), Some(2)),
+    ],
+};
+
 fn topic(key: &str) -> Option<&'static Topic> {
     Some(match key {
         "setup" => &BACK_PAIN,
         "screening" => &MIGRAINE,
+        "pilot" => &DIABETES,
         "fulltext" => &TRIAGE,
         "finished" => &TELECARE,
         "team" => &TEAM,
@@ -320,6 +359,10 @@ fn describe(key: &str, lang: Lang) -> &'static str {
         "screening" => lang.t(
             "Screening läuft: Der Pilot ist abgeschlossen, die Runde Titel/Abstract ist teils bearbeitet. Es gibt Konflikte zu klären und Einträge, die noch eine Stimme brauchen.",
             "Screening in progress: the pilot is closed, the title/abstract round is partly done. There are conflicts to resolve and records that still need a vote.",
+        ),
+        "pilot" => lang.t(
+            "Zum Üben an Volltexten: Titel/Abstract ist abgeschlossen, die Volltexte liegen als mehrseitige PDFs bereit. Die Runde Volltext-Screening ist offen, eine erfundene Person hat schon abgestimmt; du gibst die zweite Stimme und gehst dann selbst weiter bis zum Charting.",
+            "For practising on full texts: title/abstract is closed, the full texts are ready as multi-page PDFs. The full-text screening round is open and an invented person has already voted; you cast the second vote and then go on yourself up to charting.",
         ),
         "fulltext" => lang.t(
             "Volltext und Extraktion: Beide Screening-Stationen sind abgeschlossen, die Volltexte liegen als PDF in einem Ordner, das Formular ist bestätigt und die Extraktion halb fertig.",
@@ -363,6 +406,22 @@ struct Study {
     reason: &'static str,
     /// Werte für das Charting-Formular, nach Feldschlüssel.
     values: BTreeMap<&'static str, Value>,
+    /// Woraus der Volltext entsteht.
+    article: Article,
+}
+
+/// Was im erzeugten Volltext steht; dieselben Angaben wie in den Werten für das Formular.
+struct Article {
+    intervention: &'static str,
+    population: &'static str,
+    design: &'static str,
+    country: &'static str,
+    sample: usize,
+    weeks: usize,
+    year: usize,
+    journal: &'static str,
+    outcome: &'static str,
+    setting: &'static str,
 }
 
 const DESIGNS: [(&str, &str, bool); 6] = [
@@ -438,63 +497,239 @@ fn studies(topic: &Topic, n: usize) -> Vec<Study> {
                 ("context", json!(topic.setting)),
                 ("key_findings", json!(format!("Improvement in {} after {weeks} weeks.", topic.outcome))),
             ]);
-            Study { ris, title, include, include_fulltext: include && i % 4 != 1, reason, values }
+            let article = Article {
+                intervention,
+                population,
+                design,
+                country,
+                sample,
+                weeks,
+                year,
+                journal: topic.journals[i % 3],
+                outcome: topic.outcome,
+                setting: topic.setting,
+            };
+            Study { ris, title, include, include_fulltext: include && i % 4 != 1, reason, values, article }
         })
         .collect()
 }
 
-/// Kleine gültige PDF mit zwei Seiten. Die DOI steht in den Metadaten, wie Verlage sie eintragen.
-fn pdf(title: &str, authors: &str, doi: &str) -> Vec<u8> {
-    let plain =
-        |text: &str| -> String { text.chars().filter(|c| c.is_ascii() && !"()\\".contains(*c)).take(84).collect() };
-    let page = |lines: &[String]| {
-        let text: Vec<String> = lines.iter().map(|l| format!("({}) Tj T*", plain(l))).collect();
-        format!("BT /F1 12 Tf 60 780 Td 18 TL {} ET", text.join(" "))
+/// Text eines erfundenen Artikels: Abstract, Methoden, Ergebnisse, Diskussion. Was ins Charting-Formular
+/// gehört (Land, Design, Population, Stichprobe, Intervention, Setting, Ziel, Befund), steht darin wörtlich.
+/// Passt die Quelle erst am Volltext nicht, sagt der Methodenteil warum. Jede Zeile: (Schriftgröße, fett, Text).
+fn article_lines(study: &Study, authors: &str, doi: &str) -> Vec<(u8, bool, String)> {
+    let a = &study.article;
+    let completed = a.sample - a.sample / 9;
+    let aim = study.values.get("aim").and_then(Value::as_str).unwrap_or_default();
+    let finding = study.values.get("key_findings").and_then(Value::as_str).unwrap_or_default();
+    let mut out: Vec<(u8, bool, String)> = Vec::new();
+    let mut para = |size: u8, bold: bool, text: &str| {
+        for line in wrap(text, if size > 12 { 60 } else { 88 }) {
+            out.push((size, bold, line));
+        }
+        out.push((11, false, String::new()));
     };
-    let streams = [
-        page(&[
-            title.to_string(),
-            authors.to_string(),
-            String::new(),
-            "Background: The condition is common and places a high burden on patients.".into(),
-            "Methods: Participants received the intervention for twelve weeks.".into(),
-            "Results: The primary outcome improved and adherence was high.".into(),
-        ]),
-        page(&[
-            "Discussion".into(),
-            String::new(),
-            "The intervention was acceptable to participants.".into(),
-            "Limitations include the short follow-up and self-reported outcomes.".into(),
-            "This document is invented demo content of Lamella.".into(),
-        ]),
-    ];
-    let page_object = |contents: usize| {
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {contents} 0 R /Resources << /Font << /F1 7 0 R >> >> >>")
+    para(9, false, &format!("{} ({}) - doi:{doi}", a.journal, a.year));
+    para(16, true, &study.title);
+    para(11, false, authors);
+    para(12, true, "Abstract");
+    para(
+        11,
+        false,
+        &format!(
+            "Background: {} are a growing group in {}. Methods: {} in {} (n = {}). Results: {} Conclusions: The {} was acceptable and feasible.",
+            capitalise(a.population), a.setting, a.design, a.country, a.sample, finding, a.intervention
+        ),
+    );
+    para(12, true, "1 Introduction");
+    para(
+        11,
+        false,
+        &format!(
+            "Digital and remote approaches may help {} in {}. Evidence on the {} is limited. Aim: {aim}",
+            a.population, a.setting, a.intervention
+        ),
+    );
+    para(12, true, "2 Methods");
+    para(11, true, "Design and setting");
+    para(
+        11,
+        false,
+        &format!(
+            "{} was conducted in {} {} in {} between {} and {}.",
+            a.design,
+            3 + a.sample % 9,
+            a.setting,
+            a.country,
+            a.year - 2,
+            a.year - 1
+        ),
+    );
+    para(11, true, "Participants");
+    para(
+        11,
+        false,
+        &format!("We recruited {} {}. Participants were eligible if they were 18 years or older and gave written informed consent.", a.sample, a.population),
+    );
+    para(11, true, "Intervention");
+    if study.include && !study.include_fulltext {
+        para(
+            11,
+            false,
+            &format!(
+                "The study was planned to test a {}. Because of technical problems the digital component was dropped before recruitment; participants received printed information leaflets and usual care only. No {} was delivered.",
+                a.intervention, a.intervention
+            ),
+        );
+    } else {
+        para(
+            11,
+            false,
+            &format!(
+                "Participants used a {} for {} weeks. Staff contacted them once a month to answer questions.",
+                a.intervention, a.weeks
+            ),
+        );
+    }
+    para(11, true, "Outcomes");
+    para(
+        11,
+        false,
+        &format!("The primary outcomes were {}, measured at baseline and after {} weeks.", a.outcome, a.weeks),
+    );
+    para(12, true, "3 Results");
+    para(
+        11,
+        false,
+        &format!(
+            "Of {} participants, {completed} completed the follow-up ({}%). {finding} Adherence was high: participants used the intervention on {} of 7 days per week on average.",
+            a.sample, completed * 100 / a.sample.max(1), 3 + a.weeks % 4
+        ),
+    );
+    para(
+        11,
+        false,
+        &format!(
+            "Table 1. Participants by group: intervention {} and control {}.",
+            a.sample / 2,
+            a.sample - a.sample / 2
+        ),
+    );
+    para(12, true, "4 Discussion");
+    para(
+        11,
+        false,
+        &format!(
+            "This {} adds to the evidence on digital support for {}. Limitations include the follow-up of only {} weeks, self-reported outcomes and a single country ({}).",
+            a.design.to_lowercase().trim_start_matches("a ").trim_start_matches("an "), a.population, a.weeks, a.country
+        ),
+    );
+    para(9, false, "Funding: none. This document is invented demo content of Lamella and describes no real study.");
+    out
+}
+
+fn capitalise(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// Bricht Text an Wortgrenzen auf höchstens `width` Zeichen um.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split_whitespace() {
+        let line = lines.last_mut().expect("eine Zeile");
+        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+            lines.push(word.to_string());
+        } else {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+    }
+    lines
+}
+
+/// Kleine gültige PDF mit Textebene, so viele Seiten wie nötig. Die DOI steht in den Metadaten, wie Verlage
+/// sie eintragen. Text in WinAnsi (Latin-1); was darin fehlt, wird `?`.
+fn pdf(title: &str, doi: &str, lines: &[(u8, bool, String)]) -> Vec<u8> {
+    let latin = |text: &str| -> Vec<u8> {
+        let mut out = Vec::new();
+        for c in text.chars() {
+            match c {
+                '(' | ')' | '\\' => out.extend([b'\\', c as u8]),
+                c if (c as u32) < 256 && !c.is_control() => out.push(c as u32 as u8),
+                '\u{2013}' | '\u{2014}' => out.push(b'-'),
+                _ => out.push(b'?'),
+            }
+        }
+        out
     };
+    // Seiten füllen: oben 790, unten 60 pt.
+    let mut pages: Vec<Vec<u8>> = Vec::new();
+    let mut stream: Vec<u8> = Vec::new();
+    let mut y = 790i32;
+    for (size, bold, text) in lines {
+        let lead = i32::from(*size) + 4;
+        if y - lead < 60 {
+            pages.push(std::mem::take(&mut stream));
+            y = 790;
+        }
+        y -= lead;
+        if text.is_empty() {
+            continue;
+        }
+        stream.extend(format!("BT /{} {size} Tf 60 {y} Td (", if *bold { "F2" } else { "F1" }).into_bytes());
+        stream.extend(latin(text));
+        stream.extend(b") Tj ET\n");
+    }
+    pages.push(stream);
+    let n = pages.len();
+    // Objekte: 1 Katalog, 2 Seiten, 3 Info, 4 und 5 Schriften, dann je Seite Seite und Inhalt.
+    let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 6 + 2 * i)).collect();
     let subject = if doi.is_empty() { String::new() } else { format!(" /Subject (doi:{doi})") };
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_string(),
-        page_object(5),
-        page_object(6),
-        format!("<< /Length {} >>\nstream\n{}\nendstream", streams[0].len(), streams[0]),
-        format!("<< /Length {} >>\nstream\n{}\nendstream", streams[1].len(), streams[1]),
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
-        format!("<< /Title ({}){subject} >>", plain(title)),
+    let mut objects: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).into_bytes(),
+        [b"<< /Title (".to_vec(), latin(title), format!("){subject} >>").into_bytes()].concat(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_vec(),
     ];
-    let mut out = String::from("%PDF-1.4\n");
+    for (i, content) in pages.iter().enumerate() {
+        objects.push(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {} 0 R /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> >>",
+                7 + 2 * i
+            )
+            .into_bytes(),
+        );
+        objects.push(
+            [
+                format!("<< /Length {} >>\nstream\n", content.len()).into_bytes(),
+                content.clone(),
+                b"\nendstream".to_vec(),
+            ]
+            .concat(),
+        );
+    }
+    let mut out = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {
         offsets.push(out.len());
-        out += &format!("{} 0 obj\n{body}\nendobj\n", i + 1);
+        out.extend(format!("{} 0 obj\n", i + 1).into_bytes());
+        out.extend(body);
+        out.extend(b"\nendobj\n");
     }
     let xref = out.len();
-    out += &format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).into_bytes());
     for offset in offsets {
-        out += &format!("{offset:010} 00000 n \n");
+        out.extend(format!("{offset:010} 00000 n \n").into_bytes());
     }
-    out += &format!("trailer\n<< /Size {} /Root 1 0 R /Info 8 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1);
-    out.into_bytes()
+    out.extend(
+        format!("trailer\n<< /Size {} /Root 1 0 R /Info 3 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1)
+            .into_bytes(),
+    );
+    out
 }
 
 /// Wie weit ein Beispiel läuft.
@@ -503,6 +738,8 @@ enum Stop {
     Setup,
     Team,
     Screening,
+    /// Die Runde Volltext-Screening ist offen; die eigene Person gibt die zweite Stimme.
+    Fulltext,
     Extraction,
     Finished,
 }
@@ -618,7 +855,11 @@ impl Build<'_> {
             let surname = row.authors.split([',', ';']).next().unwrap_or("Unbekannt").trim().to_string();
             let short: String = row.title.chars().filter(|c| !"/:?*\"<>|".contains(*c)).take(70).collect();
             let name = format!("{surname} - {} - {}.pdf", row.year.unwrap_or(2020), short.trim());
-            std::fs::write(folder.join(&name), pdf(&row.title, &row.authors, &row.doi))?;
+            let lines = match self.study(&row.title) {
+                Some(study) => article_lines(study, &row.authors, &row.doi),
+                None => vec![(16, true, row.title.clone()), (11, false, row.authors.clone())],
+            };
+            std::fs::write(folder.join(&name), pdf(&row.title, &row.doi, &lines))?;
             assigned.push(Assign { record_id: row.record_id, path: name });
         }
         if !assigned.is_empty() {
@@ -713,6 +954,7 @@ fn stop_of(key: &str) -> Option<Stop> {
         "setup" => Stop::Setup,
         "team" => Stop::Team,
         "screening" => Stop::Screening,
+        "pilot" => Stop::Fulltext,
         "fulltext" => Stop::Extraction,
         "finished" => Stop::Finished,
         _ => return None,
@@ -780,8 +1022,10 @@ fn fill(owner: &Review, topic: &Topic, stop: Stop, lang: Lang, files: &Path, tea
         }
         Ok(owner.publish_search(&data)?.id)
     };
-    let studies = studies(topic, 48);
-    let (first, second) = (&studies[..34], &studies[30..]);
+    // Der Pilot bleibt klein: ein paar Volltexte zum Üben, nicht Dutzende.
+    let n = if stop == Stop::Fulltext { 24 } else { 48 };
+    let studies = studies(topic, n);
+    let (first, second) = (&studies[..n * 34 / 48], &studies[n * 30 / 48..]);
     let medline = search("MEDLINE", "PubMed", 31, json!({}))?;
     let note = lang.t("Freitextbegriff ergänzt", "Free-text term added");
     search("MEDLINE", "PubMed", first.len() as i64, json!({"search_id": medline.to_string(), "change_note": note}))?;
@@ -869,6 +1113,12 @@ fn fill(owner: &Review, topic: &Topic, stop: Stop, lang: Lang, files: &Path, tea
 
     // ------------------------------------------------ Volltext, Zitationssuche, Bündeln
     b.fulltexts(&files.join("volltexte"))?;
+    if stop == Stop::Fulltext {
+        // Eine Person hat alle Volltexte bewertet und liegt ab und zu daneben; die zweite Stimme fehlt.
+        let stage = b.open("fulltext")?;
+        b.vote(&b.members[0], &stage, stage.n_records as usize, 4)?;
+        return b.collect();
+    }
     b.screen("fulltext", 5)?;
     owner.publish_search(&json!({
         "source": lang.t("Zitationssuche", "Citation search"), "platform": "", "origin": "citation",

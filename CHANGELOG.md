@@ -14,8 +14,16 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+### Neu
+
+- **Beispiel „Pilot: Volltext-Screening und Charting“:** ein kleines Review mit offener Runde
+  Volltext-Screening zum Üben. Die Volltexte sind mehrseitige PDFs mit Methoden und Ergebnissen; eine
+  erfundene Person hat schon abgestimmt, du gibst die zweite Stimme und gehst selbst weiter bis zum Charting.
+
 ### Geändert
 
+- **Die Volltexte der Beispiele** sind jetzt richtige Artikel mit Abstract, Methoden, Ergebnissen und
+  Diskussion, in denen steht, was das Charting-Formular wissen will; auch die KI-Extraktion hat damit Text.
 - **Schärferes App-Icon:** Icon und Favicon sind aus Vektorgrafiken neu gerendert.
 - **Ein Schlagwort ist Einschluss oder Ausschluss, nie beides.** Was bei den Schlagwörtern für Einschluss
   steht, lässt sich bei denen für Ausschluss nicht mehr hinzufügen und umgekehrt, auch nicht als Synonym
