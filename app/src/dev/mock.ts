@@ -618,6 +618,7 @@ export function installMock() {
             notice("expression_of_concern", "Expression of Concern", true, "App-gestützte Nachsorge nach Schlaganfall", 3, false),
           ] : [],
           n_included: 24,
+          n_records: 412,
           without_doi: [{ record_id: "rec8", title: "Handsuche: Bericht einer Fachgesellschaft", authors: "", year: null }, { record_id: "rec9", title: "Graue Literatur ohne DOI", authors: "Novak, Petra", year: 2019 }],
           unchecked: checked ? [] : [{ record_id: "rec1", title: "x", authors: "", year: null }],
           open: checked && !retractionDecisions.has("rec1") ? 1 : 0,

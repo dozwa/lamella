@@ -266,6 +266,8 @@ pub struct RetractionsView {
     pub rows: Vec<NoticeRow>,
     /// Einträge der eingeschlossenen Quellen.
     pub n_included: i64,
+    /// Alle aktiven Einträge (ohne entfernte Dubletten): der Umfang von „Alle Einträge prüfen“.
+    pub n_records: i64,
     /// Davon ohne DOI: nicht prüfbar.
     pub without_doi: Vec<Brief>,
     /// Davon mit DOI, aber von keiner Prüfung erfasst.
@@ -470,6 +472,7 @@ impl Review {
             can_check: MANAGE_ROLES.contains(&role),
             open: state.open(&ids) as i64,
             n_included: included.len() as i64,
+            n_records: self.active_records()?.len() as i64,
             without_doi: included.iter().filter(|r| normalize_doi(&r.doi).is_empty()).map(brief).collect(),
             unchecked: included
                 .iter()

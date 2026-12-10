@@ -790,6 +790,7 @@
   "Vorwärts und rückwärts suchen, bis nichts Neues mehr kommt. Die Suche wird wie jede andere festgehalten, Treffer mit der Herkunft „Zitationssuche“ eingelesen. Neue Einträge laufen als weitere Runde durch Titel/Abstract und Volltext.": "Search forwards and backwards until nothing new turns up. The search is recorded like any other, and its hits are imported with the origin “Citation search”. New records run through title/abstract and full text as a further round.",
   "Warum ist der Volltext nicht beschaffbar? Der Grund fehlt.": "Why can the full text not be retrieved? The reason is missing.",
   "Was hat sich an den Kriterien geändert? Die Angabe fehlt.": "What has changed in the criteria? This information is missing.",
+  "„{}“ steht bei den Schlagwörtern für Einschluss und für Ausschluss; ein Begriff kann nur eins sein.": "“{}” is listed among both the inclusion and the exclusion keywords; a term can only be one of them.",
   "Was hat sich an der Suche geändert? Die Notiz zur Änderung fehlt.": "What has changed in the search? The change note is missing.",
   "Was trägt die Quelle zur Fragestellung bei?": "What does the source contribute to the review question?",
   "Was wird in Bezug auf die Fragestellung untersucht oder beschrieben?": "What is studied or described in relation to the review question?",

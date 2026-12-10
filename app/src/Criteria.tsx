@@ -142,11 +142,11 @@ export function CriteriaEditor({ criteria, schema, concepts, onPublish }: {
         </div>
         <div className="stack-field">
           <label htmlFor="crit-inc">{t("Schlagwörter für Einschluss")} <small>{t("werden grün hervorgehoben")}</small></label>
-          <KeywordInput id="crit-inc" kind="include" value={include} onChange={setInclude} concepts={concepts} />
+          <KeywordInput id="crit-inc" kind="include" value={include} onChange={setInclude} concepts={concepts} taken={exclude} />
         </div>
         <div className="stack-field">
           <label htmlFor="crit-exc">{t("Schlagwörter für Ausschluss")} <small>{t("werden rot hervorgehoben")}</small></label>
-          <KeywordInput id="crit-exc" kind="exclude" value={exclude} onChange={setExclude} concepts={concepts} />
+          <KeywordInput id="crit-exc" kind="exclude" value={exclude} onChange={setExclude} concepts={concepts} taken={include} />
           <p className="hint">{t("Gesucht wird in ganzen Wörtern, ohne Groß- und Kleinschreibung; ein * am Ende kürzt ab (therap* findet therapy und therapeutic). Ein Begriff aus dem Verzeichnis bringt seine Synonyme und Unterbegriffe mit.")}</p>
         </div>
         <div className="stack-field">
