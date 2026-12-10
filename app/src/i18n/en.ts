@@ -1987,4 +1987,5 @@ export const en = {
   "Hier haben andere schon Werte eingetragen. Du siehst die gültigen Werte und kannst Abweichungen klären.": "Others have already entered values here. You see the valid values and can resolve differences.",
   "Nicht entscheidbar": "Undecidable",
   "Kritische Bewertung": "Critical appraisal",
+  "Die KI aus den Einstellungen der Leitung bewertet jeden Eintrag einmal nach Titel, Abstract und Kriterien mit einer Zahl von 0 bis 19. Die Zahlen kommen ins Log und gehen so an alle. Sie ordnen die Liste, bis es den ersten Einschluss gibt; danach lernt die Sortierung wie „klassisch“ nur aus den Entscheidungen. Lokal dauert das Bewerten etwa eine bis sechs Sekunden je Eintrag.": "The AI from the lead's settings rates every record once by title, abstract and criteria with a number from 0 to 19. The numbers go into the log and so reach everyone. They set the order until there is a first inclusion; afterwards the ranking learns from the decisions only, like “classic”. Locally rating takes about one to six seconds per record.",
 } satisfies Record<string, Entry>;
