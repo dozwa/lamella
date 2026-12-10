@@ -13,9 +13,7 @@
 //! `--classic u4` rechnet `classic` Version 1 (ELAS u4), sonst Version 2 (ELAS u5).
 //!
 //! Mit `--prior b.json` (Bewertung durch die KI je Eintrag, 0–19 oder null) und `--prior-weight w` zählt die
-//! Bewertung als weitere Spalte, mit `--prior-gate auc --prior-min n` nur, solange sie die bisherigen
-//! Entscheidungen so gut trennt (`prior` Version 2: 0.70 und 2); `--cold "Suchtext"` beginnt ohne
-//! Vorab-Einträge.
+//! Bewertung als weitere Spalte; `--cold "Suchtext"` beginnt ohne Vorab-Einträge.
 //!
 //! `ranking_simulate daten.json scores entscheidungen.json` gibt stattdessen die Werte aller Einträge für feste
 //! Entscheidungen aus (`{"12": 1, "345": 0}`), zum Vergleich mit scikit-learn.
@@ -46,8 +44,6 @@ fn main() {
     };
     let prior = flag(&mut args, "--prior");
     let prior_weight: f64 = flag(&mut args, "--prior-weight").map_or(1.0, |w| w.parse().expect("Gewicht"));
-    let prior_gate: f64 = flag(&mut args, "--prior-gate").map_or(0.0, |w| w.parse().expect("Schwelle"));
-    let prior_min: usize = flag(&mut args, "--prior-min").map_or(0, |w| w.parse().expect("Mindestzahl"));
     // Ohne Vorab-Einträge beginnen; der Suchtext ordnet bis zum ersten Einschluss.
     let cold = flag(&mut args, "--cold");
     let all = args.iter().any(|a| a == "--all");
@@ -77,7 +73,7 @@ fn main() {
     let (features, params) = match &prior {
         Some(path) => {
             let p: Vec<Option<i64>> = serde_json::from_value(read(path)).expect("Bewertungen");
-            (features.with_prior(&p, 19, prior_weight), Params { prior_weight, prior_gate, prior_min, ..params })
+            (features.with_prior(&p, 19, prior_weight), Params { prior_weight, ..params })
         }
         None => (features, params),
     };

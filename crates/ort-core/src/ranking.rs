@@ -44,7 +44,7 @@ pub const METHODS: [&str; 4] = ["classic", "semantic", "prior", "off"];
 /// Version der Verfahren, die diese App rechnet. Ändern sich Werte, kommt eine neue Version.
 pub const CLASSIC_VERSION: i64 = 2;
 pub const SEMANTIC_VERSION: i64 = 1;
-pub const PRIOR_VERSION: i64 = 2;
+pub const PRIOR_VERSION: i64 = 1;
 /// Längster Name eines Modells für Bedeutungsvektoren.
 pub const MAX_MODEL: usize = 200;
 
@@ -58,30 +58,20 @@ pub struct Params {
     pub weight: f64,
     /// Gewicht der Bewertung durch die KI (0–1) als eigene Spalte neben den übrigen Merkmalen; 0 = ohne.
     pub prior_weight: f64,
-    /// Die Spalte zählt nur, wenn die Bewertung die bisherigen Entscheidungen mindestens so gut trennt
-    /// (AUC, 0 = immer) und es von beiden Seiten mindestens `prior_min` Entscheidungen gibt.
-    pub prior_gate: f64,
-    pub prior_min: usize,
 }
 
 /// `classic` Version 1 (ASReview ELAS u4).
-pub const CLASSIC: Params =
-    Params { c: 0.11, ratio: 9.8, max_df: 0.95, weight: 0.0, prior_weight: 0.0, prior_gate: 0.0, prior_min: 0 };
+pub const CLASSIC: Params = Params { c: 0.11, ratio: 9.8, max_df: 0.95, weight: 0.0, prior_weight: 0.0 };
 /// `classic` Version 2 (ASReview ELAS u5, Standard seit ASReview 3.0.9): andere Werte, sonst gleich.
 pub const CLASSIC_U5: Params = Params { c: 0.024, ratio: 9.242, max_df: 1.0, ..CLASSIC };
 /// `semantic` Version 1 (ASReview ELAS h5, `tfidf-mxbai` aus asreview-dory): TF-IDF und daneben die
 /// L2-normierten Bedeutungsvektoren mit Gewicht 0,747.
-pub const SEMANTIC: Params = Params { c: 0.0129, ratio: 4.578, max_df: 0.962, weight: 0.747, ..CLASSIC };
+pub const SEMANTIC: Params = Params { c: 0.0129, ratio: 4.578, max_df: 0.962, weight: 0.747, prior_weight: 0.0 };
 /// `prior` Version 1: wie `classic` Version 2; die Bewertung durch die KI (`prior.rs`) ordnet nur, solange
 /// es keinen Einschluss gibt, und liefert bis zum ersten Ausschluss die vorläufigen Ausschlüsse (die am
 /// niedrigsten bewerteten). Als Spalte der SVM (`prior_weight` > 0) schadete sie in der Simulation mit einem
 /// 7B-Modell auf SYNERGY (`docs/pruefung.md`), deshalb Gewicht 0.
 pub const PRIOR: Params = Params { prior_weight: 0.0, ..CLASSIC_U5 };
-/// `prior` Version 2: wie Version 1, dazu nach dem ersten Einschluss die Bewertung als Spalte der SVM mit
-/// Gewicht 0,5, aber nur, solange sie die bisherigen Entscheidungen trennt (`prior_gate`). In der
-/// Simulation (`docs/pruefung.md`) hob das WSS@95 mit Qwen 3.5 4B von 0,596 auf 0,681 und auch mit
-/// Mistral 7B auf 0,630, das ohne die Schwelle schadete.
-pub const PRIOR_V2: Params = Params { prior_weight: 0.5, prior_gate: 0.70, prior_min: 2, ..PRIOR };
 const MAX_ITER: usize = 5000;
 const TOL: f64 = 1e-4;
 /// Wie viele ungesichtete Einträge vorläufig als Ausschluss gelten, solange es keinen echten gibt.
@@ -125,8 +115,6 @@ pub struct Features {
     dims: usize,
     /// Bewertung durch die KI je Eintrag, auf 0–1 gebracht (ohne Bewertung der Mittelwert); leer ohne.
     prior: Vec<f64>,
-    /// Ob die Bewertung als letzte Spalte in `dense` steht.
-    prior_column: bool,
 }
 
 /// Eine Zeile für die SVM: TF-IDF und, wenn vorhanden, der Bedeutungsvektor.
@@ -193,19 +181,7 @@ impl Features {
                 row
             })
             .collect();
-        Features {
-            rows,
-            words,
-            lengths,
-            vocab,
-            idf,
-            df,
-            n_features,
-            dense: Vec::new(),
-            dims: 0,
-            prior: Vec::new(),
-            prior_column: false,
-        }
+        Features { rows, words, lengths, vocab, idf, df, n_features, dense: Vec::new(), dims: 0, prior: Vec::new() }
     }
 
     /// Fügt jedem Eintrag seinen Bedeutungsvektor hinzu (gleiche Reihenfolge wie die Texte, alle gleich
@@ -244,7 +220,6 @@ impl Features {
             }
             self.dense = dense;
             self.dims = d + 1;
-            self.prior_column = true;
         }
         self
     }
@@ -259,41 +234,17 @@ impl Features {
         self.dims > 0
     }
 
-    /// Zeile ohne die Spalte der Bewertung, wenn `prior` falsch ist (sie steht zuletzt).
-    fn row_with(&self, i: usize, prior: bool) -> Row<'_> {
-        let d = self.dims;
-        let used = d - usize::from(self.prior_column && !prior);
-        Row { sparse: &self.rows[i], dense: &self.dense[i * d..i * d + used] }
-    }
-
-    /// Zahl aller Merkmale samt Bedeutungsvektor, ohne Achsenabschnitt (und ohne die Bewertung, wenn
-    /// `prior` falsch ist).
-    fn width_with(&self, prior: bool) -> usize {
-        self.n_features as usize + self.dims - usize::from(self.prior_column && !prior)
-    }
-
-    /// Wie gut die Bewertung die Entscheidungen trennt (AUC nach Mann-Whitney, Gleichstand halb).
-    fn prior_auc(&self, labels: &BTreeMap<usize, bool>) -> f64 {
-        let (inc, exc): (Vec<f64>, Vec<f64>) = {
-            let (a, b): (Vec<_>, Vec<_>) = labels.iter().partition(|(_, l)| **l);
-            (a.iter().map(|(i, _)| self.prior[**i]).collect(), b.iter().map(|(i, _)| self.prior[**i]).collect())
+    fn row(&self, i: usize) -> Row<'_> {
+        let dense = match self.dims {
+            0 => &[][..],
+            d => &self.dense[i * d..(i + 1) * d],
         };
-        if inc.is_empty() || exc.is_empty() {
-            return 0.5;
-        }
-        let mut wins = 0.0;
-        for a in &inc {
-            for b in &exc {
-                wins += if a > b {
-                    1.0
-                } else if a == b {
-                    0.5
-                } else {
-                    0.0
-                };
-            }
-        }
-        wins / (inc.len() * exc.len()) as f64
+        Row { sparse: &self.rows[i], dense }
+    }
+
+    /// Zahl aller Merkmale samt Bedeutungsvektor, ohne Achsenabschnitt.
+    fn width(&self) -> usize {
+        self.n_features as usize + self.dims
     }
 
     pub fn len(&self) -> usize {
@@ -456,11 +407,7 @@ pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, 
     let n1 = labels.values().filter(|l| **l).count();
     let n0 = labels.len() - n1;
     let pseudo_doc;
-    // Die Spalte der Bewertung zählt nur, solange sie die bisherigen Entscheidungen trennt.
-    let use_prior = features.prior_column
-        && (params.prior_gate <= 0.0
-            || (n1 >= params.prior_min && n0 >= params.prior_min && features.prior_auc(labels) >= params.prior_gate));
-    let mut rows: Vec<Row<'_>> = labels.keys().map(|i| features.row_with(*i, use_prior)).collect();
+    let mut rows: Vec<Row<'_>> = labels.keys().map(|i| features.row(*i)).collect();
     let mut ys: Vec<bool> = labels.values().copied().collect();
     if n1 == 0 && features.has_prior() {
         // Ohne Einschluss ordnet die Bewertung durch die KI; Gleichstand löst der Suchtext.
@@ -486,7 +433,7 @@ pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, 
                 });
             }
             for i in pool.into_iter().take(PSEUDO_EXCLUDES) {
-                rows.push(features.row_with(i, use_prior));
+                rows.push(features.row(i));
                 ys.push(false);
             }
         }
@@ -495,10 +442,9 @@ pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, 
         } else {
             let weights = balanced(&ys, params.ratio);
             let n_sparse = features.n_features as usize;
-            let width = features.width_with(use_prior);
-            let w = svm(&rows, &ys, &weights, n_sparse, width, params.c, seed);
-            let bias = w[width];
-            (0..features.len()).map(|i| dot_row(&w, features.row_with(i, use_prior), n_sparse) + bias).collect()
+            let w = svm(&rows, &ys, &weights, n_sparse, features.width(), params.c, seed);
+            let bias = w[features.width()];
+            (0..features.len()).map(|i| dot_row(&w, features.row(i), n_sparse) + bias).collect()
         }
     }
 }
@@ -572,7 +518,6 @@ pub fn params(method: &str, version: i64) -> Option<Params> {
         ("classic", 2) => Some(CLASSIC_U5),
         ("semantic", 1) => Some(SEMANTIC),
         ("prior", 1) => Some(PRIOR),
-        ("prior", 2) => Some(PRIOR_V2),
         _ => None,
     }
 }
@@ -1008,28 +953,6 @@ mod tests {
             out.push(format!("Soil nitrogen in maize fields under irrigation, plot {i}"));
         }
         out
-    }
-
-    #[test]
-    fn ai_rating_counts_after_the_first_inclusion_only_while_it_fits_the_decisions() {
-        let t = texts();
-        // Gerade Indizes sind Bewegung (relevant), ungerade Mais.
-        let labels = BTreeMap::from([(0, true), (2, true), (1, false), (3, false), (5, false)]);
-        let plain = Features::build_with(&t, PRIOR_V2.max_df).with_prior(&vec![None; t.len()], 19, 0.0);
-        let without = scores(&plain, &labels, "", 3, PRIOR);
-        // Eine Bewertung, die den Entscheidungen widerspricht, zählt nicht: wie ohne Spalte.
-        let wrong: Vec<Option<i64>> = (0..t.len()).map(|i| Some(if i % 2 == 0 { 2 } else { 17 })).collect();
-        let f = Features::build_with(&t, PRIOR_V2.max_df).with_prior(&wrong, 19, PRIOR_V2.prior_weight);
-        assert!(f.prior_auc(&labels) < PRIOR_V2.prior_gate);
-        assert_eq!(scores(&f, &labels, "", 3, PRIOR_V2), without);
-        // Eine passende zählt mit, aber erst ab zwei Ein- und zwei Ausschlüssen.
-        let right: Vec<Option<i64>> = (0..t.len()).map(|i| Some(if i % 2 == 0 { 17 } else { 2 })).collect();
-        let f = Features::build_with(&t, PRIOR_V2.max_df).with_prior(&right, 19, PRIOR_V2.prior_weight);
-        assert_eq!(f.prior_auc(&labels), 1.0);
-        assert_ne!(scores(&f, &labels, "", 3, PRIOR_V2), without);
-        let few = BTreeMap::from([(0, true), (1, false), (3, false)]);
-        let plain_few = scores(&plain, &few, "", 3, PRIOR);
-        assert_eq!(scores(&f, &few, "", 3, PRIOR_V2), plain_few);
     }
 
     #[test]

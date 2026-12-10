@@ -53,14 +53,7 @@
   Mittel nach 7,6 statt 21,2 gesichteten Einträgen, bei gleichem WSS@95 (0,592 gegen 0,596) und Recall nach
   10 % (0,72 gegen 0,70). Als Spalte der SVM half die Bewertung nicht verlässlich: Gewicht 0,25 hob WSS@95 auf
   0,62 und senkte den Recall nach 10 % auf 0,67, Gewicht 1 senkte beides (0,55 und 0,66). Version 1 nutzt
-  sie deshalb nur bis zum ersten Einschluss. Mit Qwen 3.5 4B (0,4–0,8 s je Eintrag, AUC 0,98, 0,90, 0,68,
-  0,92 und 0,94, nichts unlesbar) hob die Spalte mit Gewicht 0,5 WSS@95 dagegen auf 0,688 und den Recall nach
-  10 % auf 0,79. Version 2 nutzt die Spalte deshalb mit Gewicht 0,5, aber nur, solange die Bewertung die
-  bisherigen Entscheidungen mit einer AUC von mindestens 0,70 trennt (ab zwei Ein- und zwei Ausschlüssen):
-  WSS@95 0,681 und Recall 0,76 mit Qwen 4B, 0,630 und 0,73 mit Mistral (ohne Schwelle 0,588 und 0,72). Die
-  Schwellen 0,75 und 0,80 und drei statt zwei Entscheidungen schnitten mit beiden Modellen schlechter ab; auf
-  Hall und Appenzeller-Herzog lagen Qwen 3.5 9B und Qwen 3.8 27B mit und ohne Schwelle nahe bei klassisch
-  (WSS@95 0,841–0,863 gegen 0,844). Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
+  sie deshalb nur bis zum ersten Einschluss. Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
   `ranking_simulate`. Der Test fürs Aufhören rechnet gegen einen von Hand gerechneten Wert der
   hypergeometrischen Verteilung.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.

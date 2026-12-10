@@ -200,7 +200,7 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
       )}
       {!on && view.editable && method === "prior" && (
         <Row>
-          <More as="small" more={t("Die KI aus den Einstellungen der Leitung bewertet jeden Eintrag einmal nach Titel, Abstract und Kriterien mit einer Zahl von 0 bis 19. Die Zahlen kommen ins Log und gehen so an alle. Sie ordnen die Liste, bis es den ersten Einschluss gibt; danach zählen sie weiter mit, solange sie zu den bisherigen Entscheidungen passen. In Simulationen bewertete lokal „qwen3.5:4b“ am besten, in etwa einer halben Sekunde je Eintrag; schwächere Modelle helfen vor allem am Anfang.")}>
+          <More as="small" more={t("Die KI aus den Einstellungen der Leitung bewertet jeden Eintrag einmal nach Titel, Abstract und Kriterien mit einer Zahl von 0 bis 19. Die Zahlen kommen ins Log und gehen so an alle. Sie ordnen die Liste, bis es den ersten Einschluss gibt; danach lernt die Sortierung wie „klassisch“ nur aus den Entscheidungen. Lokal dauert das Bewerten etwa eine bis sechs Sekunden je Eintrag.")}>
             {t("Die Leitung lässt die Einträge einmal von ihrer KI bewerten. Eine Bewertung ist nie eine Stimme.")}
           </More>
         </Row>

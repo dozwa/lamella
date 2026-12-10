@@ -4856,7 +4856,7 @@ fn ai_prior_scores_are_logged_once_and_order_the_list_for_everyone() {
     // Ohne eingeschaltetes Verfahren gibt es nichts zu bewerten.
     assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Invalid(_))));
     t.owner.set_ranking(&stage, "prior", Some(5), None).unwrap();
-    assert_eq!(t.owner.ranking_view(&stage).unwrap().version, 2);
+    assert_eq!(t.owner.ranking_view(&stage).unwrap().version, 1);
 
     // Die App holt Portionen; der Prompt nennt Kriterien und Skala, im Log stehen nur Zahlen.
     let all = order_of(&t.owner, &stage);
