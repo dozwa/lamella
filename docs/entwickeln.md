@@ -57,8 +57,9 @@ Der Merge startet `.github/workflows/release.yml`. Der Workflow erledigt den Res
 - **Auf `main`:** Aus `0.4.0-dev` wird in jeder Datei `0.4.0`, die Einträge unter „Auf `dev`, in keiner
   Version“ wandern unter die Überschrift „0.4.0“ mit Datum, das wird als „Version 0.4.0“ committet und als
   `v0.4.0` getaggt.
-- **Die App** Lamella wird für Apple Silicon und Intel gebaut, signiert und notarisiert, wenn die Secrets
-  liegen, und in den **Entwurf** eines Release gelegt, mit den Einträgen des Changelogs als Text.
+- **Die App** Lamella wird für Apple Silicon gebaut (nicht für Intel-Macs: Dort kann im Projekt niemand
+  testen), signiert und notarisiert, wenn die Secrets liegen, und in den **Entwurf** eines Release gelegt, mit
+  den Einträgen des Changelogs als Text.
 - **Auf `dev`:** `main` wird zurückgemergt, und die Version wird `0.4.1-dev`.
 
 **Bevor der Entwurf veröffentlicht wird:** die App aus dem Entwurf laden und starten, und das Handbuch im

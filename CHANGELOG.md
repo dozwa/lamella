@@ -14,7 +14,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+### Geändert
+
+- **Nur noch für Apple Silicon (M1 und neuer):** Für Macs mit Intel-Prozessor gibt es keine neuen Versionen
+  mehr, weil sie sich im Projekt nicht testen lassen. Wer einen Intel-Mac hat, bleibt bei Version 0.4.1.
 
 ## Versionen
 
