@@ -36,6 +36,14 @@ function StoppingRow({ label, s, units }: { label: string; s: Stopping; units: s
 
 /** Ob zwei Stände des Tests gleich sind (dann zeigt die Seite nur einen). */
 /** Gleicher Stand: Wer allein abstimmt, sieht den Test nur einmal. */
+/** Unter so vielen Einträgen sagt der Test fürs Aufhören nichts. */
+const MIN_STOP_RECORDS = 20;
+
+/** Der Test fürs Aufhören lohnt nur, wenn die Stufe groß genug ist und noch etwas offen ist. */
+function worth(s: Stopping): boolean {
+  return s.n_total >= MIN_STOP_RECORDS && s.n_seen < s.n_total;
+}
+
 function sameStand(a: Stopping, b: Stopping): boolean {
   return a.n_seen === b.n_seen && a.n_included === b.n_included;
 }
@@ -239,8 +247,8 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
         </Row>
       )}
       {/* Der Test fürs Aufhören setzt eine sortierte Liste voraus; gleiche Stände zeigt er nur einmal. */}
-      {on && view.mine && !(view.stage && sameStand(view.mine, view.stage)) && <StoppingRow label={t("Deine Entscheidungen")} s={view.mine} units={units} />}
-      {on && view.stage && <StoppingRow label={t("Entscheidungen der Stufe")} s={view.stage} units={units} />}
+      {on && view.mine && worth(view.mine) && !(view.stage && sameStand(view.mine, view.stage)) && <StoppingRow label={t("Deine Entscheidungen")} s={view.mine} units={units} />}
+      {on && view.stage && worth(view.stage) && <StoppingRow label={t("Entscheidungen der Stufe")} s={view.stage} units={units} />}
       {on && !view.mine && <Row><More more={t("Gezählt wird in der Reihenfolge, in der du entschieden hast.")}>{t("Sobald du entschieden hast, steht hier, wie weit der Test fürs Aufhören ist.")}</More></Row>}
       {view.stop && (
         <Row className="ranking-stop">

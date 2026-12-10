@@ -245,6 +245,9 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
 
     // 3 von 4 gleich wären 75 %, Kappa ist aber nur 0,50.
     let pilot = open(&t, "pilot_title_abstract", |_| {});
+    // Die Stufenseite zeigt die Maßzahl des Gates zuerst.
+    let shown = t.owner.summary(&pilot.id).unwrap().gate.unwrap();
+    assert_eq!((shown.metric.as_str(), shown.requirement.as_str()), ("cohen", "Cohens Kappa mindestens 0,80"));
     vote_all(
         &t,
         &pilot.id,

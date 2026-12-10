@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, Conflict, CONFLICT_LABEL, counted, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits, CarrySource } from "./api";
+import { AgreementMetric, api, canManage, canVote, Conflict, CONFLICT_LABEL, counted, errorText, Estimate, gateText, METRIC_LABEL, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits, CarrySource } from "./api";
 import { distribute, syncIfLinked } from "./SharedFolder";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
@@ -49,6 +49,9 @@ export function RecordView({ record, hits, glossary, large = false, showSource =
 }
 
 // ---------------------------------------------------------------- Auswertung
+
+/** Unter so vielen doppelt bewerteten Einträgen sagt eine Übereinstimmung wenig; die Seite nennt dann keine Zahl. */
+const MIN_CASES = 10;
 
 function fmt(value: number | null | undefined, digits = 2): string {
   return value === null || value === undefined ? "–" : formatNumber(value, digits);
@@ -344,13 +347,34 @@ export function StagePage() {
       <div className="stats">
         <Stat
           label={t("Dein Fortschritt")}
-          value={`${summary.progress.done} / ${summary.progress.total}`}
+          value={summary.progress.total === 0 ? "–" : `${summary.progress.done} / ${summary.progress.total}`}
           detail={withoutSubset
             ? t("Du hast noch keine Teilmenge. Übernimm unten eine.")
+            : summary.progress.total === 0
+            ? t("Gerade ist nichts für dich offen.")
             : t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })}
         />
-        {a && a.percent.n_items > 0 && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />}
-        {a && a.percent.n_items > 0 && <Stat label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />}
+        {a && a.percent.n_items > 0 && a.percent.n_items < MIN_CASES && (
+          <Stat label={t("Übereinstimmung")} value="–" detail={t("zu wenige Fälle: {n} von mindestens {min} doppelt bewerteten {records}", { n: a.percent.n_items, min: MIN_CASES, records })} />
+        )}
+        {a && a.percent.n_items >= MIN_CASES && ((a) => {
+          // Die Maßzahl des Gates steht zuerst; Prozent und Alpha folgen, wenn sie nicht selbst das Gate sind.
+          const metric = (summary.gate?.metric ?? "percent") as AgreementMetric;
+          const weakest = (pick: (p: (typeof a.cohen_pairs)[number]) => number | null) => {
+            const values = a.cohen_pairs.map(pick).filter((v): v is number => v !== null);
+            return values.length ? Math.min(...values) : null;
+          };
+          const percent = <Stat key="percent" label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />;
+          const alpha = <Stat key="alpha" label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />;
+          const gate = summary.gate;
+          const first = !gate ? null
+            : metric === "percent" ? <Stat key="gate" label={METRIC_LABEL.percent} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${t("Gate: {requirement}", { requirement: gate.requirement })}; ${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />
+            : metric === "alpha" ? <Stat key="gate" label={METRIC_LABEL.alpha} value={fmt(a.krippendorff.alpha)} detail={`${t("Gate: {requirement}", { requirement: gate.requirement })}; ${ci(a.alpha_ci)}`} />
+            : metric === "cohen" ? <Stat key="gate" label={METRIC_LABEL.cohen} value={fmt(weakest((p) => p.kappa))} detail={t("Gate: {requirement}; schwächstes Paar", { requirement: gate.requirement })} />
+            : metric === "pabak" ? <Stat key="gate" label={METRIC_LABEL.pabak} value={fmt(weakest((p) => p.pabak))} detail={t("Gate: {requirement}; schwächstes Paar", { requirement: gate.requirement })} />
+            : <Stat key="gate" label={METRIC_LABEL[metric]} value="–" detail={t("Gate: {requirement}; berechnet beim Schließen", { requirement: gate.requirement })} />;
+          return [first, metric !== "percent" || !gate ? percent : null, metric !== "alpha" || !gate ? alpha : null];
+        })(a)}
         {!a && <Stat label={t("Konflikte")} value={<Icon name="lock" size={20} />} detail={t("sichtbar nach dem Entblinden")} />}
       </div>
 
@@ -415,7 +439,7 @@ export function StagePage() {
         </Group>
       )}
 
-      {a && a.cohen_pairs.length > 0 && (
+      {a && a.cohen_pairs.length > 0 && a.percent.n_items >= MIN_CASES && (
         <Group title={t("Paare")} footer={t("Kappa allein kann bei seltenen Einschlüssen täuschen (Kappa-Paradox); deshalb stehen Prozent und PABAK daneben. Intervalle: Perzentil-Bootstrap über die Einträge.")}>
           <table className="table">
             <thead><tr><th>{t("Paar")}</th><th className="num">{records}</th><th className="num">{t("Übereinstimmung")}</th><th className="num">Kappa</th><th className="num">PABAK</th></tr></thead>

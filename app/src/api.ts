@@ -1218,6 +1218,8 @@ export interface Summary {
     alpha_ci: Estimate;
     cohen_pairs: CohenPair[];
   } | null;
+  /** Die Maßzahl, an der das Gate der Station hängt. */
+  gate: { metric: string; requirement: string } | null;
 }
 
 export interface Snapshot {

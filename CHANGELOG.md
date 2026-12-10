@@ -119,6 +119,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Ein Begriff je Sache: „Konflikt“ statt „Widerspruch“, markierte Einträge heißen „Nicht entscheidbar“, „Maybe“ auch beim Übernehmen. Methodentext und Hinweise sprechen von „allen Studien“ statt „jede Review“, Formular-Stufen von „eintragen“ statt „extrahieren“, damit es auch bei Bewertungen passt.
 - Bewertung: Überschrift und Grafiken heißen „Kritische Bewertung“ bzw. „Bewertung je Domäne“ statt „Verzerrungsrisiko“ (AMSTAR 2 und JBI messen kein Verzerrungsrisiko). „Nicht zutreffend“ hat in der Ampel ein eigenes Zeichen (–).
 - Neue Kriterien stehen hinter dem letzten Kriterium ihrer Art. Zitate in Befunden bekommen keine doppelten Anführungszeichen mehr.
+- Kennzahlen nur, wo sie tragen: Unter 10 doppelt bewerteten Einträgen zeigt die Stufenseite „zu wenige Fälle“ statt einer großen Übereinstimmung, Alpha und Paartabelle. Die Maßzahl, an der das Gate hängt (etwa Cohens Kappa), steht zuerst, mit der Anforderung daneben. „Dein Fortschritt“ zeigt nicht mehr „0 / 0“, wenn gerade nichts zu tun ist.
+- Der Test fürs Aufhören erscheint erst ab 20 Einträgen und nur, solange noch Einträge ungesichtet sind.
 
 ## Versionen
 

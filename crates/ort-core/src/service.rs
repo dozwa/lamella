@@ -651,6 +651,16 @@ pub struct Summary {
     pub reviewers: Option<Vec<ReviewerCount>>,
     pub decisions: Option<Decisions>,
     pub agreement: Option<AgreementView>,
+    /// Die Maßzahl, an der das Gate der Station hängt; die Seite zeigt sie zuerst.
+    pub gate: Option<GateMetric>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GateMetric {
+    /// `percent`, `alpha`, `cohen`, `fleiss` oder `pabak`.
+    pub metric: String,
+    /// Die Anforderung in Worten, etwa „Cohens Kappa mindestens 0,80“.
+    pub requirement: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -3671,6 +3681,13 @@ impl Review {
             reviewers: None,
             decisions: None,
             agreement: None,
+            gate: self.workflow()?.station_of(&stage).and_then(|station| {
+                station
+                    .gate
+                    .iter()
+                    .find(|g| g.check == "agreement_min")
+                    .map(|g| GateMetric { metric: g.metric().to_string(), requirement: g.requirement() })
+            }),
         };
         if MANAGE_ROLES.contains(&role) || !stage.blind_active() {
             let mut counts: BTreeMap<Uuid, usize> = BTreeMap::new();
