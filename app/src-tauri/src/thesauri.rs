@@ -193,6 +193,11 @@ fn fetch(url: &str, file: &Path, key: &str, cancel: &AtomicBool) -> Result<(), F
         }
         Err(ureq::Error::Transport(e)) => return Err(Fetch::Failed(tr!("Der Server antwortet nicht: {}", e))),
     };
+    // Eine Fassung, die es noch nicht gibt, leitet die NLM auf eine Fehlerseite um, die mit 200 kommt.
+    // Die Thesauri sind nie HTML: eine solche Antwort zählt wie eine fehlende Datei.
+    if response.content_type().eq_ignore_ascii_case("text/html") {
+        return Err(Fetch::Missing);
+    }
     let total: u64 = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
     let failed = |e: std::io::Error| Fetch::Failed(tr!("Herunterladen fehlgeschlagen: {}", e));
     let mut reader = response.into_reader();

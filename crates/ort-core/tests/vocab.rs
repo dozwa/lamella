@@ -188,11 +188,12 @@ fn adopted_concepts_carry_their_source_and_merge_on_repeat() {
 #[ignore]
 fn catalog_addresses_answer() {
     for entry in vocab::catalog().iter().filter(|e| e.download) {
+        // Eine fehlende Fassung leitet die NLM auf eine HTML-Seite mit 200 um; die zählt nicht.
         let ok = vocab::downloads(entry.key).iter().any(|(url, _)| {
             std::process::Command::new("curl")
-                .args(["-sfIL", "-m", "30", "-o", "/dev/null", url])
-                .status()
-                .is_ok_and(|s| s.success())
+                .args(["-sfIL", "-m", "30", "-o", "/dev/null", "-w", "%{content_type}", url])
+                .output()
+                .is_ok_and(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).starts_with("text/html"))
         });
         assert!(ok, "{}", entry.key);
     }
