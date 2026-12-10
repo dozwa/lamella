@@ -58,6 +58,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Gesamturteil „Ausschließen“ wird nicht mehr verschwiegen:** Rät das Gesamturteil der JBI-Checkliste zum
   Ausschluss, sagt der Methodentext, dass die Studie trotzdem eingeschlossen blieb, und nennt es als
   Einschränkung; ENTREQ-Punkt 13 fordert dazu einen eigenen Satz (#25).
+- **Methodentext nennt den erreichten Wert des Gates:** Verlangt der Pilot etwa PABAK oder Kappa, steht neben der
+  Schwelle jetzt auch der erreichte Wert und ob das Gate erfüllt war. Im freien Ablauf behauptet der Text nicht
+  mehr, die Stichprobe sei „vor der Auswahl“ bewertet worden (#25).
 
 ## Versionen
 

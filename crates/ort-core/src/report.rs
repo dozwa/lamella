@@ -1426,6 +1426,8 @@ impl Review {
         if pilot {
             let listed = stages.iter().all(|s| s.config.scope.as_deref() == Some("list"));
             out.push_str(&match (stages.len(), listed) {
+                // Im freien Ablauf steht nirgends fest, dass die Stichprobe vor der Auswahl lief.
+                (1, false) if station.free_rounds => tr!("Das Team bewertete in 1 Runde eine Zufallsstichprobe. "),
                 (1, false) => tr!("Vor der Auswahl bewertete das Team in 1 Runde eine Zufallsstichprobe. "),
                 (n, false) => tr!("Vor der Auswahl bewertete das Team in {} Runden eine Zufallsstichprobe. ", n),
                 (1, true) => tr!(
@@ -1439,7 +1441,17 @@ impl Review {
                     "Für den Übergang waren mindestens {} Übereinstimmung verlangt. ",
                     percent(g.percent.unwrap_or(100))
                 )),
-                Some(g) => out.push_str(&tr!("Für den Übergang war verlangt: {}. ", g.requirement())),
+                Some(g) => {
+                    out.push_str(&tr!("Für den Übergang war verlangt: {}. ", g.requirement()));
+                    // Der erreichte Wert der verlangten Maßzahl; die Prozentwerte unten nennen ihn nicht.
+                    let reached = stages.iter().rev().find_map(|s| {
+                        let result = data.workflow.gates.get(&s.config.id)?;
+                        result.checks.iter().find(|c| c.check == "agreement_min").map(|c| (result.passed, c.clone()))
+                    });
+                    if let Some((passed, c)) = reached {
+                        out.push_str(&gate_reached_text(&c, passed));
+                    }
+                }
                 None => {}
             }
         }
@@ -1669,6 +1681,30 @@ impl Review {
             }
         }
         out
+    }
+}
+
+/// Zehntausendstel als Dezimalzahl mit zwei Stellen: 8000 → „0,80“.
+fn x10000(v: i64) -> String {
+    let v = (v as f64 / 100.0).round() as i64;
+    let sign = if v < 0 { "-" } else { "" };
+    format!("{sign}{},{:02}", v.abs() / 100, v.abs() % 100)
+}
+
+/// Was eine Runde bei der verlangten Maßzahl erreichte, in einem Satz.
+fn gate_reached_text(c: &crate::workflow::CheckResult, passed: bool) -> String {
+    let Some(metric) = c.metric.as_deref().filter(|m| *m != "percent") else { return String::new() };
+    let name = crate::workflow::metric_name(metric);
+    let value = match (c.bound.as_deref(), c.ci_low_x10000, c.value_x10000) {
+        (Some("lower"), Some(low), Some(v)) => {
+            tr!("untere Grenze des 95-%-Intervalls {} ({} {})", x10000(low), name, x10000(v))
+        }
+        (_, _, Some(v)) => format!("{name} {}", x10000(v)),
+        _ => return tr!("Die Maßzahl ließ sich nicht bestimmen; das Gate war nicht erfüllt. "),
+    };
+    match passed {
+        true => tr!("Erreicht: {}; das Gate war erfüllt. ", value),
+        false => tr!("Erreicht: {}; das Gate war nicht erfüllt. ", value),
     }
 }
 

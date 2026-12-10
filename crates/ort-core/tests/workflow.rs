@@ -264,6 +264,12 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
     // Der Methodentext nennt die verlangte Maßzahl; das Ergebnis kommt mit dem Paket bei allen an.
     let methods = t.owner.report().unwrap().methods;
     assert!(methods.contains("Krippendorffs Alpha mindestens 0,60 (untere Grenze des 95-%-Intervalls)"), "{methods}");
+    assert!(
+        methods.contains(
+            "Erreicht: untere Grenze des 95-%-Intervalls 1,00 (Krippendorffs Alpha 1,00); das Gate war erfüllt."
+        ),
+        "{methods}"
+    );
     send_package(&t.owner, &t.r1);
     assert_eq!(states(&t.r1)["title_abstract"], "open");
     assert!(t.r1.verify_chain().unwrap().ok);
