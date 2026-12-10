@@ -209,6 +209,7 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
 
 ## Offene Entscheidungen
 
-- Signieren, Notarisieren und Updates sind vorbereitet (`veroeffentlichen.md`); Zertifikat und Schlüssel fehlen noch
+- Signieren und Notarisieren für macOS laufen (Signierprobe vom 10.12.2026, `veroeffentlichen.md`); ein Update
+  zwischen zwei veröffentlichten Versionen ist noch nicht erprobt
 - Windows und Linux (mit Tauri möglich)
 - Peters et al. 2022 und Pollock et al. 2023 (JBI) auswerten

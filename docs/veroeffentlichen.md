@@ -5,16 +5,18 @@ geprüft wird.
 
 ## Stand
 
-- **Vorbereitet, noch nie gelaufen:** der Release-Workflow, das Signieren und Notarisieren, die Updates.
-  Die acht Secrets sind seit dem 10.12.2026 hinterlegt, der öffentliche Schlüssel für Updates steht in
-  `tauri.updater.conf.json`.
-- **Geprüft:** Was `scripts/release.py` mit den beiden Branches tut, lief in einem Klon durch. Die
-  Signierprobe baute ohne Secrets für beide Architekturen. Vor dem Hinterlegen lokal: Die .p12 lässt sich
-  mit ihrem Passwort in einen Schlüsselbund importieren und enthält eine gültige Identität, Apple-ID,
-  app-spezifisches Passwort und Team werden von `notarytool` angenommen, der Schlüssel für Updates
-  signiert mit seinem Passwort.
-- **Nicht geprüft:** dass der Workflow nach `main` und `dev` pushen darf, die Signatur, die Notarisierung,
-  ein Update zwischen zwei veröffentlichten Versionen.
+- **Eingerichtet:** Die acht Secrets sind seit dem 10.12.2026 hinterlegt, der öffentliche Schlüssel für
+  Updates steht in `tauri.updater.conf.json`.
+- **Vorbereitet, noch nie gelaufen:** der Release-Workflow und die Updates.
+- **Geprüft:** Was `scripts/release.py` mit den beiden Branches tut, lief in einem Klon durch. Vor dem
+  Hinterlegen lokal: Die .p12 lässt sich mit ihrem Passwort in einen Schlüsselbund importieren und enthält
+  eine gültige Identität, Apple-ID, app-spezifisches Passwort und Team werden von `notarytool` angenommen,
+  der Schlüssel für Updates signiert mit seinem Passwort. Die Signierprobe vom 10.12.2026 (Lauf
+  48491833705, `0.4.0-dev`) baute für Apple Silicon und Intel: App und Image signiert (Developer ID, mit
+  Zeitstempel), notarisiert, Ticket angeheftet, `spctl` sagt „accepted, Notarized Developer ID“; die
+  Signatur des Updaters (`Lamella.app.tar.gz.sig`) entstand.
+- **Nicht geprüft:** dass der Workflow nach `main` und `dev` pushen darf, dass die Signatur des Updaters
+  zum eingebauten Schlüssel passt, ein Update zwischen zwei veröffentlichten Versionen.
 - **Nur macOS.** Windows und Linux brauchen zuerst die Portierung (Schlüsselbund, Fenster); siehe #6.
 
 ## Die Secrets

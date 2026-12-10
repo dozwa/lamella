@@ -22,7 +22,7 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   was sich geändert hat, und installiert sie auf Wunsch. Die Prüfung ist ein Abruf einer Datei bei GitHub und
   lässt sich unter Einstellungen → „Über Lamella“ abschalten. Der Dialog warnt, wenn eine Version etwas
   speichert oder austauscht, das ältere Versionen nicht mehr lesen.
-- **Signierte und notarisierte App für Apple Silicon und Intel** (#6), sobald das Zertifikat hinterlegt ist.
+- **Signierte und notarisierte App für Apple Silicon und Intel** (#6): macOS öffnet sie ohne Umweg über die Systemeinstellungen.
 - **Einrichtungsassistent** (#15): führt nach dem Anlegen Schritt für Schritt durch Ablauf, Regeln, Team,
   Kriterien, Teilmengen, Suche und Formulare.
 - **Weitere Review-Typen:** Systematic Review mit PRISMA 2020, Umbrella Review und qualitative
