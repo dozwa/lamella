@@ -3625,6 +3625,59 @@ fn state_of_the_art_review_blocks_nothing_and_one_vote_is_enough() {
     let report = t.owner.report().unwrap();
     assert_eq!((report.table.n_charted, report.checklist.is_none()), (4, true));
     assert!(report.methods.contains("Auswertungsformular"));
+
+    // Was das Formular als Auswertung nennt, zeigt der Bericht: Zeitleiste mit Wendepunkt und die Verteilung.
+    let t = walk_to("state_of_the_art", Some("analysis"));
+    let forms = t.owner.forms().unwrap();
+    let starter = forms.starters.iter().find(|s| s.purpose == "charting").unwrap();
+    t.owner.publish_form(&serde_json::to_value(starter).unwrap()).unwrap();
+    let stage = open(&t, "analysis", |_| {});
+    let view = t.owner.form_stage(&stage.id).unwrap();
+    for reviewer in [&t.r1, &t.r2] {
+        send_package(&t.owner, reviewer);
+        for (i, row) in view.rows.iter().enumerate() {
+            let record = row.record_id.to_string();
+            if reviewer.form_entry(&stage.id, &record).unwrap().mode != "extract" {
+                reviewer.complete_form_entry(&stage.id, &record, None).unwrap();
+                continue;
+            }
+            let set =
+                |field: &str, value: Value| reviewer.record_form_value(&stage.id, &record, field, &value).unwrap();
+            set("period", json!("im Zeitraum"));
+            set("contribution", json!("x"));
+            if i == 0 {
+                set("turning_point", json!("Erste Studie mit Längsschnitt"));
+                set("stance", json!("widerspricht ihr"));
+            }
+            reviewer.complete_form_entry(&stage.id, &record, Some(60)).unwrap();
+        }
+        send_return(reviewer, &t.owner);
+    }
+    if t.owner.list_stages().unwrap().iter().any(|s| s.id == stage.id && s.blind_active) {
+        t.owner.unblind_stage(&stage.id).unwrap();
+    }
+    let report = t.owner.report().unwrap();
+    let timeline = report.timeline.expect("Zeitleiste");
+    assert_eq!(
+        (timeline.points.len(), timeline.category_label.as_str(), timeline.turning_label.as_str()),
+        (4, "Einordnung", "Wendepunkt")
+    );
+    let years: Vec<Option<i64>> = timeline.points.iter().map(|p| p.year).collect();
+    assert!(years.windows(2).all(|w| w[0].is_none() == w[1].is_none() && w[0] <= w[1] || w[1].is_none()), "{years:?}");
+    assert_eq!(timeline.points.iter().filter(|p| !p.turning.is_empty()).count(), 1);
+    let svg = report.timeline_svg.expect("Zeitleiste als SVG");
+    assert!(svg.contains("Erste Studie mit Längsschnitt") && svg.contains("font-weight=\"bold\""), "{svg}");
+    assert_eq!(t.owner.report_file("timeline").unwrap().content, svg);
+    assert_eq!(report.distributions.len(), 1);
+    let stance = &report.distributions[0];
+    assert_eq!((stance.label.as_str(), stance.n_sources, stance.n_empty), ("Verhältnis zur eigenen Deutung", 4, 3));
+    assert_eq!(stance.counts[1], ("widerspricht ihr".to_string(), 1));
+    for part in [
+        "1 davon wurden als Wendepunkt beschrieben",
+        "Verhältnis zur eigenen Deutung: „stützt sie“ 0, „widerspricht ihr“ 1, „weder noch“ 0 von 4 abgeglichenen Quellen; ohne Angabe 3.",
+    ] {
+        assert!(report.methods.contains(part), "{part} fehlt in:\n{}", report.methods);
+    }
 }
 
 /// Die Sprache gehört der Person, nicht dem Review: Im Log steht die Vorlage immer in der deutschen

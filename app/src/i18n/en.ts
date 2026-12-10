@@ -2029,4 +2029,10 @@ export const en = {
   "Lege zuerst eine Kategorie an, dann ordne die Befunde ihr zu.": "Create a category first, then assign the findings to it.",
   "CSV, je Befund in einer Kategorie eine Zeile mit synthetisiertem Befund, Kategorie und Glaubwürdigkeit": "CSV, one row per finding in a category with synthesised finding, category and credibility",
   "Noch keine Kategorie.": "No category yet.",
+  "Zeitleiste": "Timeline",
+  "Die abgeglichenen Quellen nach Jahr, wie es das Formular als Auswertung nennt. Gefüllt und hervorgehoben: Quellen mit einem Eintrag bei „{field}“.": "The reconciled sources by year, as the form names it for analysis. Filled and highlighted: sources with an entry in “{field}”.",
+  "Noch keine abgeglichene Quelle.": "No reconciled source yet.",
+  "je Quelle eine Zeile mit Jahr, Wendepunkte hervorgehoben, mit Legende": "one row per source with its year, turning points highlighted, with legend",
+  "Häufigkeit je Kategorie über {n} abgeglichene Quellen; bei Mehrfachauswahl zählt jede gewählte Kategorie.": "Frequency per category across {n} reconciled sources; with multiple choice every chosen category counts.",
+  "zeitleiste.svg": "timeline.svg",
 } satisfies Record<string, Entry>;

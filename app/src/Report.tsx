@@ -35,6 +35,7 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   overlap_matrix: { name: "ueberschneidung.svg", type: "SVG", extension: "svg" },
   findings: { name: "befunde.csv", type: "CSV", extension: "csv" },
   meta_aggregation: { name: "meta-aggregation.csv", type: "CSV", extension: "csv" },
+  timeline: { name: "zeitleiste.svg", type: "SVG", extension: "svg" },
   retractions: { name: "rueckzuege.csv", type: "CSV", extension: "csv" },
 };
 
@@ -427,9 +428,9 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
   }
 
   /** Speichert eine Grafik des Berichts als PNG, gezeichnet aus dem SVG des Kerns. */
-  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" | "overlap_matrix" = "diagram") {
+  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" | "overlap_matrix" | "timeline" = "diagram") {
     if (!report) return;
-    const svgs = { diagram: report.svg, appraisal_traffic: report.appraisal_svg, appraisal_domains: report.appraisal_domains_svg, overlap_matrix: report.overlap_svg };
+    const svgs = { diagram: report.svg, appraisal_traffic: report.appraisal_svg, appraisal_domains: report.appraisal_domains_svg, overlap_matrix: report.overlap_svg, timeline: report.timeline_svg };
     const svg = svgs[kind];
     if (!svg) return;
     const name = tIn(lang, FILES[kind].name).replace(/\.svg$/, ".png");
@@ -679,6 +680,40 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
           )}
         </Group>
       )}
+
+      {report.timeline && (
+        <Group
+          title={t("Zeitleiste")}
+          footer={t("Die abgeglichenen Quellen nach Jahr, wie es das Formular als Auswertung nennt. Gefüllt und hervorgehoben: Quellen mit einem Eintrag bei „{field}“.", { field: report.timeline.turning_label || "–" })}
+        >
+          {report.timeline_svg
+            ? <div className="appraisal-plot" dangerouslySetInnerHTML={{ __html: report.timeline_svg }} />
+            : <p className="muted small-text">{t("Noch keine abgeglichene Quelle.")}</p>}
+          {report.timeline_svg && (
+            <div className="report-file">
+              <div>
+                <strong>{t("Zeitleiste")}</strong>
+                <span className="muted">{t("je Quelle eine Zeile mit Jahr, Wendepunkte hervorgehoben, mit Legende")}</span>
+              </div>
+              <span className="inline-actions">
+                <button className="small" onClick={() => saveFile("timeline")}><Icon name="download" size={13} /> SVG</button>
+                <button className="small" onClick={() => savePng("timeline")}><Icon name="download" size={13} /> PNG</button>
+              </span>
+            </div>
+          )}
+        </Group>
+      )}
+
+      {(report.distributions ?? []).filter((d) => d.n_sources > 0).map((d) => (
+        <Group key={d.field} title={d.label} footer={t("Häufigkeit je Kategorie über {n} abgeglichene Quellen; bei Mehrfachauswahl zählt jede gewählte Kategorie.", { n: d.n_sources })}>
+          <div className="report-stats">
+            {d.counts.map(([option, n]) => (
+              <Stat key={option} label={option} value={n} detail={formatPercent((100 * n) / d.n_sources, 0)} />
+            ))}
+            {d.n_empty > 0 && <Stat label={t("ohne Angabe")} value={d.n_empty} />}
+          </div>
+        </Group>
+      ))}
 
       {report.findings && (
         <Group

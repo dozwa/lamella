@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 21] = [
+pub const REPORT_FILES: [(&str, &str); 22] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -52,6 +52,7 @@ pub const REPORT_FILES: [(&str, &str); 21] = [
     ("overlap_matrix", "ueberschneidung.svg"),
     ("findings", "befunde.csv"),
     ("meta_aggregation", "meta-aggregation.csv"),
+    ("timeline", "zeitleiste.svg"),
     ("retractions", "rueckzuege.csv"),
 ];
 
@@ -271,6 +272,11 @@ pub struct Report {
     pub overlap_svg: Option<String>,
     /// Befunde mit Glaubwürdigkeit (qualitative Evidenzsynthese); fehlt ohne Feld vom Typ Befund.
     pub findings: Option<crate::synthesis::FindingCounts>,
+    /// Zeitleiste der Quellen, wenn ein Feld sie als Auswertung nennt (State of the Art).
+    pub timeline: Option<crate::synthesis::Timeline>,
+    pub timeline_svg: Option<String>,
+    /// Verteilungen der Auswahlfelder, deren Auswertung eine Häufigkeit nennt.
+    pub distributions: Vec<crate::synthesis::Distribution>,
 }
 
 /// Umfang der Tabelle der eingeschlossenen Quellen.
@@ -788,6 +794,8 @@ impl Review {
         let view = self.main_form_view(&charting);
         let overlap = view.as_ref().and_then(crate::synthesis::overlap);
         let findings = view.as_ref().and_then(crate::synthesis::findings);
+        let timeline = view.as_ref().and_then(crate::synthesis::timeline);
+        let distributions = view.as_ref().map(crate::synthesis::distributions).unwrap_or_default();
         Ok(Report {
             problems: data.flow.check(),
             svg: diagram_svg(&data.flow),
@@ -805,6 +813,9 @@ impl Review {
             overlap_svg: overlap.as_ref().filter(|o| o.reviews.len() >= 2).map(|o| o.svg()),
             overlap,
             findings: findings.as_deref().map(crate::synthesis::finding_counts),
+            timeline_svg: timeline.as_ref().filter(|t| !t.points.is_empty()).map(|t| t.svg()),
+            timeline,
+            distributions,
         })
     }
 
@@ -1040,6 +1051,14 @@ impl Review {
                     .filter(|r| !r.is_empty())
                     .ok_or_else(|| invalid(tr!("Es gibt noch keine abgeglichenen Befunde.")))?;
                 crate::synthesis::findings_csv(&rows)
+            }
+            "timeline" => {
+                let charting = self.charting(&data);
+                let timeline = self.main_form_view(&charting).as_ref().and_then(crate::synthesis::timeline);
+                timeline
+                    .filter(|t| !t.points.is_empty())
+                    .ok_or_else(|| invalid(tr!("Es gibt noch keine Zeitleiste: Dafür braucht es abgeglichene Quellen und ein Feld mit der Auswertung „Zeitleiste“.")))?
+                    .svg()
             }
             "meta_aggregation" => {
                 let view = self
@@ -1421,6 +1440,13 @@ impl Review {
             if main_charting(charting).is_some_and(|m| m.station.key == chart.station.key) {
                 out.push_str(&synthesis_text(self.main_form_view(charting).as_ref(), &flow.sources_term));
                 let view = self.main_form_view(charting);
+                if let Some(view) = view.as_ref() {
+                    let timeline = crate::synthesis::timeline(view);
+                    out.push_str(&crate::synthesis::timeline_text(
+                        timeline.as_ref(),
+                        &crate::synthesis::distributions(view),
+                    ));
+                }
                 if let Some(rows) = view.as_ref().and_then(crate::synthesis::findings) {
                     let meta = crate::synthesis::meta_view(&self.meta_state()?, &rows, false);
                     out.push_str(&crate::synthesis::meta_text(&meta));

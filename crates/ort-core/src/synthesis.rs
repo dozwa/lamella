@@ -421,6 +421,255 @@ pub(crate) fn findings_csv(rows: &[FindingRow]) -> String {
     out
 }
 
+// ---------------------------------------------------------------- Zeitleiste und Häufigkeiten
+
+/// Ob die Angabe „Auswertung“ eines Feldes eine Zeitleiste verlangt. Eingebaute Vorlagen stehen deutsch im
+/// Log; eigene Formulare dürfen auch englisch schreiben.
+fn wants_timeline(analysis: &str) -> bool {
+    let a = analysis.to_lowercase();
+    a.contains("zeitleiste") || a.contains("timeline")
+}
+
+/// Ob die Angabe „Auswertung“ eines Auswahlfeldes eine Häufigkeit je Kategorie verlangt.
+fn wants_frequency(analysis: &str) -> bool {
+    let a = analysis.to_lowercase();
+    ["häufigkeit", "verteilung", "frequenc", "distribution"].iter().any(|w| a.contains(w))
+}
+
+/// Text eines Wertes für die Anzeige: Auswahl als Liste mit Komma, Text gekürzt auf eine Zeile.
+fn value_text(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.split_whitespace().collect::<Vec<_>>().join(" "),
+        Value::Array(items) => items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+/// Eine Quelle auf der Zeitleiste.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TimePoint {
+    pub record_id: Uuid,
+    pub source: String,
+    pub year: Option<i64>,
+    /// Wert des Auswahlfeldes der Zeitleiste (etwa „im Zeitraum“); leer ohne.
+    pub category: String,
+    /// Text des Textfeldes der Zeitleiste (etwa der Wendepunkt); leer, wenn die Quelle keiner ist.
+    pub turning: String,
+}
+
+/// Zeitleiste der abgeglichenen Quellen: nach Jahr, mit Wendepunkten.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Timeline {
+    /// Bezeichnung des Auswahlfeldes und seine Optionen; leer ohne.
+    pub category_label: String,
+    pub options: Vec<String>,
+    /// Bezeichnung des Textfeldes, das Wendepunkte nennt; leer ohne.
+    pub turning_label: String,
+    /// Nach Jahr sortiert, Quellen ohne Jahr am Ende.
+    pub points: Vec<TimePoint>,
+}
+
+/// Die Zeitleiste; `None`, wenn kein Feld sie verlangt.
+pub(crate) fn timeline(view: &FormStageView) -> Option<Timeline> {
+    let fields = &view.form.fields;
+    let wanted: Vec<(usize, &crate::forms::Field)> =
+        fields.iter().enumerate().filter(|(_, f)| !f.repeat && wants_timeline(&f.analysis)).collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let category = wanted.iter().find(|(_, f)| f.kind == "choice").copied();
+    let turning = wanted.iter().find(|(_, f)| matches!(f.kind.as_str(), "text" | "quote")).copied();
+    let cell = |row: &FormRow, at: Option<(usize, &crate::forms::Field)>| {
+        at.and_then(|(i, _)| row.cells.get(i)).map(|c| value_text(&c.value)).unwrap_or_default()
+    };
+    let mut points: Vec<TimePoint> = view
+        .rows
+        .iter()
+        .filter(|r| r.status == Some("done"))
+        .map(|row| TimePoint {
+            record_id: row.record_id,
+            source: source_label(row),
+            year: row.year,
+            category: cell(row, category),
+            turning: cell(row, turning),
+        })
+        .collect();
+    points.sort_by(|a, b| (a.year.is_none(), a.year, &a.source).cmp(&(b.year.is_none(), b.year, &b.source)));
+    Some(Timeline {
+        category_label: category.map(|(_, f)| f.label.clone()).unwrap_or_default(),
+        options: category.map(|(_, f)| f.options.clone()).unwrap_or_default(),
+        turning_label: turning.map(|(_, f)| f.label.clone()).unwrap_or_default(),
+        points,
+    })
+}
+
+impl Timeline {
+    /// Senkrechte Zeitleiste: je Quelle eine Zeile mit Jahr, Marke und Bezeichnung; Wendepunkte gefüllt und
+    /// mit ihrem Text. Die Füllung der übrigen Marken folgt der Option des Auswahlfeldes.
+    pub fn svg(&self) -> String {
+        let shades = ["#ffffff", "#c9ced6", "#8a93a0", "#4b5563"];
+        let shade = |category: &str| match self.options.iter().position(|o| o == category) {
+            Some(i) => shades[i.min(shades.len() - 1)],
+            None => "#ffffff",
+        };
+        let row_height = |p: &TimePoint| if p.turning.is_empty() { 20 } else { 34 };
+        let top = 16;
+        let rows_height: usize = self.points.iter().map(row_height).sum();
+        let mut legend: Vec<(String, &str, bool)> = self.options.iter().map(|o| (o.clone(), shade(o), false)).collect();
+        if !self.turning_label.is_empty() {
+            legend.push((self.turning_label.clone(), "#b4532a", true));
+        }
+        let legend_y = top + rows_height + 14;
+        let height = legend_y + 18 * legend.len() + 8;
+        let text_width = |t: &str| t.chars().count() * 13 / 2;
+        let cut = |t: &str, n: usize| match t.chars().count() > n {
+            true => format!("{}…", t.chars().take(n - 1).collect::<String>()),
+            false => t.to_string(),
+        };
+        let widest = self
+            .points
+            .iter()
+            .map(|p| text_width(&cut(&p.source, 60)).max(text_width(&cut(&p.turning, 90))))
+            .chain(legend.iter().map(|(t, _, _)| text_width(t) + 20))
+            .max()
+            .unwrap_or(0);
+        let width = (90 + widest + 20).max(320);
+        let line_x = 62;
+        let mut out = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="Helvetica, Arial, sans-serif" font-size="11"><rect width="100%" height="100%" fill="#ffffff"/>"##
+        );
+        out.push_str(&format!(
+            r##"<line x1="{line_x}" y1="{top}" x2="{line_x}" y2="{}" stroke="#9aa1ab" stroke-width="1"/>"##,
+            top + rows_height
+        ));
+        let mut y = top;
+        let mut last_year: Option<Option<i64>> = None;
+        for p in &self.points {
+            let cy = y + 10;
+            if last_year != Some(p.year) {
+                let year = p.year.map(|y| y.to_string()).unwrap_or_else(|| crate::tr!("o. J."));
+                out.push_str(&format!(
+                    r##"<text x="{}" y="{}" text-anchor="end" fill="#222222">{}</text>"##,
+                    line_x - 12,
+                    cy + 4,
+                    xml(&year)
+                ));
+                last_year = Some(p.year);
+            }
+            let turning = !p.turning.is_empty();
+            let (fill, stroke) = if turning { ("#b4532a", "#b4532a") } else { (shade(&p.category), "#4b5563") };
+            out.push_str(&format!(
+                r##"<circle cx="{line_x}" cy="{cy}" r="5" fill="{fill}" stroke="{stroke}" stroke-width="1.2"/>"##
+            ));
+            out.push_str(&format!(
+                r##"<text x="{}" y="{}" fill="#222222"{}>{}</text>"##,
+                line_x + 14,
+                cy + 4,
+                if turning { r#" font-weight="bold""# } else { "" },
+                xml(&cut(&p.source, 60))
+            ));
+            if turning {
+                out.push_str(&format!(
+                    r##"<text x="{}" y="{}" fill="#b4532a">{}</text>"##,
+                    line_x + 14,
+                    cy + 18,
+                    xml(&cut(&p.turning, 90))
+                ));
+            }
+            y += row_height(p);
+        }
+        for (k, (text, colour, turning)) in legend.iter().enumerate() {
+            let cy = legend_y + 18 * k + 6;
+            let stroke = if *turning { "#b4532a" } else { "#4b5563" };
+            out.push_str(&format!(
+                r##"<circle cx="10" cy="{cy}" r="5" fill="{colour}" stroke="{stroke}" stroke-width="1.2"/><text x="22" y="{}" fill="#222222">{}</text>"##,
+                cy + 4,
+                xml(text)
+            ));
+        }
+        out.push_str("</svg>");
+        out
+    }
+}
+
+/// Verteilung eines Auswahlfeldes über die abgeglichenen Quellen.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Distribution {
+    pub field: String,
+    pub label: String,
+    /// Je Option die Zahl der Quellen, in der Reihenfolge der Optionen; bei Mehrfachauswahl zählt jede.
+    pub counts: Vec<(String, i64)>,
+    pub n_sources: i64,
+    /// Quellen ohne Angabe.
+    pub n_empty: i64,
+}
+
+/// Verteilungen aller Auswahlfelder, deren Auswertung eine Häufigkeit nennt.
+pub(crate) fn distributions(view: &FormStageView) -> Vec<Distribution> {
+    let done: Vec<&FormRow> = view.rows.iter().filter(|r| r.status == Some("done")).collect();
+    view.form
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| {
+            !f.repeat && matches!(f.kind.as_str(), "choice" | "multi_choice") && wants_frequency(&f.analysis)
+        })
+        .map(|(i, f)| {
+            let mut counts: Vec<(String, i64)> = f.options.iter().map(|o| (o.clone(), 0)).collect();
+            let mut n_empty = 0;
+            for row in &done {
+                let value = row.cells.get(i).map(|c| c.value.clone()).unwrap_or(Value::Null);
+                let chosen: Vec<String> = match value {
+                    Value::String(s) => vec![s],
+                    Value::Array(items) => items.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+                    _ => Vec::new(),
+                };
+                if chosen.is_empty() {
+                    n_empty += 1;
+                }
+                for c in chosen {
+                    match counts.iter_mut().find(|(o, _)| *o == c) {
+                        Some((_, n)) => *n += 1,
+                        None => counts.push((c, 1)),
+                    }
+                }
+            }
+            Distribution { field: f.key.clone(), label: f.label.clone(), counts, n_sources: done.len() as i64, n_empty }
+        })
+        .collect()
+}
+
+/// Absatz im Methodentext zu Zeitleiste und Verteilungen.
+pub(crate) fn timeline_text(timeline: Option<&Timeline>, distributions: &[Distribution]) -> String {
+    let mut out = String::new();
+    if let Some(t) = timeline.filter(|t| !t.points.is_empty()) {
+        let years: Vec<i64> = t.points.iter().filter_map(|p| p.year).collect();
+        let turning = t.points.iter().filter(|p| !p.turning.is_empty()).count();
+        if let (Some(first), Some(last)) = (years.iter().min(), years.iter().max()) {
+            out.push_str(&crate::tr!(
+                "\nZeitleiste: Die {} abgeglichenen Quellen stammen aus den Jahren {} bis {}; {} davon wurden als Wendepunkt beschrieben. Die Zeitleiste steht in {}.\n",
+                t.points.len(),
+                first,
+                last,
+                turning,
+                crate::i18n::text("zeitleiste.svg")
+            ));
+        }
+    }
+    for d in distributions.iter().filter(|d| d.n_sources > 0) {
+        let parts: Vec<String> = d.counts.iter().map(|(o, n)| format!("„{o}“ {n}")).collect();
+        out.push_str(&crate::tr!(
+            "\n{}: {} von {} abgeglichenen Quellen; ohne Angabe {}.\n",
+            d.label,
+            parts.join(", "),
+            d.n_sources,
+            d.n_empty
+        ));
+    }
+    out
+}
+
 // ---------------------------------------------------------------- Meta-Aggregation
 
 /// Höchstzahlen im Ereignis `MetaAggregationSet`.

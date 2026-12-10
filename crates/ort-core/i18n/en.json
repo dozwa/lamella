@@ -2006,5 +2006,10 @@
   "\nMeta-Aggregation nach JBI: Die Befunde wurden nach Ähnlichkeit der Bedeutung zu Kategorien und diese zu synthetisierten Befunden zusammengefasst (Befunde in Kategorien: {}, Kategorien: {}, synthetisierte Befunde: {}, Befunde ohne Kategorie: {}). Die Zuordnung steht in {}.\n": "\nMeta-aggregation following JBI: findings were grouped by similarity of meaning into categories, and the categories into synthesised findings (findings in categories: {}, categories: {}, synthesised findings: {}, findings without category: {}). The assignment is in {}.\n",
   "- „{}“: Befunde {} (eindeutig {}, glaubwürdig {}, nicht gestützt {}, ohne Angabe {})\n": "- “{}”: findings {} (unequivocal {}, credible {}, unsupported {}, not stated {})\n",
   "Ereignis: Meta-Aggregation festgehalten": "meta-aggregation recorded",
-  "meta-aggregation.csv": "meta-aggregation.csv"
+  "meta-aggregation.csv": "meta-aggregation.csv",
+  "Es gibt noch keine Zeitleiste: Dafür braucht es abgeglichene Quellen und ein Feld mit der Auswertung „Zeitleiste“.": "There is no timeline yet: it needs reconciled sources and a field with the analysis “Zeitleiste” (timeline).",
+  "o. J.": "n.d.",
+  "\nZeitleiste: Die {} abgeglichenen Quellen stammen aus den Jahren {} bis {}; {} davon wurden als Wendepunkt beschrieben. Die Zeitleiste steht in {}.\n": "\nTimeline: the {} reconciled sources date from {} to {}; {} of them were described as a turning point. The timeline is in {}.\n",
+  "\n{}: {} von {} abgeglichenen Quellen; ohne Angabe {}.\n": "\n{}: {} of {} reconciled sources; not stated {}.\n",
+  "zeitleiste.svg": "timeline.svg"
 }

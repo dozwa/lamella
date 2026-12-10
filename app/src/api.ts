@@ -1573,6 +1573,16 @@ export interface Report {
   overlap_svg: string | null;
   /** Befunde mit Glaubwürdigkeit (qualitative Evidenzsynthese). */
   findings: FindingCounts | null;
+  /** Zeitleiste, wenn ein Feld sie als Auswertung nennt. */
+  timeline: {
+    category_label: string;
+    options: string[];
+    turning_label: string;
+    points: { record_id: string; source: string; year: number | null; category: string; turning: string }[];
+  } | null;
+  timeline_svg: string | null;
+  /** Verteilungen der Auswahlfelder mit der Auswertung „Häufigkeit“. */
+  distributions: { field: string; label: string; counts: [string, number][]; n_sources: number; n_empty: number }[];
 }
 
 export interface Overlap {
@@ -1983,7 +1993,7 @@ export function showValue(value: FormValue | undefined): string {
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "meta_aggregation" | "retractions";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "meta_aggregation" | "timeline" | "retractions";
 
 export interface Demo {
   key: string;
