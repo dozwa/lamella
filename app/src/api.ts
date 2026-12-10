@@ -547,6 +547,8 @@ export interface RegistrationDraft {
   updated_at: string | null;
   registration: Registration | null;
   can_edit: boolean;
+  /** Dieselben Texte nach den Pflichtfeldern von PROSPERO. */
+  prospero: { label: string; keys: string[]; text: string }[];
 }
 
 /** Eine bestehende Registrierung bei OSF, auf die Felder des Formulars verteilt. */

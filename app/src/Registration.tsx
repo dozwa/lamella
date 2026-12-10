@@ -2,7 +2,7 @@
 // Vorschläge kommen aus dem Review; was die Leitung selbst schreibt, steht als Ereignis im Log.
 
 import React, { useEffect, useState } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
+import { ask, save } from "@tauri-apps/plugin-dialog";
 
 import { api, errorText, OsfImport, RegistrationDraft, RegistrationItem, ReviewDetail, safeFileName } from "./api";
 import { inFolder, saveProjectSettings, useProjectSettings } from "./settings";
@@ -78,7 +78,20 @@ function RegisterForm({ draft, onSave }: { draft: RegistrationDraft; onSave: (da
   const [identifier, setIdentifier] = useState(r?.identifier ?? "");
   const [note, setNote] = useState(r?.note ?? "");
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSave(date, registry, identifier, note); }}>
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        // Leere Felder sind erlaubt, aber das Festhalten macht den Stand zum Bezugspunkt: lieber einmal fragen.
+        if (!r && draft.n_open > 0) {
+          const ok = await ask(
+            tn("{n} Feld des Formulars hat keinen Text. Trotzdem festhalten?", "{n} Felder des Formulars haben keinen Text. Trotzdem festhalten?", draft.n_open),
+            { title: t("Registrierung festhalten"), kind: "warning", okLabel: t("Festhalten"), cancelLabel: t("Abbrechen") },
+          );
+          if (!ok) return;
+        }
+        onSave(date, registry, identifier, note);
+      }}
+    >
       <Group
         title={r ? t("Registrierung berichtigen") : t("Registrierung eintragen")}
         footer={t("Der erste Eintrag ist der Bezugspunkt: Jede spätere neue Version von Kriterien, Suchen oder Ablauf erscheint im Bericht als Abweichung vom Protokoll.")}
@@ -92,7 +105,7 @@ function RegisterForm({ draft, onSave }: { draft: RegistrationDraft; onSave: (da
           <input id="reg-registry" value={registry} onChange={(e) => setRegistry(e.target.value)} required />
         </Row>
         <Row>
-          <label htmlFor="reg-id">{t("Kennung oder Adresse")} <small>{t("z. B. osf.io/abc12 oder die DOI")}</small></label>
+          <label htmlFor="reg-id">{t("Kennung oder Adresse")} <small>{t("OSF: osf.io/abc12 oder die DOI; PROSPERO: CRD und 11 Ziffern")}</small></label>
           <input id="reg-id" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
         </Row>
         <Row>
@@ -104,6 +117,33 @@ function RegisterForm({ draft, onSave }: { draft: RegistrationDraft; onSave: (da
         <button className="primary" type="submit">{r ? t("Angaben berichtigen") : t("Registrierung festhalten")}</button>
       </div>
     </form>
+  );
+}
+
+/** Dieselben Texte nach den Pflichtfeldern von PROSPERO, je Feld zum Kopieren. */
+function ProsperoGroup({ draft }: { draft: RegistrationDraft }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState("");
+  const filled = draft.prospero.filter((f) => f.text).length;
+  return (
+    <Group
+      title={t("Für PROSPERO")}
+      footer={t("PROSPERO hat ein eigenes Formular. Hier stehen die Texte von oben nach seinen Pflichtfeldern geordnet; die Felder dort können anders heißen.")}
+    >
+      <Row>
+        <span>{t("{filled} von {total} Feldern haben einen Text.", { filled, total: draft.prospero.length })}</span>
+        <button className="small" onClick={() => setOpen(!open)}>{open ? t("Ausblenden") : t("Zeigen")}</button>
+      </Row>
+      {open && draft.prospero.map((f) => (
+        <Row key={f.label} className="stacked">
+          <strong>{f.label}</strong>
+          {f.text ? <span className="prospero-text">{f.text}</span> : <span className="muted">{t("Noch offen.")}</span>}
+          {f.text && (copied === f.label
+            ? <Confirmed onGone={() => setCopied("")}>{t("Kopiert")}</Confirmed>
+            : <span className="inline-actions"><button className="small" onClick={() => navigator.clipboard.writeText(f.text).then(() => setCopied(f.label)).catch(() => undefined)}>{t("Kopieren")}</button></span>)}
+        </Row>
+      ))}
+    </Group>
   );
 }
 
@@ -405,6 +445,7 @@ export function RegistrationTab({ review, run }: { review: ReviewDetail; run: Ru
             </Row>
             <Row><span>{t("4. Hier Datum und Kennung eintragen. Ab dann zählt jede Änderung an Kriterien, Suchen oder Ablauf als Abweichung.")}</span></Row>
           </Group>
+          <ProsperoGroup draft={draft} />
           {draft.can_edit && (
             <RegisterForm
               draft={draft}

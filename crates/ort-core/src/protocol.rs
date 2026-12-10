@@ -717,6 +717,9 @@ impl Review {
         if registry.trim().is_empty() {
             return Err(invalid(tr!("Wo ist das Protokoll registriert oder abgelegt? Die Angabe fehlt.")));
         }
+        if let Some(problem) = crate::registration::identifier_problem(registry, identifier) {
+            return Err(invalid(problem));
+        }
         self.append(
             "ProtocolRegistered",
             None::<Uuid>,

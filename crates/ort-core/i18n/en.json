@@ -1973,5 +1973,21 @@
   "1 Person mit Stimme, mindestens {} nötig": "1 person with a vote, at least {} needed",
   "Alle eingeschlossenen {} haben eine Quellenart": "All included {} have a source type",
   "Bewertung je Quelle und Domäne": "Appraisal by source and domain",
-  "Bewertung je Domäne": "Appraisal by domain"
+  "Bewertung je Domäne": "Appraisal by domain",
+  "Titel des Reviews": "Review title",
+  "Suche: Quellen, Zeitraum, Einschränkungen": "Searches: sources, dates, restrictions",
+  "Suchstrategie": "Search strategy",
+  "Erkrankung oder Bereich": "Condition or domain studied",
+  "Population, Intervention, Vergleich, Studientypen": "Population, intervention, comparator, study types",
+  "Hauptendpunkte": "Main outcomes",
+  "Weitere Endpunkte und Variablen": "Additional outcomes and variables",
+  "Auswahl der Studien und Extraktion": "Study selection and data extraction",
+  "Strategie der Synthese": "Strategy for data synthesis",
+  "Untergruppen und Sensitivität": "Subgroups and sensitivity",
+  "Geplanter Beginn und Abschluss": "Anticipated start and completion",
+  "Stand bei der Registrierung": "Stage of the review at registration",
+  "Team und Aufgaben": "Team and roles",
+  "Eine PROSPERO-Kennung ist „CRD“ mit 11 Ziffern, etwa CRD42024123456.": "A PROSPERO identifier is “CRD” followed by 11 digits, such as CRD42024123456.",
+  "Eine OSF-Kennung hat fünf Zeichen, etwa osf.io/abc12 oder 10.17605/OSF.IO/ABC12.": "An OSF identifier has five characters, such as osf.io/abc12 or 10.17605/OSF.IO/ABC12.",
+  "\n## Für PROSPERO\n\nDieselben Texte nach den Pflichtfeldern von PROSPERO; die Felder des Formulars dort können anders heißen.\n": "\n## For PROSPERO\n\nThe same texts arranged by PROSPERO's required fields; the fields of its form may be named differently.\n"
 }

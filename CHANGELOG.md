@@ -121,6 +121,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Neue Kriterien stehen hinter dem letzten Kriterium ihrer Art. Zitate in Befunden bekommen keine doppelten Anführungszeichen mehr.
 - Kennzahlen nur, wo sie tragen: Unter 10 doppelt bewerteten Einträgen zeigt die Stufenseite „zu wenige Fälle“ statt einer großen Übereinstimmung, Alpha und Paartabelle. Die Maßzahl, an der das Gate hängt (etwa Cohens Kappa), steht zuerst, mit der Anforderung daneben. „Dein Fortschritt“ zeigt nicht mehr „0 / 0“, wenn gerade nichts zu tun ist.
 - Der Test fürs Aufhören erscheint erst ab 20 Einträgen und nur, solange noch Einträge ungesichtet sind.
+- Registrierung für PROSPERO: Im Schritt „Einreichen“ stehen dieselben Texte nach den Pflichtfeldern von PROSPERO geordnet, je Feld zum Kopieren; die Markdown-Datei hat dafür einen eigenen Abschnitt.
+- Beim Festhalten der Registrierung fragt die App, wenn noch Felder ohne Text sind, und prüft die Kennung: PROSPERO „CRD“ mit 11 Ziffern, OSF fünf Zeichen (auch als Adresse oder DOI).
 
 ## Versionen
 

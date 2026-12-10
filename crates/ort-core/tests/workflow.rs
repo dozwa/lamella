@@ -2817,6 +2817,15 @@ fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() 
     assert!(matches!(t.r1.register_protocol("2026-01-10", "OSF", "osf.io/abc12", ""), Err(Error::Forbidden(_))));
     assert!(matches!(t.owner.register_protocol("10.01.2026", "OSF", "", ""), Err(Error::Invalid(_))));
     assert!(matches!(t.owner.register_protocol("2026-01-10", " ", "", ""), Err(Error::Invalid(_))));
+    // Die Kennung muss zum Register passen; andere Register prüft die App nicht.
+    let err = t.owner.register_protocol("2026-01-10", "PROSPERO", "CRD4202", "").unwrap_err();
+    assert!(err.to_string().contains("CRD"), "{err}");
+    assert!(matches!(t.owner.register_protocol("2026-01-10", "OSF", "osf.io/abc", ""), Err(Error::Invalid(_))));
+    // PROSPERO: dieselben Texte nach seinen Pflichtfeldern, der Titel aus dem OSF-Feld.
+    let draft = t.owner.registration_draft().unwrap();
+    let title = draft.items.iter().find(|i| i.item.key == "title").unwrap().text().to_string();
+    assert_eq!(draft.prospero[0].text, title);
+    assert!(t.owner.registration_markdown().unwrap().contains("## Für PROSPERO"));
     let registered = t.owner.register_protocol("2026-01-10", "OSF", "osf.io/abc12", "").unwrap();
     let first = registered.registration.unwrap();
     assert_eq!((first.registry.as_str(), first.corrected), ("OSF", false));
