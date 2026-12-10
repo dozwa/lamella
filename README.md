@@ -2,6 +2,8 @@
 
 <img src="docs/img/logo/lamella-logo-horizontal.jpg" alt="Lamella" width="420">
 
+**Bedienung:** Das [Handbuch im Wiki](https://github.com/dozwa/lamella/wiki) beschreibt jede Funktion mit Bildschirmfotos.
+
 Lamella hieß bis Dezember 2026 „Open Review Tool“; Crates (`ort-core`, `ort-verify`), Dateiformate und der Eintrag im Schlüsselbund tragen weiter den alten Namen.
 
 Open-Source-Werkzeug für das Screening in Scoping Reviews (JBI) und Systematic Reviews, als native Mac-App.
