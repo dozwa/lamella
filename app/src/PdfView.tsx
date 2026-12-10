@@ -8,7 +8,8 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.m
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import "pdfjs-dist/web/pdf_viewer.css";
 
-import { errorText, Highlight, HIGHLIGHT_COLORS, HIGHLIGHT_UNITS, HighlightRect, Hit } from "./api";
+import { open } from "@tauri-apps/plugin-dialog";
+import { api, errorText, Highlight, HIGHLIGHT_COLORS, HIGHLIGHT_UNITS, HighlightRect, Hit } from "./api";
 import type { Marks } from "./highlights";
 import { PdfTerms, TermPopover } from "./Thesaurus";
 import { formatPercent, t, tn } from "./i18n";
@@ -510,12 +511,15 @@ export const PdfView = forwardRef<PdfHandle, {
   terms?: PdfTerms;
   /** Feld, in das der Text einer Markierung übernommen werden kann. */
   take?: QuoteTarget;
-}>(function PdfView({ load, onExternal, marks, terms, take }, ref) {
+  /** Review des Volltexts: Fehlt der Ordner auf diesem Rechner, lässt er sich hier verknüpfen. */
+  reviewId?: string;
+}>(function PdfView({ load, onExternal, marks, terms, take, reviewId }, ref) {
   const scroller = useRef<HTMLDivElement>(null);
   const texts = useRef<string[] | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [base, setBase] = useState<Size>({ w: 595, h: 842 });
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(1);
   const [page, setPage] = useState(1);
@@ -561,7 +565,7 @@ export const PdfView = forwardRef<PdfHandle, {
       stale = true;
       task?.destroy();
     };
-  }, [load]);
+  }, [load, attempt]);
 
   // „Breite“ passt die Seite in die Spalte ein und folgt der Fenstergröße.
   useEffect(() => {
@@ -790,6 +794,31 @@ export const PdfView = forwardRef<PdfHandle, {
     },
   }));
 
+  // Der Volltext-Ordner ist eine Einstellung dieses Rechners: Jede Person verknüpft ihren eigenen.
+  if (error && reviewId && error === t("Auf diesem Rechner ist kein Ordner verknüpft.")) {
+    return (
+      <div className="pdf-view">
+        <Banner kind="warning">
+          <p>{t("Auf diesem Rechner ist kein Volltext-Ordner verknüpft. Jede Person verknüpft ihren eigenen Ordner mit den PDF-Dateien; die Zuordnung der Dateien kommt aus dem Review.")}</p>
+          <button
+            className="small"
+            onClick={async () => {
+              const path = await open({ multiple: false, directory: true, title: t("Ordner mit den Volltexten") });
+              if (typeof path !== "string") return;
+              try {
+                await api.setFulltextFolder(reviewId, path);
+                setAttempt((n) => n + 1);
+              } catch (e) {
+                setError(errorText(e));
+              }
+            }}
+          >
+            {t("Ordner wählen")}
+          </button>
+        </Banner>
+      </div>
+    );
+  }
   if (error) return <div className="pdf-view"><Banner kind="error">{error}</Banner></div>;
 
   return (

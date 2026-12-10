@@ -78,6 +78,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   haben: Unter den eigenen Einträgen steht der Abgleich des Abschnitts mit den Knöpfen zum Festlegen (#26).
 - Beim Öffnen einer Formular-Runde steht „Alle eingeschlossenen …“ oben; die Stichprobe heißt „Erprobung:
   Stichprobe je Quellenart“ (#26).
+- **Volltext-Ordner direkt im Leser verknüpfen:** Fehlt auf diesem Rechner der Ordner, zeigt der PDF-Leser im
+  Screening, in der Extraktion und im Volltext-Reiter einen Knopf „Ordner wählen“ und sagt, dass jede Person ihren
+  eigenen Ordner verknüpft (#26).
+- Fehlt einer Formular-Station das Formular, sagt das der Dialog zum Öffnen der Runde gleich und führt mit
+  „Formular anlegen“ zum Reiter. Im freien Ablauf, der keine Formular-Station hat, bietet der Reiter „Formular“
+  kein leeres Formular mehr an, sondern erklärt, welche Vorlagen extrahieren (#26).
 
 ## Versionen
 

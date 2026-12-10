@@ -976,6 +976,7 @@ export function FormEntryPage() {
           {reading !== "abstract" ? (
             <PdfView
               ref={pdf}
+              reviewId={reviewId}
               load={loadFulltext}
               marks={marks}
               terms={pdfTerms}

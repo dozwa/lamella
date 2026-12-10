@@ -59,7 +59,7 @@ export function FullTextPreview({ reviewId, recordId, title, onClose }: { review
         <button className="small" onClick={onClose}><Icon name="x" size={13} /> {t("Schließen")}</button>
       </div>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
-      <PdfView load={load} marks={marks} terms={terms} onExternal={() => api.openFulltext(reviewId, recordId).catch((e) => setError(errorText(e)))} />
+      <PdfView reviewId={reviewId} load={load} marks={marks} terms={terms} onExternal={() => api.openFulltext(reviewId, recordId).catch((e) => setError(errorText(e)))} />
     </div>
   );
 }

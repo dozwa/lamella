@@ -1936,4 +1936,9 @@ export const en = {
   "{n} nicht gesichtet": "{n} not screened",
   "Erprobung: Stichprobe je Quellenart": "Trial: sample per source type",
   "Abgleich „{section}“": "Reconcile “{section}”",
+  "Auf diesem Rechner ist kein Volltext-Ordner verknüpft. Jede Person verknüpft ihren eigenen Ordner mit den PDF-Dateien; die Zuordnung der Dateien kommt aus dem Review.": "No full-text folder is linked on this computer. Each person links their own folder with the PDF files; which file belongs to which record comes from the review.",
+  "Für diese Station ist noch kein Formular veröffentlicht. Die Leitung legt es im Reiter „Formular“ an.": "No form has been published for this station yet. The lead creates it in the “Form” tab.",
+  "Formular anlegen": "Create form",
+  "Dieser Ablauf hat keine Formular-Station": "This workflow has no form station",
+  "Formulare für Extraktion und Bewertung gehören zu Stationen der Vorlage. Der freie Ablauf kennt nur das Screening; wer extrahieren will, legt ein Review mit einer anderen Vorlage an, etwa „State-of-the-Art-Review“ oder „JBI Scoping Review“.": "Forms for extraction and appraisal belong to stations of the template. The free workflow only knows screening; to extract, create a review with another template, such as “State of the Art” or “JBI scoping review”.",
 } satisfies Record<string, Entry>;

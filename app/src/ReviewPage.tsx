@@ -402,6 +402,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                   review={review}
                   station={station}
                   defaults={station.defaults}
+                  onForms={() => goTo("forms")}
                   onCancel={() => setCreating(null)}
                   onSubmit={(params) =>
                     run(async () => {
@@ -425,12 +426,14 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
   );
 }
 
-function StageForm({ review, station, defaults, onSubmit, onCancel }: {
+function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
   review: ReviewDetail;
   station: Station;
   defaults: StageDefaults;
   onSubmit: (params: StageParams) => void;
   onCancel: () => void;
+  /** Führt zum Reiter „Formular“, wenn die Station noch keines hat. */
+  onForms: () => void;
 }) {
   const { rules } = defaults;
   const records = term(review.workflow.terms, "records", t("Einträge"));
@@ -466,7 +469,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const sampleStation = defaults.scope === "sample" && !isForm;
   const missingList = (scope === "list" && !listed?.ids.length) || (single && !isForm && verifyScope === "list" && !verifyListed?.ids.length);
   // Formular-Stufen: welches Formular (bei mehreren mit dem Zweck der Station) und welche Quellenarten.
-  const [forms, setForms] = useState<Form[]>([]);
+  const [forms, setForms] = useState<Form[] | null>(null);
   const [formId, setFormId] = useState("");
   const [types, setTypes] = useState<SchemaElement[]>([]);
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
@@ -547,7 +550,13 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
             {!isForm && (!scopeFixed || !sampleStation) && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
           </select>
         </Row>
-        {isForm && forms.length > 1 && (
+        {isForm && forms?.length === 0 && (
+          <Banner kind="warning">
+            <p>{t("Für diese Station ist noch kein Formular veröffentlicht. Die Leitung legt es im Reiter „Formular“ an.")}</p>
+            <button type="button" className="small" onClick={onForms}>{t("Formular anlegen")}</button>
+          </Banner>
+        )}
+        {isForm && forms && forms.length > 1 && (
           <Row>
             <label htmlFor="stage-form">{t("Formular")}</label>
             <select id="stage-form" value={formId} onChange={(e) => setFormId(e.target.value)} required>

@@ -297,6 +297,14 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
   if (!view) return error ? <Banner kind="error">{error}</Banner> : null;
   const appraisal = review.workflow.stations.some((s) => s.form === "appraisal");
+  // Ohne Formular-Station (etwa im freien Ablauf) könnte niemand mit einem Formular arbeiten.
+  if (view.forms.length === 0 && !review.workflow.stations.some((s) => s.kind === "form")) {
+    return (
+      <Empty icon="list" title={t("Dieser Ablauf hat keine Formular-Station")}>
+        <p>{t("Formulare für Extraktion und Bewertung gehören zu Stationen der Vorlage. Der freie Ablauf kennt nur das Screening; wer extrahieren will, legt ein Review mit einer anderen Vorlage an, etwa „State-of-the-Art-Review“ oder „JBI Scoping Review“.")}</p>
+      </Empty>
+    );
+  }
   const start = (s: FormStarter) => setEditing({ form: null, name: s.name, purpose: s.purpose, fields: s.fields.map((f) => toDraft(f, false)) });
 
   if (editing) {
