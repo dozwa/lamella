@@ -55,6 +55,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   wurde, gilt nicht mehr als „erprobt und im Team abgestimmt“; der Text sagt dann, dass das Formular ohne
   Erprobung bestätigt wurde, und nennt das als Einschränkung. Laufen mehrere Bewertungsinstrumente (etwa RoB 2
   und ROBINS-I), listet er die Domänen jedes Instruments, nicht nur die des letzten (#25).
+- **Gesamturteil „Ausschließen“ wird nicht mehr verschwiegen:** Rät das Gesamturteil der JBI-Checkliste zum
+  Ausschluss, sagt der Methodentext, dass die Studie trotzdem eingeschlossen blieb, und nennt es als
+  Einschränkung; ENTREQ-Punkt 13 fordert dazu einen eigenen Satz (#25).
 
 ## Versionen
 

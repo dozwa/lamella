@@ -37,6 +37,24 @@ pub struct Block {
     pub rows: Vec<Judged>,
 }
 
+/// Antworten eines Gesamturteils, die zum Ausschluss raten (JBI-Checkliste für qualitative Forschung).
+/// Instrumente stehen immer auf Deutsch im Log, deshalb genügt der Wortlaut.
+pub const EXCLUDING: [&str; 1] = ["Ausschließen"];
+
+/// Quellen, deren abgeglichenes Gesamturteil zum Ausschluss rät. Lamella schließt sie nicht selbst aus.
+pub fn advised_exclusions(blocks: &[Block]) -> std::collections::BTreeSet<Uuid> {
+    let mut out = std::collections::BTreeSet::new();
+    for block in blocks {
+        let Some(i) = block.fields.iter().position(|f| f.judgement == "overall") else { continue };
+        for row in block.rows.iter().filter(|r| r.status == "done") {
+            if row.values.get(i).and_then(|v| v.as_deref()).is_some_and(|v| EXCLUDING.contains(&v)) {
+                out.insert(row.record_id);
+            }
+        }
+    }
+    out
+}
+
 impl Review {
     /// Urteile einer Formular-Stufe; `None`, solange sie verblindet ist oder das Formular kein Urteil hat.
     pub(crate) fn appraisal_block(&self, stage: &StageState) -> Result<Option<Block>> {
@@ -408,5 +426,21 @@ mod tests {
         let signs: Vec<&str> = robins.options.iter().map(|o| look(&robins, Some(o)).1).collect();
         assert_eq!(signs, ["+", "−", "×", "!", "?"]);
         assert_eq!((short(&rob2, 1), short(&robins, 3)), ("D1".to_string(), "D3".to_string()));
+    }
+
+    #[test]
+    fn an_overall_exclude_is_found_only_when_reconciled() {
+        let overall = field("Gesamturteil", "overall", &["Einschließen", "Ausschließen"], &[]);
+        let row = |status: &'static str, value: &str| Judged {
+            record_id: Uuid::new_v4(),
+            instance: None,
+            status,
+            values: vec![Some(value.to_string())],
+            round: 1,
+        };
+        let rows = vec![row("done", "Ausschließen"), row("done", "Einschließen"), row("conflict", "Ausschließen")];
+        let advised = rows[0].record_id;
+        let block = Block { form_id: Uuid::new_v4(), form_name: "JBI".into(), fields: vec![overall], rows };
+        assert_eq!(advised_exclusions(&[block]).into_iter().collect::<Vec<_>>(), [advised]);
     }
 }

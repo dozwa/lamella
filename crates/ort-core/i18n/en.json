@@ -1933,5 +1933,8 @@
   "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ": "The form “{}” was piloted by one person in {} rounds on a random sample per source type. ",
   "Die Leitung bestätigte das Formular ohne Erprobung. ": "The lead confirmed the form without a pilot. ",
   "- Das Formular „{}“ wurde vor der Extraktion nicht an einer Stichprobe erprobt.\n": "- The form “{}” was not piloted on a sample before extraction.\n",
-  "\nBeurteilt wurden mit „{}“:\n\n": "\nAssessed with “{}”:\n\n"
+  "\nBeurteilt wurden mit „{}“:\n\n": "\nAssessed with “{}”:\n\n",
+  "\nBei {} {} lautete das Gesamturteil „Ausschließen“. Die Bewertung entschied hier nicht über den Einschluss: Diese {} blieben eingeschlossen und gingen in Extraktion und Synthese ein.\n": "\nFor {} {} the overall judgement was “Exclude”. The appraisal did not decide inclusion here: these {} stayed included and went into extraction and synthesis.\n",
+  "- {} {} mit dem Gesamturteil „Ausschließen“ blieben eingeschlossen; wie mit ihnen umgegangen wurde, steht nicht im Ablauf.\n": "- {} {} with the overall judgement “Exclude” stayed included; how they were handled is not part of the workflow.\n",
+  "Bei {} {} riet das Gesamturteil zum Ausschluss; sie blieben eingeschlossen. Schreibt, wie ihr mit ihnen umgegangen seid.": "For {} {} the overall judgement advised exclusion; they stayed included. Write how you handled them."
 }

@@ -138,6 +138,8 @@ pub struct Evidence {
     /// Eine Bewertungsstation hat eine Stufe; Urteile abgeglichen.
     pub appraisal_started: bool,
     pub n_appraised: i64,
+    /// Abgeglichene Bewertungen, deren Gesamturteil zum Ausschluss rät; die Quellen bleiben eingeschlossen.
+    pub n_advised_exclusions: i64,
     /// Limitationen und Abweichungen im Methodentext.
     pub n_limitations: i64,
     /// Ein Formular nennt je Review seine Primärstudien (Umbrella Review).
@@ -626,6 +628,11 @@ fn entreq(workflow: &Workflow, have: &Evidence) -> Checklist {
                     tr!("Instrumente und Vorgehen der Bewertung stehen im Methodentext."),
                     tr!("Entsteht mit der ersten Runde der Bewertung."),
                 ),
+                13 if have.n_advised_exclusions > 0 => own(tr!(
+                    "Bei {} {} riet das Gesamturteil zum Ausschluss; sie blieben eingeschlossen. Schreibt, wie ihr mit ihnen umgegangen seid.",
+                    have.n_advised_exclusions,
+                    sources
+                )),
                 13 => state(
                     have.n_appraised > 0,
                     tr!("Die Urteile je Quelle und Domäne stehen in bewertung.csv. Ob die Bewertung über den Einschluss entschied, schreibt ihr selbst."),

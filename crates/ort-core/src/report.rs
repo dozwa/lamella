@@ -899,6 +899,7 @@ impl Review {
                 .flat_map(|b| &b.rows)
                 .filter(|r| r.status == "done")
                 .count() as i64,
+            n_advised_exclusions: crate::appraisal::advised_exclusions(&self.appraisal_blocks(data)?).len() as i64,
             analysis_planned: fields().any(|f| !f.analysis.trim().is_empty()),
             n_charted: table.n_charted,
             has_choice_fields: fields().any(|f| matches!(f.kind.as_str(), "choice" | "multi_choice")),
@@ -1326,7 +1327,23 @@ impl Review {
             out.push_str(&format!("\n## {}\n\n", i18n::text(&chart.station.label)));
             out.push_str(&charting_text(data, chart, &mut limitations));
             if is_appraisal(chart.station) && !is_sample(chart.station) {
-                out.push_str(&appraisal_results(&self.appraisal_blocks(data)?, &flow.sources_term));
+                let blocks = self.appraisal_blocks(data)?;
+                out.push_str(&appraisal_results(&blocks, &flow.sources_term));
+                // Ein Gesamturteil „Ausschließen“ schließt in Lamella nichts aus; das muss der Text sagen.
+                let advised = crate::appraisal::advised_exclusions(&blocks);
+                if !advised.is_empty() {
+                    out.push_str(&tr!(
+                        "\nBei {} {} lautete das Gesamturteil „Ausschließen“. Die Bewertung entschied hier nicht über den Einschluss: Diese {} blieben eingeschlossen und gingen in Extraktion und Synthese ein.\n",
+                        advised.len(),
+                        flow.sources_term,
+                        flow.sources_term
+                    ));
+                    limitations.push(tr!(
+                        "- {} {} mit dem Gesamturteil „Ausschließen“ blieben eingeschlossen; wie mit ihnen umgegangen wurde, steht nicht im Ablauf.\n",
+                        advised.len(),
+                        flow.sources_term
+                    ));
+                }
             }
             let stages: Vec<&StageState> = chart.stages.iter().map(|(stage, _)| *stage).collect();
             out.push_str(&subsets_text(&stages, &flow.sources_term));
