@@ -36,6 +36,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   seine Stelle verweist.
 - **Die Eingabe einer Quelle sagt, dass sie gespeichert ist:** Jedes Feld wird beim Verlassen gespeichert;
   die Seite nennt jetzt die Uhrzeit und erklärt, dass „Fertig melden“ nur Vollständigkeit meldet.
+- **Sichtung beenden nach dem Test fürs Aufhören:** Ist die Relevanzsortierung an, kann die Leitung auf der
+  Seite der Stufe festhalten, dass die Sichtung endet, mit Begründung. Was danach ohne Stimme bleibt, zählt im
+  Flussdiagramm als „nicht gesichtet“ statt als offen; der Methodentext nennt Begründung, den Stand des Tests
+  und die Einschränkung. Das lässt sich zurücknehmen, solange die Stufe offen ist (#25).
 
 ### Geändert
 
