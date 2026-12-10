@@ -29,6 +29,7 @@ import {
   showValue,
   term,
   ValueSource,
+  FormCarrySource,
 } from "./api";
 import { distribute, syncIfLinked } from "./SharedFolder";
 import { ExtractionDialog, ExtractionLine, ExtractionState } from "./AiExtraction";
@@ -97,11 +98,14 @@ export function FormStagePage() {
   const [notice, setNotice] = useState("");
   // Tabelle, Häufigkeiten und Export über alle Runden der Station statt nur über diese Stufe.
   const [rounds, setRounds] = useState(false);
+  // Pilot mit abgeglichenen Werten, die sich als eigene Werte übernehmen lassen.
+  const [carry, setCarry] = useState<FormCarrySource[]>([]);
 
   const load = useCallback(async () => {
     try {
       const loaded = await api.formStage(reviewId, stageId, rounds);
       setView(loaded);
+      setCarry(await api.formCarrySources(reviewId, stageId).catch(() => []));
       setFrequencies(loaded.stage.blind_active ? [] : await api.formFrequencies(reviewId, stageId, rounds));
     } catch (e) {
       setError(errorText(e));
@@ -223,6 +227,17 @@ export function FormStagePage() {
       </PageHeader>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
+      {carry.map((c) => (
+        <Banner key={c.stage_id} kind="notice">
+          <div className="inline-actions">
+            <span>{tn("Zu {n} {sources} gibt es abgeglichene Werte aus „{name}“. Du kannst sie als deine Werte übernehmen und hier prüfen; fertig meldest du jede Quelle selbst.", "Zu {n} {sources} gibt es abgeglichene Werte aus „{name}“. Du kannst sie als deine Werte übernehmen und hier prüfen; fertig meldest du jede Quelle selbst.", c.preview.n_sources, { name: c.name, sources })}</span>
+            <button className="small" onClick={() => run(async () => {
+              const done = await api.carryFormValues(reviewId, stageId, c.stage_id, true);
+              return tn("{n} Wert übernommen.", "{n} Werte übernommen.", done.n_values);
+            })}>{t("Werte übernehmen")}</button>
+          </div>
+        </Banner>
+      ))}
       {view.todo > 0 && (
         <Banner kind="notice">
           {t("Das Formular hat neue Pflichtfelder. Bei {n} fertigen {sources} ist etwas nachzutragen.", { n: view.todo, sources })}

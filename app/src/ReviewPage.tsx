@@ -456,7 +456,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
   const [scope, setScope] = useState(defaults.scope);
   // Eine Stichprobe kann nicht größer sein als das, was da ist.
   const available = Math.max(1, review.n_records - review.n_duplicates);
-  const [sampleSize, setSampleSize] = useState(station.kind === "form" ? defaults.sample_size ?? 25 : Math.min(defaults.sample_size ?? 25, available));
+  // Wäre die Stichprobe der Vorlage schon alles, was da ist, wäre sie kein Pilot: dann etwa ein Fünftel.
+  const planned = defaults.sample_size ?? 25;
+  const [sampleSize, setSampleSize] = useState(station.kind === "form" ? planned : planned < available ? planned : Math.max(1, Math.ceil(available * 0.2)));
   const [sourceStage, setSourceStage] = useState(defaults.source_stage ?? "");
   const [decisionRule, setDecisionRule] = useState(rules.decision_rule.value);
   const [conflictRule, setConflictRule] = useState(rules.conflict_rule.value);
@@ -625,6 +627,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
           <Row>
             <label htmlFor="stage-sample">{isForm ? t("{sources} je Quellenart", { sources }) : t("Größe der Stichprobe")}</label>
             <input id="stage-sample" className="narrow-input" type="number" min={1} value={sampleSize} onChange={(e) => setSampleSize(Number(e.target.value))} />
+            {!isForm && <span className="muted">{t("von {n} {records}", { n: formatNumber(available), records })}</span>}
           </Row>
         )}
         {scope === "from_stage" && (

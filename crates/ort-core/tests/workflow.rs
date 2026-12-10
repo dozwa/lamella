@@ -187,13 +187,28 @@ fn pilot_below_75_percent_locks_title_abstract_and_a_new_round_opens_it() {
     assert_eq!((view.state, view.rounds.len()), ("done", 2));
     assert_eq!(view.rounds[0].gate.as_ref().map(|g| g.passed), Some(false), "Runden bleiben nebeneinander sichtbar");
     assert_eq!(states(&t.owner)["title_abstract"], "open");
-    t.owner.open_stage(&ta).unwrap();
+    let main = t.owner.open_stage(&ta).unwrap();
 
     // Das Ergebnis des Gates kommt mit dem Paket bei allen an.
     send_package(&t.owner, &t.r1);
     assert_eq!(states(&t.r1)["pilot_title_abstract"], "done");
     assert_eq!(states(&t.r1)["title_abstract"], "running");
     assert!(t.r1.verify_chain().unwrap().ok);
+
+    // Die Hauptrunde zeigt, was im Pilot entschieden wurde, und die eigenen Pilotstimmen lassen sich übernehmen.
+    let sources = t.r1.carry_sources(&main.id).unwrap();
+    let from_second = sources.iter().find(|s| s.stage_id == second.id).expect("Runde 2 des Pilots ist eine Quelle");
+    assert_eq!(from_second.n_votes, 4);
+    let pilot_records = order(&t, &second.id);
+    let agreed = &pilot_records[0];
+    let detail = t.r1.stage_record(&main.id, agreed).unwrap();
+    let earlier = detail.earlier.iter().find(|e| e.stage_id == second.id).unwrap();
+    assert_eq!((earlier.decision.as_str(), earlier.how.as_str()), ("include", "votes"));
+    let report = t.r1.carry_votes(&main.id, &second.id, true).unwrap();
+    assert_eq!(report.cast, 4);
+    assert!(t.r1.carry_sources(&main.id).unwrap().iter().all(|s| s.stage_id != second.id), "nichts mehr offen");
+    // Umgekehrt nicht: Ein Pilot übernimmt nichts aus der späteren Hauptrunde.
+    assert!(matches!(t.r1.carry_votes(&second.id, &main.id, false), Err(Error::Invalid(_) | Error::Conflict(_))));
 }
 
 /// Die Leitung stellt das Gate des Piloten auf Cohens Kappa um: 75 % Übereinstimmung reichen dann
@@ -2264,6 +2279,21 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     let charting = open(&t, "charting", |_| {});
     assert_eq!((charting.n_records, charting.round), (4, 1));
     let records = sources_of(&t.r1, &charting.id);
+    // Die abgeglichenen Pilotwerte lassen sich als eigene Werte übernehmen: drei Quellen, der Wert „RCT“ der
+    // geklärten Abweichung eingeschlossen. Fertig meldet die Person selbst.
+    let offered = t.r1.form_carry_sources(&charting.id).unwrap();
+    assert_eq!((offered.len(), offered[0].stage_id, offered[0].preview.n_sources), (1, pilot.id, 3));
+    let carried = t.r1.carry_form_values(&charting.id, &pilot.id, true).unwrap();
+    assert_eq!((carried.n_sources, carried.skipped), (3, 0));
+    let entry = t.r1.form_entry(&charting.id, b).unwrap();
+    assert!(entry.completed.is_none());
+    assert_eq!(entry.values.get("design"), Some(&json!("RCT")));
+    assert!(t.r1.form_carry_sources(&charting.id).unwrap().is_empty(), "zweimal übernehmen ändert nichts");
+    assert!(matches!(
+        t.r1.carry_form_values(&pilot.id, &charting.id, false),
+        Err(Error::Invalid(_) | Error::Conflict(_))
+    ));
+    t.r2.carry_form_values(&charting.id, &pilot.id, true).unwrap();
     for reviewer in [&t.r1, &t.r2] {
         for record in &records {
             chart(reviewer, &charting.id, record, "Polen", "RCT");
@@ -2319,11 +2349,11 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
         design.counts.iter().map(|x| (x.option.as_str(), x.n)).collect::<Vec<_>>(),
         [("Kohorte", 0), ("RCT", 4)]
     );
-    assert_eq!(frequencies[1].n_empty, 4, "Themen hat niemand gewählt");
+    assert_eq!(frequencies[1].n_empty, 3, "Themen stehen nur bei der Quelle, deren Pilotwerte übernommen wurden");
     let table = t.owner.form_file(&charting.id, "table").unwrap();
     assert_eq!(table.filename, "extraktion-tabelle.csv");
     assert!(table.content.lines().next().unwrap().ends_with("status,Land,Design,Stichprobe,Themen,Setting"));
-    assert_eq!(table.content.lines().filter(|l| l.contains(",done,Polen,RCT,,,Hausarztpraxis")).count(), 4);
+    assert_eq!(table.content.lines().filter(|l| l.contains(",done,Polen,RCT,,,Hausarztpraxis")).count(), 3);
     assert!(t.owner.form_file(&charting.id, "frequencies").unwrap().content.contains("design,Design,RCT,4"));
     // Dasselbe als JSON: Werte unter dem Schlüssel des Feldes, mit ihrem Typ.
     let file = t.owner.form_file(&charting.id, "json").unwrap();

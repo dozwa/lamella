@@ -974,6 +974,37 @@ export interface RecordDetail {
   ai_screening: { model: string; prompt: string; decision: string }[];
   /** Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract. */
   hits: TextHits;
+  /** Entscheidungen in früheren Runden derselben Ebene, etwa im Pilot; nur aus entblindeten Runden. */
+  earlier: EarlierDecision[];
+}
+
+export interface EarlierDecision {
+  stage_id: string;
+  stage: string;
+  decision: string;
+  how: "consensus" | "lead" | "votes" | "mine";
+}
+
+/** Übernahme abgeglichener Pilotwerte in eine Formular-Runde. */
+export interface FormCarry {
+  applied: boolean;
+  n_sources: number;
+  n_values: number;
+  /** Quellen mit schon eigenen Werten oder solche, die die Person nur prüft. */
+  skipped: number;
+}
+
+export interface FormCarrySource {
+  stage_id: string;
+  name: string;
+  preview: FormCarry;
+}
+
+/** Eine frühere Runde, aus der sich eigene Stimmen übernehmen lassen. */
+export interface CarrySource {
+  stage_id: string;
+  name: string;
+  n_votes: number;
 }
 
 /** Ein KI-Vorschlag zu einem Eintrag, wie er im Log steht. Er ist keine Stimme. */
@@ -2046,6 +2077,10 @@ export const api = {
   fulltextUnavailable: (reviewId: string, recordId: string, reason: string) =>
     call<void>("fulltext_unavailable", { reviewId, recordId, reason }),
   resetFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_reset", { reviewId, recordId }),
+  formCarrySources: (reviewId: string, stageId: string) => call<FormCarrySource[]>("form_carry_sources", { reviewId, stageId }),
+  carryFormValues: (reviewId: string, stageId: string, fromStage: string, apply: boolean) =>
+    call<FormCarry>("form_values_carry", { reviewId, stageId, fromStage, apply }),
+  carrySources: (reviewId: string, stageId: string) => call<CarrySource[]>("votes_carry_sources", { reviewId, stageId }),
   carryVotes: (reviewId: string, stageId: string, fromStage: string, apply: boolean) =>
     call<VoteImport>("votes_carry", { reviewId, stageId, fromStage, apply }),
   importVotes: (reviewId: string, stageId: string, path: string, only: string | null, apply: boolean) =>

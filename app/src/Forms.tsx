@@ -1,6 +1,7 @@
 // Formular: Felder für das Extrahieren ansehen, bearbeiten, veröffentlichen und bestätigen.
 // Versionen, Begründungen und die Regel „ein Feld behält seinen Typ“ prüft der Kern.
 
+import { ask } from "@tauri-apps/plugin-dialog";
 import React, { useEffect, useState } from "react";
 
 import { api, canManage, errorText, FIELD_TYPE_LABEL, FieldType, Form, FormField, FormStarter, FormsView, ReviewDetail } from "./api";
@@ -366,7 +367,15 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
             const current = latest(form);
             setEditing({ form, name: current.name, purpose: form.purpose, fields: current.fields.map((f) => toDraft(f, true)) });
           }}
-          onConfirm={() => run(() => api.confirmForm(review.id, form.id), t("Formular bestätigt."))}
+          onConfirm={async () => {
+            // Ohne erprobende Stichprobe ist die Bestätigung eine Abweichung vom üblichen Weg; der
+            // Methodentext nennt sie als Einschränkung. Das soll vorher klar sein.
+            const piloted = review.stages.some((s) => s.form_id === form.id && (s.scope === "sample" || s.scope === "list"));
+            if (!piloted && !(await ask(t("Für dieses Formular gab es noch keinen Pilot an einer Stichprobe. Nach der Bestätigung beginnt die Extraktion; der Methodentext nennt den fehlenden Pilot als Einschränkung. Trotzdem bestätigen?"), {
+              title: t("Formular ohne Pilot bestätigen?"), kind: "warning", okLabel: t("Bestätigen"), cancelLabel: t("Abbrechen"),
+            }))) return;
+            await run(() => api.confirmForm(review.id, form.id), t("Formular bestätigt."));
+          }}
         />
       ))}
     </>

@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
-import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term, TextHits } from "./api";
+import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term, TextHits, EarlierDecision } from "./api";
 import { syncIfLinked } from "./SharedFolder";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
@@ -46,6 +46,14 @@ const LIST_ORDERS: [ListOrder, string][] = [
 const STATUS_LABEL: Record<string, string> = { disagreement: t("Konflikt"), needs_clarification: t("Zur Klärung"), consensus: t("Konsens") };
 
 /** Je Stufe eine eigene Instanz, damit Filter und Auswahl nicht von einer Stufe in die nächste wandern. */
+/** Wie eine frühere Runde zu ihrer Entscheidung kam (`RecordDetail.earlier`). */
+const EARLIER_TEXT: Record<EarlierDecision["how"], Parameters<typeof tx>[0]> = {
+  consensus: "In „{stage}“: {decision} (Konsens).",
+  lead: "In „{stage}“: {decision} (Entscheidung der Leitung).",
+  votes: "In „{stage}“: {decision} (übereinstimmende Stimmen).",
+  mine: "In „{stage}“ hast du {decision} gestimmt; die Runde kam zu keiner Entscheidung.",
+};
+
 export function ScreeningPage() {
   const { stageId = "" } = useParams();
   return <Screening key={stageId} />;
@@ -62,6 +70,8 @@ function Screening() {
   // Bei „eine Stimme mit Prüfung“: der Ausschluss, den diese Person gerade prüft.
   const [verifying, setVerifying] = useState<Vote | null>(null);
   const [aiScreening, setAiScreening] = useState<RecordDetail["ai_screening"]>([]);
+  // Was zum Eintrag in einer früheren Runde derselben Ebene entschieden wurde, etwa im Pilot.
+  const [earlier, setEarlier] = useState<EarlierDecision[]>([]);
   const [termHits, setTermHits] = useState<TextHits | null>(null);
   const { glossary } = useThesaurus(reviewId);
   const [reading, setReading] = useState<"abstract" | "fulltext" | null>(null);
@@ -122,6 +132,7 @@ function Screening() {
     setFulltext(null);
     setVerifying(null);
     setAiScreening([]);
+    setEarlier([]);
     setTermHits(null);
     setSuggestion(null);
     setAi(null);
@@ -131,6 +142,7 @@ function Screening() {
         setFulltext(found.fulltext);
         setVerifying(found.verifying);
         setAiScreening(found.ai_screening);
+        setEarlier(found.earlier ?? []);
         setTermHits(found.hits);
         setSuggestion(found.my_suggestion);
       }).catch(() => undefined);
@@ -514,6 +526,12 @@ function Screening() {
                   })}
                 </p>
               )}
+              {earlier.map((e) => (
+                <p key={e.stage_id} className="my-vote">
+                  <Icon name="flag" size={12} />{" "}
+                  {tx(EARLIER_TEXT[e.how], { stage: e.stage, decision: <strong>{DECISION_LABEL[e.decision] ?? e.decision}</strong> })}
+                </p>
+              ))}
               {aiScreening.map((a, i) => (
                 <p key={i} className="my-vote verify-hint">
                   <Icon name="spark" size={12} />{" "}

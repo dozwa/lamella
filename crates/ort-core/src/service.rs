@@ -170,6 +170,15 @@ pub struct ImportSource {
     pub search_version: Option<i64>,
 }
 
+/// Eine frühere Runde, aus der die Person Stimmen übernehmen kann (`Review::carry_sources`).
+#[derive(Clone, Debug, Serialize)]
+pub struct CarrySource {
+    pub stage_id: Uuid,
+    pub name: String,
+    /// Eigene Stimmen dort zu Einträgen dieser Runde, die hier noch keine eigene Stimme haben.
+    pub n_votes: usize,
+}
+
 /// Ergebnis einer Übernahme von Entscheidungen aus einer Datei (`Review::import_votes`).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct VoteImport {
@@ -437,6 +446,20 @@ pub struct RecordDetail {
     pub ai_screening: Vec<AiScreeningResult>,
     /// Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract.
     pub hits: TextHits,
+    /// Entscheidungen zu diesem Eintrag in früheren Runden derselben Ebene, etwa im Pilot. Nur aus Runden,
+    /// die nicht mehr verblindet sind.
+    pub earlier: Vec<EarlierDecision>,
+}
+
+/// Eine Entscheidung aus einer früheren Runde (`RecordDetail.earlier`).
+#[derive(Clone, Debug, Serialize)]
+pub struct EarlierDecision {
+    pub stage_id: Uuid,
+    pub stage: String,
+    pub decision: String,
+    /// `consensus`, `lead`, `votes` (übereinstimmende Stimmen) oder `mine` (nur die eigene Stimme, die
+    /// Runde kam zu keiner Entscheidung).
+    pub how: String,
 }
 
 /// Ergebnis eines KI-Screenings außerhalb der App zu einem Eintrag.
@@ -2805,8 +2828,10 @@ impl Review {
         if stage.config.form_id.is_some() || from.config.form_id.is_some() {
             return Err(invalid(tr!("Diese Stufe arbeitet mit einem Formular, nicht mit Stimmen.")));
         }
-        if stage.config.station != from.config.station || from.config.round >= stage.config.round {
-            return Err(invalid(tr!("Stimmen lassen sich nur aus einer früheren Runde derselben Station übernehmen.")));
+        if !self.may_carry(&stage, &from)? {
+            return Err(invalid(tr!(
+                "Stimmen lassen sich nur aus einer früheren Runde derselben Station oder aus einem Pilot derselben Ebene übernehmen."
+            )));
         }
         if from.blind_active() && !from.closed {
             return Err(invalid(tr!("Die frühere Runde ist noch verblindet.")));
@@ -2853,6 +2878,55 @@ impl Review {
             }
         }
         Ok(report)
+    }
+
+    /// Woraus eine Runde Stimmen übernehmen darf: aus einer früheren Runde derselben Station oder aus einer
+    /// früher geöffneten Stichprobe (Pilot) einer anderen Station, die auf derselben Ebene prüft (beide mit
+    /// oder beide ohne Volltext).
+    fn may_carry(&self, stage: &StageState, from: &StageState) -> Result<bool> {
+        if stage.config.station.is_some() && stage.config.station == from.config.station {
+            return Ok(from.config.round < stage.config.round);
+        }
+        if !from.is_sample() || stage.is_sample() || from.config.opened_at > stage.config.opened_at {
+            return Ok(false);
+        }
+        let workflow = self.workflow()?;
+        let fulltext = |s: &StageState| workflow.station_of(s).map(|s| s.requires_fulltext);
+        Ok(fulltext(stage) == fulltext(from))
+    }
+
+    /// Frühere Runden, aus denen die Person in dieser Runde Stimmen übernehmen kann, mit der Zahl ihrer
+    /// eigenen Stimmen zu Einträgen dieser Runde, die hier noch fehlen.
+    pub fn carry_sources(&self, stage_id: &Uuid) -> Result<Vec<CarrySource>> {
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.form_id.is_some() || stage.closed {
+            return Ok(Vec::new());
+        }
+        let assigned: BTreeSet<String> =
+            self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id.to_string()).collect();
+        let mine = self.my_votes(&stage);
+        let mut out = Vec::new();
+        for from in self.stage_states(&self.state()?)? {
+            let other = from.config.id;
+            if other == *stage_id {
+                continue;
+            }
+            if from.config.form_id.is_some()
+                || (from.blind_active() && !from.closed)
+                || !self.may_carry(&stage, &from)?
+            {
+                continue;
+            }
+            let n = from
+                .votes
+                .keys()
+                .filter(|(r, a)| *a == self.me.actor_id && assigned.contains(r) && !mine.contains_key(r))
+                .count();
+            if n > 0 {
+                out.push(CarrySource { stage_id: other, name: from.config.name.clone(), n_votes: n });
+            }
+        }
+        Ok(out)
     }
 
     pub fn flag_undecidable(&self, stage_id: &Uuid, record_id: &str, note: &str) -> Result<()> {
@@ -3471,8 +3545,32 @@ impl Review {
                 .collect(),
             false => Vec::new(),
         };
+        let mut earlier = Vec::new();
+        for from in self.stage_states(&state)? {
+            if from.config.id == *stage_id
+                || from.config.form_id.is_some()
+                || from.blind_active()
+                || !self.may_carry(&stage, &from)?
+            {
+                continue;
+            }
+            let decided = from.final_decisions().remove(&record).and_then(|f| f.decision);
+            let (decision, how) = match (decided, from.consensus.get(&record), from.votes.get(&(record.clone(), me))) {
+                (Some(d), Some(c), _) => (d, if c.method == "lead" { "lead" } else { "consensus" }),
+                (Some(d), None, _) => (d, "votes"),
+                (None, _, Some(v)) => (v.decision.clone(), "mine"),
+                (None, _, None) => continue,
+            };
+            earlier.push(EarlierDecision {
+                stage_id: from.config.id,
+                stage: from.config.name.clone(),
+                decision,
+                how: how.into(),
+            });
+        }
         let item = self.record_item(&record)?;
         Ok(RecordDetail {
+            earlier,
             hits: self.matcher(Some(&stage), true)?.record(&item.title, &item.abstract_text),
             record: item,
             my_vote,

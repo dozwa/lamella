@@ -614,6 +614,25 @@ pub struct FormState {
     pub extractions: BTreeMap<(String, Uuid), ExtractionInfo>,
 }
 
+/// Ergebnis einer Übernahme abgeglichener Pilotwerte (`Review::carry_form_values`).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct FormCarry {
+    pub applied: bool,
+    /// Quellen, deren Werte übernommen werden.
+    pub n_sources: usize,
+    pub n_values: usize,
+    /// Quellen, zu denen es hier schon eigene Werte gibt oder die die Person nur prüft.
+    pub skipped: usize,
+}
+
+/// Ein Pilot, aus dem sich Werte übernehmen lassen.
+#[derive(Clone, Debug, Serialize)]
+pub struct FormCarrySource {
+    pub stage_id: Uuid,
+    pub name: String,
+    pub preview: FormCarry,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Given {
     pub actor_id: Uuid,
@@ -1772,6 +1791,98 @@ impl Review {
         }
         self.append("FormValueRecorded", Some(*stage_id), payload)?;
         Ok(true)
+    }
+
+    /// Übernimmt die abgeglichenen Werte des Pilots (einer Stichprobe mit demselben Formular) als eigene Werte
+    /// in diese Runde, für jede Quelle, die hier noch keinen eigenen Wert hat. Es ist ein Vorschlag: Fertig
+    /// meldet die Person selbst, und wer prüft, prüft wie sonst. Ohne `apply` wird nur gezählt.
+    pub fn carry_form_values(&self, stage_id: &Uuid, from_stage: &Uuid, apply: bool) -> Result<FormCarry> {
+        let target = self.form_parts(stage_id, &WRITE_ROLES)?;
+        let from = self.form_parts(from_stage, &ROLES)?;
+        if target.stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if from.stage.config.form_id != target.stage.config.form_id
+            || !from.stage.is_sample()
+            || target.stage.is_sample()
+            || from.stage.blind_active()
+            || from.stage.config.opened_at > target.stage.config.opened_at
+        {
+            return Err(invalid(tr!(
+                "Werte lassen sich nur aus einem entblindeten Pilot mit demselben Formular übernehmen."
+            )));
+        }
+        let fields = target.fields().to_vec();
+        let me = self.me.actor_id;
+        let mut out = FormCarry { applied: apply, ..FormCarry::default() };
+        for a in self.store.assignments(Some(stage_id))? {
+            let record = a.record_id.to_string();
+            let compared = from.compare_with(&record, &fields);
+            if compared.status != "done" {
+                continue;
+            }
+            if target.values.values.contains_key(&(record.clone(), me)) || target.verifies(&record, &me) {
+                out.skipped += 1;
+                continue;
+            }
+            let cell = |key: &str| compared.cells.iter().find(|c| c.field == key);
+            let mut writes: Vec<(String, i64, Value)> = Vec::new();
+            for f in fields.iter().filter(|f| !f.repeat) {
+                if let Some(c) = cell(&f.key).filter(|c| !c.value.is_null()) {
+                    writes.push((f.key.clone(), 0, c.value.clone()));
+                }
+            }
+            // Wiederholbare Abschnitte: je geklärtem Eintrag eine eigene Nummer, die Bezeichnung verbindet die Felder.
+            for section in sections(&fields) {
+                let Some(label) = section.fields.first().and_then(|f| cell(&f.key)) else { continue };
+                let entries: Vec<&Cell> = label.instances.iter().filter(|i| !i.value.is_null()).collect();
+                for (n, entry) in entries.iter().enumerate() {
+                    for f in &section.fields {
+                        let value = cell(&f.key)
+                            .and_then(|c| c.instances.iter().find(|i| i.instance == entry.instance))
+                            .map(|i| i.value.clone())
+                            .unwrap_or(Value::Null);
+                        if !value.is_null() {
+                            writes.push((f.key.clone(), n as i64 + 1, value));
+                        }
+                    }
+                }
+            }
+            if writes.is_empty() {
+                continue;
+            }
+            out.n_sources += 1;
+            out.n_values += writes.len();
+            if apply {
+                for (field, index, value) in writes {
+                    self.record_form_value_at(stage_id, &record, &field, index, &value, None)?;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Pilotrunden, aus denen sich in diese Formular-Runde abgeglichene Werte übernehmen lassen, mit der
+    /// Vorschau je Pilot.
+    pub fn form_carry_sources(&self, stage_id: &Uuid) -> Result<Vec<FormCarrySource>> {
+        let target = self.form_parts(stage_id, &ROLES)?;
+        if target.stage.closed || target.stage.is_sample() || !WRITE_ROLES.contains(&target.role.as_str()) {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for from in self.stage_states(&self.state()?)? {
+            let c = &from.config;
+            if c.id == *stage_id || c.form_id != target.stage.config.form_id || !from.is_sample() || from.blind_active()
+            {
+                continue;
+            }
+            if let Ok(preview) = self.carry_form_values(stage_id, &c.id, false) {
+                if preview.n_sources > 0 {
+                    out.push(FormCarrySource { stage_id: c.id, name: c.name.clone(), preview });
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Meldet eine Quelle als fertig. Dafür müssen alle Pflichtfelder der geltenden Version gefüllt

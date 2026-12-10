@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, Conflict, CONFLICT_LABEL, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits } from "./api";
+import { api, canManage, canVote, Conflict, CONFLICT_LABEL, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits, CarrySource } from "./api";
 import { distribute, syncIfLinked } from "./SharedFolder";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
-import { formatNumber, formatPercent, t } from "./i18n";
+import { formatNumber, formatPercent, t, tn } from "./i18n";
 import { inFolder } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
@@ -74,6 +74,9 @@ export function StagePage() {
   // Geschlossen, aber das Gate ist nicht erfüllt: kein Erfolg und kein Fehler.
   const [warning, setWarning] = useState("");
   const [taking, setTaking] = useState(false);
+  // Frühere Runden (etwa der Pilot) mit eigenen Stimmen zu Einträgen dieser Runde; der Dialog wählt sie vor.
+  const [carry, setCarry] = useState<CarrySource[]>([]);
+  const [takeFrom, setTakeFrom] = useState<string | undefined>(undefined);
   const [screening, setScreening] = useState(false);
   const [extending, setExtending] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -87,6 +90,7 @@ export function StagePage() {
     try {
       const d = await api.stage(reviewId, stageId);
       setDetail(d);
+      setCarry(canVote(d.role) && !d.stage.closed ? await api.carrySources(reviewId, stageId).catch(() => []) : []);
       setSummary(await api.summary(reviewId, stageId));
       const open = d.stage.blind_active ? [] : await api.conflicts(reviewId, stageId);
       setConflicts(open);
@@ -236,7 +240,7 @@ export function StagePage() {
         {!stage.blind_active && <button onClick={() => exportFile("csv")} title={t("Entscheidung und Stimmen je Eintrag als Tabelle")}><Icon name="csv" size={14} /> CSV</button>}
         {!stage.blind_active && <button onClick={() => exportFile("json")} title={t("Wie die CSV, dazu Gründe, Notizen und Klärung")}><Icon name="csv" size={14} /> JSON</button>}
         {canVote(role) && !stage.closed && (
-          <button onClick={() => setTaking(true)} title={t("Eigene Entscheidungen aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
+          <button onClick={() => { setTakeFrom(undefined); setTaking(true); }} title={t("Eigene Entscheidungen aus einer früheren Runde oder aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
         )}
         {manage && !stage.closed && !stage.form_id && (
           <button onClick={() => setChanging(true)} title={t("Regeln dieser Runde mit Begründung ändern")}><Icon name="gear" size={14} /> {t("Regeln ändern")}</button>
@@ -256,10 +260,21 @@ export function StagePage() {
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
       {warning && <Banner kind="warning" onClose={() => setWarning("")}>{warning}</Banner>}
+      {carry.length > 0 && !taking && (
+        <Banner kind="notice">
+          {carry.map((c) => (
+            <div key={c.stage_id} className="inline-actions">
+              <span>{tn("In „{name}“ hast du {n} dieser {records} schon bewertet.", "In „{name}“ hast du {n} dieser {records} schon bewertet.", c.n_votes, { name: c.name, records })}</span>
+              <button className="small" onClick={() => { setTakeFrom(c.stage_id); setTaking(true); }}>{t("Stimmen übernehmen")}</button>
+            </div>
+          ))}
+        </Banner>
+      )}
       {taking && (
         <VoteImportDialog
           reviewId={reviewId}
           stageId={stageId}
+          from={takeFrom}
           records={records}
           onClose={() => setTaking(false)}
           onDone={async (text) => {

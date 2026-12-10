@@ -1237,6 +1237,38 @@ pub async fn votes_carry(
     open(&state, &review_id)?.carry_votes(&uuid(&stage_id)?, &uuid(&from_stage)?, apply).map_err(err)
 }
 
+/// Pilotrunden mit demselben Formular, aus denen sich abgeglichene Werte übernehmen lassen.
+#[tauri::command]
+pub async fn form_carry_sources(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<Vec<ort_core::forms::FormCarrySource>> {
+    open(&state, &review_id)?.form_carry_sources(&uuid(&stage_id)?).map_err(err)
+}
+
+/// Übernimmt die abgeglichenen Werte eines Pilots als eigene Werte; ohne `apply` nur die Vorschau.
+#[tauri::command]
+pub async fn form_values_carry(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    from_stage: String,
+    apply: bool,
+) -> Res<ort_core::forms::FormCarry> {
+    open(&state, &review_id)?.carry_form_values(&uuid(&stage_id)?, &uuid(&from_stage)?, apply).map_err(err)
+}
+
+/// Frühere Runden (auch der Pilot), aus denen die Person eigene Stimmen in diese Runde übernehmen kann.
+#[tauri::command]
+pub async fn votes_carry_sources(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<Vec<ort_core::service::CarrySource>> {
+    open(&state, &review_id)?.carry_sources(&uuid(&stage_id)?).map_err(err)
+}
+
 /// Ändert die Regeln einer offenen Runde mit Begründung.
 #[tauri::command]
 pub async fn stage_rules_change(

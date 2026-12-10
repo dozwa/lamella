@@ -1047,7 +1047,6 @@
   "Von den eingeschlossenen Einträgen, die das Sprachmodell bewertet hatte, schloss es {} von {} ein (Sensitivität {}). ": "Of the included records the language model had screened, it included {} of {} (sensitivity {}). ",
   "Nur über das Sprachmodell kamen davon {} hinzu.\n": "Of these, {} were added only through the language model.\n",
   "An den Regeln hat sich nichts geändert.": "Nothing has changed in the rules.",
-  "Stimmen lassen sich nur aus einer früheren Runde derselben Station übernehmen.": "Votes can only be taken over from an earlier round of the same station.",
   "Die frühere Runde ist noch verblindet.": "The earlier round is still blinded.",
   "{} davon blieben in einer früheren Runde ohne Entscheidung. ": "{} of them were left undecided in an earlier round. ",
   "Ein Entscheid der Leitung braucht eine Begründung.": "A decision by the lead needs a reason.",
@@ -1957,5 +1956,7 @@
   "In „{}“ kam deine Arbeit an {} Einträgen erst nach dem Schließen der Stufe an und zählt nicht.": "In “{}”, your work on {} records arrived only after the stage was closed and does not count.",
   "eine andere Person (Kennung {})": "another person (ID {})",
   "Diese Datei ist für {} bestimmt, nicht für dich. Deine Datei trägt im gemeinsamen Ordner den Namen „{}“. Fehlt sie, hat die Leitung dich noch nicht aufgenommen oder noch nicht abgeglichen.": "This file is meant for {}, not for you. In the shared folder, your file is named “{}”. If it is missing, the lead has not added you yet or has not synced yet.",
-  "{} ist schon Mitglied mit dieser Rolle. Eine andere Rolle wählst du in der Liste der Mitglieder.": "{} is already a member with this role. Choose a different role in the list of members."
+  "{} ist schon Mitglied mit dieser Rolle. Eine andere Rolle wählst du in der Liste der Mitglieder.": "{} is already a member with this role. Choose a different role in the list of members.",
+  "Stimmen lassen sich nur aus einer früheren Runde derselben Station oder aus einem Pilot derselben Ebene übernehmen.": "Votes can only be taken over from an earlier round of the same station or from a pilot at the same level.",
+  "Werte lassen sich nur aus einem entblindeten Pilot mit demselben Formular übernehmen.": "Values can only be taken over from an unblinded pilot with the same form."
 }
