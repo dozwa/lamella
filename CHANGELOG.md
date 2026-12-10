@@ -14,6 +14,15 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+### Neu
+
+- **Ausgewählter Text im Volltext lässt sich sofort weiterverwenden:** Neben Farbe und „Kommentieren“
+  stehen „Kopieren“ und „In Feld übernehmen“, mit einer Auswahl aller Textfelder des Formulars. Bisher ging
+  das erst, nachdem die Stelle markiert war. Übernommener Text wird zugleich markiert, damit der Wert auf
+  seine Stelle verweist.
+- **Die Eingabe einer Quelle sagt, dass sie gespeichert ist:** Jedes Feld wird beim Verlassen gespeichert;
+  die Seite nennt jetzt die Uhrzeit und erklärt, dass „Fertig melden“ nur Vollständigkeit meldet.
+
 ### Geändert
 
 - **Nur noch für Apple Silicon (M1 und neuer):** Für Macs mit Intel-Prozessor gibt es keine neuen Versionen

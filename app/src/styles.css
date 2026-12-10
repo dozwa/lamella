@@ -908,7 +908,9 @@ button.small { height: 26px; padding: 0 10px; }
 .mark-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px rgb(var(--mark)); }
 .mark-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: rgb(var(--mark)); border: 1px solid var(--edge); }
 .mark-draft, .mark-editor { position: fixed; z-index: 60; background: var(--desk); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lift-small); }
-.mark-draft { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
+.mark-draft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: 460px; padding: 7px 10px; }
+.mark-take-to { max-width: 200px; }
+.mark-actions { flex-wrap: wrap; }
 .mark-editor { width: 300px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: var(--size-small); }
 .mark-editor textarea { width: 100%; resize: vertical; font: inherit; }
 .mark-who { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--soft); font-size: var(--size-mark); }
@@ -921,7 +923,7 @@ button.small { height: 26px; padding: 0 10px; }
 .mark-item:hover:not(:disabled) { background: var(--rule); }
 .mark-item:disabled { opacity: 0.6; cursor: default; }
 .mark-row { display: flex; flex-direction: column; gap: 2px; }
-.mark-take { align-self: flex-start; margin: 0 8px 4px; }
+.mark-take { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; margin: 0 8px 4px; }
 .pdf-seek { position: absolute; background: color-mix(in srgb, var(--accent) 28%, transparent); outline: 2px solid var(--accent); border-radius: var(--radius-small); animation: seek-flash 2.6s ease-out forwards; }
 @keyframes seek-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .pdf-notice { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border-radius: var(--radius); background: var(--desk); border: 1px solid var(--rule); box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); font-size: var(--size-small); }

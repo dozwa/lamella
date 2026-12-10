@@ -38,12 +38,12 @@ import { PdfHandle, pdfPages, PdfView } from "./PdfView";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
-import { t, tn } from "./i18n";
+import { formatTime, t, tn } from "./i18n";
 import { inFolder, useScreeningLayout, useSettings } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
 import { TermText, usePdfTerms, useThesaurus } from "./Thesaurus";
-import { Banner, Empty, Group, Icon, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
+import { Banner, Empty, Group, Icon, More, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
 
 const MINE_LABEL: Record<MineStatus, string> = {
   open: t("offen"),
@@ -517,7 +517,8 @@ export function FormEntryPage() {
   const [busy, setBusy] = useState(false);
   const [sources, setSources] = useState<Record<string, ValueSource>>({});
   // Das zuletzt fokussierte Text- oder Zitatfeld (Platz `feld` oder `feld#n`): Dorthin geht der Text einer Markierung.
-  const [active, setActive] = useState<string | null>(null);
+  const [activePlace, setActive] = useState<string | null>(null);
+  const active = activePlace;
   // Neu ergänzte, noch leere Einträge je wiederholbarem Abschnitt.
   const [added, setAdded] = useState<Record<string, number[]>>({});
   // Name eines Eintrags, den die prüfende oder klärende Person ergänzt.
@@ -527,6 +528,8 @@ export function FormEntryPage() {
   const pdf = useRef<PdfHandle>(null);
   // Schreiben nacheinander: Verlassen eines Feldes und Übernehmen einer Markierung folgen dicht aufeinander.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Wann zuletzt ein Wert gespeichert wurde: Jedes Feld speichert beim Verlassen, nicht erst „Fertig melden“.
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
   const started = useRef(Date.now());
   // Die Quelle, die gerade offen ist: Eine Antwort der KI zu einer verlassenen Quelle öffnet keinen Dialog.
   const shown = useRef(recordId);
@@ -630,6 +633,7 @@ export function FormEntryPage() {
     const run = queue.current.then(async () => {
       try {
         if (await api.formValue(reviewId, stageId, recordId, field.key, value, from, index)) {
+          setSavedAt(new Date());
           setValues((old) => ({ ...old, [place]: value }));
           setSources((old) => {
             const next = { ...old };
@@ -646,8 +650,9 @@ export function FormEntryPage() {
     return run;
   }
 
-  /** Übernimmt den Text einer Markierung in das zuletzt fokussierte Text- oder Zitatfeld. */
-  async function takeQuote(mark: Highlight) {
+  /** Übernimmt den Text einer Markierung in ein Feld: das genannte oder das zuletzt fokussierte. */
+  async function takeQuote(mark: Highlight, to?: string) {
+    const active = to ?? activePlace;
     const [key, n] = splitPlace(active ?? "");
     const index = mode === "extract" ? Number(n ?? 0) : 0;
     const field = entry?.form.fields.find((f) => f.key === key);
@@ -885,7 +890,18 @@ export function FormEntryPage() {
 
   const [activeKey] = splitPlace(active ?? "");
   const target = form.fields.find((f) => f.key === activeKey);
-  const takeTarget = target && (mode === "extract" || (mode === "verify" && mayResolve)) ? { label: target.label, onTake: takeQuote } : undefined;
+  // Wohin eine Stelle übernommen werden kann: das zuletzt angeklickte Feld und, beim Extrahieren, jedes Feld,
+  // das Text aufnimmt (in wiederholbaren Abschnitten je eigenem Eintrag).
+  const takesText = (f: FormField) => f.type === "text" || f.type === "quote" || f.type === "finding";
+  const choices = mode !== "extract" ? [] : blocks.flatMap((block) =>
+    block.kind === "field"
+      ? takesText(block.field) ? [{ place: block.field.key, label: block.field.label }] : []
+      : ownInstances(block).flatMap((n) => {
+          const name = showValue(values[slot(block.id, n)] ?? null) || t("Eintrag {n}", { n });
+          return block.fields.filter(takesText).map((f) => ({ place: slot(f.key, n), label: `${f.label} (${name})` }));
+        }),
+  );
+  const takeTarget = mode === "extract" || (mode === "verify" && mayResolve) ? { label: target?.label ?? "", choices, onTake: takeQuote } : undefined;
   const aiOn = settings.ai.enabled && entry.ai.allowed && mode === "extract" && entry.fulltexts.length > 0;
   const tabs = [{ value: "abstract", label: t("Titel und Abstract") }, ...entry.fulltexts.map((id, i) => ({ value: id, label: entry.fulltexts.length > 1 ? t("Volltext {n}", { n: i + 1 }) : t("Volltext") }))];
   let group = "";
@@ -1002,6 +1018,14 @@ export function FormEntryPage() {
           })}
           {mode !== "read" && mode !== "resolve" && (
             <div className="form-actions">
+              {mode === "extract" && (
+                <p className="muted small-text form-saved">
+                  {savedAt && <><Icon name="check" size={11} /> {t("Gespeichert um {time}.", { time: formatTime(savedAt) })} </>}
+                  <More as="span" className="" more={t("Du kannst jederzeit aufhören, mit „Weiter“ zur nächsten Quelle gehen und später zurückkommen. „Fertig melden“ sagt nur, dass die Quelle vollständig ist; danach lässt sich weiter ändern.")}>
+                    {t("Jedes Feld wird gespeichert, sobald du es verlässt.")}
+                  </More>
+                </p>
+              )}
               {mode === "extract" && missing.length > 0 && <p className="muted small-text">{t("Es fehlen: {fields}", { fields: missing.join(", ") })}</p>}
               {entry.completed && <p className="muted small-text"><Icon name="check" size={11} /> {entry.completed.verify ? t("Prüfung abgeschlossen. Änderungen werden weiter gespeichert.") : t("Fertig gemeldet. Änderungen werden weiter gespeichert.")}</p>}
               <button className="primary" disabled={mode === "extract" && missing.length > 0} onClick={complete}>

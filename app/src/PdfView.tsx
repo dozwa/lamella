@@ -369,7 +369,6 @@ function MarkEditor({ mark, at, marks, take, onClose }: {
   onClose: () => void;
 }) {
   const [note, setNote] = useState(mark.note);
-  const [copied, setCopied] = useState(false);
   const saved = useRef(mark.note);
 
   async function save(color = mark.color) {
@@ -412,16 +411,8 @@ function MarkEditor({ mark, at, marks, take, onClose }: {
         mark.note && <p className="mark-note">{mark.note}</p>
       )}
       <div className="mark-actions">
-        {mark.text && take && (
-          <button className="small primary" onClick={() => void save().then(() => take.onTake(mark)).then(onClose)}>
-            {t("In „{field}“ übernehmen", { field: take.label })}
-          </button>
-        )}
-        {mark.text && (
-          copied
-            ? <Confirmed onGone={() => setCopied(false)}>{t("Kopiert")}</Confirmed>
-            : <button className="small" onClick={() => navigator.clipboard.writeText(mark.text).then(() => setCopied(true)).catch(() => undefined)}>{t("Zitat kopieren")}</button>
-        )}
+        {mark.text && take && <TakeButtons take={take} onTake={(to) => void save().then(() => take.onTake(mark, to)).then(onClose)} />}
+        {mark.text && <CopyButton text={mark.text} label={t("Zitat kopieren")} />}
         {mark.editable && <button className="small" onClick={() => void marks.onRemove(mark).then(onClose)}>{t("Löschen")}</button>}
         <button className="small" onClick={() => void save().then(onClose)}>{t("Schließen")}</button>
       </div>
@@ -429,10 +420,46 @@ function MarkEditor({ mark, at, marks, take, onClose }: {
   );
 }
 
-/** Feld, in das der Text einer Markierung übernommen werden kann. */
+/** Felder, in die der Text einer Markierung übernommen werden kann. */
 export interface QuoteTarget {
+  /** Das zuletzt angeklickte Feld; leer, wenn noch keines gewählt ist. */
   label: string;
-  onTake: (mark: Highlight) => void | Promise<void>;
+  /** Alle Felder, die Text aufnehmen, mit ihrem Platz (`feld` oder `feld#n`). */
+  choices: { place: string; label: string }[];
+  /** Ohne `place` geht der Text in das zuletzt angeklickte Feld. */
+  onTake: (mark: Highlight, place?: string) => void | Promise<void>;
+}
+
+/** „In „Feld“ übernehmen“ für das zuletzt angeklickte Feld und eine Auswahl aller übrigen. */
+function TakeButtons({ take, onTake }: { take: QuoteTarget; onTake: (place?: string) => void }) {
+  return (
+    <>
+      {take.label && (
+        <button className="small primary" onClick={() => onTake()}>
+          {t("In „{field}“ übernehmen", { field: take.label })}
+        </button>
+      )}
+      {take.choices.length > 0 && (
+        <select
+          className="small mark-take-to"
+          value=""
+          aria-label={t("In ein Feld übernehmen")}
+          onChange={(e) => e.target.value && onTake(e.target.value)}
+        >
+          <option value="">{take.label ? t("Anderes Feld …") : t("In Feld übernehmen …")}</option>
+          {take.choices.map((c) => <option key={c.place} value={c.place}>{c.label}</option>)}
+        </select>
+      )}
+    </>
+  );
+}
+
+/** Kopiert Text in die Zwischenablage und bestätigt es kurz. */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return copied
+    ? <Confirmed onGone={() => setCopied(false)}>{t("Kopiert")}</Confirmed>
+    : <button className="small" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => undefined)}>{label}</button>;
 }
 
 /** Was eine Seite mit dem Leser von außen tun kann. */
@@ -667,13 +694,21 @@ export const PdfView = forwardRef<PdfHandle, {
   }
 
   async function add(color: string, comment: boolean) {
-    if (!draft || !marks?.onAdd) return;
+    if (!draft || !marks?.onAdd) return null;
     const { x, y, ...highlight } = draft;
     lastColor = color;
     setDraft(null);
     window.getSelection()?.removeAllRanges();
     const added = await marks.onAdd({ ...highlight, color, note: "" });
     if (added && comment) setEditing({ id: added.id, actor: added.actor_id, x, y });
+    return added;
+  }
+
+  /** Übernimmt die Auswahl in ein Feld. Dafür wird sie markiert: Der Wert verweist so auf seine Stelle. */
+  async function takeSelection(to?: string) {
+    if (!take) return;
+    const added = await add(lastColor, false);
+    if (added) await take.onTake(added, to);
   }
 
   /** Ein Klick auf eine Markierung öffnet sie. Die Ebene selbst nimmt keine Klicks an, also zählt die Lage. */
@@ -826,9 +861,9 @@ export const PdfView = forwardRef<PdfHandle, {
                   {mark.note && <span className="mark-note">{mark.note}</span>}
                 </button>
                 {take && mark.text && (
-                  <button className="small mark-take" onClick={() => void take.onTake(mark)} title={t("In „{field}“ übernehmen", { field: take.label })}>
-                    {t("In „{field}“ übernehmen", { field: take.label })}
-                  </button>
+                  <span className="mark-take">
+                    <TakeButtons take={take} onTake={(to) => void take.onTake(mark, to)} />
+                  </span>
                 )}
               </div>
             ))}
@@ -836,9 +871,16 @@ export const PdfView = forwardRef<PdfHandle, {
         )}
       </div>
       {draft && marks?.onAdd && (
-        <div className="mark-draft" style={place(draft.x, draft.y + 8, 250, 40)} onMouseDown={(e) => e.preventDefault()}>
+        // Ein Mausklick in die Leiste soll die Auswahl nicht aufheben; die Feldauswahl muss aber aufgehen.
+        <div
+          className="mark-draft"
+          style={place(draft.x, draft.y + 8, 460, take ? 84 : 40)}
+          onMouseDown={(e) => !(e.target instanceof HTMLSelectElement) && e.preventDefault()}
+        >
           <Swatches onPick={(color) => void add(color, false)} />
           <button className="small" onClick={() => void add(lastColor, true)} title={t("Markieren und einen Kommentar dazuschreiben")}>{t("Kommentieren")}</button>
+          <CopyButton text={draft.text} label={t("Kopieren")} />
+          {take && <TakeButtons take={take} onTake={(to) => void takeSelection(to)} />}
         </div>
       )}
       {term && terms && <TermPopover {...term} glossary={terms.glossary} onClose={() => setTerm(null)} />}

@@ -131,6 +131,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
+/** Nur die Uhrzeit, etwa `10:42`. */
+export function formatTime(date: Date): string {
+  return new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date);
+}
+
 /** Zahl mit dem Dezimalzeichen der Sprache. */
 export function formatNumber(value: number, digits = 0): string {
   return new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
