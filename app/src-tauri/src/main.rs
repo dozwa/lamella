@@ -18,6 +18,7 @@ mod zotero;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+#[cfg(target_os = "macos")]
 use ort_core::tr;
 #[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem};
