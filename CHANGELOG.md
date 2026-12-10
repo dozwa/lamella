@@ -14,7 +14,24 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+### Geändert
+
+- **Schärferes App-Icon:** Icon und Favicon sind aus Vektorgrafiken neu gerendert.
+- **Ein Schlagwort ist Einschluss oder Ausschluss, nie beides.** Was bei den Schlagwörtern für Einschluss
+  steht, lässt sich bei denen für Ausschluss nicht mehr hinzufügen und umgekehrt, auch nicht als Synonym
+  desselben Begriffs. Ein Unterbegriff darf auf der anderen Seite stehen.
+- **Jeder Dialog lässt sich mit einem Knopf schließen,** auch „Begriffe aus Thesauri übernehmen“, das bisher
+  nur mit Esc zuging.
+
+### Behoben
+
+- Die Farbkreise in den Einstellungen und bei den Markierungen im Volltext waren oval statt rund.
+- Der Ring um die aktuelle Station im Ablauf war ungleichmäßig dick.
+- Der Text der Karten im Bereich „Austausch“ lief über den Rand hinaus.
+- „Alle Einträge prüfen“ bei Rückzügen und Korrekturen ließ sich ohne importierte Einträge klicken und
+  meldete dann einen Fehler; der Knopf ist jetzt gesperrt und sagt, warum.
+- Die Datenschutzerklärung nennt die Suche nach Updates beim Start und kündigt die geplante
+  Nutzungsstatistik an.
 
 ## Versionen
 
