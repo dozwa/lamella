@@ -28,6 +28,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Relevanzsortierung „KI-Vorwissen“:** Die Leitung lässt jeden Eintrag einmal von ihrer KI nach den Kriterien
   bewerten (0 bis 19). Bis zum ersten Einschluss ordnet diese Bewertung die Liste, danach lernt die Sortierung
   nur aus den Entscheidungen. Die Bewertungen stehen im Log, zählen nie als Stimme und gelten für alle.
+- „KI-Vorwissen“ Version 2: Nach dem ersten Einschluss zählt die Bewertung durch die KI weiter mit, solange
+  sie zu den bisherigen Entscheidungen passt. Lokal bewertete `qwen3.5:4b` in Simulationen am besten und
+  schnellsten.
 - „Klassisch“ rechnet in neu eingeschalteten Stufen mit den Werten des neuen ASReview-Standards (ELAS u5); in
   Simulationen fand es damit früher, was relevant ist.
 - **Ausgewählter Text im Volltext lässt sich sofort weiterverwenden:** Neben Farbe und „Kommentieren“
