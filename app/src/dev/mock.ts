@@ -796,7 +796,7 @@ export function installMock() {
         console.info("Link", a.which);
         return wait(null, 100);
       case "app_version":
-        return "0.3.0";
+        return "0.4.0-dev";
       // Vorschau des Updates: `?update` zeigt eine neuere Version, `?update=fest` eine, die sich nicht selbst installiert.
       case "update_asks":
         return true;

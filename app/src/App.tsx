@@ -236,9 +236,24 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
           </span>
           <Icon name="gear" size={15} />
         </NavLink>
+        <AppVersion />
       </div>
     </aside>
   );
+}
+
+/** Version unten in der Seitenleiste, damit immer zu sehen ist, mit welchem Stand man arbeitet. */
+function AppVersion() {
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    api.appVersion().then(setVersion).catch(() => {});
+  }, []);
+  if (!version) return null;
+  // `npm run tauri dev` läuft über den Vite-Entwicklungsserver; ein Build nie.
+  const text = import.meta.env.DEV
+    ? t("Lamella {version} · Entwicklungsstand", { version })
+    : t("Lamella {version}", { version });
+  return <p className="app-version">{text}</p>;
 }
 
 /** Auswahl der Beispiel-Reviews, die die App für die eigene Person anlegt. */

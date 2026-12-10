@@ -1830,6 +1830,7 @@ export const en = {
   "Handbuch": "User guide",
   "Hilft dir Lamella?": "Is Lamella useful to you?",
   "Lamella {version}": "Lamella {version}",
+  "Lamella {version} · Entwicklungsstand": "Lamella {version} · development build",
   "Lamella ist frei und wird neben der Forschung entwickelt. Ein Kaffee, eine Rückmeldung oder ein Stern auf GitHub helfen, dass es weitergeht.": "Lamella is free and developed alongside research. A coffee, feedback or a star on GitHub help to keep it going.",
   "Lamella ist freie Software unter der MIT-Lizenz und wird neben der Forschung entwickelt. Fehler und Wünsche gehen über „Fehler melden“ in der Seitenleiste an die Entwicklung.": "Lamella is free software under the MIT licence and developed alongside research. Bugs and requests reach the developers through “Report a bug” in the sidebar.",
   "Nutzungsbedingungen": "Terms of use",
