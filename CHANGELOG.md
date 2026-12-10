@@ -89,6 +89,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Einträge“ statt „Alle Einträge ohne Dubletten“, weil nur diese zugeteilt werden (#26).
 - Entblinden einer Extraktion oder Bewertung fragt nach, wenn erst ein Teil der Quellen von genug Personen fertig
   gemeldet ist, und nennt die Zahl (#26).
+- **Keine verlorenen Eingaben:** Wer im Einrichtungsassistenten mit ungespeicherten Kriterien auf „Weiter“
+  klickt, wird gefragt. Ein gescheiterter Import erscheint als Fehler statt mit grünem Häkchen. Nach dem Anlegen
+  einer weiteren Suche ist sie im Import vorgewählt. Enter in einer Suchzeile springt zum nächsten Feld, statt
+  die ganze Suche zu speichern. Beim Erweitern der Prüfmenge verwirft eine Änderung am Anlass die Vorschau nicht
+  mehr. Bei vollem Datenträger sagt die Meldung das und dass nichts gespeichert wurde (#30).
 
 ## Versionen
 

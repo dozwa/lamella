@@ -1949,5 +1949,7 @@
   "\nDie Suche in {} wurde am {} geändert oder wiederholt (Version {}).\n": "\nThe search in {} was changed or repeated on {} (version {}).\n",
   "{} wurde eingeschlossen.\n": "{} was included.\n",
   "{} wurde eingeschlossen (vorläufig).\n": "{} was included (provisional).\n",
-  "{} davon blieben in einer früheren Runde ohne Abgleich und wurden hier weiter bearbeitet. ": "{} of them were left unreconciled in an earlier round and were continued here. "
+  "{} davon blieben in einer früheren Runde ohne Abgleich und wurden hier weiter bearbeitet. ": "{} of them were left unreconciled in an earlier round and were continued here. ",
+  "Kein Platz mehr auf dem Datenträger. Es wurde nichts gespeichert; deine Eingaben bleiben auf der Seite. Schaffe Platz und versuche es erneut.": "No space left on the disk. Nothing was saved; your input stays on the page. Free some space and try again.",
+  "Schreibfehler auf dem Datenträger (oft ist er voll). Es wurde nichts gespeichert; deine Eingaben bleiben auf der Seite. Prüfe den freien Platz und versuche es erneut.": "Write error on the disk (often it is full). Nothing was saved; your input stays on the page. Check the free space and try again."
 }

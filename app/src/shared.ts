@@ -1,4 +1,5 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 
 import type { ReviewDetail, Stage } from "./api";
 import { capital, t } from "./i18n";
@@ -46,3 +47,26 @@ export function inFlowOrder(detail: ReviewDetail): Stage[] {
 /** Begriffe aus der Vorlage und Stufen des offenen Reviews, damit die Seitenleiste sie zeigen kann. */
 export const TermsContext = createContext<(reviewId: string, terms: Record<string, string>, stages: Stage[]) => void>(() => {});
 export const useShareTerms = () => useContext(TermsContext);
+
+// Ungespeicherte Entwürfe: Ein Editor meldet sich, solange er Änderungen hält; wer die Seite wechselt,
+// fragt vorher nach. So geht im Assistenten nichts mit „Weiter“ verloren.
+const unsaved = new Set<symbol>();
+
+export function useUnsaved(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const key = Symbol();
+    unsaved.add(key);
+    return () => {
+      unsaved.delete(key);
+    };
+  }, [dirty]);
+}
+
+/** Ja, wenn nichts ungespeichert ist oder die Person die Änderungen verwerfen will. */
+export async function leaveUnsaved(): Promise<boolean> {
+  if (unsaved.size === 0) return true;
+  return ask(t("Auf dieser Seite gibt es ungespeicherte Änderungen. Sie gehen verloren, wenn du weitergehst."), {
+    title: t("Änderungen verwerfen?"), kind: "warning", okLabel: t("Verwerfen und weiter"), cancelLabel: t("Hierbleiben"),
+  });
+}

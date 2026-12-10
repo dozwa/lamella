@@ -1944,4 +1944,8 @@ export const en = {
   "Folgerunde in „{station}“ öffnen": "Open follow-up round in “{station}”",
   "Neue und unentschiedene {records}": "New and undecided {records}",
   "Erst {ready} von {n} {sources} sind von so vielen Personen fertig gemeldet, wie die Stufe verlangt. Wer danach noch extrahiert, sieht die Werte der anderen.": "Only {ready} of {n} {sources} have been reported as finished by as many people as the stage requires. Anyone who extracts after this will see the others' values.",
+  "Auf dieser Seite gibt es ungespeicherte Änderungen. Sie gehen verloren, wenn du weitergehst.": "This page has unsaved changes. They will be lost if you move on.",
+  "Änderungen verwerfen?": "Discard changes?",
+  "Verwerfen und weiter": "Discard and continue",
+  "Hierbleiben": "Stay here",
 } satisfies Record<string, Entry>;

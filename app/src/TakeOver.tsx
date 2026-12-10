@@ -314,7 +314,8 @@ export function ExtendDialog({ reviewId, stageId, records, onClose, onDone }: {
 
   function change(next: Partial<ExtendSpec>) {
     setSpec({ ...spec, ...next });
-    setPreview(null);
+    // Anlass und Herkunft sind Freitext und ändern nicht, welche Einträge dazukommen; die Vorschau bleibt.
+    if (Object.keys(next).some((key) => key !== "note" && key !== "origin")) setPreview(null);
   }
 
   async function look() {

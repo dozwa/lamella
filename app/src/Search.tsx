@@ -179,6 +179,12 @@ function SearchForm({ review, base, run, onDone, wantedOrigin = "" }: { review: 
   const [lines, setLines] = useState<{ label: string; query: string; hits: string }[]>(
     () => (last?.lines ?? []).map((line) => ({ label: line.label, query: line.query, hits: "" })),
   );
+  const lineKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+    e.preventDefault();
+    const fields = [...(e.currentTarget.closest(".stack-field")?.querySelectorAll<HTMLInputElement>(".line-edit input") ?? [])];
+    fields[fields.indexOf(e.target) + 1]?.focus();
+  };
   const setLine = (index: number, change: Partial<{ label: string; query: string; hits: string }>) =>
     setLines(lines.map((line, i) => (i === index ? { ...line, ...change } : line)));
   const number = (text: string) => (text.trim() === "" ? null : Number(text));
@@ -222,7 +228,8 @@ function SearchForm({ review, base, run, onDone, wantedOrigin = "" }: { review: 
         <div className="stack-field">
           <label>{t("Treffer je Zeile")} <small>{t("freiwillig: die Suche Zeile für Zeile mit ihren Trefferzahlen, so wie die Quelle sie im Suchverlauf zeigt")}</small></label>
           {lines.map((line, i) => (
-            <div className="line-edit" key={i}>
+            // Enter in einer Zeile springt weiter, statt die ganze Suche zu speichern.
+            <div className="line-edit" key={i} onKeyDown={lineKey}>
               <input className="line-label" value={line.label} onChange={(e) => setLine(i, { label: e.target.value })} placeholder={`#${i + 1}`} aria-label={t("Zeile")} maxLength={200} />
               <input className="query-input" value={line.query} onChange={(e) => setLine(i, { query: e.target.value })} placeholder={t("Begriff, Block oder Verknüpfung")} aria-label={t("Teilstring")} />
               <input className="narrow-input" type="number" min={0} value={line.hits} onChange={(e) => setLine(i, { hits: e.target.value })} placeholder={t("Treffer")} aria-label={t("Treffer")} />

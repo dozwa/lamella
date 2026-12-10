@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
@@ -950,12 +950,17 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
   const [source, setSource] = useState("");
   const [origin, setOrigin] = useState(wantedOrigin || "database");
 
+  // Suchen, die schon bekannt waren: Kommt eine neue dazu (im Assistenten steht die Suche über dem Import),
+  // ist sie die, deren Treffer als Nächstes eingelesen werden.
+  const known = useRef<Set<string> | null>(null);
   useEffect(() => {
     api.searches(review.id).then((list) => {
       setSearches(list);
+      const added = known.current ? list.filter((s) => !known.current!.has(s.id)) : [];
+      known.current = new Set(list.map((s) => s.id));
       // Wer von einer Station mit eigener Herkunft kommt (Zitationssuche), findet deren neueste Suche vorbelegt.
       const wanted = wantedOrigin ? list.filter((s) => s.versions[s.versions.length - 1].origin === wantedOrigin).pop() : undefined;
-      setSearchId((current) => (list.some((s) => s.id === current) ? current : wanted ? wanted.id : list.length === 1 ? list[0].id : ""));
+      setSearchId((current) => (added.length === 1 ? added[0].id : list.some((s) => s.id === current) ? current : wanted ? wanted.id : list.length === 1 ? list[0].id : ""));
     }).catch(() => setSearches([]));
   }, [review]);
 
@@ -969,9 +974,9 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
     await run(async () => {
       const batch = await api.importRecords(review.id, path, searchId ? { search_id: searchId } : { source, origin });
       setSource("");
-      return batch.status === "failed"
-        ? t("Import fehlgeschlagen: {error}", { error: batch.error ?? "" })
-        : tn("{n} Eintrag importiert, davon {duplicates} Dubletten.", "{n} Einträge importiert, davon {duplicates} Dubletten.", batch.n_records, { duplicates: batch.n_duplicates });
+      // Ein gescheiterter Import ist ein Fehler, keine Erfolgsmeldung mit Häkchen.
+      if (batch.status === "failed") throw t("Import fehlgeschlagen: {error}", { error: batch.error ?? "" });
+      return tn("{n} Eintrag importiert, davon {duplicates} Dubletten.", "{n} Einträge importiert, davon {duplicates} Dubletten.", batch.n_records, { duplicates: batch.n_duplicates });
     });
   }
 

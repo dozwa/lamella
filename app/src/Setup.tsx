@@ -11,7 +11,7 @@ import { t } from "./i18n";
 import { CriteriaTab, ImportsTab, MembersTab, Run } from "./ReviewPage";
 import { AgreementInput, RulesGroup } from "./Rules";
 import { SearchTab } from "./Search";
-import { useRefreshSidebar } from "./shared";
+import { leaveUnsaved, useRefreshSidebar } from "./shared";
 import { SUBSET_RULES } from "./Subsets";
 import { Banner, Group, Icon, PageHeader, Pill, Why } from "./ui";
 
@@ -258,7 +258,8 @@ export function SetupPage() {
   const [notice, setNotice] = useState("");
   const wanted = Number(params.get("step") ?? 0);
   const step = Number.isInteger(wanted) && wanted >= 0 && wanted < STEPS.length ? wanted : 0;
-  const goTo = (next: number) => {
+  const goTo = async (next: number) => {
+    if (!(await leaveUnsaved())) return;
     setNotice("");
     setParams(next === 0 ? {} : { step: String(next) });
   };
