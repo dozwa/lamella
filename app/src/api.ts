@@ -1381,6 +1381,8 @@ export interface StageParams {
   carry_ai?: boolean;
   ai_second_vote?: boolean | null;
   roles?: Roles | null;
+  /** Wer abstimmt; leer = alle, die abstimmen dürfen. */
+  voters?: string[];
   /** Formular-Stufe nur für Quellen dieser Quellenarten. */
   source_types?: string[];
 }
@@ -2193,6 +2195,8 @@ export const api = {
   overrideGate: (reviewId: string, station: string, reason: string) =>
     call<void>("gate_override", { reviewId, station, reason }),
   conflicts: (reviewId: string, stageId: string) => call<Conflict[]>("stage_conflicts", { reviewId, stageId }),
+  /** Ausschlüsse mit verschiedenen Hauptgründen; halten das Schließen nicht auf. */
+  reasonDifferences: (reviewId: string, stageId: string) => call<Conflict[]>("stage_reason_differences", { reviewId, stageId }),
   summary: (reviewId: string, stageId: string) => call<Summary>("stage_summary", { reviewId, stageId }),
   exportStage: (reviewId: string, stageId: string, format: "csv" | "json", path: string) =>
     call<void>("stage_export", { reviewId, stageId, format, path }),

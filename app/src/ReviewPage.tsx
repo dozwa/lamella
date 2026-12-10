@@ -325,8 +325,10 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                         <h3>{stage.name}</h3>
                         <p className="muted">
                           {formatNumber(stage.n_records)} {stage.form_id ? term(workflow.terms, "sources", t("Quellen")) : records},{" "}
-                          {stage.form_id ? FORM_RULE_LABEL[stage.decision_rule] ?? stage.decision_rule : RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}
-                          {stage.decision_rule === "unanimous" && `, ${stage.form_id ? tn("mind. {n} Person", "mind. {n} Personen", stage.min_reviewers) : tn("mind. {n} Stimme", "mind. {n} Stimmen", stage.min_reviewers)}`}
+                          {stage.decision_rule === "unanimous" && stage.min_reviewers <= 1
+                            ? (stage.form_id ? t("eine Person") : t("eine Stimme je Eintrag"))
+                            : stage.form_id ? FORM_RULE_LABEL[stage.decision_rule] ?? stage.decision_rule : RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}
+                          {stage.decision_rule === "unanimous" && stage.min_reviewers > 1 && `, ${stage.form_id ? tn("mind. {n} Person", "mind. {n} Personen", stage.min_reviewers) : tn("mind. {n} Stimme", "mind. {n} Stimmen", stage.min_reviewers)}`}
                           {stage.maybe_as && !stage.form_id && `, ${stage.maybe_as === "include" ? t("Maybe zählt als Include") : t("Maybe zählt als Exclude")}`}
                         </p>
                         {round.gate && (
@@ -468,6 +470,11 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
   const [verifyScope, setVerifyScope] = useState<"all" | "sample" | "list">(rules.verify?.value.scope ?? "all");
   const [aiSecondVote, setAiSecondVote] = useState(rules.ai_second_vote?.value ?? true);
   const [roles, setRoles] = useState<Roles>({ first: [], second: [] });
+  // Wer abstimmt. Klärt eine dritte Person, stimmt die Leitung selbst zunächst nicht mit ab.
+  const writers = review.members.filter((m) => canVote(m.role));
+  const withoutMe = (rule: string) => writers.filter((m) => !(rule === "third_person" && m.is_me && canManage(m.role))).map((m) => m.actor_id);
+  const [voters, setVoters] = useState<string[]>(() => withoutMe(rules.conflict_rule.value));
+  useEffect(() => setVoters(withoutMe(conflictRule)), [conflictRule]);
   const [listed, setListed] = useState<RecordMatch | null>(null);
   const [verifyListed, setVerifyListed] = useState<RecordMatch | null>(null);
   const [listOrigin, setListOrigin] = useState("");
@@ -532,6 +539,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
       carry_ai: !isForm && defaults.round > 1 && carryAi,
       ai_second_vote: aiSecondVote,
       roles: single && !isForm && roles.first.length > 0 ? roles : null,
+      voters: !single && !isForm && voters.length < writers.length ? voters : [],
       form_id: isForm && formId ? formId : null,
       source_types: isForm ? chosenTypes : [],
     });
@@ -647,7 +655,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
             {!rules.decision_rule.editable && <small>{t("von der Vorlage festgelegt")}</small>}
           </label>
           <select id="stage-rule" value={decisionRule} onChange={(e) => setDecisionRule(e.target.value)} disabled={!rules.decision_rule.editable}>
-            {Object.entries(isForm ? FORM_RULE_LABEL : RULE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(isForm ? FORM_RULE_LABEL : RULE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>{isForm && value === "unanimous" && minReviewers <= 1 ? t("Eine Person, ohne Abgleich") : label}</option>
+            ))}
           </select>
         </Row>
         {single && isForm ? (
@@ -730,7 +740,25 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
           <select id="stage-conflict" value={conflictRule} onChange={(e) => setConflictRule(e.target.value)} disabled={!rules.conflict_rule.editable}>
             {Object.entries(CONFLICT_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-        </Row></>}
+        </Row>
+        {!single && writers.length > 1 && (
+          <Row className="stacked">
+            <label>
+              {t("Wer stimmt ab")}
+              <small>{t("Wer nicht abstimmt, bekommt nichts vorgelegt; etwa die Leitung, die als dritte Person klärt")}</small>
+            </label>
+            <div className="roles-picker">
+              <div>
+                {writers.map((m) => (
+                  <label key={m.actor_id} className="rule-editable">
+                    <input type="checkbox" checked={voters.includes(m.actor_id)} onChange={() => setVoters(voters.includes(m.actor_id) ? voters.filter((x) => x !== m.actor_id) : [...voters, m.actor_id])} />
+                    {m.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </Row>
+        )}</>}
         <Row>
           <label htmlFor="stage-blind">
             {t("Verblindet")}

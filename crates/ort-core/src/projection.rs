@@ -160,6 +160,9 @@ pub struct StageConfig {
     pub ai_second_vote: bool,
     /// Bei `single_verified`: wer die erste Stimme gibt und wer prüft. Ohne Angabe jede Person beides.
     pub roles: Option<Roles>,
+    /// Wer in dieser Runde abstimmt; leer heißt: alle, die abstimmen dürfen. Anderen wird nichts vorgelegt,
+    /// ihre Stimmen gelten aber, wenn sie trotzdem abstimmen.
+    pub voters: Vec<Uuid>,
     /// Jeder Ausschluss braucht genau einen Hauptgrund aus den Kriterien der Stufe.
     pub reason_required: bool,
     /// Formular einer Formular-Stufe; Screening-Stufen haben keines.
@@ -456,6 +459,11 @@ impl StageState {
             carried: i("carried").unwrap_or(0),
             ai_second_vote: p.get("ai_second_vote").and_then(Value::as_bool).unwrap_or(true),
             roles: p.get("roles").and_then(|v| serde_json::from_value(v.clone()).ok()),
+            voters: p
+                .get("voters")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).filter_map(|s| Uuid::parse_str(s).ok()).collect())
+                .unwrap_or_default(),
             reason_required: p.get("reason_required").and_then(Value::as_bool).unwrap_or(false),
             form_id: s("form_id").and_then(|id| Uuid::parse_str(&id).ok()),
             form_version: i("form_version"),
@@ -854,18 +862,23 @@ impl StageState {
     /// Ob der Eintrag der Person vorgelegt wird: immer, solange die Stufe nicht geteilt ist, sonst nur
     /// in ihren Teilmengen.
     pub fn responsible(&self, record_id: &str, actor: &Uuid) -> bool {
-        self.subsets.as_ref().is_none_or(|s| s.responsible(record_id, actor))
+        (self.config.voters.is_empty() || self.config.voters.contains(actor))
+            && self.subsets.as_ref().is_none_or(|s| s.responsible(record_id, actor))
     }
 
     /// Ob die Person zu diesem Eintrag noch abstimmen soll. Grundlage sind die Stimmen, die auf
     /// diesem Rechner vorliegen; in einer verblindeten Stufe sind das nur die eigenen. In einer
     /// geteilten Stufe nur zu Einträgen ihrer Teilmengen.
     pub fn wants_vote_from(&self, record_id: &str, actor: &Uuid) -> bool {
-        if !self.responsible(record_id, actor) {
-            return false;
-        }
         let votes: Vec<(&Uuid, &VoteInfo)> =
             self.votes.iter().filter(|((r, _), _)| r == record_id).map(|((_, a), v)| (a, v)).collect();
+        // Bei „eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme; prüfen kann jede
+        // Person, die abstimmt, auch aus einer anderen Teilmenge.
+        let checking = self.config.decision_rule == "single_verified" && !votes.is_empty();
+        let voter = self.config.voters.is_empty() || self.config.voters.contains(actor);
+        if !voter || (!checking && !self.responsible(record_id, actor)) {
+            return false;
+        }
         if votes.iter().any(|(a, _)| *a == actor) {
             return false;
         }

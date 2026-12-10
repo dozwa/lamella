@@ -182,6 +182,20 @@ impl GateCheck {
     }
 }
 
+/// Die Auswahlregel in wenigen Worten, für Stationstexte.
+pub fn rule_text(rules: &Rules) -> String {
+    let n = rules.min_reviewers.value;
+    match rules.decision_rule.value.as_str() {
+        "single_verified" => match rules.verify.value.percent.filter(|_| rules.verify.value.scope == "sample") {
+            Some(p) => tr!("eine Stimme je Eintrag, eine zweite Person prüft {} % der Ausschlüsse", p),
+            None => tr!("eine Stimme je Eintrag, eine zweite Person prüft alle Ausschlüsse"),
+        },
+        "liberal" => tr!("{} Stimmen je Eintrag, ein Einschluss genügt", n),
+        "unanimous" if n <= 1 => tr!("eine Stimme je Eintrag"),
+        _ => tr!("{} Stimmen je Eintrag, Abweichungen werden geklärt", n),
+    }
+}
+
 /// Name einer Maßzahl der Übereinstimmung.
 pub fn metric_name(metric: &str) -> String {
     match metric {
@@ -966,6 +980,36 @@ impl Workflow {
     }
 
     /// Station einer Stufe; ohne Angabe oder mit unbekanntem Schlüssel die erste Screening-Station.
+    /// Beschreibung einer Station. Der Text der Vorlage nennt deren Schwelle und Regel; hat die Leitung
+    /// sie geändert, steht dahinter, was jetzt gilt, damit der Text nicht etwas anderes behauptet.
+    fn described(&self, station: &Station) -> String {
+        let text = shown(&station.description).to_string();
+        let Some(original) = builtin_template(&self.template.key) else { return text };
+        let Some(before) = original.station(&station.key) else { return text };
+        let agreement = |s: &Station| s.gate.iter().find(|g| g.check == "agreement_min").cloned();
+        let mut now = Vec::new();
+        if let Some(gate) = agreement(station).filter(|g| agreement(before).as_ref() != Some(g)) {
+            now.push(tr!("Gate: {}", gate.requirement()));
+        }
+        let (was, is) = (original.rules_for(before), self.template.rules_for(station));
+        let verify = |r: &Rules| (r.decision_rule.value == "single_verified").then(|| r.verify.value.clone());
+        if was.decision_rule.value != is.decision_rule.value
+            || was.min_reviewers.value != is.min_reviewers.value
+            || verify(&was) != verify(&is)
+        {
+            now.push(rule_text(&is));
+        }
+        let mut text = match now.is_empty() {
+            true => text,
+            false => format!("{} {}", text, tr!("Inzwischen gilt: {}.", now.join("; "))),
+        };
+        if agreement(station).is_some_and(|g| g.bound.as_deref() == Some("lower")) {
+            text.push(' ');
+            text.push_str(&tr!("Die untere Grenze des Intervalls erreicht eine kleine Stichprobe nur bei fast vollständiger Übereinstimmung."));
+        }
+        text
+    }
+
     pub fn station_of(&self, stage: &StageState) -> Option<&Station> {
         stage
             .config
@@ -1209,7 +1253,7 @@ impl Workflow {
                 key: station.key.clone(),
                 kind: station.kind.clone(),
                 label: shown(&station.label).to_string(),
-                description: shown(&station.description).to_string(),
+                description: self.described(station),
                 tool: station.tool.clone(),
                 state,
                 available,

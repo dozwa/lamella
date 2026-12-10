@@ -84,6 +84,10 @@ export function StagePage() {
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
   // Auf dieser Seite geklärte Einträge bleiben bis zum Verlassen an ihrem Platz stehen: Nichts rückt nach,
   // und ein Konsens lässt sich noch ändern. `changing` zeigt die Knöpfe wieder.
+  // Ausschlüsse mit verschiedenen Hauptgründen: kein Konflikt, aber der Grund lässt sich festlegen.
+  const [differing, setDiffering] = useState<Conflict[]>([]);
+  // Notiz zum Konsens je Eintrag.
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [cards, setCards] = useState<{ conflict: Conflict; resolved: { decision: string; reason: string | null } | null; changing: boolean }[]>([]);
 
   const load = useCallback(async () => {
@@ -94,6 +98,7 @@ export function StagePage() {
       setSummary(await api.summary(reviewId, stageId));
       const open = d.stage.blind_active ? [] : await api.conflicts(reviewId, stageId);
       setConflicts(open);
+      setDiffering(d.stage.blind_active ? [] : await api.reasonDifferences(reviewId, stageId).catch(() => []));
       setCards((before) => [
         ...before.flatMap((card) => {
           const still = open.find((c) => c.record.id === card.conflict.record.id);
@@ -113,10 +118,20 @@ export function StagePage() {
   }, [load]);
 
   /** Hält den Konsens fest und lässt die Karte als geklärt stehen. */
-  function resolve(conflict: Conflict, decision: string, reason: string | null) {
+  async function resolve(conflict: Conflict, decision: string, reason: string | null) {
     const id = conflict.record.id;
+    // Wer selbst abgestimmt hat und gegen die Mehrheit der Stimmen entscheidet, soll das bewusst tun.
+    const mine = detail?.members.find((m) => m.is_me)?.name;
+    const counted = (v: string) => (v === "maybe" && detail?.stage.maybe_as ? detail.stage.maybe_as : v);
+    const same = conflict.votes.filter((v) => counted(v.decision) === decision).length;
+    if (mine && conflict.votes.some((v) => v.name === mine) && same * 2 < conflict.votes.length) {
+      const ok = await ask(t("Die Mehrheit der Stimmen sagt etwas anderes, und du hast selbst abgestimmt. Trotzdem so festhalten?"), {
+        title: t("Gegen die Mehrheit entscheiden?"), kind: "warning", okLabel: t("Festhalten"), cancelLabel: t("Abbrechen"),
+      });
+      if (!ok) return;
+    }
     return run(async () => {
-      await api.consensus(reviewId, stageId, id, decision, reason);
+      await api.consensus(reviewId, stageId, id, decision, reason, false, notes[id] ?? "");
       setCards((before) => before.map((card) => (card.conflict.record.id === id ? { conflict, resolved: { decision, reason }, changing: false } : card)));
     }, t("Konsens gespeichert."));
   }
@@ -333,8 +348,8 @@ export function StagePage() {
             ? t("Du hast noch keine Teilmenge. Übernimm unten eine.")
             : t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })}
         />
-        {a && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />}
-        {a && <Stat label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />}
+        {a && a.percent.n_items > 0 && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />}
+        {a && a.percent.n_items > 0 && <Stat label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />}
         {!a && <Stat label={t("Konflikte")} value={<Icon name="lock" size={20} />} detail={t("sichtbar nach dem Entblinden")} />}
       </div>
 
@@ -381,7 +396,7 @@ export function StagePage() {
 
       <RankingGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} stamp={summary} />
 
-      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} onView={setSubsets} stamp={summary} />
+      {detail.members.filter((m) => canVote(m.role)).length > 1 && <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} verified={stage.decision_rule === "single_verified"} onChange={load} onView={setSubsets} stamp={summary} />}
 
       {summary.reviewers && (
         <Group title={t("Team")} footer={stage.blind_active ? t("Verblindet: Hier steht nur, wie viele Stimmen eingegangen sind. Neue Stimmen kommen über Rückmeldungen herein.") : undefined}>
@@ -451,6 +466,7 @@ export function StagePage() {
               {canVote(role) && !stage.closed && (!resolved || changing) && (
                 <div className="conflict-actions">
                   <span className="muted">{t("Konsens")}</span>
+                  <input className="conflict-note" value={notes[c.record.id] ?? ""} onChange={(e) => setNotes({ ...notes, [c.record.id]: e.target.value })} placeholder={t("Notiz (optional)")} aria-label={t("Notiz zum Konsens")} />
                   <button className="vote-include small" onClick={() => resolve(c, "include", null)}><Icon name="check" size={14} /> Include</button>
                   {stage.reason_required && (
                     <select value={consensusReason[c.record.id] ?? ""} onChange={(e) => setConsensusReason({ ...consensusReason, [c.record.id]: e.target.value })} aria-label={t("Hauptgrund für den Ausschluss")}>
@@ -469,6 +485,38 @@ export function StagePage() {
               )}
             </div>
           ))}
+          {differing.length > 0 && (
+            <>
+              <h2 className="section-title">{t("Gründe uneinig")} <span className="count">{differing.length}</span></h2>
+              <p className="muted">{t("Alle schließen aus, nennen aber verschiedene Hauptgründe. Das hält nichts auf: Ohne Festlegung gilt der erste Grund in der Reihenfolge der Kriterien, und der Methodentext nennt die Zahl.")}</p>
+              {differing.map((c) => (
+                <div className="conflict" key={c.record.id}>
+                  <RecordView record={c.record} hits={c.hits} glossary={glossary} />
+                  <div className="votes">
+                    {c.votes.map((v) => (
+                      <div className="vote-chip" key={v.name}>
+                        <Avatar name={v.name} size={22} />
+                        <span><strong>{v.name}</strong> {v.primary_reason && t("Hauptgrund {reason}", { reason: v.primary_reason })}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {canVote(role) && !stage.closed && (
+                    <div className="conflict-actions">
+                      <select value={consensusReason[c.record.id] ?? ""} onChange={(e) => setConsensusReason({ ...consensusReason, [c.record.id]: e.target.value })} aria-label={t("Hauptgrund für den Ausschluss")}>
+                        <option value="">{t("Hauptgrund …")}</option>
+                        {reasonsOf(criteria).map((r) => <option key={r.code} value={r.code}>{r.code} {r.text}</option>)}
+                      </select>
+                      <input className="conflict-note" value={notes[c.record.id] ?? ""} onChange={(e) => setNotes({ ...notes, [c.record.id]: e.target.value })} placeholder={t("Notiz (optional)")} aria-label={t("Notiz zum Konsens")} />
+                      <button className="small" disabled={!consensusReason[c.record.id]} onClick={() => run(
+                        () => api.consensus(reviewId, stageId, c.record.id, "exclude", consensusReason[c.record.id], false, notes[c.record.id] ?? ""),
+                        t("Grund festgelegt."),
+                      )}>{t("Grund festlegen")}</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
         </>
       )}
     </>

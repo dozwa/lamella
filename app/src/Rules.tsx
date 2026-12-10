@@ -147,6 +147,9 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const manage = canManage(review.role);
+  // Allein gibt es nichts abzugleichen; die Tabelle bleibt erreichbar, steht aber nicht im Weg.
+  const alone = review.members.filter((m) => canVote(m.role)).length <= 1;
+  const [unfolded, setUnfolded] = useState(false);
 
   async function load() {
     try {
@@ -188,11 +191,17 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
 
   return (
     <Group
-      title={t("Konsens-Regeln")}
+      title={alone ? t("Regeln") : t("Konsens-Regeln")}
       footer={t("Die Regeln des Projekts gelten für jede Station, die keine eigene hat. „In Runden änderbar“ heißt: Wer eine Runde öffnet, darf davon abweichen.")}
         more={t("Eine Änderung ist eine neue Version des Ablaufs mit Begründung und erscheint bei den Abweichungen vom Protokoll; geöffnete Stufen behalten ihre Regeln.")}
     >
       {error && <Banner kind="error">{error}</Banner>}
+      {alone && !unfolded && !editing ? (
+        <div className="inline-actions">
+          <span className="muted">{t("Du stimmst allein ab: Abweichungen, Klärung und Übereinstimmung entfallen. Die Regeln greifen, sobald weitere Mitglieder abstimmen.")}</span>
+          <button className="small" onClick={() => setUnfolded(true)}>{t("Regeln zeigen")}</button>
+        </div>
+      ) : <>
       <div className="rules-table-wrap">
         <table className="rules-table">
           <thead>
@@ -219,13 +228,23 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
                 <th>{s.label}</th>
                 {KEYS.map((k) => {
                   const own = overrides[s.key]?.[k] as Rule<unknown> | undefined;
+                  const effective = s.effective[k] as Rule<unknown>;
+                  // Was die Station selbst festlegt (etwa den Hauptgrund beim Volltext), ist keine Projektregel.
+                  const fixed = !own && !effective.editable && JSON.stringify(effective.value) !== JSON.stringify(defaults[k].value);
+                  // Prüfmenge und KI-Zweitstimme wirken nur bei „eine Stimme, zweite Person prüft“.
+                  const rule = overrides[s.key]?.decision_rule?.value ?? defaults.decision_rule.value;
+                  const unused = (k === "verify" || k === "ai_second_vote") && rule !== "single_verified";
                   return (
                     <td key={k}>
-                      {editing
-                        ? <RuleCell field={k} rule={own} inherited={defaults[k] as Rule<unknown>} form={s.kind === "form"} onChange={(r) => setStation(s.key, k, r)} />
-                        : own
-                          ? <span><strong>{shown(k, own.value)}</strong>{own.editable && <small className="muted">, {t("änderbar")}</small>}</span>
-                          : <span className="muted">{t("wie Projekt")}</span>}
+                      {fixed
+                        ? <span><strong>{shown(k, effective.value)}</strong><small className="muted">, {t("von der Station festgelegt")}</small></span>
+                        : unused && !editing
+                          ? <span className="muted" title={t("Gilt nur bei „Eine Stimme, zweite Person prüft“.")}>–</span>
+                          : editing
+                            ? <RuleCell field={k} rule={own} inherited={defaults[k] as Rule<unknown>} form={s.kind === "form"} onChange={(r) => setStation(s.key, k, r)} />
+                            : own
+                              ? <span><strong>{shown(k, own.value)}</strong>{own.editable && <small className="muted">, {t("änderbar")}</small>}</span>
+                              : <span className="muted">{t("wie Projekt")}</span>}
                     </td>
                   );
                 })}
@@ -256,6 +275,7 @@ export function RulesGroup({ review, onSaved }: { review: ReviewDetail; onSaved:
         <button className="primary" onClick={save} disabled={view.published && note.trim() === ""}>{t("Speichern")}</button>
         </div>
       )}
+      </>}
     </Group>
   );
 }

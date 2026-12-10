@@ -26,10 +26,12 @@ function ruleText(view: Subsets): string {
  * Ändert sich `stamp` (der Stand der Seite, etwa nach dem Schließen), lädt der Bereich neu; `onView` meldet
  * der Seite den geladenen Stand.
  */
-export function SubsetsGroup({ reviewId, stageId, units, onChange, onView, stamp }: {
+export function SubsetsGroup({ reviewId, stageId, units, verified, onChange, onView, stamp }: {
   reviewId: string;
   stageId: string;
   units: string;
+  /** Bei „eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme. */
+  verified?: boolean;
   onChange?: () => void;
   onView?: (view: Subsets) => void;
   stamp?: unknown;
@@ -142,7 +144,9 @@ export function SubsetsGroup({ reviewId, stageId, units, onChange, onView, stamp
   const footer = split
     ? [
       shared ? t("Weil alle Teilmengen gleich groß sind, kann ein Wert an der Grenze in zwei benachbarten Teilmengen vorkommen.") : "",
-      t("Jede Person bekommt nur die {units} ihrer Teilmengen vorgelegt.", { units }),
+      verified
+        ? t("Teilmengen verteilen nur die erste Stimme; prüfen kann jede Person, die abstimmt, auch {units} aus anderen Teilmengen.", { units })
+        : t("Jede Person bekommt nur die {units} ihrer Teilmengen vorgelegt.", { units }),
       tn("Eine Teilmenge braucht {n} Person.", "Eine Teilmenge braucht {n} Personen.", view.capacity),
       t("Was die Leitung nicht vergeben hat, kann jede Person mit Stimmrecht selbst übernehmen. Regel und Seed stehen im Log und im Methodentext."),
     ].filter(Boolean).join(" ")

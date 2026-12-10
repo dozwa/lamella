@@ -1958,5 +1958,15 @@
   "Diese Datei ist für {} bestimmt, nicht für dich. Deine Datei trägt im gemeinsamen Ordner den Namen „{}“. Fehlt sie, hat die Leitung dich noch nicht aufgenommen oder noch nicht abgeglichen.": "This file is meant for {}, not for you. In the shared folder, your file is named “{}”. If it is missing, the lead has not added you yet or has not synced yet.",
   "{} ist schon Mitglied mit dieser Rolle. Eine andere Rolle wählst du in der Liste der Mitglieder.": "{} is already a member with this role. Choose a different role in the list of members.",
   "Stimmen lassen sich nur aus einer früheren Runde derselben Station oder aus einem Pilot derselben Ebene übernehmen.": "Votes can only be taken over from an earlier round of the same station or from a pilot at the same level.",
-  "Werte lassen sich nur aus einem entblindeten Pilot mit demselben Formular übernehmen.": "Values can only be taken over from an unblinded pilot with the same form."
+  "Werte lassen sich nur aus einem entblindeten Pilot mit demselben Formular übernehmen.": "Values can only be taken over from an unblinded pilot with the same form.",
+  "Gate: {}": "Gate: {}",
+  "Inzwischen gilt: {}.": "Now in force: {}.",
+  "eine Stimme je Eintrag, eine zweite Person prüft {} % der Ausschlüsse": "one vote per record, a second person verifies {} % of exclusions",
+  "eine Stimme je Eintrag, eine zweite Person prüft alle Ausschlüsse": "one vote per record, a second person verifies all exclusions",
+  "{} Stimmen je Eintrag, ein Einschluss genügt": "{} votes per record, one inclusion suffices",
+  "eine Stimme je Eintrag": "one vote per record",
+  "{} Stimmen je Eintrag, Abweichungen werden geklärt": "{} votes per record, disagreements are resolved",
+  "Die untere Grenze des Intervalls erreicht eine kleine Stichprobe nur bei fast vollständiger Übereinstimmung.": "A small sample reaches the lower bound of the interval only with almost complete agreement.",
+  "Abstimmen können nur Mitglieder, die abstimmen dürfen.": "Only members allowed to vote can be voters.",
+  "Die Runde braucht {} Stimmen je Eintrag; ausgewählt sind zu wenige Personen ({}).": "The round needs {} votes per record; too few people are selected ({})."
 }

@@ -202,8 +202,12 @@ export function FormStagePage() {
           <>
             <Pill>{stageState(stage)}</Pill>
             <span>{t("{n} {sources}", { n: rows.length, sources })}</span>
-            <span>{MODE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
-            {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Personen", { n: stage.min_reviewers })}</span>}
+            {stage.decision_rule === "unanimous" && stage.min_reviewers <= 1
+              ? <span>{t("eine Person")}</span>
+              : <>
+                <span>{MODE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
+                {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Personen", { n: stage.min_reviewers })}</span>}
+              </>}
             {stage.seed !== null && <span>{t("Stichprobe je Quellenart, Seed {seed}", { seed: stage.seed })}</span>}
             <span>{form.confirmed ? t("{name}, Version {version}", { name: form.name, version: form.version }) : t("{name}, Version {version} (nicht bestätigt)", { name: form.name, version: form.version })}</span>
           </>

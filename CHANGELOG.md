@@ -104,6 +104,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Klarere Meldungen: Eine Datei für jemand anderen nennt, für wen sie ist und wie die eigene Datei im Ordner heißt; wer eine Person erneut mit derselben Rolle aufnimmt, erfährt, dass sie schon Mitglied ist.
 - Pilot und Hauptrunde: Die eigenen Pilotstimmen lassen sich in die Hauptrunde übernehmen (Hinweis auf der Stufenseite, „Übernehmen“ bietet den Pilot an), und die Screening-Seite zeigt über dem Eintrag, wie er im Pilot entschieden wurde. Abgeglichene Werte des Extraktionspilots lassen sich als eigene Werte in die Extraktion übernehmen und dort prüfen.
 - Die Pilotgröße ist nicht mehr mit „alle“ vorbelegt: Wäre die Stichprobe der Vorlage schon alles, schlägt die App etwa ein Fünftel vor und nennt die Gesamtzahl daneben. Ein Formular ohne Pilot zu bestätigen, fragt vorher nach.
+- Regeln, wie sie wirken: Die Regeltabelle zeigt, was eine Station selbst festlegt (etwa den Hauptgrund beim Volltext), und lässt Prüfmenge und KI-Zweitstimme weg, wo die Auswahlregel sie nicht nutzt. Hat die Leitung Schwelle oder Regel einer Station geändert, sagt der Stationstext dahinter, was jetzt gilt; bei der unteren Intervallgrenze steht ein Hinweis zur kleinen Stichprobe.
+- Beim Öffnen einer Runde lässt sich wählen, wer abstimmt. Klärt eine dritte Person, ist die Leitung zunächst nicht ausgewählt; wer nicht abstimmt, bekommt nichts vorgelegt und steht nicht mit offenen Einträgen im Team.
+- Bei „Eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme (eine Person je Teilmenge); prüfen kann jede Person, auch Einträge aus anderen Teilmengen.
+- Allein arbeiten: Ohne weitere Abstimmende sind die Regeln eingeklappt, Übereinstimmung, Alpha und Teilmengen ausgeblendet, der Stopptest steht einmal da, und Formular-Stufen mit einer Person heißen „eine Person“ statt „doppelt“.
+- Klärung: Ausschlüsse mit verschiedenen Hauptgründen stehen als „Gründe uneinig“ zur Festlegung bereit, ohne das Schließen aufzuhalten. Der Konsens hat ein Notizfeld, und wer mit eigener Stimme gegen die Mehrheit entscheidet, wird gefragt.
 
 ## Versionen
 

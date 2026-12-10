@@ -35,8 +35,9 @@ function StoppingRow({ label, s, units }: { label: string; s: Stopping; units: s
 }
 
 /** Ob zwei Stände des Tests gleich sind (dann zeigt die Seite nur einen). */
+/** Gleicher Stand: Wer allein abstimmt, sieht den Test nur einmal. */
 function sameStand(a: Stopping, b: Stopping): boolean {
-  return a.n_seen === b.n_seen && a.n_included === b.n_included && a.recall_at_least === b.recall_at_least && a.reached === b.reached;
+  return a.n_seen === b.n_seen && a.n_included === b.n_included;
 }
 
 /** Bereich „Relevanzsortierung“ auf der Seite einer Screening-Stufe. `onChange` lädt die Seite neu. */

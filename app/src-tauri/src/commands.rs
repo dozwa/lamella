@@ -1347,6 +1347,16 @@ pub async fn stage_conflicts(state: State<'_, AppState>, review_id: String, stag
     open(&state, &review_id)?.conflicts(&uuid(&stage_id)?).map_err(err)
 }
 
+/// Ausschlüsse mit verschiedenen Hauptgründen; halten nichts auf.
+#[tauri::command]
+pub async fn stage_reason_differences(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<Vec<Conflict>> {
+    open(&state, &review_id)?.reason_differences(&uuid(&stage_id)?).map_err(err)
+}
+
 #[tauri::command]
 pub async fn stage_summary(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<Summary> {
     open(&state, &review_id)?.summary(&uuid(&stage_id)?).map_err(err)

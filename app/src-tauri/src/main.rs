@@ -145,6 +145,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::stage_gate,
         commands::gate_override,
         commands::stage_conflicts,
+        commands::stage_reason_differences,
         commands::stage_summary,
         commands::stage_export,
         commands::sources,

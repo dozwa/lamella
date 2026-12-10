@@ -870,6 +870,9 @@ fn external_duplicates_recorded(p: &Value) -> Check {
     Ok(())
 }
 
+/// Höchstzahl der Personen, die eine Runde als Abstimmende nennt.
+pub const MAX_VOTERS: usize = 200;
+
 fn uuid_list(p: &Value, key: &str, max: usize) -> Check {
     let items = p.get(key).and_then(Value::as_array).ok_or_else(|| tr!("Feld „{}“ ist keine Liste.", key))?;
     if items.len() > max {
@@ -1156,6 +1159,7 @@ fn stage_instance_opened(p: &Value) -> Check {
     optional(p, "source_types", text_list)?;
     optional(p, "list_origin", is_text)?;
     optional(p, "carried", |p, key| integer(p, key, 1))?;
+    optional(p, "voters", |p, key| uuid_list(p, key, MAX_VOTERS))?;
     optional(p, "ai_second_vote", |p, key| match p[key].is_boolean() {
         true => Ok(()),
         false => Err(tr!("Feld „{}“ ist kein Wahrheitswert.", key)),

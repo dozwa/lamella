@@ -712,6 +712,9 @@ pub struct OpenStage {
     /// Formular-Stufe nur für Quellen dieser Quellenarten, etwa ein Instrument je Studiendesign.
     #[serde(default)]
     pub source_types: Vec<String>,
+    /// Wer abstimmt; leer = alle, die abstimmen dürfen. Etwa ohne die Leitung, die als dritte Person klärt.
+    #[serde(default)]
+    pub voters: Vec<Uuid>,
 }
 
 /// Änderungen an den Regeln einer offenen Runde; was fehlt, bleibt. `maybe_as` leer = eigene Kategorie,
@@ -752,6 +755,7 @@ impl Default for OpenStage {
             ai_second_vote: None,
             roles: None,
             source_types: Vec::new(),
+            voters: Vec::new(),
         }
     }
 }
@@ -1083,6 +1087,7 @@ impl Review {
             ai_second_vote: Some(d.rules.ai_second_vote.value),
             roles: None,
             source_types: Vec::new(),
+            voters: Vec::new(),
         })
     }
 
@@ -2278,6 +2283,21 @@ impl Review {
         if let Some(roles) = self.checked_roles(&state, params.roles.as_ref(), &decision_rule)? {
             payload["roles"] = json!(roles);
         }
+        if !params.voters.is_empty() {
+            let voters: BTreeSet<Uuid> = params.voters.iter().copied().collect();
+            if voters.iter().any(|a| !state.role_of(a).is_some_and(|r| WRITE_ROLES.contains(&r))) {
+                return Err(invalid(tr!("Abstimmen können nur Mitglieder, die abstimmen dürfen.")));
+            }
+            let needed = if decision_rule == "single_verified" { 2 } else { params.min_reviewers.max(1) as usize };
+            if voters.len() < needed {
+                return Err(invalid(tr!(
+                    "Die Runde braucht {} Stimmen je Eintrag; ausgewählt sind zu wenige Personen ({}).",
+                    needed,
+                    voters.len()
+                )));
+            }
+            payload["voters"] = json!(voters);
+        }
         let n_carried = ids.iter().filter(|id| Uuid::parse_str(id).is_ok_and(|id| carried.contains(&id))).count();
         if n_carried > 0 {
             payload["carried"] = json!(n_carried);
@@ -3020,7 +3040,7 @@ impl Review {
     /// Person noch gebraucht wird; bei `unanimous` sind das alle Einträge der Stufe.
     fn progress(&self, stage: &StageState) -> Result<Progress> {
         let done = self.my_votes(stage).len();
-        if stage.config.decision_rule == "unanimous" && stage.subsets.is_none() {
+        if stage.config.decision_rule == "unanimous" && stage.subsets.is_none() && stage.config.voters.is_empty() {
             return Ok(Progress { done, total: stage.config.n_records.max(0) as usize });
         }
         let open = self
@@ -3585,6 +3605,29 @@ impl Review {
 
     /// Records mit Widerspruch oder Markierung, samt Einzelvoten. Erst nach dem Entblinden.
     pub fn conflicts(&self, stage_id: &Uuid) -> Result<Vec<Conflict>> {
+        self.conflicts_where(stage_id, &|_, _, decision| {
+            matches!(decision.status, "disagreement" | "needs_clarification")
+        })
+    }
+
+    /// Ausschlüsse, bei denen sich alle einig sind, aber verschiedene Hauptgründe nennen. Sie halten nichts
+    /// auf: Ohne Klärung gilt der erste Grund in der Reihenfolge der Kriterien. Wer klärt, legt den Grund
+    /// mit einem Konsens fest. Status `reasons`.
+    pub fn reason_differences(&self, stage_id: &Uuid) -> Result<Vec<Conflict>> {
+        let mut out = self.conflicts_where(stage_id, &|stage, record, decision| {
+            decision.decision.as_deref() == Some("exclude") && stage.reasons_differ(record)
+        })?;
+        for c in &mut out {
+            c.status = "reasons".into();
+        }
+        Ok(out)
+    }
+
+    fn conflicts_where(
+        &self,
+        stage_id: &Uuid,
+        wanted: &dyn Fn(&StageState, &str, &FinalDecision) -> bool,
+    ) -> Result<Vec<Conflict>> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &ROLES)?;
         let stage = self.stage_state(stage_id)?;
@@ -3594,7 +3637,7 @@ impl Review {
         let matcher = self.matcher(Some(&stage), true)?;
         let mut out = Vec::new();
         for (record, decision) in stage.final_decisions() {
-            if !matches!(decision.status, "disagreement" | "needs_clarification") {
+            if !wanted(&stage, &record, &decision) {
                 continue;
             }
             let mut votes = Vec::new();

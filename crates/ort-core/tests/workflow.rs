@@ -238,6 +238,10 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
     assert!(matches!(set(&t.owner, "pilot_title_abstract", gate("cohen", 0, None)), Err(Error::Invalid(_))));
     set(&t.owner, "pilot_title_abstract", gate("cohen", 80, None)).unwrap();
     assert_eq!(station(&t.owner, "pilot_title_abstract").checks[0].label, "Cohens Kappa mindestens 0,80");
+    // Der Text der Vorlage nennt 75 %; dahinter steht, was jetzt gilt.
+    let text = station(&t.owner, "pilot_title_abstract").description;
+    assert!(text.ends_with("Inzwischen gilt: Gate: Cohens Kappa mindestens 0,80."), "{text}");
+    assert!(!station(&t.owner, "title_abstract").description.contains("Inzwischen"), "unverändert");
 
     // 3 von 4 gleich wären 75 %, Kappa ist aber nur 0,50.
     let pilot = open(&t, "pilot_title_abstract", |_| {});
@@ -259,6 +263,7 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
 
     // Runde 2 mit Alpha und unterer Grenze: gleich gewertet, das Ergebnis lässt sich nachrechnen.
     set(&t.owner, "pilot_title_abstract", gate("alpha", 60, Some("lower"))).unwrap();
+    assert!(station(&t.owner, "pilot_title_abstract").description.contains("kleine Stichprobe"));
     let second = open(&t, "pilot_title_abstract", |_| {});
     let plan = ["include", "exclude", "include", "include"];
     vote_all(&t, &second.id, &plan, &plan);
@@ -1366,6 +1371,12 @@ fn fulltext_exclusion_needs_exactly_one_primary_reason() {
     }
     let methods = t.owner.report_file("methods").unwrap().content;
     assert!(methods.contains("Das betraf 1 Ausschluss."), "{methods}");
+    // Das ist kein Konflikt, steht aber zur Klärung bereit; mit einem Konsens ist der Grund festgelegt.
+    assert!(t.owner.conflicts(&stage.id).unwrap().iter().all(|c| c.record.id.to_string() != *second));
+    let differing = t.owner.reason_differences(&stage.id).unwrap();
+    assert_eq!((differing.len(), differing[0].status.as_str()), (1, "reasons"));
+    t.owner.record_consensus(&stage.id, second, "exclude", "", Some("E2"), &[], "Grund besprochen").unwrap();
+    assert!(t.owner.reason_differences(&stage.id).unwrap().is_empty());
 }
 
 #[test]
@@ -4774,4 +4785,62 @@ fn an_import_without_source_is_named_by_its_file() {
     assert!(methods.contains("(Test, weitere.ris)"), "{methods}");
     assert!(methods.contains("Die Suche ist in der App nicht festgehalten"), "{methods}");
     assert!(!methods.contains("Suchanhang"), "{methods}");
+}
+
+/// Die Leitung klärt als dritte Person und stimmt selbst nicht ab: Sie nimmt sich beim Öffnen aus. Dann
+/// bekommt sie nichts vorgelegt und steht nicht mit offenen Einträgen im Team; ihre Stimme gälte trotzdem.
+#[test]
+fn the_lead_can_leave_voting_to_others() {
+    let t = jbi_team_with_protocol();
+    let voters = vec![t.r1.me().actor_id, t.r2.me().actor_id];
+    let too_few =
+        OpenStage { voters: vec![t.r1.me().actor_id], ..t.owner.stage_defaults("pilot_title_abstract").unwrap() };
+    assert!(t.owner.open_stage(&too_few).unwrap_err().to_string().contains("zu wenige Personen (1)"));
+    let viewer = OpenStage { voters: vec![t.viewer.me().actor_id, t.r1.me().actor_id], ..too_few.clone() };
+    assert!(matches!(t.owner.open_stage(&viewer), Err(Error::Invalid(_))));
+    let pilot = open(&t, "pilot_title_abstract", |p| {
+        p.voters = voters.clone();
+        p.conflict_rule = Some("third_person".into());
+    });
+    assert!(t.owner.next_record(&pilot.id).unwrap().record.is_none(), "der Leitung wird nichts vorgelegt");
+    let progress = t.owner.next_record(&pilot.id).unwrap().progress;
+    assert_eq!((progress.done, progress.total), (0, 0));
+    assert!(t.r1.next_record(&pilot.id).unwrap().record.is_some());
+    vote_all(&t, &pilot.id, &["include"; 4], &["include"; 4]);
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    let team = t.owner.summary(&pilot.id).unwrap().reviewers.unwrap();
+    assert_eq!(team.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["r1", "r2"]);
+}
+
+/// Bei „eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme: reihum je eine Person,
+/// und den Ausschluss aus der einen Teilmenge prüft die Person der anderen.
+#[test]
+fn subsets_split_the_first_vote_when_a_second_person_verifies() {
+    let t = Team::new();
+    let stage = t
+        .open_stage(|p| {
+            p.decision_rule = Some("single_verified".into());
+            p.blind = false;
+        })
+        .id;
+    t.owner.define_subsets(&stage, "position", 2, None).unwrap();
+    let view = t.owner.distribute_subsets(&stage, &[t.r1.me().actor_id, t.r2.me().actor_id]).unwrap();
+    assert!(view.subsets.iter().all(|s| s.members.len() == 1), "eine Person je Teilmenge");
+    send_package(&t.owner, &t.r1);
+    send_package(&t.owner, &t.r2);
+    let total = t.r1.next_record(&stage).unwrap().progress.total;
+    assert!(total < order_of(&t.owner, &stage).len(), "r1 bekommt nur die eigene Teilmenge");
+    let record = t.r1.next_record(&stage).unwrap().record.unwrap().id.to_string();
+    vote(&t.r1, &stage, &record, "exclude");
+    send_return(&t.r1, &t.owner);
+    send_package(&t.owner, &t.r2);
+    let offered: Vec<String> =
+        t.r2.stage_records(&stage, &RecordFilter::default())
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.wants_my_vote)
+            .map(|i| i.id.to_string())
+            .collect();
+    assert!(offered.contains(&record), "den Ausschluss aus der anderen Teilmenge prüft r2");
 }
