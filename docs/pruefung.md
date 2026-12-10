@@ -47,12 +47,13 @@
   10 %), für u4 („klassisch“ Version 1) wie für u5 (Version 2). Lamella braucht dafür etwa die halbe Zeit. Im
   Mittel der 25 Läufe: WSS@95 0,569 mit u4, 0,596 mit u5 und 0,607 mit „semantisch“ (Vektoren von
   `mxbai-embed-large` über Ollama), Recall nach 10 % 0,64, 0,71 und 0,77; „semantisch“ ist je nach Datensatz
-  deutlich besser oder etwas schlechter. „KI-Vorwissen“ mit Bewertungen von Mistral 7B (lokal über Ollama, 1–2
-  s je Eintrag; AUC gegen die Einschlüsse 0,94, 0,81 und 0,56 bei Hall, Appenzeller-Herzog und Muthu): Ohne
-  Starteinträge (Suchtext = Titel des Reviews) kam der erste Einschluss im Mittel nach 11,7 statt 14,7
-  gesichteten Einträgen bei gleichem WSS@95 (0,646 gegen 0,660); als Spalte der SVM machte die Bewertung die
-  Sortierung schlechter (WSS@95 0,49 bis 0,64 je nach Gewicht). Version 1 nutzt sie deshalb nur bis zum ersten
-  Einschluss. Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
+  deutlich besser oder etwas schlechter. „KI-Vorwissen“ mit Bewertungen von Mistral 7B (lokal über Ollama, 0,9–1,7
+  s je Eintrag; AUC gegen die Einschlüsse 0,94, 0,81, 0,56, 0,85 und 0,81 bei Hall, Appenzeller-Herzog,
+  Muthu, Wolters und Bos): Ohne Starteinträge (Suchtext = Titel des Reviews) kam der erste Einschluss im
+  Mittel nach 7,6 statt 21,2 gesichteten Einträgen, bei gleichem WSS@95 (0,592 gegen 0,596) und Recall nach
+  10 % (0,72 gegen 0,70). Als Spalte der SVM half die Bewertung nicht verlässlich: Gewicht 0,25 hob WSS@95 auf
+  0,62 und senkte den Recall nach 10 % auf 0,67, Gewicht 1 senkte beides (0,55 und 0,66). Version 1 nutzt
+  sie deshalb nur bis zum ersten Einschluss. Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
   `ranking_simulate`. Der Test fürs Aufhören rechnet gegen einen von Hand gerechneten Wert der
   hypergeometrischen Verteilung.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
