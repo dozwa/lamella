@@ -14,13 +14,19 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-### Neu
+Noch nichts.
+
+## Versionen
+
+### 0.4.1 (2026-12-10)
+
+#### Neu
 
 - **Beispiel „Pilot: Volltext-Screening und Charting“:** ein kleines Review mit offener Runde
   Volltext-Screening zum Üben. Die Volltexte sind mehrseitige PDFs mit Methoden und Ergebnissen; eine
   erfundene Person hat schon abgestimmt, du gibst die zweite Stimme und gehst selbst weiter bis zum Charting.
 
-### Geändert
+#### Geändert
 
 - **Die Volltexte der Beispiele** sind jetzt richtige Artikel mit Abstract, Methoden, Ergebnissen und
   Diskussion, in denen steht, was das Charting-Formular wissen will; auch die KI-Extraktion hat damit Text.
@@ -31,7 +37,7 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Jeder Dialog lässt sich mit einem Knopf schließen,** auch „Begriffe aus Thesauri übernehmen“, das bisher
   nur mit Esc zuging.
 
-### Behoben
+#### Behoben
 
 - Die Farbkreise in den Einstellungen und bei den Markierungen im Volltext waren oval statt rund.
 - Der Ring um die aktuelle Station im Ablauf war ungleichmäßig dick.
@@ -40,8 +46,6 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   meldete dann einen Fehler; der Knopf ist jetzt gesperrt und sagt, warum.
 - Die Datenschutzerklärung nennt die Suche nach Updates beim Start und kündigt die geplante
   Nutzungsstatistik an.
-
-## Versionen
 
 ### 0.4.0 (2026-12-10)
 
