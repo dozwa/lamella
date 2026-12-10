@@ -108,6 +108,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::verification_extend,
         commands::ranking_get,
         commands::ranking_set,
+        commands::ranking_stop,
         commands::ranking_embed,
         commands::ranking_prior,
         commands::verification_withdraw,

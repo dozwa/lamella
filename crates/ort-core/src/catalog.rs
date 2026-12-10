@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 52] = [
+pub static CATALOG: [Spec; 53] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -190,6 +190,15 @@ pub static CATALOG: [Spec; 52] = [
         writer: Writer::Manage,
         stage: StageRule::Open,
         check: screening_ranking_set,
+    },
+    Spec {
+        name: "ScreeningStopped",
+        label: "Sichtung beendet",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: screening_stopped,
     },
     Spec {
         name: "AiPriorRecorded",
@@ -1364,6 +1373,24 @@ fn screening_ranking_set(p: &Value) -> Check {
         return Err(tr!("Ein Modell gibt es nur bei der Sortierung mit Bedeutungsvektoren."));
     }
     optional(p, "seed", |p, key| integer(p, key, 0))
+}
+
+/// Die Leitung beendet die Sichtung einer Screening-Stufe, bevor alle Einträge gesichtet sind
+/// (`stopped`), oder nimmt das zurück. Beim Beenden: Begründung und der Stand des Tests fürs Aufhören
+/// in ganzen Zahlen (gesichtet, gesamt, eingeschlossen, Recall mit 95 % Konfidenz in Prozent).
+fn screening_stopped(p: &Value) -> Check {
+    match p.get("stopped").and_then(Value::as_bool) {
+        None => Err(tr!("Feld „stopped“ fehlt.")),
+        Some(false) => Ok(()),
+        Some(true) => {
+            filled(p, "reason")?;
+            short(p, "reason", MAX_RATIONALE)?;
+            integer(p, "n_seen", 0)?;
+            integer(p, "n_total", 0)?;
+            integer(p, "n_included", 0)?;
+            optional(p, "recall_at_least", |p, key| integer(p, key, 0))
+        }
+    }
 }
 
 /// Bewertungen durch die KI für die Relevanzsortierung: Modell, Skala, Prüfsumme des Prompts ohne den

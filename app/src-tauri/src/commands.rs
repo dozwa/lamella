@@ -1045,6 +1045,22 @@ pub async fn ranking_set(
     review.ranking_view(&stage).map_err(err)
 }
 
+/// Beendet die Sichtung einer Screening-Stufe vor dem letzten Eintrag (`stop`) oder nimmt das zurück;
+/// nur die Leitung.
+#[tauri::command]
+pub async fn ranking_stop(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    stop: bool,
+    reason: String,
+) -> Res<RankingView> {
+    let review = open(&state, &review_id)?;
+    let stage = uuid(&stage_id)?;
+    review.stop_screening(&stage, stop, &reason).map_err(err)?;
+    review.ranking_view(&stage).map_err(err)
+}
+
 /// Fortschritt beim Berechnen der Bedeutungsvektoren einer Stufe.
 #[derive(Serialize)]
 pub struct VectorProgress {

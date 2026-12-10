@@ -170,8 +170,12 @@ export function StagePage() {
     }
     const undecided = (summary?.decisions?.pending ?? 0) + (summary?.decisions?.needs_clarification ?? 0);
     if (undecided > 0) {
+      // Hat die Leitung die Sichtung beendet, gehen ungesichtete Einträge nicht weiter, sondern zählen als „nicht gesichtet“.
+      const stopped = await api.ranking(reviewId, stageId).then((r) => r.stop).catch(() => null);
       text += "\n\n";
-      text += t("{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.", { n: undecided, records });
+      text += stopped
+        ? t("{n} {records} sind nicht entschieden. Die Sichtung ist beendet: Was ohne jede Stimme ist, zählt im Bericht als „nicht gesichtet“.", { n: undecided, records })
+        : t("{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.", { n: undecided, records });
     }
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
     if (!ok) return;

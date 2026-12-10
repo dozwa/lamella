@@ -325,6 +325,8 @@ let rankingMethod: string | null = null;
 let rankingModel: string | null = null;
 let rankingVectors = 0;
 let rankingScored = 0;
+/** Beendete Sichtung der Vorschau; wie `ScreeningStop` im Kern. */
+let rankingStop: Record<string, unknown> | null = null;
 function rankingView() {
   const done = doneCount();
   return {
@@ -334,6 +336,7 @@ function rankingView() {
     scored: rankingMethod === "prior" ? { done: rankingScored, total: records.length } : null,
     mine: done ? { n_seen: done, n_included: Math.ceil(done / 4), n_total: records.length, p_x10000: 3500, reached: false, recall_at_least: 80, since_last_include: 2 } : null,
     stage: null,
+    stop: rankingStop,
   };
 }
 
@@ -987,6 +990,9 @@ export function installMock() {
         rankingVectors = Math.min(records.length, rankingVectors + 3);
         return wait({ done: rankingVectors, total: records.length }, 400);
       case "ranking_get": return rankingView();
+      case "ranking_stop":
+        rankingStop = a.stop ? { reason: String(a.reason), n_seen: doneCount(), n_total: records.length, n_included: Math.ceil(doneCount() / 4), recall_at_least: 80, by: me.actor_id, at: new Date().toISOString() } : null;
+        return rankingView();
       case "subsets_define": {
         const n = Number(a.n);
         if (n === 0) subsetState.delete(String(a.stageId));

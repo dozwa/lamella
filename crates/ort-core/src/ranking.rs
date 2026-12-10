@@ -491,6 +491,8 @@ pub struct RankingView {
     pub mine: Option<Stopping>,
     /// Derselbe Test über die Entscheidungen der Stufe; erst nach dem Entblinden.
     pub stage: Option<Stopping>,
+    /// Ob und wie die Leitung die Sichtung beendet hat.
+    pub stop: Option<crate::projection::ScreeningStop>,
 }
 
 /// Bedeutungsvektoren einer Stufe auf diesem Rechner.
@@ -715,25 +717,7 @@ impl Review {
             own.sort_by_key(|(v, _)| v.at.clone());
             own.into_iter().map(|(v, l)| (v.at.clone(), l)).collect()
         };
-        let stage_seen = (!stage.blind_active()).then(|| {
-            let mut first: BTreeMap<&str, &str> = BTreeMap::new();
-            for ((record, _), vote) in &stage.votes {
-                let at = first.entry(record.as_str()).or_insert(vote.at.as_str());
-                if vote.at.as_str() < *at {
-                    *at = vote.at.as_str();
-                }
-            }
-            let finals = stage.final_decisions();
-            let mut seen: Vec<(&str, bool)> = finals
-                .iter()
-                .filter_map(|(r, f)| {
-                    let l = f.decision.as_deref().and_then(as_label)?;
-                    Some((first.get(r.as_str()).copied().unwrap_or(""), l))
-                })
-                .collect();
-            seen.sort();
-            seen.into_iter().map(|(_, l)| l).collect::<Vec<bool>>()
-        });
+        let stage_seen = (!stage.blind_active()).then(|| stage_labels(&stage));
         let labels: Vec<bool> = mine.into_iter().map(|(_, l)| l).collect();
         let vectors = match setting.and_then(|r| r.model.as_deref()) {
             Some(model) => {
@@ -768,8 +752,77 @@ impl Review {
             editable: MANAGE_ROLES.contains(&role) && !stage.closed && stage.config.form_id.is_none(),
             mine: (!labels.is_empty()).then(|| stopping(&labels, total)),
             stage: stage_seen.filter(|s| !s.is_empty()).map(|s| stopping(&s, total)),
+            stop: stage.stop.clone(),
         })
     }
+
+    /// Die Leitung beendet die Sichtung einer offenen Screening-Stufe, bevor alle Einträge gesichtet
+    /// sind (`stop`), mit Begründung; oder nimmt das zurück. Festgehalten wird der Stand des Tests fürs
+    /// Aufhören über die Entscheidungen der Stufe. Danach zählen Einträge ohne jede Stimme im Bericht als
+    /// „nicht gesichtet“ statt als offen. Die Stufe bleibt offen, bis die Leitung sie schließt.
+    pub fn stop_screening(&self, stage_id: &Uuid, stop: bool, reason: &str) -> Result<()> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.form_id.is_some() {
+            return Err(invalid(tr!("Die Sichtung lässt sich nur in Screening-Stufen beenden.")));
+        }
+        if stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if !stop {
+            if stage.stop.is_none() {
+                return Ok(());
+            }
+            self.append("ScreeningStopped", Some(*stage_id), json!({"stopped": false}))?;
+            return Ok(());
+        }
+        if stage.blind_active() {
+            return Err(conflict(tr!(
+                "Die Stufe ist noch verblindet. Entblinde sie zuerst; der Test fürs Aufhören braucht die Entscheidungen der Stufe."
+            )));
+        }
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Err(invalid(tr!("Bitte begründe, warum die Sichtung endet.")));
+        }
+        let total = self.store.stage_keys(stage_id)?.len();
+        let seen = stage_labels(&stage);
+        let test = stopping(&seen, total);
+        let mut payload = json!({
+            "stopped": true,
+            "reason": reason,
+            "n_seen": test.n_seen as i64,
+            "n_total": test.n_total as i64,
+            "n_included": test.n_included as i64,
+        });
+        if let Some(r) = test.recall_at_least {
+            payload["recall_at_least"] = json!(r);
+        }
+        self.append("ScreeningStopped", Some(*stage_id), payload)?;
+        Ok(())
+    }
+}
+
+/// Die Entscheidungen der Stufe als ein/aus, in der Reihenfolge der ersten Stimme je Eintrag.
+fn stage_labels(stage: &StageState) -> Vec<bool> {
+    let mut first: BTreeMap<&str, &str> = BTreeMap::new();
+    for ((record, _), vote) in &stage.votes {
+        let at = first.entry(record.as_str()).or_insert(vote.at.as_str());
+        if vote.at.as_str() < *at {
+            *at = vote.at.as_str();
+        }
+    }
+    let finals = stage.final_decisions();
+    let mut seen: Vec<(&str, bool)> = finals
+        .iter()
+        .filter_map(|(r, f)| {
+            let l = f.decision.as_deref().and_then(as_label)?;
+            Some((first.get(r.as_str()).copied().unwrap_or(""), l))
+        })
+        .collect();
+    seen.sort();
+    seen.into_iter().map(|(_, l)| l).collect()
 }
 
 impl Review {

@@ -1262,6 +1262,9 @@ button.primary .icon-ai { color: inherit; }
 .row.ranking-choice label select:not(.narrow-input), .row.ranking-choice label input:not(.switch) { width: 260px; max-width: 100%; }
 .ranking-vectors { gap: 10px; }
 .ranking-vectors .working { flex: 1; }
+.ranking-end { align-items: flex-end; }
+.ranking-end > label { flex: 1; gap: 4px; font-size: var(--size-small); color: var(--soft); }
+.ranking-end textarea { width: 100%; }
 .subset-summary { padding: 10px 14px 4px; color: var(--soft); }
 .subset-table td { vertical-align: top; }
 .subset-table tr.subset-mine td:first-child { font-weight: 650; }

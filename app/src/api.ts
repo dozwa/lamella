@@ -878,6 +878,19 @@ export interface RankingView {
   mine: Stopping | null;
   /** Test über die Entscheidungen der Stufe; erst nach dem Entblinden. */
   stage: Stopping | null;
+  /** Ob und wie die Leitung die Sichtung beendet hat. */
+  stop: ScreeningStop | null;
+}
+
+/** Ein beendetes Sichten: Begründung und Stand des Tests fürs Aufhören zu dem Zeitpunkt. */
+export interface ScreeningStop {
+  reason: string;
+  n_seen: number;
+  n_total: number;
+  n_included: number;
+  recall_at_least: number | null;
+  by: string;
+  at: string;
 }
 
 export type SubsetRule = "random" | "title" | "author" | "year" | "position";
@@ -1402,6 +1415,8 @@ export interface FlowLevel {
   excluded: number;
   open: number;
   blinded: number;
+  /** Ohne Stimme, weil die Leitung die Sichtung beendet hat; weder offen noch entschieden. */
+  unscreened: number;
   reasons: ReasonCount[];
   fulltext: boolean;
   /** Von den Geprüften und Eingeschlossenen: Einträge aus Zitationssuche und anderen Wegen. */
@@ -2025,6 +2040,9 @@ export const api = {
   ranking: (reviewId: string, stageId: string) => call<RankingView>("ranking_get", { reviewId, stageId }),
   setRanking: (reviewId: string, stageId: string, method: "classic" | "semantic" | "prior" | "off", seed: number | null, model: string | null) =>
     call<RankingView>("ranking_set", { reviewId, stageId, method, seed, model }),
+  /** Beendet die Sichtung vor dem letzten Eintrag (`stop`) oder nimmt das zurück; nur die Leitung. */
+  stopScreening: (reviewId: string, stageId: string, stop: boolean, reason: string) =>
+    call<RankingView>("ranking_stop", { reviewId, stageId, stop, reason }),
   /** Lässt die nächste Portion Einträge von der KI bewerten (Leitung); `skip` sind schon unlesbare. */
   rankingPrior: (reviewId: string, stageId: string, requestId: string, skip: string[]) =>
     call<{ done: number; total: number; failed: string[] }>("ranking_prior", { reviewId, stageId, requestId, skip }),

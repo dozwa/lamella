@@ -362,13 +362,14 @@ function LevelRow({ level, branch }: { level: FlowLevel; branch: boolean }) {
       <td>{level.input}</td>
       <td>{r ? r.unavailable + r.open : "–"}</td>
       {/* Offene Einträge sind zugeteilt, aber nicht entschieden: dann „30 von 48“. */}
-      <td>{level.open > 0 ? t("{done} von {total}", { done: level.included + level.excluded, total: level.assessed }) : level.assessed}</td>
+      <td>{level.open + level.unscreened > 0 ? t("{done} von {total}", { done: level.included + level.excluded, total: level.assessed }) : level.assessed}</td>
       {branch && <td>{level.other_assessed}</td>}
       <td>{level.included}</td>
       <td>{level.excluded}</td>
       <td>
         {level.open + level.not_assigned + (r?.waiting ?? 0)}
         {level.blinded > 0 && <> <Pill tone="violet">{t("{n} verblindet", { n: level.blinded })}</Pill></>}
+        {level.unscreened > 0 && <> <Pill tone="gray">{t("{n} nicht gesichtet", { n: level.unscreened })}</Pill></>}
       </td>
     </tr>
   );

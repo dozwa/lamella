@@ -316,6 +316,22 @@ pub struct StageState {
     pub prior: BTreeMap<String, i64>,
     /// Woher die Bewertungen stammen: je Ereignis Modell, Prüfsumme des Prompts, Zahl und Zeit.
     pub prior_runs: Vec<PriorRun>,
+    /// Die Leitung hat die Sichtung beendet, bevor alle Einträge gesichtet waren (`ScreeningStopped`);
+    /// das letzte Ereignis gilt.
+    pub stop: Option<ScreeningStop>,
+}
+
+/// Ein beendetes Sichten: wer, wann, warum und wie weit der Test fürs Aufhören zu dem Zeitpunkt war.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ScreeningStop {
+    pub reason: String,
+    pub n_seen: i64,
+    pub n_total: i64,
+    pub n_included: i64,
+    /// Höchster Recall in Prozent, der mit 95 % Konfidenz erreicht war; `None`, wenn nicht einmal 50 %.
+    pub recall_at_least: Option<i64>,
+    pub by: Uuid,
+    pub at: String,
 }
 
 /// Ein Ereignis `AiPriorRecorded`, ohne die Bewertungen.
@@ -466,6 +482,7 @@ impl StageState {
             ranking: Vec::new(),
             prior: BTreeMap::new(),
             prior_runs: Vec::new(),
+            stop: None,
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -538,6 +555,21 @@ impl StageState {
                         n: scores.map_or(0, |s| s.len()),
                         at: e.occurred_at.clone(),
                     });
+                }
+                ("ScreeningStopped", _) => {
+                    let int = |key: &str| e.payload.get(key).and_then(Value::as_i64);
+                    state.stop = match e.payload.get("stopped").and_then(Value::as_bool) {
+                        Some(true) => Some(ScreeningStop {
+                            reason: e.payload_str("reason").unwrap_or_default().to_string(),
+                            n_seen: int("n_seen").unwrap_or(0),
+                            n_total: int("n_total").unwrap_or(0),
+                            n_included: int("n_included").unwrap_or(0),
+                            recall_at_least: int("recall_at_least"),
+                            by: e.actor_id,
+                            at: e.occurred_at.clone(),
+                        }),
+                        _ => None,
+                    };
                 }
                 ("ScreeningRankingSet", _) => state.ranking.push(RankingSetting {
                     method: e.payload_str("method").unwrap_or("off").to_string(),

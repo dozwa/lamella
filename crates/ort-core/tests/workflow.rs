@@ -4467,6 +4467,59 @@ fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
 }
 
 #[test]
+fn stopping_early_is_recorded_reported_and_can_be_withdrawn() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t
+        .open_stage(|o| {
+            o.blind = false;
+            o.min_reviewers = 1;
+        })
+        .id;
+    let all = order_of(&t.owner, &stage);
+    assert!(all.len() >= 4, "{all:?}");
+    vote(&t.owner, &stage, &all[0], "include");
+    vote(&t.owner, &stage, &all[1], "exclude");
+    let level = |r: &Review| r.report().unwrap().flow.levels[0].clone();
+    assert_eq!((level(&t.owner).open, level(&t.owner).unscreened), (all.len() as i64 - 2, 0));
+
+    // Nur die Leitung, nur mit Begründung.
+    send_package(&t.owner, &t.r1);
+    assert!(matches!(t.r1.stop_screening(&stage, true, "genug"), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.stop_screening(&stage, true, "  "), Err(Error::Invalid(_))));
+    t.owner.stop_screening(&stage, true, "Stopptest erreicht").unwrap();
+    let stop = t.owner.ranking_view(&stage).unwrap().stop.expect("festgehalten");
+    assert_eq!((stop.n_seen, stop.n_included, stop.n_total), (2, 1, all.len() as i64));
+
+    // Ohne jede Stimme: nicht gesichtet statt offen; der Bericht geht auf und sagt es.
+    let l = level(&t.owner);
+    assert_eq!((l.open, l.unscreened, l.included, l.excluded), (0, all.len() as i64 - 2, 1, 1));
+    let report = t.owner.report().unwrap();
+    assert_eq!(report.problems, Vec::<String>::new());
+    assert!(report.svg.contains("nicht gesichtet (Sichtung beendet)"), "{}", report.svg);
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "beendete die Sichtung",
+        "Stopptest erreicht",
+        "nicht gesichtet:",
+        "endete die Sichtung vor dem letzten Eintrag",
+    ] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+
+    // Was danach noch entschieden wird, zählt als entschieden; das Ereignis geht durch den Austausch.
+    vote(&t.owner, &stage, &all[2], "exclude");
+    assert_eq!(level(&t.owner).unscreened, all.len() as i64 - 3);
+    send_package(&t.owner, &t.r1);
+    assert_eq!(level(&t.r1).unscreened, all.len() as i64 - 3);
+
+    // Zurücknehmen: wieder offen.
+    t.owner.stop_screening(&stage, false, "").unwrap();
+    assert_eq!((level(&t.owner).open, level(&t.owner).unscreened), (all.len() as i64 - 3, 0));
+    assert!(t.owner.ranking_view(&stage).unwrap().stop.is_none());
+}
+
+#[test]
 fn semantic_ranking_needs_vectors_on_this_computer_and_falls_back_until_then() {
     let dir = std::env::temp_dir().join(format!("ort-embeddings-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();

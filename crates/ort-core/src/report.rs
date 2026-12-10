@@ -94,6 +94,9 @@ pub struct Level {
     pub open: i64,
     /// Davon in einer noch verblindeten Stufe.
     pub blinded: i64,
+    /// Zugeteilt, aber nie gesichtet, weil die Leitung die Sichtung beendet hat (`ScreeningStopped`).
+    /// Weder offen noch entschieden.
+    pub unscreened: i64,
     /// Gründe der Ausgeschlossenen in der Reihenfolge der Kriterien; die Summe ist `excluded`.
     pub reasons: Vec<ReasonCount>,
     /// Volltext-Ebene: Das Diagramm nennt die Gründe, der Export listet die Ausschlüsse.
@@ -198,7 +201,11 @@ impl Flow {
                 None => level.not_assigned,
             };
             expect(tr!("Verbleib des Eingangs von „{}“", name), level.assessed + aside, level.input);
-            expect(tr!("Entscheidungen in „{}“", name), level.included + level.excluded + level.open, level.assessed);
+            expect(
+                tr!("Entscheidungen in „{}“", name),
+                level.included + level.excluded + level.open + level.unscreened,
+                level.assessed,
+            );
             expect(tr!("Gründe in „{}“", name), level.reasons.iter().map(|r| r.n).sum(), level.excluded);
             for (what, part, whole) in [
                 (
@@ -288,6 +295,8 @@ enum Outcome {
     Include,
     Exclude(String),
     Open,
+    /// Ohne jede Stimme in einer Stufe, deren Sichtung die Leitung beendet hat.
+    Unscreened,
     Blind,
 }
 
@@ -587,6 +596,7 @@ impl Review {
                         _ if blind => Outcome::Blind,
                         Some("include") => Outcome::Include,
                         Some("exclude") => Outcome::Exclude(stage.exclusion_reason(&id, &order)),
+                        _ if stage.stop.is_some() && !stage.votes.keys().any(|(r, _)| *r == id) => Outcome::Unscreened,
                         _ => Outcome::Open,
                     };
                     latest.insert(assignment.record_id, outcome);
@@ -638,6 +648,7 @@ impl Review {
                 excluded: 0,
                 open: 0,
                 blinded: 0,
+                unscreened: 0,
                 reasons: Vec::new(),
                 fulltext: is_fulltext,
                 other_assessed: latest.keys().filter(|id| other.contains(id)).count() as i64,
@@ -669,6 +680,7 @@ impl Review {
                         }
                     }
                     Outcome::Open => level.open += 1,
+                    Outcome::Unscreened => level.unscreened += 1,
                     Outcome::Blind => {
                         level.open += 1;
                         level.blinded += 1;
@@ -1600,15 +1612,20 @@ impl Review {
                 out.push_str(". ");
             }
             // Offene Einträge sind zugeteilt, aber nicht entschieden; „geprüft“ hieße hier zu viel.
-            if level.open > 0 {
+            if level.open + level.unscreened > 0 {
                 out.push_str(&tr!(
-                    "Zugeteilt: {}, davon entschieden: {} (eingeschlossen: {}, ausgeschlossen: {}), noch offen: {}",
+                    "Zugeteilt: {}, davon entschieden: {} (eingeschlossen: {}, ausgeschlossen: {})",
                     level.assessed,
                     level.included + level.excluded,
                     level.included,
-                    level.excluded,
-                    level.open
+                    level.excluded
                 ));
+                if level.open > 0 {
+                    out.push_str(&tr!(", noch offen: {}", level.open));
+                }
+                if level.unscreened > 0 {
+                    out.push_str(&tr!(", nicht gesichtet: {}", level.unscreened));
+                }
             } else {
                 out.push_str(&tr!(
                     "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
@@ -1618,6 +1635,15 @@ impl Review {
                 ));
             }
             out.push_str(".\n");
+            if level.unscreened > 0 {
+                out.push_str(&stop_text(stages, records));
+                limitations.push(tr!(
+                    "- In „{}“ endete die Sichtung vor dem letzten Eintrag; {} blieben ungesichtet. Passende {} können darunter sein; wie viele, schätzt der Test fürs Aufhören.\n",
+                    label,
+                    count(level.unscreened, &data.flow.record_term, records),
+                    records
+                ));
+            }
             if level.fulltext && level.excluded > 0 {
                 out.push_str(&tr!("\nAusschlussgründe:\n\n"));
                 for reason in &level.reasons {
@@ -1627,6 +1653,35 @@ impl Review {
         }
         out
     }
+}
+
+/// Das beendete Sichten einer Ebene: wann, warum und wie weit der Test fürs Aufhören war.
+fn stop_text(stages: &[&StageState], records: &str) -> String {
+    let mut out = String::new();
+    for stage in stages {
+        let Some(stop) = &stage.stop else { continue };
+        out.push('\n');
+        out.push_str(&tr!(
+            "Die Leitung beendete die Sichtung am {}, bevor alle {} gesichtet waren: {} von {} entschieden, davon {} eingeschlossen. Begründung: „{}“. ",
+            local_date(&stop.at[..stop.at.len().min(10)]),
+            records,
+            stop.n_seen,
+            stop.n_total,
+            stop.n_included,
+            stop.reason
+        ));
+        out.push_str(&match stop.recall_at_least {
+            Some(r) => tr!(
+                "Nach dem Test fürs Aufhören (Callaghan und Müller-Hansen 2020, Ziel 95 %, α = 5 %) waren zu diesem Zeitpunkt mit 95 % Konfidenz mindestens {} % der relevanten Einträge gefunden.",
+                r
+            ),
+            None => tr!(
+                "Der Test fürs Aufhören (Callaghan und Müller-Hansen 2020) konnte zu diesem Zeitpunkt nicht einmal 50 % der relevanten Einträge mit 95 % Konfidenz bestätigen."
+            ),
+        });
+        out.push('\n');
+    }
+    out
 }
 
 /// Name einer Regel im Methodentext.
@@ -2738,7 +2793,7 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
             out.push((TextBox::new(sought), Side::Out(missing)));
         }
         let decided = level.included + level.excluded;
-        let head = match (reports, level.open > 0) {
+        let head = match (reports, level.open + level.unscreened > 0) {
             (true, false) => tr!("{}: {} Berichte auf Eignung geprüft", level.label, level.assessed),
             (false, false) => tr!("{}: {} geprüft", level.label, level.assessed),
             (true, true) => tr!("{}: {} Berichte zugeteilt, {} geprüft", level.label, level.assessed, decided),
@@ -2752,6 +2807,7 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
                 tr!("beschafft, noch nicht zugeteilt: {}", level.retrieval.as_ref().map_or(0, |r| r.waiting)),
             )
             .line_if(level.open > 0, tr!("noch offen: {}", level.open))
+            .line_if(level.unscreened > 0, tr!("nicht gesichtet (Sichtung beendet): {}", level.unscreened))
             .line_if(level.blinded > 0, tr!("davon in verblindeter Stufe: {}", level.blinded))
             .line_if(branch, tr!("aus anderen Quellen: {}", level.other_assessed))
             .line_if(level.ai_added > 0, tr!("eingeschlossen über das KI-Screening: {}", level.ai_added));
@@ -2880,6 +2936,7 @@ mod tests {
             excluded,
             open: assessed - included - excluded,
             blinded: 0,
+            unscreened: 0,
             reasons: vec![ReasonCount { code: "E1".into(), text: "Falsche <Population> & mehr".into(), n: excluded }],
             fulltext: true,
             other_assessed: 0,

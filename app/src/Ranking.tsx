@@ -34,6 +34,11 @@ function StoppingRow({ label, s, units }: { label: string; s: Stopping; units: s
   );
 }
 
+/** Ob zwei Stände des Tests gleich sind (dann zeigt die Seite nur einen). */
+function sameStand(a: Stopping, b: Stopping): boolean {
+  return a.n_seen === b.n_seen && a.n_included === b.n_included && a.recall_at_least === b.recall_at_least && a.reached === b.reached;
+}
+
 /** Bereich „Relevanzsortierung“ auf der Seite einer Screening-Stufe. `onChange` lädt die Seite neu. */
 export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
   reviewId: string;
@@ -53,6 +58,8 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
   // Berechnen der Bedeutungsvektoren: Stand, solange es läuft; `stop` hält vor der nächsten Portion an.
   const [embedding, setEmbedding] = useState<{ done: number; total: number } | null>(null);
   const stop = useRef(false);
+  // Sichtung beenden: offen ist das Feld für die Begründung.
+  const [ending, setEnding] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api.ranking(reviewId, stageId).then(setView).catch((e) => setError(errorText(e)));
@@ -94,6 +101,20 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
       setBusy(false);
     }
   }, [reviewId, stageId, onChange, model]);
+
+  const end = useCallback(async (stopped: boolean, reason: string) => {
+    setError("");
+    setBusy(true);
+    try {
+      setView(await api.stopScreening(reviewId, stageId, stopped, reason));
+      setEnding(null);
+      onChange?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [reviewId, stageId, onChange]);
 
   const embed = useCallback(async () => {
     setError("");
@@ -216,9 +237,45 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
           )}
         </Row>
       )}
-      {view.mine && <StoppingRow label={t("Deine Entscheidungen")} s={view.mine} units={units} />}
-      {view.stage && <StoppingRow label={t("Entscheidungen der Stufe")} s={view.stage} units={units} />}
+      {/* Der Test fürs Aufhören setzt eine sortierte Liste voraus; gleiche Stände zeigt er nur einmal. */}
+      {on && view.mine && !(view.stage && sameStand(view.mine, view.stage)) && <StoppingRow label={t("Deine Entscheidungen")} s={view.mine} units={units} />}
+      {on && view.stage && <StoppingRow label={t("Entscheidungen der Stufe")} s={view.stage} units={units} />}
       {on && !view.mine && <Row><More more={t("Gezählt wird in der Reihenfolge, in der du entschieden hast.")}>{t("Sobald du entschieden hast, steht hier, wie weit der Test fürs Aufhören ist.")}</More></Row>}
+      {view.stop && (
+        <Row className="ranking-stop">
+          <div>
+            <strong>{t("Sichtung beendet am {date}", { date: formatDate(view.stop.at) })}</strong>
+            <p>{t("Begründung: {reason}", { reason: view.stop.reason })}</p>
+            <p className="muted small-text">
+              {t("{seen} von {total} entschieden, {included} eingeschlossen. Was danach ohne Stimme bleibt, zählt im Bericht als „nicht gesichtet“.", {
+                seen: formatNumber(view.stop.n_seen), total: formatNumber(view.stop.n_total), included: formatNumber(view.stop.n_included),
+              })}
+            </p>
+          </div>
+          {view.editable && <button className="small" disabled={busy} onClick={() => end(false, "")}>{t("Zurücknehmen")}</button>}
+        </Row>
+      )}
+      {view.editable && on && view.stage && !view.stop && ending === null && (
+        <Row>
+          <More more={t("Die Stufe bleibt offen, bis du sie schließt. Was bis dahin niemand bewertet hat, zählt im Flussdiagramm als „nicht gesichtet“; der Methodentext nennt Begründung und den Stand des Tests.")}>
+            {t("Wenn der Test genug sagt, halte fest, dass die Sichtung hier endet.")}
+          </More>
+          <button className="small" onClick={() => setEnding("")}>{t("Sichtung beenden …")}</button>
+        </Row>
+      )}
+      {ending !== null && (
+        <Row className="ranking-end">
+          <label>
+            {t("Begründung")}
+            <textarea rows={2} value={ending} onChange={(e) => setEnding(e.target.value)}
+              placeholder={t("z. B. Ziel von 95 % mit 95 % Konfidenz erreicht")} />
+          </label>
+          <div className="inline-actions">
+            <button className="small" onClick={() => setEnding(null)}>{t("Abbrechen")}</button>
+            <button className="small primary" disabled={busy || !ending.trim()} onClick={() => end(true, ending)}>{t("Sichtung beenden")}</button>
+          </div>
+        </Row>
+      )}
     </Group>
   );
 }
