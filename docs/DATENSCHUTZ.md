@@ -13,9 +13,10 @@ Kontakt für Fragen und Auskunft: dorianzwanzig@gmail.com
 ## Kurz gesagt
 
 Lamella hat keinen Server und kein Konto. Reviews, Entscheidungen, Volltexte und Ihr Schlüssel liegen auf
-Ihrem Computer. Der Hersteller erhält von der App keine Daten: keine Nutzungszahlen, keine Fehlerberichte,
-kein Lebenszeichen. Die App fragt von sich aus bei keinem Dienst an. Jeder Abruf unten geschieht erst, wenn
-Sie die Funktion selbst auslösen oder dafür einen Dienst eingerichtet haben.
+Ihrem Computer. Der Hersteller erhält von der App heute keine Daten: keine Nutzungszahlen, keine
+Fehlerberichte, kein Lebenszeichen. Von sich aus fragt die App nur nach Updates (abschaltbar, siehe unten);
+jeder andere Abruf geschieht erst, wenn Sie die Funktion selbst auslösen oder dafür einen Dienst eingerichtet
+haben. Eine Nutzungsstatistik ist geplant, aber noch nicht eingebaut (siehe „Geplant“).
 
 ## Was auf Ihrem Computer liegt
 
@@ -87,6 +88,31 @@ Ein Issue auf GitHub ist öffentlich.
 Bei jedem zehnten Start fragt die App auf der Übersicht, ob Sie die Entwicklung unterstützen möchten. Den
 Zähler dafür führt sie in einer Datei auf Ihrem Computer; gesendet wird er nicht.
 
+## Geplant: Nutzungsstatistik und freiwillige Nutzungsdaten
+
+Noch nicht eingebaut. Diese Version der App sendet nichts davon. Wir beschreiben es hier vorab, damit Sie
+wissen, was kommt.
+
+Um den Aufwand der Entwicklung begründen zu können, wollen wir künftig erfahren, ob und wie viel Lamella
+genutzt wird. Außerdem sollen Sie freiwillig Nutzungsdaten teilen können, damit wir die App technisch
+verbessern können. Dafür gilt:
+
+- **Nutzungsstatistik:** zählt, dass eine Installation von Lamella in Gebrauch ist, etwa mit der Version der
+  App und von macOS. Keine Namen, keine E-Mail-Adressen, keine Inhalte von Reviews.
+- **Freiwillige Nutzungsdaten:** nur, wenn Sie es einschalten. Gemeint ist, welche Funktionen wie oft genutzt
+  werden, wie lange Vorgänge dauern und welche Fehler auftreten. **Nie die Inhalte:** keine Titel, Abstracts,
+  Kriterien, Entscheidungen, Volltexte, Namen oder Kennungen von Reviews.
+- **Ohne Bezug zu Ihrer Person:** Die Daten werden ohne Namen und ohne Kontaktdaten erhoben. Eine Zuordnung
+  zu Ihnen nehmen wir nicht vor, außer Sie wünschen es ausdrücklich, etwa damit wir einem von Ihnen
+  gemeldeten Fehler nachgehen können.
+- **Nur zur Verbesserung der App:** Die Daten dienen ausschließlich der Entwicklung von Lamella. Sie werden
+  nicht an Dritte weitergegeben und nicht verkauft. Ein Dienstleister, der den Server betreibt, verarbeitet sie
+  nur in unserem Auftrag.
+
+Bevor eine Version der App etwas davon sendet, steht in dieser Erklärung genau, welche Angaben gesendet
+werden, an welchen Server, wie lange sie gespeichert werden und wie Sie es abschalten. Die App sagt es Ihnen,
+bevor sie das erste Mal etwas sendet.
+
 ## Rechtsgrundlage
 
 Der Hersteller erhält und speichert durch die App keine personenbezogenen Daten. Schreiben Sie ihm eine
@@ -102,5 +128,5 @@ Datenschutzaufsichtsbehörde.
 
 ## Änderungen
 
-Eine neuere Version der App kann eine neuere Erklärung mitbringen, etwa wenn eine Prüfung auf Updates
+Eine neuere Version der App kann eine neuere Erklärung mitbringen, etwa wenn die geplante Nutzungsstatistik
 dazukommt. Die gültige Fassung liegt im Repository unter `docs/DATENSCHUTZ.md`.

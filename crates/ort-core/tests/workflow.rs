@@ -4122,6 +4122,34 @@ fn lead_renames_the_review_for_everyone() {
     assert!(t.owner.verify_chain().unwrap().ok && t.r1.verify_chain().unwrap().ok);
 }
 
+/// Ein Schlagwort meint Einschluss oder Ausschluss, nie beides: dasselbe Wort nicht und kein Synonym desselben
+/// Begriffs. Ein Unterbegriff darf auf der anderen Seite stehen.
+#[test]
+fn a_keyword_is_never_include_and_exclude() {
+    let t = Team::new();
+    let (head, migraine) = (Uuid::new_v4(), Uuid::new_v4());
+    t.owner
+        .change_thesaurus(&json!({"terms": [
+            {"id": head.to_string(), "name": "Kopfschmerz", "synonyms": ["headache"]},
+            {"id": migraine.to_string(), "name": "Migräne", "broader": [head.to_string()]},
+        ]}))
+        .unwrap();
+    let publish = |include: Value, exclude: Value| {
+        let mut data = criteria("");
+        data["include_keywords"] = include;
+        data["exclude_keywords"] = exclude;
+        t.owner.publish_criteria(&data)
+    };
+    assert!(matches!(publish(json!(["Kopfschmerz"]), json!(["kopfschmerz"])), Err(Error::Invalid(_))));
+    assert!(matches!(publish(json!(["Kopfschmerz"]), json!(["Headache"])), Err(Error::Invalid(_))));
+    assert!(matches!(publish(json!(["Studie"]), json!(["Studie"])), Err(Error::Invalid(_))));
+    let c = publish(json!(["Kopfschmerz"]), json!(["Migräne"])).unwrap();
+    assert_eq!(
+        (c.include_keywords, c.exclude_keywords),
+        (vec!["Kopfschmerz".to_string()], vec!["Migräne".to_string()])
+    );
+}
+
 /// Das Begriffsverzeichnis: Schlagwörter der Kriterien ziehen Synonyme und Unterbegriffe mit, übrige
 /// Begriffe erscheinen neutral; nur die Leitung ändert es, und es kommt per Paket an.
 #[test]

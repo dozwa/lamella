@@ -14,9 +14,10 @@ Contact for questions and access requests: dorianzwanzig@gmail.com
 ## In short
 
 Lamella has no server and no account. Reviews, decisions, full texts and your key stay on your computer.
-The maker receives no data from the app: no usage figures, no crash reports, no sign of life. The app
-contacts no service on its own. Every request below happens only when you start the function yourself or
-have set up a service for it.
+The maker currently receives no data from the app: no usage figures, no crash reports, no sign of life. On
+its own, the app only checks for updates (can be switched off, see below); every other request happens only
+when you start the function yourself or have set up a service for it. Usage statistics are planned but not
+yet built in (see “Planned”).
 
 ## What is kept on your computer
 
@@ -87,6 +88,29 @@ GitHub is public.
 On every tenth start the app asks on the overview whether you would like to support its development. It
 keeps the counter for this in a file on your computer; it is never sent.
 
+## Planned: usage statistics and voluntary usage data
+
+Not yet built in. This version of the app sends none of it. We describe it here in advance so that you know
+what is coming.
+
+To justify the effort that goes into development, we want to learn in future whether and how much Lamella is
+used. You will also be able to share usage data voluntarily so that we can improve the app technically. The
+following applies:
+
+- **Usage statistics:** count that an installation of Lamella is in use, for instance with the version of the
+  app and of macOS. No names, no email addresses, no content of reviews.
+- **Voluntary usage data:** only if you switch it on. This means which functions are used how often, how long
+  operations take and which errors occur. **Never the content:** no titles, abstracts, criteria, decisions,
+  full texts, names or identifiers of reviews.
+- **Not linked to you:** The data are collected without names and without contact details. We do not link
+  them to you unless you explicitly ask us to, for instance so that we can follow up an error you reported.
+- **Only to improve the app:** The data serve the development of Lamella and nothing else. They are not
+  passed on to third parties and not sold. A provider that runs the server processes them only on our behalf.
+
+Before a version of the app sends any of this, this statement will say exactly what is sent, to which server,
+how long it is kept and how to switch it off. The app will tell you before it sends anything for the first
+time.
+
 ## Legal basis
 
 The maker receives and stores no personal data through the app. If you write him an email or an issue, he
@@ -101,5 +125,5 @@ erasure, restriction, objection, and to lodge a complaint with a data protection
 
 ## Changes
 
-A newer version of the app may bring a newer statement, for instance when a check for updates is added. The
+A newer version of the app may bring a newer statement, for instance when the planned usage statistics are added. The
 current version is in the repository at `docs/PRIVACY.md`.

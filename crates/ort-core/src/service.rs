@@ -31,7 +31,7 @@ use crate::search::{Search, SearchVersion, Searches, SEARCH_TYPES};
 use crate::sources;
 use crate::store::{AssignmentRow, BatchRow, RecordKey, RecordRow, Store};
 use crate::subsets;
-use crate::thesaurus::TextHits;
+use crate::thesaurus::{self, TextHits};
 use crate::tr;
 use crate::workflow::{
     self, Facts, GateCheck, GateResult, RuleOverrides, Rules, SchemaElement, StationView, Template, Workflow,
@@ -1324,17 +1324,42 @@ impl Review {
         if previous.version > 0 && change_note.is_empty() {
             return Err(invalid(tr!("Was hat sich an den Kriterien geändert? Die Angabe fehlt.")));
         }
+        let include = str_list(data.get("include_keywords"));
+        let exclude = str_list(data.get("exclude_keywords"));
+        if let Some(word) = self.keyword_in_both(&include, &exclude)? {
+            return Err(invalid(tr!(
+                "„{}“ steht bei den Schlagwörtern für Einschluss und für Ausschluss; ein Begriff kann nur eins sein.",
+                word
+            )));
+        }
         let payload = json!({
             "version": previous.version + 1,
             "previous_version": if previous.version > 0 { Some(previous.version) } else { None },
             "items": items,
             "guidance": text(data, "guidance"),
-            "include_keywords": str_list(data.get("include_keywords")),
-            "exclude_keywords": str_list(data.get("exclude_keywords")),
+            "include_keywords": include,
+            "exclude_keywords": exclude,
             "change_note": change_note,
         });
         self.append("CriteriaVersionPublished", None, payload.clone())?;
         Ok(Criteria::from_payload(Some(&payload)))
+    }
+
+    /// Das erste Schlagwort für Ausschluss, das dasselbe meint wie eines für Einschluss: dasselbe Wort, oder
+    /// beide nennen denselben Begriff des Verzeichnisses (Name oder Synonym). Ein Unterbegriff ist erlaubt.
+    fn keyword_in_both(&self, include: &[String], exclude: &[String]) -> Result<Option<String>> {
+        let thesaurus = self.thesaurus()?;
+        let meaning = |word: &str| -> (Option<String>, BTreeSet<Uuid>) {
+            (thesaurus::label_key(word), thesaurus.resolve(word).into_iter().map(|c| c.id).collect())
+        };
+        let included: Vec<_> = include.iter().map(|w| meaning(w)).collect();
+        for word in exclude {
+            let (key, ids) = meaning(word);
+            if included.iter().any(|(k, i)| (key.is_some() && *k == key) || !i.is_disjoint(&ids)) {
+                return Ok(Some(word.clone()));
+            }
+        }
+        Ok(None)
     }
 
     // ------------------------------------------------------------ Import

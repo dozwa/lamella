@@ -172,7 +172,8 @@ export function Modal({ title, onClose, onEnter, children, footer, wide = false,
   onClose: () => void;
   onEnter?: () => void;
   children: React.ReactNode;
-  footer?: React.ReactNode;
+  /** Pflicht: Jeder Dialog schließt über einen Knopf im Fuß („Abbrechen“ oder „Fertig“), nie nur mit Esc. */
+  footer: React.ReactNode;
 }) {
   const actions = useRef({ onClose, onEnter });
   actions.current = { onClose, onEnter };
@@ -218,7 +219,7 @@ export function Modal({ title, onClose, onEnter, children, footer, wide = false,
           <h2 tabIndex={-1}>{title}</h2>
         </header>
         <div className="modal-body"><InModal.Provider value={true}>{children}</InModal.Provider></div>
-        {footer && <footer>{footer}</footer>}
+        <footer>{footer}</footer>
       </div>
     </div>,
     document.body,

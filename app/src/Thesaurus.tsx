@@ -167,27 +167,46 @@ export function usePdfTerms(reviewId: string, stageId: string | null, glossary: 
 }
 
 /** Schlagwörter als Chips. Enter oder Semikolon trennt; Kommas gehören zum Wort (MeSH: „Pain, Postoperative“). */
-export function KeywordInput({ id, kind, value, onChange, concepts }: {
+export function KeywordInput({ id, kind, value, onChange, concepts, taken = [] }: {
   id: string;
   kind: "include" | "exclude";
   value: string[];
   onChange: (value: string[]) => void;
   concepts: Concept[];
+  /** Die Schlagwörter der anderen Seite: Was dort steht, kann hier nicht stehen (der Kern prüft dasselbe). */
+  taken?: string[];
 }) {
   const [draft, setDraft] = useState("");
-  const known = useMemo(() => new Set(concepts.flatMap((c) => [c.name, ...c.synonyms]).map(labelKey)), [concepts]);
+  const [refused, setRefused] = useState("");
+  // Jede Bezeichnung (Name, Synonym) zeigt auf ihren Begriff; ein Wort ohne Begriff steht für sich.
+  const conceptOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of concepts) for (const label of [c.name, ...c.synonyms]) map.set(labelKey(label), c.id);
+    return map;
+  }, [concepts]);
+  const meaning = (word: string) => conceptOf.get(labelKey(word)) ?? `word:${labelKey(word)}`;
+  const own = new Set(value.map(meaning));
+  const other = new Set(taken.map(meaning));
   const add = (raw: string) => {
     const next = [...value];
+    const seen = new Set(own);
+    let blocked = "";
     for (const word of raw.split(/[;\n]/).map((w) => w.trim()).filter(Boolean)) {
-      if (!next.some((k) => labelKey(k) === labelKey(word))) next.push(word);
+      const m = meaning(word);
+      if (other.has(m)) blocked = word;
+      else if (!seen.has(m)) {
+        seen.add(m);
+        next.push(word);
+      }
     }
+    setRefused(blocked);
     onChange(next);
     setDraft("");
   };
   return (
     <div className="keyword-input">
       {value.map((word, index) => {
-        const linked = known.has(labelKey(word));
+        const linked = conceptOf.has(labelKey(word));
         return (
           <span
             key={word}
@@ -206,7 +225,11 @@ export function KeywordInput({ id, kind, value, onChange, concepts }: {
         list={`${id}-terms`}
         value={draft}
         placeholder={t("Wort oder Begriff, Enter fügt hinzu")}
-        onChange={(e) => (e.target.value.includes(";") ? add(e.target.value) : setDraft(e.target.value))}
+        onChange={(e) => {
+          setRefused("");
+          if (e.target.value.includes(";")) add(e.target.value);
+          else setDraft(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
@@ -218,8 +241,15 @@ export function KeywordInput({ id, kind, value, onChange, concepts }: {
         onBlur={() => draft.trim() && add(draft)}
       />
       <datalist id={`${id}-terms`}>
-        {concepts.map((c) => <option key={c.id} value={c.name} />)}
+        {concepts.filter((c) => !own.has(c.id) && !other.has(c.id)).map((c) => <option key={c.id} value={c.name} />)}
       </datalist>
+      {refused && (
+        <p className="keyword-refused" role="alert">
+          {kind === "include"
+            ? t("„{word}“ steht schon bei den Schlagwörtern für Ausschluss.", { word: refused })
+            : t("„{word}“ steht schon bei den Schlagwörtern für Einschluss.", { word: refused })}
+        </p>
+      )}
     </div>
   );
 }

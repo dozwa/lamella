@@ -41,7 +41,14 @@ export function ThesauriDialog({ reviewId, onClose, onAdopted }: { reviewId: str
   }, [busy, data]);
 
   return (
-    <Modal wide title={t("Begriffe aus Thesauri übernehmen")} onClose={onClose}>
+    <Modal
+      wide
+      title={t("Begriffe aus Thesauri übernehmen")}
+      onClose={onClose}
+      // Herunterladen und Übernehmen gelten sofort; der Dialog hat deshalb nur „Fertig“. Beim Durchsuchen ist
+      // „Übernehmen“ der gefüllte Knopf.
+      footer={<button className={browse ? "" : "primary"} onClick={onClose}>{t("Fertig")}</button>}
+    >
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {!data ? null : browse ? (
         <Browse index={browse} reviewId={reviewId} warnAt={data.warn_adopt} onBack={() => setBrowse(null)} onAdopted={onAdopted} />

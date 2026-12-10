@@ -457,14 +457,16 @@ button.danger { color: var(--c-exc); }
 .station-step.s-done::before, .station-step.s-running::before, .station-step.s-open::before { background: var(--ok); }
 .station-dot {
   position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 24px; height: 24px; border-radius: 50%; font-size: var(--size-mark); font-weight: 650;
+  box-sizing: border-box; width: 24px; height: 24px; border: 0 solid transparent; border-radius: 50%; font-size: var(--size-mark); font-weight: 650;
   background: var(--rule); color: var(--soft); box-shadow: 0 0 0 3px var(--page);
 }
 /* Zustand einer Station: erledigt ist grün, wo gearbeitet wird, steht Tinte, was wartet, ist leer. */
 .s-done .station-dot { background: var(--ok-wash); color: var(--ok); }
 .s-running .station-dot { background: var(--ink); color: var(--page); }
-.s-open .station-dot { background: var(--page); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 3px var(--page); }
-.s-locked .station-dot, .s-later .station-dot { background: var(--desk); color: var(--faint); box-shadow: inset 0 0 0 1px var(--rule), 0 0 0 3px var(--page); }
+/* Der Ring ist ein Rand, kein Schatten nach innen: Ränder rasten auf ganze Pixel ein, ein Schatten von 1,5 px
+   wird mit der Schriftgröße (`zoom`) ungleichmäßig dick. */
+.s-open .station-dot { background: var(--page); color: var(--ink); border-width: 2px; border-color: var(--ink); }
+.s-locked .station-dot, .s-later .station-dot { background: var(--desk); color: var(--faint); border-width: 1px; border-color: var(--rule); }
 .station-name { max-width: 100%; font-size: var(--size-mark); line-height: 1.25; color: var(--soft); padding: 0 2px; overflow-wrap: break-word; }
 .s-open .station-name, .s-running .station-name { color: var(--ink); font-weight: 650; }
 .s-later .station-name { color: var(--faint); }
@@ -481,8 +483,6 @@ button.danger { color: var(--c-exc); }
 .station > header { display: flex; align-items: center; gap: 10px; }
 .station > header h3 { flex: 1; font: 600 var(--size-title-small)/1.25 var(--serif); letter-spacing: -0.005em; }
 .station > header .station-dot { box-shadow: none; }
-.station.s-open > header .station-dot { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.station.s-locked > header .station-dot, .station.s-later > header .station-dot { box-shadow: inset 0 0 0 1px var(--rule); }
 .station > :not(header) { margin-left: 34px; }
 .station > .muted { line-height: 1.5; }
 .station-note { display: flex; align-items: flex-start; gap: 6px; color: var(--soft); line-height: 1.5; }
@@ -578,7 +578,8 @@ button.danger { color: var(--c-exc); }
 .exchange-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 22px; }
 .exchange-card {
   display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center;
-  height: auto; padding: 16px; border-radius: var(--radius-card); text-align: left; justify-content: stretch;
+  height: auto; min-width: 0; padding: 16px; border-radius: var(--radius-card); text-align: left; justify-content: stretch;
+  white-space: normal; /* Knöpfe brechen sonst nicht um, und der Text liefe über die Karte hinaus. */
   background: var(--desk); border: 1px solid var(--rule); box-shadow: none;
 }
 .exchange-card .icon { grid-row: span 2; color: var(--soft); }
@@ -903,7 +904,7 @@ button.small { height: 26px; padding: 0 10px; }
 .pdf-mark.flash { outline: 2px solid rgb(var(--mark)); outline-offset: 1px; }
 .pdf-mark-note { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -6px; border-radius: 50% 50% 50% 0; background: rgb(var(--mark)); border: 1px solid var(--edge); }
 .mark-swatches { display: inline-flex; gap: 5px; align-items: center; }
-.mark-swatch { width: 20px; height: 20px; min-width: 0; padding: 0; border-radius: 50%; border: 1px solid var(--edge); background: rgb(var(--mark)); cursor: pointer; }
+.mark-swatch { flex: none; width: 20px; height: 20px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--edge); background: rgb(var(--mark)); cursor: pointer; }
 .mark-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px rgb(var(--mark)); }
 .mark-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: rgb(var(--mark)); border: 1px solid var(--edge); }
 .mark-draft, .mark-editor { position: fixed; z-index: 60; background: var(--desk); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lift-small); }
@@ -1113,8 +1114,9 @@ button.small { height: 26px; padding: 0 10px; }
 .tag-dot { display: inline-block; flex: none; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: var(--tag); }
 .nav-title .tag-dot { margin: 0 6px 0 0; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Ohne `min-height` und `flex: none` zöge die Regel für Knöpfe den Kreis zum Oval. */
 .swatch {
-  width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0; background: var(--tag);
+  flex: none; width: 22px; height: 22px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--tag);
   box-shadow: inset 0 0 0 0.5px var(--edge);
 }
 .swatch:hover { background: var(--tag); filter: brightness(1.08); }
@@ -1302,6 +1304,7 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .keyword-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .keyword-input input, .keyword-input select { flex: 1 1 180px; min-width: 160px; }
 .keyword-input .chip button { padding: 0; height: auto; color: inherit; }
+.keyword-refused { flex: 1 0 100%; margin: 0; color: var(--red); font-size: var(--size-aside); }
 .keyword-links { padding: 0 14px 14px; }
 .thesaurus { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr); gap: 18px; align-items: start; }
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }

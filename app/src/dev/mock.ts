@@ -545,6 +545,7 @@ export function installMock() {
       case "demo_list": return [
         { key: "setup", title: "Beispiel: Bewegungsprogramme bei Rückenschmerz", description: "Frisch eingerichtet: Kriterien, zwei Suchen und der Import stehen, mögliche Dubletten warten auf eine Entscheidung." },
         { key: "screening", title: "Beispiel: Digitale Interventionen bei Migräne", description: "Screening läuft: Der Pilot ist abgeschlossen, die Runde Titel/Abstract ist teils bearbeitet." },
+        { key: "pilot", title: "Beispiel: Pilot: Volltext-Screening und Charting", description: "Zum Üben an Volltexten: Die Runde Volltext-Screening ist offen, die Volltexte liegen als mehrseitige PDFs bereit." },
         { key: "team", title: "Beispiel: Zum gemeinsamen Ausprobieren: Schlaf-Apps", description: "Zum Zusammenarbeiten: Die Runde Titel/Abstract ist offen und verblindet." },
       ];
       case "review_rename":
@@ -618,6 +619,7 @@ export function installMock() {
             notice("expression_of_concern", "Expression of Concern", true, "App-gestützte Nachsorge nach Schlaganfall", 3, false),
           ] : [],
           n_included: 24,
+          n_records: 412,
           without_doi: [{ record_id: "rec8", title: "Handsuche: Bericht einer Fachgesellschaft", authors: "", year: null }, { record_id: "rec9", title: "Graue Literatur ohne DOI", authors: "Novak, Petra", year: 2019 }],
           unchecked: checked ? [] : [{ record_id: "rec1", title: "x", authors: "", year: null }],
           open: checked && !retractionDecisions.has("rec1") ? 1 : 0,

@@ -106,8 +106,9 @@ export function RetractionsGroup({ review, run }: { review: ReviewDetail; run: R
       action={
         <span className="ft-actions">
           {view.checks.length > 0 && <button className="small" onClick={saveTable}><Icon name="csv" size={13} /> {t("Tabelle speichern")}</button>}
-          {view.can_check && (busy === "all" ? <Working onStop={stop}>{t("Fragt Crossref …")}</Working> : <button className="small" disabled={!!busy} onClick={() => check("all")}>{t("Alle Einträge prüfen")}</button>)}
-          <Why when={view.can_check && view.n_included === 0}>{t("Noch keine eingeschlossenen Quellen.")}</Why>
+          {view.can_check && (busy === "all" ? <Working onStop={stop}>{t("Fragt Crossref …")}</Working> : <button className="small" disabled={!!busy || view.n_records === 0} onClick={() => check("all")}>{t("Alle Einträge prüfen")}</button>)}
+          <Why when={view.can_check && view.n_records === 0}>{t("Noch keine Einträge importiert.")}</Why>
+          <Why when={view.can_check && view.n_records > 0 && view.n_included === 0}>{t("Noch keine eingeschlossenen Quellen.")}</Why>
         {view.can_check && (busy === "included" ? <Working onStop={stop}>{t("Fragt Crossref …")}</Working> : <button className="small primary" disabled={!!busy || view.n_included === 0} onClick={() => check("included")}><Icon name="shield" size={13} /> {t("Eingeschlossene prüfen")}</button>)}
         </span>
       }

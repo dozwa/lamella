@@ -1232,6 +1232,8 @@ export interface RetractionsView {
   checks: { id: string; at: string; by: string; scope: "included" | "all"; n_checked: number; n_without_doi: number; n_unknown: number; n_notices: number }[];
   rows: RetractionNotice[];
   n_included: number;
+  /** Alle aktiven Einträge: der Umfang von „Alle Einträge prüfen“. */
+  n_records: number;
   without_doi: RetractionBrief[];
   unchecked: RetractionBrief[];
   open: number;
