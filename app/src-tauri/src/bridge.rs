@@ -33,7 +33,7 @@ pub fn run(port: u16) {
     );
     let out = data_dir.join("out");
     std::fs::create_dir_all(&out).expect("Ausgabeverzeichnis anlegen");
-    let state = crate::state(data_dir.clone()).expect("Datenverzeichnis anlegen");
+    let state = crate::state(data_dir.clone(), true).expect("Datenverzeichnis anlegen");
     let app = mock_builder()
         .manage(state)
         .invoke_handler(crate::handler())

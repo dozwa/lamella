@@ -33,6 +33,7 @@ pub const GUIDE_PAGES: &[&str] = &[
 ];
 
 /// Die Adresse hinter einem festen Ziel: `coffee`, `star`, `guide` (Startseite des Handbuchs), `guide:<Seite>`,
+/// `releases` (wo die Versionen liegen),
 /// `privacy` und `terms` (in der Sprache der App). Alles andere hat keine Adresse.
 pub fn target(which: &str, lang: &str) -> Option<String> {
     let german = lang == "de";
@@ -40,6 +41,7 @@ pub fn target(which: &str, lang: &str) -> Option<String> {
         "coffee" => COFFEE.to_string(),
         "star" => REPOSITORY.to_string(),
         "guide" => format!("{REPOSITORY}/wiki"),
+        "releases" => format!("{REPOSITORY}/releases"),
         "privacy" => format!("{REPOSITORY}/blob/main/docs/{}", if german { "DATENSCHUTZ.md" } else { "PRIVACY.md" }),
         "terms" => {
             format!("{REPOSITORY}/blob/main/docs/{}", if german { "NUTZUNGSBEDINGUNGEN.md" } else { "TERMS.md" })

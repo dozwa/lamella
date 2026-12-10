@@ -794,8 +794,11 @@ function ExchangeTab({ review, run, shared, onShared }: { review: ReviewDetail; 
     });
     if (!path) return;
     await run(async () => {
-      const n = await api.exportReturn(review.id, path);
-      return tn("Rückmeldung mit {n} eigenen Ereignis gespeichert. Schick sie an die Leitung.", "Rückmeldung mit {n} eigenen Ereignissen gespeichert. Schick sie an die Leitung.", n);
+      const files = await api.exportReturn(review.id, path);
+      const names = files.map((f) => f.name).join(", ");
+      return files.length === 1
+        ? t("Rückmeldung für {name} gespeichert. Nur {name} kann sie öffnen.", { name: names })
+        : t("Rückmeldungen gespeichert, je eine Datei für {names}. Jede öffnet nur die genannte Person.", { names });
     });
   }
 
@@ -805,7 +808,7 @@ function ExchangeTab({ review, run, shared, onShared }: { review: ReviewDetail; 
       filters: [{ name: t("Paket"), extensions: ["ortpkg"] }],
     });
     if (!path) return;
-    await run(() => api.exportPackage(review.id, member.actor_id, path), t("Paket für {name} gespeichert.", { name: member.name }));
+    await run(() => api.exportPackage(review.id, member.actor_id, path), t("Paket für {name} gespeichert. Nur {name} kann es öffnen.", { name: member.name }));
   }
 
   const others = review.members.filter((m) => !m.is_me);
@@ -823,14 +826,15 @@ function ExchangeTab({ review, run, shared, onShared }: { review: ReviewDetail; 
           <button className="exchange-card" onClick={exportReturn}>
             <Icon name="upload" size={20} />
             <strong>{t("Rückmeldung speichern")}</strong>
-            <span>{t("Deine signierten Entscheidungen")}</span>
+            <span>{t("Deine signierten Entscheidungen, verschlüsselt für die Leitung")}</span>
           </button>
         )}
       </div>
       {manage && (
         <Group
           title={t("Pakete verteilen")}
-          footer={t("In verblindeten Stufen enthält jedes Paket nur die eigenen Stimmen der Person. Was nicht in der Datei steht, kann niemand sehen.")}
+          footer={t("Jedes Paket ist für genau eine Person verschlüsselt: Wer die Datei sonst in die Hände bekommt, liest weder Titel noch Abstracts.")}
+          more={t("In verblindeten Stufen enthält jedes Paket nur die eigenen Stimmen der Person. Was nicht in der Datei steht, kann niemand sehen. Ein Passwort braucht es nicht: Die App verschlüsselt mit dem Schlüssel aus der Identitätsdatei der Person.")}
         >
           {others.length === 0 && <Row><span className="muted">{t("Füge unter „Mitglieder“ zuerst Personen hinzu.")}</span></Row>}
           {others.map((m) => (

@@ -41,6 +41,24 @@ pub const FORMAT_VERSION: u32 = 2;
 /// Die Identitätsdatei ist unverändert und bleibt für ältere Apps lesbar.
 pub const IDENTITY_VERSION: u32 = 1;
 
+/// Woran sich zeigt, ob eine ältere App-Version noch liest, was diese schreibt: der letzte Schritt des
+/// Tabellenschemas der Review-Dateien, die Version der Austauschdateien und die Zahl der Ereignistypen (ein
+/// unbekannter Typ wird beim Einlesen abgewiesen). Eine veröffentlichte Version nennt diese Zahlen in ihrem
+/// `latest.json` (`ort-verify --compatibility`), und die App warnt vor einem Update, bei dem eine davon steigt.
+pub fn compatibility() -> serde_json::Value {
+    serde_json::json!({
+        "schema_step": crate::store::SCHEMA_STEP,
+        "bundle_format": FORMAT_VERSION,
+        "event_types": catalog::CATALOG.len(),
+    })
+}
+
+/// Ob eine Version mit den Zahlen `other` etwas schreibt, das diese Version nicht mehr liest.
+pub fn writes_what_we_cannot_read(other: &serde_json::Value) -> bool {
+    let own = compatibility();
+    ["schema_step", "bundle_format", "event_types"].iter().any(|key| other[key].as_u64() > own[key].as_u64())
+}
+
 // ---------------------------------------------------------------- Identität
 
 #[derive(Serialize, Deserialize)]

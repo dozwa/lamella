@@ -1,0 +1,155 @@
+name: Release
+
+# `main` ist der Stand der veröffentlichten Version; ein Merge nach `main` macht also eine. Wird `dev` gemergt
+# (per Pull Request, mit Merge-Commit), dann
+#   1. wird aus der Dev-Version die Version (0.4.0-dev → 0.4.0), die Einträge des Changelogs wandern unter
+#      ihre Überschrift, das wird auf `main` committet und als v0.4.0 getaggt;
+#   2. wird die veröffentlichte App („Lamella“, nicht die Dev-App) für Apple Silicon und Intel gebaut und in
+#      den Entwurf eines Release gelegt;
+#   3. wird `main` zurück nach `dev` gemergt und `dev` bekommt die nächste Dev-Version (0.4.1-dev).
+# Veröffentlicht wird nichts: Den Entwurf sieht man an und veröffentlicht ihn von Hand. Ein Push nach `main`,
+# dessen Version schon getaggt ist, veröffentlicht nichts.
+# Mit den Secrets zum Signieren (docs/veroeffentlichen.md) ist die App signiert und notarisiert; ohne sie
+# entsteht dieselbe App unsigniert. Mit dem Schlüssel für Updates (öffentliche Hälfte in
+# app/src-tauri/tauri.updater.conf.json, private Hälfte im Secret TAURI_SIGNING_PRIVATE_KEY) kann sich die
+# Version selbst aktualisieren und Ziel eines Updates sein: Ihre Dateien bekommen Signaturen, und `latest.json`
+# im Entwurf nennt sie. Ohne Schlüssel nennt `latest.json` nur die Version: Apps zeigen sie, installiert wird von
+# Hand. Erst das Veröffentlichen des Entwurfs sagt es den Apps (.github/workflows/updates.yml).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# eine Version zur Zeit, und nie eine halbe
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version, Changelog und Tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      is_new: ${{ steps.release.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Version, Changelog und Tag setzen
+        id: release
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 scripts/release.py version
+      - name: Pushen und den Entwurf anlegen
+        if: steps.release.outputs.is_new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git push origin HEAD:main "$TAG"
+          gh release create "$TAG" --draft --title "Lamella ${TAG#v}" --notes-file release-notes.md
+
+  build:
+    name: App (${{ matrix.arch }})
+    needs: version
+    if: needs.version.outputs.is_new == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, arch: aarch64 }
+          - { target: x86_64-apple-darwin, arch: x64 }
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+      - name: Das Tag ist die Version in den Dateien und keine Dev-Version
+        run: python3 scripts/set-version.py --check "${{ needs.version.outputs.tag }}"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Rust-Werkzeuge
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - name: npm-Pakete
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: App bauen, signiert, wo die Secrets gesetzt sind
+        working-directory: app
+        run: ../scripts/build-release.sh ${{ matrix.target }}
+        env:
+          # Updates: die private Hälfte des Schlüssels, mit dem die Dateien signiert werden (leer, wenn nicht gesetzt)
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS: Developer-ID-Zertifikat und Notarisierung (leer, wenn nicht gesetzt: unsignierter Build)
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Das Image ebenfalls notarisieren
+        run: scripts/notarise-macos-dmg.sh target/${{ matrix.target }}/release/bundle/dmg
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Dateien in den Entwurf legen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          scripts/collect-release.sh ${{ matrix.target }} ${{ matrix.arch }} "${TAG#v}" upload
+          gh release upload "$TAG" --clobber upload/*
+
+  updates:
+    # woraus eine installierte App von dieser Version erfährt: latest.json, aus den Signaturen ihrer Dateien
+    name: latest.json
+    needs: [version, build]
+    if: needs.version.outputs.is_new == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+      - name: Rust-Werkzeuge
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: latest.json in den Entwurf legen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > notes.md
+          cargo run --quiet -p ort-verify -- --compatibility > compatibility.json
+          if [ "$(python3 scripts/latest-json.py key)" = yes ]; then
+            mkdir signatures
+            gh release download "$TAG" --dir signatures --pattern '*.sig'
+            python3 scripts/latest-json.py write --tag "$TAG" --signatures signatures --notes notes.md --compatibility compatibility.json --out latest.json
+          else
+            echo "::notice::Kein Schlüssel für Updates: latest.json nennt die Version und keine Dateien. Apps zeigen sie als neuer; installiert wird von Hand."
+            python3 scripts/latest-json.py write --tag "$TAG" --no-files --notes notes.md --compatibility compatibility.json --out latest.json
+          fi
+          gh release upload "$TAG" --clobber latest.json
+
+  dev:
+    # dev geht von der Version aus weiter, unter der nächsten Nummer; die App wartet nicht darauf
+    name: dev holt main zurück
+    needs: version
+    if: needs.version.outputs.is_new == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: dev nimmt main und bekommt die nächste Dev-Version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          python3 scripts/release.py dev
+          git push origin HEAD:dev

@@ -1,0 +1,86 @@
+name: Signierprobe
+
+# Baut die veröffentlichte App für beide Architekturen genau so wie das Release, mit den Secrets zum Signieren
+# und dem Schlüssel für Updates, macht aber kein Release, kein Tag und kein latest.json: Was entsteht, hängt
+# einige Tage am Lauf, zum Ansehen (Signatur, Notarisierung, Signaturen des Updaters). Nach jeder Änderung an
+# einem Secret laufen lassen, bevor ein Release es herausfindet.
+# Startet bei einem Push auf den Branch `signing-trial` (`git push origin dev:signing-trial`) oder von Hand,
+# sobald diese Datei auf `main` liegt.
+on:
+  push:
+    branches: [signing-trial]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: App (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, arch: aarch64 }
+          - { target: x86_64-apple-darwin, arch: x64 }
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Rust-Werkzeuge
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - name: npm-Pakete
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: App bauen, signiert wie ein Release
+        working-directory: app
+        run: ../scripts/build-release.sh ${{ matrix.target }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Das Image ebenfalls notarisieren
+        run: scripts/notarise-macos-dmg.sh target/${{ matrix.target }}/release/bundle/dmg
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Dateien sammeln, wie sie im Release hießen
+        run: scripts/collect-release.sh ${{ matrix.target }} ${{ matrix.arch }} "$(python3 scripts/set-version.py --check)" upload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signierprobe-${{ matrix.arch }}
+          retention-days: 5
+          if-no-files-found: error
+          path: upload/*
+      - name: Was macOS zur Signatur sagt
+        env:
+          SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_SIGNING_IDENTITY != '' }}
+          NOTARISED: ${{ secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          app="target/${{ matrix.target }}/release/bundle/macos/Lamella.app"
+          lipo -archs "$app/Contents/MacOS/"*
+          defaults read "$PWD/$app/Contents/Info" CFBundleIdentifier
+          if [ "$SIGNED" != true ]; then
+            echo "::warning::Ohne Zertifikat gebaut: Es gibt keine Signatur zu prüfen."
+            exit 0
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E "Authority|TeamIdentifier|Runtime|Timestamp"
+          if [ "$NOTARISED" != true ]; then
+            echo "::warning::Ohne Apple-ID gebaut: signiert, aber nicht notarisiert."
+            exit 0
+          fi
+          xcrun stapler validate "$app" || echo "::warning::Die App trägt kein angeheftetes Ticket"
+          spctl -a -vv -t exec "$app"
+          for image in target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
+            spctl -a -vv -t open --context context:primary-signature "$image"
+            xcrun stapler validate "$image"
+          done

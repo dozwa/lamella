@@ -35,7 +35,8 @@ Zusammenarbeit läuft über Dateien, die Sie selbst verschicken oder in einen ge
 
 - **Identitätsdatei:** Ihr Name und Ihr öffentlicher Schlüssel.
 - **Pakete und Rückmeldungen:** Einträge, Ereignisse und die Namen der Mitglieder. Während einer verblindeten
-  Stufe enthält ein Paket nur die Stimmen der Person, die es bekommt.
+  Stufe enthält ein Paket nur die Stimmen der Person, die es bekommt. Jede dieser Dateien ist für genau eine Person
+  verschlüsselt; lesbar bleiben wie im gemeinsamen Ordner nur Kennungen, keine Namen und keine Inhalte.
 - **Gemeinsamer Ordner:** Jede Datei dort ist für genau eine Person verschlüsselt. Lesbar bleiben die Kennung
   des Reviews und die pseudonymen Kennungen von Absender und Empfänger. Wer den Ordner betreibt (Hochschule,
   Cloud-Anbieter), sieht, dass und wann Dateien ausgetauscht werden.
@@ -59,12 +60,14 @@ jeder Anfrage Ihre Internetadresse. Der Hersteller von Lamella ist nicht beteili
 | Registrierung einlesen | wenn die Leitung eine Registrierung von OSF einliest | die Kennung der Registrierung | OSF, Center for Open Science (`api.osf.io`) |
 | Zeitstempel | wenn ein Dienst eingetragen ist: beim Registrieren, beim Schließen einer Stufe, vor einem Reproduktionspaket, beim Öffnen des Bereichs „Nachweis“ (wenn ein Stempel aussteht) und auf Knopfdruck | ein Hashwert über den Stand des Logs, sonst nichts | der Zeitstempeldienst, dessen Adresse Sie eingetragen haben |
 | Thesaurus laden | wenn Sie MeSH oder AGROVOC laden | nichts außer der Anfrage nach der Datei | U.S. National Library of Medicine (`nlmpubs.nlm.nih.gov`) oder FAO (`agrovoc.fao.org`) |
+| Suche nach Updates | bei jedem Start der veröffentlichten App, solange „Beim Start nach Updates suchen“ eingeschaltet ist, und auf Knopfdruck | nichts außer der Anfrage nach einer Datei; keine Version, keine Kennung, nichts über Ihre Reviews | GitHub (`raw.githubusercontent.com`) |
+| Update installieren | wenn Sie im Dialog „Installieren und neu starten“ wählen | nichts außer der Anfrage nach der Datei der neuen Version | GitHub (`github.com` und die Server, von denen GitHub Dateien ausliefert) |
 | Zotero | wenn Sie Volltexte aus Zotero zuordnen | Anfragen an Zotero auf Ihrem eigenen Computer (`127.0.0.1`) | niemand außerhalb Ihres Computers |
 
 Mit einer KI auf dem eigenen Computer (etwa Ollama oder LM Studio) verlässt auch dabei nichts Ihren
 Computer. Die Leitung kann KI-Vorschläge für ein Review ganz abschalten.
 
-Die Anfragen an Crossref, OSF, den Zeitstempeldienst und die Thesauri nennen als Absender nur
+Die Anfragen an Crossref, OSF, den Zeitstempeldienst, die Thesauri und die Suche nach Updates nennen als Absender nur
 „open-review-tool“, keinen Namen und keine E-Mail-Adresse.
 
 **Volltexte und KI:** Bei der Extraktion geht der Text eines Volltexts an den KI-Dienst. Prüfen Sie, ob die

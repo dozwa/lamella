@@ -247,6 +247,8 @@ pub struct Settings {
     pub package_dir: String,
     /// Adresse eines Zeitstempeldienstes nach RFC 3161 ([`crate::timestamp`]); leer heißt keine Zeitstempel.
     pub timestamp_url: String,
+    /// Beim Start nachsehen, ob es eine neuere Version der App gibt. Die Prüfung von Hand bleibt immer möglich.
+    pub update_check: bool,
 }
 
 impl Default for Settings {
@@ -266,6 +268,7 @@ impl Default for Settings {
             export_dir: String::new(),
             package_dir: String::new(),
             timestamp_url: String::new(),
+            update_check: true,
         }
     }
 }

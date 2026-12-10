@@ -1857,5 +1857,20 @@
   "Antwort des Zeitstempeldienstes nicht lesbar: {}": "Answer of the timestamping service not readable: {}",
   "Der Zeitstempeldienst meldet einen Fehler ({}).": "The timestamping service reports an error ({}).",
   "Der Zeitstempeldienst antwortet nicht: {}": "The timestamping service does not answer: {}",
-  "Dieses Ziel kennt die App nicht.": "The app does not know this target."
+  "Dieses Ziel kennt die App nicht.": "The app does not know this target.",
+  "Die Antwort auf die Frage nach Updates ließ sich nicht lesen.": "The answer to the check for updates could not be read.",
+  "GitHub antwortet auf die Frage nach Updates mit {}.": "GitHub answers the check for updates with {}.",
+  "GitHub ist für die Frage nach Updates nicht erreichbar.": "GitHub cannot be reached for the check for updates.",
+  "Die Antwort auf die Frage nach Updates ist zu lang für eine Version.": "The answer to the check for updates is too long to be a version.",
+  "Diese Version sucht nicht nach Updates.": "This version does not check for updates.",
+  "Diese Kopie der App kann sich nicht selbst aktualisieren. Die neue Version liegt auf der Releases-Seite.": "This copy of the app cannot update itself. The new version is on the releases page.",
+  "Gerade läuft noch eine KI-Anfrage, ein Abgleich oder eine Prüfung. Warte, bis sie fertig ist, und installiere dann.": "An AI request, a sync or a check is still running. Wait until it has finished, then install.",
+  "Noch ist keine neuere Version bekannt. Suche zuerst nach Updates.": "No newer version is known yet. Check for updates first.",
+  "Die Antwort nennt Dateien, die nicht zu den Releases des Projekts auf GitHub gehören. Es wurde nichts geladen.": "The answer names files that are not among the project's releases on GitHub. Nothing was downloaded.",
+  "Das Update ließ sich nicht installieren: {}": "The update could not be installed: {}",
+  "Die gefundene Version ist nicht neuer als diese.": "The version found is not newer than this one.",
+  "Das Update brach ab, bevor es installiert war.": "The update stopped before it was installed.",
+  "Das Update ist installiert. Es gilt nach dem nächsten Start der App.": "The update is installed. It takes effect the next time the app starts.",
+  "Nach Updates suchen …": "Check for updates …",
+  "Außer dir leitet niemand dieses Review. Es gibt niemanden, der eine Rückmeldung einliest.": "Nobody but you leads this review. There is nobody to read in a return."
 }

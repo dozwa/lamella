@@ -17,10 +17,10 @@ Bildschirmfotos.
 
 ## Installieren
 
-Signierte Versionen gibt es noch nicht. Bis dahin lädst du die App aus dem CI-Artefakt `lamella-macos` oder
-baust sie selbst. Die Seite
+Die App liegt auf der [Releases-Seite](https://github.com/dozwa/lamella/releases). Die Seite
 [Installieren und erster Start](https://github.com/dozwa/lamella/wiki/Installieren-und-erster-Start) erklärt
-die Freigabe unter macOS und wo die Daten liegen.
+die Freigabe unter macOS, solange die App nicht signiert ist, und wo die Daten liegen. Was sich von Version zu
+Version ändert, steht im [Changelog](CHANGELOG.md).
 
 ## Entwickeln
 
@@ -32,8 +32,12 @@ cargo test -p ort-core                       # Tests des Kerns
 cd app
 npm install
 npm run tauri dev                            # App mit Neuladen bei Änderungen
-npm run tauri build -- --bundles app         # target/release/bundle/macos/Lamella.app
+npm run tauri build -- --bundles app         # target/release/bundle/macos/Lamella Dev.app
 ```
+
+Gearbeitet wird auf dem Branch `dev`; gebaut wird dabei die Dev-App „Lamella Dev“ mit eigenem Datenordner
+und eigenem Eintrag im Schlüsselbund, damit sie die echten Reviews nie anrührt. Ein Merge nach `main` macht
+eine Version ([Entwickeln](docs/entwickeln.md), [Veröffentlichen](docs/veroeffentlichen.md)).
 
 Zum Ausprobieren ohne den Schlüsselbund, mit Beispiel-Reviews in einem eigenen Datenordner:
 
@@ -65,6 +69,7 @@ Mehr dazu steht auf der Seite [Nachweis](https://github.com/dozwa/lamella/wiki/N
 
 ## Weitere Dokumente
 
+- [Entwickeln](docs/entwickeln.md) und [Veröffentlichen](docs/veroeffentlichen.md): Branches, Versionen, Signieren, Updates
 - [Wie Lamella geprüft ist](docs/pruefung.md): was die Tests abdecken und was nicht
 - [Abweichungen und offene Entscheidungen](docs/abweichungen.md): was anders gebaut wurde als geplant
 - [Umsetzungsplan](docs/umsetzungsplan.md) und [Anforderungsanalyse](docs/anforderungsanalyse.md)

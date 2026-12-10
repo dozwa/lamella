@@ -41,6 +41,11 @@ fn main() -> ExitCode {
     let system = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG")).unwrap_or_default();
     i18n::set_default(if system.starts_with("de") { "de" } else { "en" });
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Für den Release-Workflow: die Zahlen, an denen sich zeigt, ob ältere Versionen noch lesen, was diese schreibt.
+    if args == ["--compatibility"] {
+        println!("{}", ort_core::exchange::compatibility());
+        return ExitCode::SUCCESS;
+    }
     let Some(args) = parse(&args) else {
         eprint!("{}", publication::usage());
         return ExitCode::from(2);

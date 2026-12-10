@@ -759,7 +759,8 @@ Stand 09.12.2026 umgesetzt. Die beiden offenen Fragen des Issues sind so entschi
   Registrierung), lässt sich mit `--member-key` prüfen, als Fingerabdruck oder Identitätsdatei. Der
   Fingerabdruck steht in der App unter „Mitglieder“, im README und in `metadata.json` des Pakets.
 - Die CI baut das Werkzeug für macOS, Linux und Windows.
-- Offen: ein Veröffentlichen der Binärdateien als Release (hängt an #6, Signieren und Notarisieren) und ein
+- Offen: ein Veröffentlichen der Binärdateien als Release (Signieren und Notarisieren für macOS seit
+  10.12.2026 eingerichtet, #6) und ein
   unabhängiger Zeitstempel für den Stand (#9).
 
 ## Einrichtungsassistent (nach Meilenstein 9, #15)

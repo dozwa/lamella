@@ -6,6 +6,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
+import { UpdateHint, UpdateWatch } from "./Update";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t } from "./i18n";
 import { RestoreForm } from "./IdentityBackup";
@@ -225,6 +226,7 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
         <button className="nav-item" onClick={onImport}>
           <Icon name="download" /> {t("Paket einlesen")}
         </button>
+        <UpdateHint />
         <FeedbackButton />
         <NavLink className="me" to="/settings" title={t("Einstellungen")}>
           <Avatar name={me.name} size={26} />
@@ -234,9 +236,24 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
           </span>
           <Icon name="gear" size={15} />
         </NavLink>
+        <AppVersion />
       </div>
     </aside>
   );
+}
+
+/** Version unten in der Seitenleiste, damit immer zu sehen ist, mit welchem Stand man arbeitet. */
+function AppVersion() {
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    api.appVersion().then(setVersion).catch(() => {});
+  }, []);
+  if (!version) return null;
+  // `npm run tauri dev` läuft über den Vite-Entwicklungsserver; ein Build nie.
+  const text = import.meta.env.DEV
+    ? t("Lamella {version} · Entwicklungsstand", { version })
+    : t("Lamella {version}", { version });
+  return <p className="app-version">{text}</p>;
 }
 
 /** Auswahl der Beispiel-Reviews, die die App für die eigene Person anlegt. */
@@ -450,6 +467,7 @@ function Shell({ me }: { me: Person }) {
         <div className="content">
           <div className="content-drag" data-tauri-drag-region />
           <div className="toast-layer"><div id="toasts" /></div>
+          <UpdateWatch atHome={location.pathname === "/"} />
           <main>
             {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
             {notice.text && notice.at === here && <Banner kind="notice" onClose={() => setNotice("")}>{notice.text}</Banner>}

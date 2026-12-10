@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { api, errorText, LinkTarget } from "./api";
 import { t } from "./i18n";
 import { Banner, Group, Modal, Row } from "./ui";
+import { UpdateRow } from "./Update";
 
 /** Ereignis, mit dem ein anderer Teil der Oberfläche den Dialog „Fehler melden“ öffnet. */
 export const OPEN_FEEDBACK = "lamella-feedback";
@@ -74,7 +75,7 @@ export function AboutGroup() {
   return (
     <Group
       title={t("Über Lamella")}
-      footer={t("Alle Knöpfe öffnen eine Seite im Browser. Die App selbst sendet dabei nichts.")}
+      footer={t("Handbuch, Rechtstexte und Unterstützen öffnen eine Seite im Browser. Die App selbst sendet dabei nichts.")}
       more={t("Lamella ist freie Software unter der MIT-Lizenz und wird neben der Forschung entwickelt. Fehler und Wünsche gehen über „Fehler melden“ in der Seitenleiste an die Entwicklung.")}
     >
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
@@ -87,6 +88,7 @@ export function AboutGroup() {
         <button onClick={() => open("guide")}>{t("Handbuch")}</button>
         </span>
       </Row>
+      <UpdateRow />
       <Row>
         <label>
           {t("Datenschutz und Bedingungen")}

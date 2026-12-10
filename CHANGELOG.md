@@ -1,0 +1,64 @@
+# Changelog
+
+Was sich geändert hat, für alle, die mit Lamella arbeiten. Zwei Dinge stehen hier getrennt:
+
+- **Auf `dev`, in keiner Version** ist, was der Branch `dev` über die letzte Version hinaus enthält. Das hat
+  niemand, der die App nicht selbst baut.
+- **Versionen** sind die Apps auf der [Releases-Seite](https://github.com/dozwa/lamella/releases). Eine
+  Änderung ist erst in einer Version, wenn sie unter deren Überschrift steht. Der Branch `main` ist der Stand
+  der letzten.
+
+Wird `dev` nach `main` gemergt, entsteht eine Version, und alles aus dem ersten Abschnitt wandert unter eine
+neue Überschrift mit Nummer und Datum; das erledigt der Release-Workflow (siehe `docs/entwickeln.md`). Der
+Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind Issues auf GitHub.
+
+## Auf `dev`, in keiner Version
+
+### Neu
+
+- **Die App heißt Lamella** und trägt ein neues Logo. Bis Dezember 2026 hieß sie „Open Review Tool“. Deine
+  Reviews, deine Identität und der Eintrag im Schlüsselbund bleiben, wo sie sind.
+- **Updates aus der App heraus** (#18): Lamella sieht beim Start nach, ob es eine neuere Version gibt, zeigt,
+  was sich geändert hat, und installiert sie auf Wunsch. Die Prüfung ist ein Abruf einer Datei bei GitHub und
+  lässt sich unter Einstellungen → „Über Lamella“ abschalten. Der Dialog warnt, wenn eine Version etwas
+  speichert oder austauscht, das ältere Versionen nicht mehr lesen.
+- **Signierte und notarisierte App für Apple Silicon und Intel** (#6): macOS öffnet sie ohne Umweg über die Systemeinstellungen.
+- **Einrichtungsassistent** (#15): führt nach dem Anlegen Schritt für Schritt durch Ablauf, Regeln, Team,
+  Kriterien, Teilmengen, Suche und Formulare.
+- **Weitere Review-Typen:** Systematic Review mit PRISMA 2020, Umbrella Review und qualitative
+  Evidenzsynthese nach JBI, mit Überschneidungsmatrix (CCA) und Befunden.
+- **Bewertung des Verzerrungsrisikos** mit Ampel-Grafik und Zusammenfassung je Domäne; wiederholbare
+  Abschnitte in Formularen; Formularwerte mit ihrer Stelle im Volltext verbunden.
+- **Begriffsverzeichnis** (#14): Thesaurus und Glossar je Review, Begriffe hervorgehoben in Titel, Abstract
+  und Volltext, übernommen aus MeSH, AGROVOC, GEMET oder einer SKOS-Datei.
+- **Gemeinsamer Ordner** (#7): Pakete und Rückmeldungen über einen Sync-Ordner austauschen, jede Datei nur
+  für eine Person lesbar.
+- **Pakete und Rückmeldungen sind verschlüsselt:** Jede Datei, die du speicherst und weitergibst, öffnet
+  nur die Person, für die sie bestimmt ist. Wer sie sonst in die Hände bekommt, liest weder Titel noch
+  Abstracts. Ein Passwort braucht es dafür nicht. Leiten mehrere Personen ein Review, entsteht je Person
+  eine Rückmeldung. Version 0.3.0 liest solche Dateien nicht: Im Team aktualisieren alle zusammen.
+- **Identität sichern** und auf einem anderen Rechner wiederherstellen, mit Passwort verschlüsselt.
+- **Rückzüge und Korrekturen** (#8): eingeschlossene Quellen mit Crossref abgleichen.
+- **Zeitstempel** (#9): den Stand des Logs bei einem Dienst nach RFC 3161 verankern.
+- **Reproduktionspaket** (#11) für OSF, Zenodo oder ein Repositorium; das Prüfwerkzeug `ort-verify` prüft
+  auch Review-Dateien und die Schlüssel der Mitglieder (#3).
+- **Auswertungen im Bericht:** wie gut KI-Vorschläge zu den Entscheidungen der Menschen passten (#2), und
+  was andere Auswahlregeln ergeben hätten (#10). Ein Gate kann Kappa oder Alpha statt Prozent verlangen (#4).
+- **Über Lamella** in den Einstellungen: Version, Handbuch, Datenschutzerklärung, Nutzungsbedingungen,
+  Unterstützen (#19, #21). Das [Handbuch](https://github.com/dozwa/lamella/wiki) steht im Wiki (#20).
+- **Die Version steht unten in der Seitenleiste**, damit immer zu sehen ist, mit welchem Stand du arbeitest.
+
+### Geändert
+
+- **Die Oberfläche** folgt durchgehend festen Regeln: Gesperrte Knöpfe sagen, warum; was geklappt hat, wird
+  bestätigt; lange Vorgänge lassen sich anhalten.
+- **Die Version von der Releases-Seite ist jetzt die App für die Arbeit.** Der Build aus der CI ist die
+  Dev-App „Lamella Dev“ mit eigenem Datenordner und eigenem Eintrag im Schlüsselbund (#17).
+
+## Versionen
+
+### 0.3.0 (2026-12-07)
+
+Die erste veröffentlichte Version, noch unter dem Namen „Open Review Tool“: der ganze Ablauf eines Scoping
+Reviews nach JBI von der Suche über Screening, Volltexte und Charting bis zum Bericht, dazu die Vorlagen
+„Rapid Review“ und „State-of-the-Art-Review“, Austausch über signierte Pakete, Deutsch und Englisch.
