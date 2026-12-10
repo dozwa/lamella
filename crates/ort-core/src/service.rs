@@ -1498,7 +1498,11 @@ impl Review {
                 let search_id = p.get("search_id").and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
                 ImportEvent {
                     batch_id: Uuid::parse_str(&text("batch_id")).ok(),
-                    source: text("source"),
+                    // Ohne genannte Quelle steht der Dateiname im Bericht, nicht „ohne Angabe“.
+                    source: match text("source") {
+                        s if s.trim().is_empty() => text("filename"),
+                        s => s,
+                    },
                     origin: text("origin"),
                     search: search_id.zip(number("search_version")),
                     n_records: number("n_records").unwrap_or(0),

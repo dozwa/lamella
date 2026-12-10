@@ -63,6 +63,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   mehr, die Stichprobe sei „vor der Auswahl“ bewertet worden (#25).
 - **Checkliste: „liegt vor“ erst, wenn alle Quellen extrahiert sind.** Ist erst ein Teil der eingeschlossenen
   Quellen extrahiert und abgeglichen, bleiben die Punkte zur Tabelle offen und nennen, wie viele es schon sind (#25).
+- **Methodentext: verschiedene Hauptgründe und Importe ohne Quelle.** Er nennt, bei wie vielen Ausschlüssen die
+  Stimmen verschiedene Hauptgründe nannten und deshalb die Reihenfolge der Kriterien entschied. Ein Import ohne
+  Quellenangabe heißt in Diagramm und Text nach seiner Datei statt „ohne Angabe“, und ohne festgehaltene Suche
+  verweist der Text nicht mehr auf einen Suchanhang (#25).
 
 ## Versionen
 

@@ -1342,6 +1342,15 @@ fn fulltext_exclusion_needs_exactly_one_primary_reason() {
     t.owner.record_consensus(&stage.id, first, "exclude", "", Some("E2"), &[], "").unwrap();
     assert_eq!(last_payload(&t.owner, "ConsensusRecorded")["primary_reason"], "E2");
     assert_eq!(t.owner.final_decisions(&stage.id).unwrap()[first].decision.as_deref(), Some("exclude"));
+
+    // Zwei Ausschlüsse mit verschiedenen Hauptgründen und ohne Klärung: der Methodentext nennt die Zahl.
+    t.r1.cast_vote(&stage.id, second, "exclude", Some("E1"), &[], "").unwrap();
+    t.r2.cast_vote(&stage.id, second, "exclude", Some("E2"), &[], "").unwrap();
+    for reviewer in [&t.r1, &t.r2] {
+        send_return(reviewer, &t.owner);
+    }
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("Das betraf 1 Ausschluss."), "{methods}");
 }
 
 #[test]
@@ -4675,4 +4684,16 @@ fn ai_prior_scores_are_logged_once_and_order_the_list_for_everyone() {
     }
     t.owner.set_ai_policy(false).unwrap();
     assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Conflict(_))));
+}
+
+#[test]
+fn an_import_without_source_is_named_by_its_file() {
+    let t = Team::new();
+    t.owner.import_file("weitere.ris", common::RIS, " ").unwrap();
+    let names: Vec<String> = t.owner.import_summary().unwrap().sources.iter().map(|s| s.source.clone()).collect();
+    assert_eq!(names, ["Test", "weitere.ris"]);
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("(Test, weitere.ris)"), "{methods}");
+    assert!(methods.contains("Die Suche ist in der App nicht festgehalten"), "{methods}");
+    assert!(!methods.contains("Suchanhang"), "{methods}");
 }

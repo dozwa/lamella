@@ -707,6 +707,21 @@ impl StageState {
 
     /// Hauptgrund eines Ausschlusses: der Grund der Klärung, sonst der gemeinsame Grund der Stimmen.
     /// Nennen die Stimmen verschiedene Gründe, gilt der, der in `order` (Reihenfolge der Kriterien) zuerst steht.
+    /// Nannten die ausschließenden Stimmen ohne Klärung verschiedene Hauptgründe? Dann entscheidet in
+    /// `exclusion_reason` die Reihenfolge der Kriterien, und der Methodentext nennt die Zahl.
+    pub fn reasons_differ(&self, record: &str) -> bool {
+        if self.consensus.contains_key(record) {
+            return false;
+        }
+        let named: BTreeSet<&str> = self
+            .votes
+            .range((record.to_string(), Uuid::nil())..=(record.to_string(), Uuid::max()))
+            .filter(|(_, vote)| vote.decision == "exclude")
+            .filter_map(|(_, vote)| vote.primary_reason.as_deref())
+            .collect();
+        named.len() > 1
+    }
+
     pub fn exclusion_reason(&self, record: &str, order: &[String]) -> String {
         if let Some(consensus) = self.consensus.get(record) {
             return consensus.primary_reason.clone().unwrap_or_default();

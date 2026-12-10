@@ -1276,12 +1276,19 @@ impl Review {
             ));
         }
         out.push_str(&tr!(
-            "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. Suchstrings, Datum und Grenzen je Quelle stehen im Suchanhang.\n",
+            "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ",
             flow.exact_duplicates,
             flow.resolved_duplicates,
             count(flow.unique, &flow.record_term, records)
         ));
-        for search in self.searches()? {
+        let searches = self.searches()?;
+        out.push_str(&match searches.is_empty() {
+            false => tr!("Suchstrings, Datum und Grenzen je Quelle stehen im Suchanhang.\n"),
+            true => tr!(
+                "Die Suche ist in der App nicht festgehalten; die Quellen sind die Namen der importierten Dateien.\n"
+            ),
+        });
+        for search in searches {
             let (Some(first), Some(last)) = (search.versions.first(), search.versions.last()) else { continue };
             if search.versions.len() > 1 {
                 out.push_str(&tr!(
@@ -1554,6 +1561,21 @@ impl Review {
             out.push_str(&tr!(
                 "Jeder Ausschluss trägt genau einen Hauptgrund aus den Ausschlusskriterien. Nannten die Stimmen verschiedene Gründe und gab es keine Klärung, zählt der Grund, der in den Kriterien zuerst steht. "
             ));
+            let differ: usize = stages
+                .iter()
+                .filter(|s| !s.blind_active())
+                .map(|s| {
+                    s.final_decisions()
+                        .iter()
+                        .filter(|(id, d)| d.decision.as_deref() == Some("exclude") && s.reasons_differ(id))
+                        .count()
+                })
+                .sum();
+            out.push_str(&match differ {
+                0 => String::new(),
+                1 => tr!("Das betraf 1 Ausschluss. "),
+                n => tr!("Das betraf {} Ausschlüsse. ", n),
+            });
         }
         if let Some(roles) = config.roles.as_ref().filter(|_| config.decision_rule == "single_verified") {
             out.push_str(&tr!(
