@@ -1856,5 +1856,6 @@
   "In den Einstellungen ist kein Zeitstempeldienst eingetragen.": "No timestamping service is entered in the settings.",
   "Antwort des Zeitstempeldienstes nicht lesbar: {}": "Answer of the timestamping service not readable: {}",
   "Der Zeitstempeldienst meldet einen Fehler ({}).": "The timestamping service reports an error ({}).",
-  "Der Zeitstempeldienst antwortet nicht: {}": "The timestamping service does not answer: {}"
+  "Der Zeitstempeldienst antwortet nicht: {}": "The timestamping service does not answer: {}",
+  "Dieses Ziel kennt die App nicht.": "The app does not know this target."
 }

@@ -1832,6 +1832,9 @@ export interface Demo {
   description: string;
 }
 
+/** Feste Ziele von `link_open`: Handbuch (auch eine Seite daraus), Rechtstexte, Unterstützen. */
+export type LinkTarget = "guide" | `guide:${string}` | "privacy" | "terms" | "coffee" | "star";
+
 export const api = {
   identity: () => call<Person | null>("identity_get"),
   createIdentity: (name: string) => call<Person>("identity_create", { name }),
@@ -2101,6 +2104,12 @@ export const api = {
   /** Liest Neues aus dem gemeinsamen Ordner ein und legt den eigenen Stand dort ab. */
   sharedSync: (reviewId: string) => call<SyncReport>("shared_sync", { reviewId }),
   openUrl: (url: string) => call<void>("open_url", { url }),
+  /** Öffnet ein festes Ziel im Browser; die Adressen stehen in Rust. */
+  openLink: (which: LinkTarget) => call<void>("link_open", { which }),
+  appVersion: () => call<string>("app_version"),
+  /** Zählt diesen Start und sagt, ob die App um Unterstützung bitten darf. Einmal je Start. */
+  supportDue: () => call<boolean>("support_due"),
+  supportAnswered: (answer: "coffee" | "feedback" | "star" | "later") => call<void>("support_answered", { answer }),
   /** Öffnet die Rückmeldung als Entwurf im Mailprogramm oder als Issue-Formular im Browser; gesendet wird dort. */
   openFeedback: (channel: "email" | "github", kind: "bug" | "feature", title: string, body: string) =>
     call<void>("feedback_open", { channel, kind, title, body }),

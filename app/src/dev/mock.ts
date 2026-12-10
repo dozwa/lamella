@@ -792,6 +792,15 @@ export function installMock() {
         found.item = { ...found.item, color: String(a.color), note: String(a.note).trim() };
         return found.item;
       }
+      case "link_open":
+        console.info("Link", a.which);
+        return wait(null, 100);
+      case "app_version":
+        return "0.3.0";
+      case "support_due":
+        return new URLSearchParams(window.location.search).has("support");
+      case "support_answered":
+        return null;
       case "feedback_open":
         console.info("Rückmeldung", a);
         return wait(null, 300);

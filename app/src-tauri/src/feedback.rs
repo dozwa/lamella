@@ -12,6 +12,74 @@ const MAIL: &str = "dorian.zwanzig@gmail.com";
 /// Formular für ein neues Issue im Repository.
 const ISSUES: &str = "https://github.com/dozwa/lamella/issues/new";
 
+/// Das Repository: Hier liegt der Quelltext, und hier lässt sich ein Stern vergeben.
+const REPOSITORY: &str = "https://github.com/dozwa/lamella";
+/// Wo man der Entwicklung einen Kaffee spendieren kann.
+const COFFEE: &str = "https://buymeacoffee.com/dzwanzig";
+/// Seiten des Handbuchs im Wiki, mit den Namen, die sie dort tragen. Die Oberfläche nennt eine Seite, nie eine Adresse.
+pub const GUIDE_PAGES: &[&str] = &[
+    "Installieren-und-erster-Start",
+    "Ein-Review-einrichten",
+    "Suche-Import-und-Dubletten",
+    "Screening",
+    "Volltexte",
+    "Extraktion-und-Bewertung",
+    "Im-Team-arbeiten",
+    "KI-einrichten-und-nutzen",
+    "Bericht-Registrierung-und-Reproduktionspaket",
+    "Nachweis",
+    "Datenschutz",
+    "Fragen-und-Fehler",
+];
+
+/// Die Adresse hinter einem festen Ziel: `coffee`, `star`, `guide` (Startseite des Handbuchs), `guide:<Seite>`,
+/// `privacy` und `terms` (in der Sprache der App). Alles andere hat keine Adresse.
+pub fn target(which: &str, lang: &str) -> Option<String> {
+    let german = lang == "de";
+    Some(match which {
+        "coffee" => COFFEE.to_string(),
+        "star" => REPOSITORY.to_string(),
+        "guide" => format!("{REPOSITORY}/wiki"),
+        "privacy" => format!("{REPOSITORY}/blob/main/docs/{}", if german { "DATENSCHUTZ.md" } else { "PRIVACY.md" }),
+        "terms" => {
+            format!("{REPOSITORY}/blob/main/docs/{}", if german { "NUTZUNGSBEDINGUNGEN.md" } else { "TERMS.md" })
+        }
+        _ => {
+            let page = which.strip_prefix("guide:")?;
+            return GUIDE_PAGES.contains(&page).then(|| format!("{REPOSITORY}/wiki/{page}"));
+        }
+    })
+}
+
+/// Nach so vielen Starts fragt die App das erste Mal und nach „Später“ wieder.
+const ASK_EVERY: u64 = 10;
+/// So lange ist Ruhe, wenn die Person etwas gewählt hat.
+const QUIET_AFTER_ANSWER: u64 = 40;
+const SUPPORT_FILE: &str = "support.json";
+
+/// Zählt einen Start der App und sagt, ob sie jetzt um Unterstützung bitten darf (Kaffee, Rückmeldung, Stern).
+/// Der Zähler liegt in `support.json` im Datenordner, nur auf diesem Rechner; gesendet wird nichts.
+/// Lässt sich die Datei nicht lesen oder schreiben, wird nie gefragt.
+pub fn support_start(data_dir: &std::path::Path) -> bool {
+    let path = data_dir.join(SUPPORT_FILE);
+    let known: serde_json::Value =
+        std::fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    let starts = known["starts"].as_u64().unwrap_or(0) + 1;
+    let next = known["next"].as_u64().unwrap_or(ASK_EVERY);
+    let written = std::fs::write(&path, serde_json::json!({ "starts": starts, "next": next }).to_string()).is_ok();
+    written && starts >= next
+}
+
+/// Die Person hat auf die Bitte geantwortet (`later` oder etwas gewählt): Bis zum nächsten Mal ist Ruhe.
+pub fn support_answered(data_dir: &std::path::Path, answer: &str) {
+    let path = data_dir.join(SUPPORT_FILE);
+    let known: serde_json::Value =
+        std::fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    let starts = known["starts"].as_u64().unwrap_or(0);
+    let quiet = if answer == "later" { ASK_EVERY } else { QUIET_AFTER_ANSWER };
+    let _ = std::fs::write(&path, serde_json::json!({ "starts": starts, "next": starts + quiet }).to_string());
+}
+
 const MAX_TITLE: usize = 200;
 /// Der Text reist im Link; GitHub nimmt Links bis etwa 8.000 Zeichen an.
 const MAX_BODY: usize = 4000;
@@ -80,6 +148,36 @@ pub fn system() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_fixed_targets_have_an_address() {
+        assert_eq!(target("coffee", "de").unwrap(), "https://buymeacoffee.com/dzwanzig");
+        assert!(target("privacy", "de").unwrap().ends_with("/docs/DATENSCHUTZ.md"));
+        assert!(target("privacy", "en").unwrap().ends_with("/docs/PRIVACY.md"));
+        assert!(target("terms", "en").unwrap().ends_with("/docs/TERMS.md"));
+        assert_eq!(target("guide:Screening", "de").unwrap(), "https://github.com/dozwa/lamella/wiki/Screening");
+        assert!(target("guide:../../evil", "de").is_none());
+        assert!(target("https://example.org", "de").is_none());
+    }
+
+    #[test]
+    fn support_is_asked_every_tenth_start_and_then_quiet() {
+        let dir = std::env::temp_dir().join(format!("lamella-support-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_file(dir.join(SUPPORT_FILE));
+        let asked: Vec<bool> = (0..10).map(|_| support_start(&dir)).collect();
+        assert_eq!(asked.iter().filter(|due| **due).count(), 1);
+        assert!(asked[9]);
+        // Ohne Antwort fragt der nächste Start wieder, nach „Später“ erst zehn Starts danach.
+        assert!(support_start(&dir));
+        support_answered(&dir, "later");
+        assert!((0..9).all(|_| !support_start(&dir)));
+        assert!(support_start(&dir));
+        support_answered(&dir, "coffee");
+        assert!((0..39).all(|_| !support_start(&dir)));
+        assert!(support_start(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn mail_link_carries_subject_and_text() {

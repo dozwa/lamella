@@ -3,11 +3,12 @@
 // (`feedback_open`), der einen Entwurf im Mailprogramm oder das ausgefüllte Issue-Formular auf GitHub öffnet.
 // Die App sendet nichts selbst; abgeschickt wird dort.
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { api, errorText } from "./api";
 import { t } from "./i18n";
+import { OPEN_FEEDBACK } from "./Support";
 import { Banner, Icon, Modal, Segmented, Why } from "./ui";
 
 type Kind = "bug" | "feature";
@@ -48,6 +49,13 @@ export function FeedbackButton() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+
+  // Die Bitte um Unterstützung auf der Übersicht öffnet diesen Dialog über ein Ereignis.
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_FEEDBACK, onOpen);
+    return () => window.removeEventListener(OPEN_FEEDBACK, onOpen);
+  }, []);
 
   const page = pageOf(location.pathname, location.search);
   const questions = QUESTIONS[draft.kind];

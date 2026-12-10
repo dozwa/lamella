@@ -14,6 +14,7 @@ import {
 } from "./settings";
 import { allowed, SHORTCUT_ACTIONS, ShortcutAction, shortcutLabel, shortcutOf } from "./shortcuts";
 import { useRefreshSidebar } from "./shared";
+import { AboutGroup } from "./Support";
 import { Avatar, Banner, Group, Icon, PageHeader, Pill, Row, Segmented, Working, Why } from "./ui";
 
 const ACCENT_LABEL: Record<(typeof ACCENTS)[number], string> = {
@@ -483,6 +484,8 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
       >
         <TextSetting label={t("Adresse des Dienstes")} hint={t("Vollständig mit http:// oder https://. Leer: keine Zeitstempel.")} value={settings.timestamp_url} placeholder="https://…" mono onSave={(timestamp_url) => change({ timestamp_url })} />
       </Group>
+
+      <AboutGroup />
     </>
   );
 }

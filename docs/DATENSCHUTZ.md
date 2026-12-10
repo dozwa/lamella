@@ -1,0 +1,103 @@
+# Datenschutzerklärung von Lamella
+
+Entwurf vom 10.12.2026, noch nicht rechtlich geprüft.
+
+## Verantwortlich
+
+Dorian Zwanzig\
+c/o Hochschule für nachhaltige Entwicklung Eberswalde (HNEE)\
+Schicklerstraße 5, 16225 Eberswalde, Deutschland
+
+Kontakt für Fragen und Auskunft: dorianzwanzig@gmail.com
+
+## Kurz gesagt
+
+Lamella hat keinen Server und kein Konto. Reviews, Entscheidungen, Volltexte und Ihr Schlüssel liegen auf
+Ihrem Computer. Der Hersteller erhält von der App keine Daten: keine Nutzungszahlen, keine Fehlerberichte,
+kein Lebenszeichen. Die App fragt von sich aus bei keinem Dienst an. Jeder Abruf unten geschieht erst, wenn
+Sie die Funktion selbst auslösen oder dafür einen Dienst eingerichtet haben.
+
+## Was auf Ihrem Computer liegt
+
+- **Reviews:** je Review eine Datei im Datenordner der App. Sie enthält die bibliografischen Einträge, alle
+  Entscheidungen als signierte Ereignisse und die Namen der Mitglieder.
+- **Ihr Schlüssel:** im Schlüsselbund von macOS, unter „open-review-tool“. Mit ihm signiert die App Ihre
+  Entscheidungen. Der API-Schlüssel einer KI liegt ebenfalls dort.
+- **Einstellungen** und, falls Sie sie laden, die Verzeichnisse der Thesauri.
+- **Volltexte** bleiben, wo Sie sie abgelegt haben: in Ihrem Ordner oder in Zotero. Die App liest sie und
+  ändert sie nicht.
+
+Die App ist keine Datensicherung. Wer Ihren Computer oder Ihre Sicherung hat, hat diese Dateien.
+
+## Was Sie selbst weitergeben
+
+Zusammenarbeit läuft über Dateien, die Sie selbst verschicken oder in einen gemeinsamen Ordner legen.
+
+- **Identitätsdatei:** Ihr Name und Ihr öffentlicher Schlüssel.
+- **Pakete und Rückmeldungen:** Einträge, Ereignisse und die Namen der Mitglieder. Während einer verblindeten
+  Stufe enthält ein Paket nur die Stimmen der Person, die es bekommt.
+- **Gemeinsamer Ordner:** Jede Datei dort ist für genau eine Person verschlüsselt. Lesbar bleiben die Kennung
+  des Reviews und die pseudonymen Kennungen von Absender und Empfänger. Wer den Ordner betreibt (Hochschule,
+  Cloud-Anbieter), sieht, dass und wann Dateien ausgetauscht werden.
+- **Reproduktionspaket:** für die Veröffentlichung gedacht. Es enthält alle Ereignisse mit pseudonymen
+  Kennungen, aber keine Namen und keine Abstracts. Wer weiß, wer im Team war, kann Kennungen unter Umständen
+  Personen zuordnen: Die Entscheidungen einer Person sind dann nachlesbar. Klären Sie das im Team, bevor Sie
+  ein Paket veröffentlichen.
+
+Für das, was Ihr Team austauscht und veröffentlicht, sind Sie und Ihr Team selbst verantwortlich.
+
+## Abrufe bei anderen Diensten
+
+Jeder dieser Abrufe geht direkt von Ihrem Computer an den genannten Dienst. Der Dienst sieht dabei wie bei
+jeder Anfrage Ihre Internetadresse. Der Hersteller von Lamella ist nicht beteiligt und erfährt nichts davon.
+
+| Funktion | Wann | Was gesendet wird | An wen |
+|---|---|---|---|
+| KI-Vorschlag im Screening | wenn Sie einen Vorschlag anfordern | Titel und Fragestellung des Reviews, Kriterien, Begriffe aus dem Begriffsverzeichnis, Titel und Abstract des Eintrags, auf Wunsch weitere Publikationsangaben; Ihr API-Schlüssel | der Dienst, dessen Adresse Sie eingetragen haben |
+| KI-Vorschlag zur Extraktion | wenn Sie einen Vorschlag anfordern | wie oben, dazu die Felder des Formulars und der Text des Volltexts | derselbe Dienst |
+| Prüfung auf Rückzüge und Korrekturen | wenn die Leitung die Prüfung startet | die DOIs der geprüften Einträge | Crossref (`api.crossref.org`) |
+| Registrierung einlesen | wenn die Leitung eine Registrierung von OSF einliest | die Kennung der Registrierung | OSF, Center for Open Science (`api.osf.io`) |
+| Zeitstempel | wenn ein Dienst eingetragen ist: beim Registrieren, beim Schließen einer Stufe, vor einem Reproduktionspaket, beim Öffnen des Bereichs „Nachweis“ (wenn ein Stempel aussteht) und auf Knopfdruck | ein Hashwert über den Stand des Logs, sonst nichts | der Zeitstempeldienst, dessen Adresse Sie eingetragen haben |
+| Thesaurus laden | wenn Sie MeSH oder AGROVOC laden | nichts außer der Anfrage nach der Datei | U.S. National Library of Medicine (`nlmpubs.nlm.nih.gov`) oder FAO (`agrovoc.fao.org`) |
+| Zotero | wenn Sie Volltexte aus Zotero zuordnen | Anfragen an Zotero auf Ihrem eigenen Computer (`127.0.0.1`) | niemand außerhalb Ihres Computers |
+
+Mit einer KI auf dem eigenen Computer (etwa Ollama oder LM Studio) verlässt auch dabei nichts Ihren
+Computer. Die Leitung kann KI-Vorschläge für ein Review ganz abschalten.
+
+Die Anfragen an Crossref, OSF, den Zeitstempeldienst und die Thesauri nennen als Absender nur
+„open-review-tool“, keinen Namen und keine E-Mail-Adresse.
+
+**Volltexte und KI:** Bei der Extraktion geht der Text eines Volltexts an den KI-Dienst. Prüfen Sie, ob die
+Lizenz des Volltexts und die Vereinbarung mit Ihrem Anbieter das zulassen.
+
+## Seiten, die die App im Browser öffnet
+
+„Fehler melden“, „Handbuch“, „Datenschutzerklärung“, „Nutzungsbedingungen“, „Stern auf GitHub“ und „Einen
+Kaffee spendieren“ öffnen eine Seite in Ihrem Browser oder einen Entwurf in Ihrem Mailprogramm. Die App
+sendet dabei nichts. Was Sie dort abschicken, geht an GitHub (GitHub, Inc., USA), an Buy Me a Coffee
+(USA) oder als E-Mail an den Hersteller, nach den Bedingungen dieser Dienste.
+
+Eine Fehlermeldung enthält, was Sie in den Dialog schreiben, die Version der App und von macOS und die Seite
+der App, auf der Sie waren, ohne Kennungen von Reviews. Sie sehen den ganzen Text, bevor Sie ihn abschicken.
+Ein Issue auf GitHub ist öffentlich.
+
+Bei jedem zehnten Start fragt die App auf der Übersicht, ob Sie die Entwicklung unterstützen möchten. Den
+Zähler dafür führt sie in einer Datei auf Ihrem Computer; gesendet wird er nicht.
+
+## Rechtsgrundlage
+
+Der Hersteller erhält und speichert durch die App keine personenbezogenen Daten. Schreiben Sie ihm eine
+E-Mail oder ein Issue, verarbeitet er Ihre Angaben, um zu antworten und den Fehler zu beheben (Art. 6 Abs. 1
+lit. f DSGVO); E-Mails werden gelöscht, wenn das Anliegen erledigt ist. Für die Abrufe bei anderen Diensten
+gelten deren Datenschutzerklärungen und, wo es eine gibt, Ihre Vereinbarung mit dem Dienst.
+
+## Ihre Rechte
+
+Soweit der Hersteller Daten von Ihnen hat (eine E-Mail, ein Issue), haben Sie das Recht auf Auskunft,
+Berichtigung, Löschung, Einschränkung, Widerspruch und auf Beschwerde bei einer
+Datenschutzaufsichtsbehörde.
+
+## Änderungen
+
+Eine neuere Version der App kann eine neuere Erklärung mitbringen, etwa wenn eine Prüfung auf Updates
+dazukommt. Die gültige Fassung liegt im Repository unter `docs/DATENSCHUTZ.md`.

@@ -1426,3 +1426,6 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .done-file { font-weight: 650; font-size: var(--size-lead); overflow-wrap: anywhere; }
 .vocab-job .working { flex: 1 1 100%; }
 .done-file + .muted { margin-top: 8px; }
+
+/* Bitte um Unterstützung: die beiden kleineren Wege stehen im Text, der Kaffee in der Fußzeile. */
+.support-other { display: flex; gap: 8px; flex-wrap: wrap; }

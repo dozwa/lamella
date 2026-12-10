@@ -5,6 +5,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 
 import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
 import { FeedbackButton } from "./Feedback";
+import { SupportPrompt } from "./Support";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t } from "./i18n";
 import { RestoreForm } from "./IdentityBackup";
@@ -313,6 +314,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
 
   return (
     <div className="home">
+      <SupportPrompt />
       <header className="home-head">
         <h1>{t("Hallo {name}", { name: me.name.split(" ")[0] })}</h1>
         <NavLink className="button primary" to="/neu">{t("Review anlegen …")}</NavLink>

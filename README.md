@@ -444,6 +444,14 @@ das Werkzeug für macOS, Linux und Windows.
 - Windows und Linux (mit Tauri möglich)
 - Peters et al. 2022 und Pollock et al. 2023 (JBI) auswerten
 
+## Datenschutz und Nutzungsbedingungen
+
+Lamella hat keinen Server; die Entwicklung erhält von der App keine Daten. Was die App auf Wunsch bei anderen
+Diensten abruft (KI, Crossref, OSF, Zeitstempel, Thesauri), steht in der
+[Datenschutzerklärung](docs/DATENSCHUTZ.md) ([English](docs/PRIVACY.md)), die Bedingungen der Nutzung in den
+[Nutzungsbedingungen](docs/NUTZUNGSBEDINGUNGEN.md) ([English](docs/TERMS.md)). Beide sind Entwürfe und noch
+nicht rechtlich geprüft. Die App verweist darauf unter Einstellungen → „Über Lamella“.
+
 ## Lizenz
 
 MIT, siehe `LICENSE`.

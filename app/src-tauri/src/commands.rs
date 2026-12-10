@@ -1593,6 +1593,35 @@ pub async fn feedback_open(channel: String, kind: String, title: String, body: S
     Ok(())
 }
 
+/// Öffnet ein festes Ziel im Browser: Handbuch (`guide`, `guide:<Seite>`), Datenschutzerklärung (`privacy`),
+/// Nutzungsbedingungen (`terms`), Kaffee (`coffee`) oder das Repository (`star`). Die Adressen stehen in Rust.
+#[tauri::command]
+pub async fn link_open(which: String) -> Res<()> {
+    let url =
+        crate::feedback::target(&which, i18n::current()).ok_or_else(|| tr!("Dieses Ziel kennt die App nicht."))?;
+    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
+    Ok(())
+}
+
+/// Version der App, für „Über Lamella“.
+#[tauri::command]
+pub async fn app_version() -> Res<String> {
+    Ok(env!("CARGO_PKG_VERSION").to_string())
+}
+
+/// Zählt diesen Start und sagt, ob die App jetzt um Unterstützung bitten darf. Einmal je Start aufrufen.
+#[tauri::command]
+pub async fn support_due(state: State<'_, AppState>) -> Res<bool> {
+    Ok(crate::feedback::support_start(&state.data_dir))
+}
+
+/// Antwort auf die Bitte um Unterstützung: `coffee`, `feedback`, `star` oder `later`. Danach ist eine Weile Ruhe.
+#[tauri::command]
+pub async fn support_answered(state: State<'_, AppState>, answer: String) -> Res<()> {
+    crate::feedback::support_answered(&state.data_dir, &answer);
+    Ok(())
+}
+
 // ---------------------------------------------------------------- Markierungen im Volltext
 
 /// Markierungen zum Volltext eines Eintrags, die die Person sehen darf.
