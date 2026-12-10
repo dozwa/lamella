@@ -1290,7 +1290,14 @@ impl Review {
         });
         for search in searches {
             let (Some(first), Some(last)) = (search.versions.first(), search.versions.last()) else { continue };
-            if search.versions.len() > 1 {
+            if search.versions.len() > 1 && first.version.searched_on == last.version.searched_on {
+                out.push_str(&tr!(
+                    "\nDie Suche in {} wurde am {} geändert oder wiederholt (Version {}).\n",
+                    last.version.source,
+                    local_date(&last.version.searched_on),
+                    last.version.version
+                ));
+            } else if search.versions.len() > 1 {
                 out.push_str(&tr!(
                     "\nDie Suche in {} wurde nach dem {} geändert oder wiederholt, zuletzt am {} (Version {}).\n",
                     last.version.source,
@@ -1387,8 +1394,8 @@ impl Review {
         if let Some(n) = flow.included {
             out.push_str(&tr!("\n## Ergebnis\n\n"));
             out.push_str(&match (n, flow.complete) {
-                (1, true) => tr!("1 Eintrag wurde eingeschlossen.\n"),
-                (1, false) => tr!("1 Eintrag wurde eingeschlossen (vorläufig).\n"),
+                (1, true) => tr!("{} wurde eingeschlossen.\n", count(1, &flow.record_term, records)),
+                (1, false) => tr!("{} wurde eingeschlossen (vorläufig).\n", count(1, &flow.record_term, records)),
                 (_, true) => tr!("{} {} wurden eingeschlossen.\n", n, records),
                 (_, false) => tr!("{} {} wurden eingeschlossen (vorläufig).\n", n, records),
             });
@@ -1993,7 +2000,14 @@ fn subsets_text(stages: &[&StageState], units: &str) -> String {
         let who = match people.len() {
             0 => tr!("Die Teilmengen sind noch niemandem zugeordnet."),
             1 => tr!("Die Teilmengen bearbeitete 1 Person."),
-            n => tr!("Die Teilmengen bearbeiteten {} Personen; jede sah nur ihre Teilmengen.", n),
+            // „Nur ihre Teilmengen“ trifft nur zu, wenn niemand in allen steht.
+            n if people.iter().all(|p| (1..=split.n).all(|k| split.members(k).contains(p))) => {
+                tr!("Die Teilmengen bearbeiteten {} Personen; jede war allen Teilmengen zugeordnet.", n)
+            }
+            n => tr!(
+                "Die Teilmengen bearbeiteten {} Personen; jeder wurden nur die Einträge ihrer Teilmengen angeboten.",
+                n
+            ),
         };
         out.push_str(&match stages.len() {
             1 => tr!("\nDie {} wurden {}. {}\n", units, how, who),
@@ -2604,7 +2618,10 @@ fn count(n: i64, one: &str, many: &str) -> String {
 
 /// Zahl mit dem Dezimalzeichen der geltenden Sprache: deutsch Komma, sonst Punkt.
 fn decimal(value: f64, digits: usize) -> String {
-    let text = format!("{value:.digits$}");
+    // Halbe kaufmännisch aufrunden wie die Oberfläche (0,125 → 0,13); `format!` rundet zur geraden Ziffer.
+    let scale = 10f64.powi(digits as i32);
+    let rounded = (value * scale + value.signum() * 1e-9).round() / scale;
+    let text = format!("{rounded:.digits$}");
     match i18n::current() == i18n::SOURCE {
         true => text.replace('.', ","),
         false => text,
@@ -3129,6 +3146,14 @@ mod tests {
     }
 
     #[test]
+    fn decimals_round_half_up_like_the_interface() {
+        i18n::with("de", || {
+            assert_eq!(decimal(0.125, 2), "0,13");
+            assert_eq!(decimal(-0.125, 2), "-0,13");
+        });
+    }
+
+    #[test]
     fn open_records_are_assigned_but_not_called_assessed() {
         // 100 zugeteilt, 30 + 40 entschieden, 30 offen: „100 geprüft“ wäre falsch.
         let mut f = flow();
@@ -3178,7 +3203,7 @@ mod tests {
 
     #[test]
     fn helpers_format_german_text() {
-        assert_eq!(decimal(91.25, 1), "91,2");
+        assert_eq!(decimal(91.25, 1), "91,3");
         assert_eq!(
             (grouped(1340), grouped(999), grouped(-5210)),
             ("1.340".to_string(), "999".to_string(), "-5.210".to_string())

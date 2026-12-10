@@ -67,6 +67,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Stimmen verschiedene Hauptgründe nannten und deshalb die Reihenfolge der Kriterien entschied. Ein Import ohne
   Quellenangabe heißt in Diagramm und Text nach seiner Datei statt „ohne Angabe“, und ohne festgehaltene Suche
   verweist der Text nicht mehr auf einen Suchanhang (#25).
+- **Methodentext: kleinere Ungenauigkeiten.** Stehen alle Personen in allen Teilmengen, sagt der Text das statt
+  „jede sah nur ihre Teilmengen“. Eine Suche, die am selben Tag geändert wurde, heißt nicht mehr „geändert nach
+  dem 10.12., zuletzt am 10.12.“. Der Schlusssatz nutzt den Begriff der Vorlage auch bei einem einzigen Eintrag.
+  Kennzahlen runden wie die Oberfläche (Alpha 0,125 → 0,13 auf beiden Seiten) (#25).
 
 ## Versionen
 

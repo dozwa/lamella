@@ -4085,6 +4085,16 @@ fn subsets_split_a_stage_and_each_person_gets_only_their_part() {
     let methods = t.owner.report_file("methods").unwrap().content;
     assert!(methods.contains("zufällig in 2 gleich große Teilmengen geteilt"), "{methods}");
     assert!(methods.contains("Seed 7") && methods.contains("bearbeiteten 2 Personen"), "{methods}");
+    // Beide stehen in beiden Teilmengen: der Text sagt das statt „nur ihre Teilmengen“.
+    assert!(methods.contains("jede war allen Teilmengen zugeordnet"), "{methods}");
+    t.owner
+        .assign_subsets(
+            &stage,
+            &[SubsetAssignment { subset: 1, actors: vec![r1] }, SubsetAssignment { subset: 2, actors: vec![r2] }],
+        )
+        .unwrap();
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("nur die Einträge ihrer Teilmengen angeboten"), "{methods}");
 
     // Aufheben: Alles wird wieder allen vorgelegt. Nach dem Schließen ändert sich nichts mehr.
     assert_eq!(t.owner.define_subsets(&stage, "title", 0, None).unwrap().subsets.len(), 0);

@@ -68,8 +68,6 @@
   "- Übernommen wurden höchstens die ersten {} Treffer.\n": "- At most the first {} hits were taken.\n",
   "- „{}“ wurde von der Leitung ohne erfülltes Gate freigegeben: {}\n": "- “{}” was released by the lead without the gate being met: {}\n",
   "1 davon stammt aus der Zitationssuche oder von anderen Wegen außerhalb von Datenbanken und Registern und durchlief dieselben Schritte als weitere Runde. ": "1 of these came from the citation search or from other routes outside databases and registers and went through the same steps as a further round. ",
-  "1 Eintrag wurde eingeschlossen (vorläufig).\n": "1 record was included (preliminary).\n",
-  "1 Eintrag wurde eingeschlossen.\n": "1 record was included.\n",
   "1 Feld wurde in der Klärung festgelegt. ": "1 field was settled in resolution. ",
   "1 Suche": "1 search",
   "1 Suche oder Import": "1 search or import",
@@ -968,7 +966,6 @@
   "in der Reihenfolge der Stufe in {} gleich große Teilmengen geteilt": "split into {} subsets of equal size in the order of the stage",
   "Die Teilmengen sind noch niemandem zugeordnet.": "Nobody has been given a subset yet.",
   "Die Teilmengen bearbeitete 1 Person.": "1 person worked on the subsets.",
-  "Die Teilmengen bearbeiteten {} Personen; jede sah nur ihre Teilmengen.": "{} people worked on the subsets; each was shown only their own.",
   "\nDie {} wurden {}. {}\n": "\nThe {} were {}. {}\n",
   "\nRunde {}: Die {} wurden {}. {}\n": "\nRound {}: The {} were {}. {}\n",
   "Die Stufe ist nicht aufgeteilt.": "The stage is not split.",
@@ -1946,5 +1943,10 @@
   "Das betraf {} Ausschlüsse. ": "This applied to {} exclusions. ",
   "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ": "Identified as exact duplicates at import (same DOI, otherwise same title and same year): {}. Possible further duplicates were checked in pairs; removed: {}. Remaining: {}. ",
   "Suchstrings, Datum und Grenzen je Quelle stehen im Suchanhang.\n": "Search strings, date and limits for each source are given in the search appendix.\n",
-  "Die Suche ist in der App nicht festgehalten; die Quellen sind die Namen der importierten Dateien.\n": "The search is not recorded in the app; the sources are the names of the imported files.\n"
+  "Die Suche ist in der App nicht festgehalten; die Quellen sind die Namen der importierten Dateien.\n": "The search is not recorded in the app; the sources are the names of the imported files.\n",
+  "Die Teilmengen bearbeiteten {} Personen; jede war allen Teilmengen zugeordnet.": "{} people worked on the subsets; each was assigned to all subsets.",
+  "Die Teilmengen bearbeiteten {} Personen; jeder wurden nur die Einträge ihrer Teilmengen angeboten.": "{} people worked on the subsets; each was offered only the records of their subsets.",
+  "\nDie Suche in {} wurde am {} geändert oder wiederholt (Version {}).\n": "\nThe search in {} was changed or repeated on {} (version {}).\n",
+  "{} wurde eingeschlossen.\n": "{} was included.\n",
+  "{} wurde eingeschlossen (vorläufig).\n": "{} was included (provisional).\n"
 }
