@@ -902,6 +902,7 @@ impl Review {
             n_advised_exclusions: crate::appraisal::advised_exclusions(&self.appraisal_blocks(data)?).len() as i64,
             analysis_planned: fields().any(|f| !f.analysis.trim().is_empty()),
             n_charted: table.n_charted,
+            n_sources: table.n_sources,
             has_choice_fields: fields().any(|f| matches!(f.kind.as_str(), "choice" | "multi_choice")),
             n_limitations,
             overlap_planned: fields().any(|f| f.overlap),

@@ -1941,5 +1941,6 @@
   "Die Maßzahl ließ sich nicht bestimmen; das Gate war nicht erfüllt. ": "The measure could not be determined; the gate was not met. ",
   "Erreicht: {}; das Gate war erfüllt. ": "Reached: {}; the gate was met. ",
   "Erreicht: {}; das Gate war nicht erfüllt. ": "Reached: {}; the gate was not met. ",
-  "Das Team bewertete in 1 Runde eine Zufallsstichprobe. ": "The team assessed a random sample in 1 round. "
+  "Das Team bewertete in 1 Runde eine Zufallsstichprobe. ": "The team assessed a random sample in 1 round. ",
+  "Erst {} von {} {} sind extrahiert und abgeglichen. {}": "Only {} of {} {} are extracted and reconciled. {}"
 }

@@ -61,6 +61,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Methodentext nennt den erreichten Wert des Gates:** Verlangt der Pilot etwa PABAK oder Kappa, steht neben der
   Schwelle jetzt auch der erreichte Wert und ob das Gate erfüllt war. Im freien Ablauf behauptet der Text nicht
   mehr, die Stichprobe sei „vor der Auswahl“ bewertet worden (#25).
+- **Checkliste: „liegt vor“ erst, wenn alle Quellen extrahiert sind.** Ist erst ein Teil der eingeschlossenen
+  Quellen extrahiert und abgeglichen, bleiben die Punkte zur Tabelle offen und nennen, wie viele es schon sind (#25).
 
 ## Versionen
 
