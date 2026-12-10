@@ -1948,5 +1948,6 @@
   "Die Teilmengen bearbeiteten {} Personen; jeder wurden nur die Einträge ihrer Teilmengen angeboten.": "{} people worked on the subsets; each was offered only the records of their subsets.",
   "\nDie Suche in {} wurde am {} geändert oder wiederholt (Version {}).\n": "\nThe search in {} was changed or repeated on {} (version {}).\n",
   "{} wurde eingeschlossen.\n": "{} was included.\n",
-  "{} wurde eingeschlossen (vorläufig).\n": "{} was included (provisional).\n"
+  "{} wurde eingeschlossen (vorläufig).\n": "{} was included (provisional).\n",
+  "{} davon blieben in einer früheren Runde ohne Abgleich und wurden hier weiter bearbeitet. ": "{} of them were left unreconciled in an earlier round and were continued here. "
 }

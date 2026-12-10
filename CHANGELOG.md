@@ -71,6 +71,13 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   „jede sah nur ihre Teilmengen“. Eine Suche, die am selben Tag geändert wurde, heißt nicht mehr „geändert nach
   dem 10.12., zuletzt am 10.12.“. Der Schlusssatz nutzt den Begriff der Vorlage auch bei einem einzigen Eintrag.
   Kennzahlen runden wie die Oberfläche (Alpha 0,125 → 0,13 auf beiden Seiten) (#25).
+- **Keine Sackgasse mehr nach zu früh geschlossener Extraktion oder Bewertung:** Eine weitere Runde der Station
+  bekommt auch die Quellen, die eine geschlossene Runde nicht abgeglichen hat; der Methodentext nennt sie. Ein
+  zweites Instrument (etwa ROBIS neben AMSTAR 2) lässt sich für dieselben Quellen als eigene Runde öffnen (#26).
+- **Abweichungen in wiederholbaren Abschnitten** lassen sich jetzt auch von Personen klären, die selbst extrahiert
+  haben: Unter den eigenen Einträgen steht der Abgleich des Abschnitts mit den Knöpfen zum Festlegen (#26).
+- Beim Öffnen einer Formular-Runde steht „Alle eingeschlossenen …“ oben; die Stichprobe heißt „Erprobung:
+  Stichprobe je Quellenart“ (#26).
 
 ## Versionen
 

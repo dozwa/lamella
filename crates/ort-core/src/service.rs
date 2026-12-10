@@ -2164,19 +2164,33 @@ impl Review {
         let mut carried: BTreeSet<Uuid> = BTreeSet::new();
         if workflow.published() && !station.free_rounds && !sample_scope {
             for round in &view.rounds {
-                // Nur im Screening; eine Formular-Stufe entscheidet nicht über Stimmen.
-                let decided: BTreeSet<String> = match round.closed && !is_form {
-                    true => self
+                // Ein anderes Formular (etwa ein zweites Bewertungsinstrument) bearbeitet dieselben Quellen neu.
+                let round_form = stages.iter().find(|s| s.config.id == round.stage_id).and_then(|s| s.config.form_id);
+                if is_form && round_form != form.as_ref().map(|f| f.id) {
+                    continue;
+                }
+                // Abgeschlossen ist im Screening, was entschieden ist, im Formular, was abgeglichen ist.
+                let decided: BTreeSet<String> = match (round.closed, is_form) {
+                    (false, _) => BTreeSet::new(),
+                    (true, false) => self
                         .stage_state(&round.stage_id)?
                         .final_decisions()
                         .into_iter()
                         .filter(|(_, d)| d.decision.is_some())
                         .map(|(id, _)| id)
                         .collect(),
-                    false => BTreeSet::new(),
+                    (true, true) => {
+                        let parts = self.form_parts(&round.stage_id, &ROLES)?;
+                        self.store
+                            .assignments(Some(&round.stage_id))?
+                            .into_iter()
+                            .map(|a| a.record_id.to_string())
+                            .filter(|id| parts.compare(id).status == "done")
+                            .collect()
+                    }
                 };
                 for a in self.store.assignments(Some(&round.stage_id))? {
-                    match !round.closed || is_form || decided.contains(&a.record_id.to_string()) {
+                    match !round.closed || decided.contains(&a.record_id.to_string()) {
                         true => {
                             earlier.insert(a.record_id);
                         }

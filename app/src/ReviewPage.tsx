@@ -539,9 +539,11 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
         <Row>
           <label htmlFor="stage-scope">{t("Umfang")}</label>
           <select id="stage-scope" value={scope} onChange={(e) => setScope(e.target.value)} disabled={scopeFixed && !isForm && !sampleStation}>
-            <option value="sample">{isForm ? t("Stichprobe je Quellenart") : t("Zufallsstichprobe")}</option>
+            {/* In Formular-Stationen ist „alle“ der Normalfall und steht oben; die Stichprobe ist eine Erprobung. */}
+            {isForm && <option value="all">{t("Alle eingeschlossenen {sources}", { sources })}</option>}
+            <option value="sample">{isForm ? t("Erprobung: Stichprobe je Quellenart") : t("Zufallsstichprobe")}</option>
             {!isForm && (!scopeFixed || sampleStation) && <option value="list">{t("Vorgegebene Liste aus einer Datei")}</option>}
-            {(!scopeFixed || !sampleStation || isForm) && <option value="all">{isForm ? t("Alle eingeschlossenen {sources}", { sources }) : t("Alle {records} ohne Dubletten", { records })}</option>}
+            {!isForm && (!scopeFixed || !sampleStation) && <option value="all">{t("Alle {records} ohne Dubletten", { records })}</option>}
             {!isForm && (!scopeFixed || !sampleStation) && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
           </select>
         </Row>

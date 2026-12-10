@@ -598,7 +598,8 @@ export function FormEntryPage() {
   // Seite die gültigen Werte mit den Abweichungen (`resolve`) statt leerer eigener Felder. Wer doch selbst
   // extrahieren will, schaltet um.
   const untouched = !entry.completed && Object.values(values).every((v) => v === null);
-  const mode = entry.mode === "extract" && compared !== null && compared.status !== "open" && untouched && !own ? "resolve" : entry.mode;
+  const pageMode = entry.mode === "extract" && compared !== null && compared.status !== "open" && untouched && !own ? "resolve" : entry.mode;
+  const mode = pageMode;
   const source = term(entry.terms, "source", t("Quelle"));
   const all = [record, ...entry.companions];
   const base = `/reviews/${reviewId}/forms/${stageId}`;
@@ -772,7 +773,9 @@ export function FormEntryPage() {
   }
 
   /** Ein Feld der Eingabe: eigener Wert oder, beim Prüfen und Klären, der gültige Wert mit Abgleich. */
-  function renderField(field: FormField, index: number, cell: FormCell | undefined, instance: string | null) {
+  /** `compare`: ein Feld im Abgleich eines Abschnitts, auch beim Extrahieren nur mit den gültigen Werten. */
+  function renderField(field: FormField, index: number, cell: FormCell | undefined, instance: string | null, compare = false) {
+    const mode = compare ? "resolve" : pageMode;
     const place = mode === "extract" ? slot(field.key, index) : instance ? `${field.key}#${instance}` : field.key;
     const own = values[place] ?? null;
     const shown = mode === "verify" || mode === "resolve" ? (cell?.value ?? null) : own;
@@ -817,8 +820,17 @@ export function FormEntryPage() {
     if (mode === "extract") {
       const numbers = ownInstances(block);
       const next = Math.max(0, ...numbers) + 1;
+      // Nach dem Entblinden klärt auch, wer selbst extrahiert hat: Weicht ein Eintrag ab, steht der Abgleich
+      // des Abschnitts unter den eigenen Einträgen, wie bei einfachen Feldern der Vergleich unter dem Feld.
+      const differs = mayResolve && block.fields.some((f) =>
+        compared?.cells.find((c) => c.field === f.key)?.instances?.some((c) => c.status === "differs"));
       return (
         <React.Fragment key={block.id}>
+          {differs && (
+            <div className="form-section-compare">
+              {compareSection(block, labelField, t("Abgleich „{section}“", { section: block.name }))}
+            </div>
+          )}
           <h3 className="form-group-title">{block.name} <small className="muted">{t("wiederholbar")}</small></h3>
           {numbers.length === 0 && <p className="muted small-text">{t("Noch kein Eintrag.")}</p>}
           {numbers.map((n) => (
@@ -841,11 +853,16 @@ export function FormEntryPage() {
         </React.Fragment>
       );
     }
+    return <React.Fragment key={block.id}>{compareSection(block, labelField, block.name)}</React.Fragment>;
+  }
+
+  /** Abgleich eines wiederholbaren Abschnitts: je Bezeichnung die Werte aller, mit Klärung. */
+  function compareSection(block: Extract<Block, { kind: "section" }>, labelField: FormField, title: string) {
     const cells = (key: string) => compared?.cells.find((c) => c.field === key)?.instances ?? [];
     const labels = cells(block.id);
     return (
-      <React.Fragment key={block.id}>
-        <h3 className="form-group-title">{block.name} <small className="muted">{t("wiederholbar")}</small></h3>
+      <>
+        <h3 className="form-group-title">{title} <small className="muted">{t("wiederholbar")}</small></h3>
         {labels.length === 0 && <p className="muted small-text">{t("Kein Eintrag.")}</p>}
         {labels.map((label, i) => {
           const name = label.instance ?? "";
@@ -859,7 +876,7 @@ export function FormEntryPage() {
                   ? <button type="button" className="link" onClick={() => resolve(labelField, name, name)}>{t("Wiederherstellen")}</button>
                   : <button type="button" className="link" onClick={() => resolve(labelField, null, name)}><Icon name="x" size={11} /> {t("Eintrag verwerfen")}</button>)}
               </div>
-              {!dropped && block.fields.map((field) => renderField(field, 0, cells(field.key)[i], name))}
+              {!dropped && block.fields.map((field) => renderField(field, 0, cells(field.key)[i], name, mode === "extract"))}
             </div>
           );
         })}
@@ -884,7 +901,7 @@ export function FormEntryPage() {
         {compared?.duplicates.some((d) => labels.some((l) => l.instance && d.toLowerCase() === l.instance.toLowerCase())) && (
           <p className="reading-note">{t("Eine Bezeichnung ist bei einer Person doppelt vergeben. Die Person muss einen der Einträge umbenennen oder entfernen.")}</p>
         )}
-      </React.Fragment>
+      </>
     );
   }
 

@@ -724,7 +724,6 @@ export const en = {
   "Stationen der Vorlage": "Stations of the template",
   "Stationen mit erfülltem Gate": "Stations with gate passed",
   "Status": "Status",
-  "Stichprobe je Quellenart": "Sample per source type",
   "Stichprobe je Quellenart, Seed {seed}": "Sample per source type, seed {seed}",
   "Stichprobe, Seed {seed}": "Sample, seed {seed}",
   "Stimmen anderer bleiben bis zum Entblinden unsichtbar": "Other people’s votes stay hidden until unblinding",
@@ -1935,4 +1934,6 @@ export const en = {
   "Sichtung beenden": "End screening",
   "{n} {records} sind nicht entschieden. Die Sichtung ist beendet: Was ohne jede Stimme ist, zählt im Bericht als „nicht gesichtet“.": "{n} {records} are not decided. Screening has ended: whatever has no vote at all counts as “not screened” in the report.",
   "{n} nicht gesichtet": "{n} not screened",
+  "Erprobung: Stichprobe je Quellenart": "Trial: sample per source type",
+  "Abgleich „{section}“": "Reconcile “{section}”",
 } satisfies Record<string, Entry>;

@@ -1025,6 +1025,7 @@ button.small { height: 26px; padding: 0 10px; }
 .appraisal-plot { overflow-x: auto; margin-bottom: 8px; }
 .appraisal-plot svg { max-width: 100%; height: auto; border-radius: var(--radius); }
 .form-instance { margin: 10px 0; padding: 4px 10px 10px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.form-section-compare { margin: 12px 0 18px; padding: 2px 12px 10px; border-left: 3px solid var(--rule); }
 .form-instance.dropped { opacity: 0.6; }
 .form-instance-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .form-instance-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

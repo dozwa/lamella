@@ -2487,6 +2487,12 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
             }
         }
         out.push_str(". ");
+        if stage.config.carried > 0 {
+            out.push_str(&tr!(
+                "{} davon blieben in einer früheren Runde ohne Abgleich und wurden hier weiter bearbeitet. ",
+                stage.config.carried
+            ));
+        }
         if s.n_resolved > 0 && stage.config.decision_rule == "single_verified" {
             out.push_str(&match s.n_resolved {
                 1 => tr!("1 Feld wurde bei der Prüfung berichtigt. "),

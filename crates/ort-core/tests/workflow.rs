@@ -2742,6 +2742,14 @@ fn appraisal_runs_per_study_design_and_the_report_draws_it() {
         assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
     }
     assert!(report.checklist.is_none(), "der Rapid Review nennt keine Checkliste");
+
+    // Ein weiteres Instrument für dieselben Quellen: die Runde bekommt sie alle, nicht „nichts Neues“.
+    let general = t.owner.publish_form(&serde_json::to_value(instrument("general")).unwrap()).unwrap();
+    let third = open(&t, "appraisal", |p| {
+        p.form_id = Some(general.id);
+        p.source_types = Vec::new();
+    });
+    assert_eq!(third.n_records, 4);
 }
 
 #[test]
@@ -3038,6 +3046,16 @@ fn single_extraction_is_checked_by_a_second_person() {
     assert!(methods.contains("1 Feld wurde bei der Prüfung berichtigt."), "{methods}");
     assert!(!methods.contains("in der Klärung festgelegt"), "{methods}");
     assert!(methods.contains("- Design (Kohorte, RCT). Auswertung: Häufigkeit."), "{methods}");
+
+    // Zu früh geschlossen ist keine Sackgasse: die nächste Runde bekommt die drei offenen Quellen.
+    let next = open(&t, "charting", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.blind = false;
+    });
+    assert_eq!((next.round, next.n_records), (2, 3));
+    assert!(!sources_of(&t.owner, &next.id).contains(record));
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("3 davon blieben in einer früheren Runde ohne Abgleich"), "{methods}");
 }
 
 #[test]
