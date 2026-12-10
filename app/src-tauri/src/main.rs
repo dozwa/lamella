@@ -153,6 +153,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::study_dissolve,
         commands::source_type_set,
         commands::report,
+        commands::meta_aggregation_get,
+        commands::meta_aggregation_set,
         commands::report_export,
         commands::report_export_png,
         commands::publication_preview,

@@ -1421,6 +1421,25 @@ pub async fn report(state: State<'_, AppState>, review_id: String, lang: Option<
     in_language(lang.as_deref(), || review.report())?.map_err(err)
 }
 
+/// Meta-Aggregation nach JBI: Kategorien und synthetisierte Befunde über den abgeglichenen Befunden.
+#[tauri::command]
+pub async fn meta_aggregation_get(
+    state: State<'_, AppState>,
+    review_id: String,
+) -> Res<Option<ort_core::synthesis::MetaView>> {
+    open(&state, &review_id)?.meta_aggregation().map_err(err)
+}
+
+/// Hält den ganzen Stand der Meta-Aggregation fest (nur Leitung).
+#[tauri::command]
+pub async fn meta_aggregation_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    meta: ort_core::synthesis::MetaAggregation,
+) -> Res<ort_core::synthesis::MetaView> {
+    open(&state, &review_id)?.set_meta_aggregation(&meta).map_err(err)
+}
+
 /// Hält die Registrierung des Protokolls fest; ein weiterer Eintrag berichtigt die Angaben.
 #[tauri::command]
 pub async fn protocol_register(

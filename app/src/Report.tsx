@@ -10,6 +10,7 @@ import { capital, formatDate, formatNumber, formatPercent, Key, outputLanguage, 
 import { today } from "./Search";
 import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat, Why, Confirmed } from "./ui";
 import { PublicationDialog } from "./Publication";
+import { MetaAggregationGroup } from "./MetaAggregation";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -33,6 +34,7 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   overlap: { name: "ueberschneidung.csv", type: "CSV", extension: "csv" },
   overlap_matrix: { name: "ueberschneidung.svg", type: "SVG", extension: "svg" },
   findings: { name: "befunde.csv", type: "CSV", extension: "csv" },
+  meta_aggregation: { name: "meta-aggregation.csv", type: "CSV", extension: "csv" },
   retractions: { name: "rueckzuege.csv", type: "CSV", extension: "csv" },
 };
 
@@ -681,7 +683,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
       {report.findings && (
         <Group
           title={t("Befunde")}
-          footer={t("Abgeglichene Befunde mit Belegzitat, Grundlage der Meta-Aggregation nach JBI. Nicht gestützte Befunde gehen nicht in die Synthese ein; Kategorien und ConQual erarbeitet das Team.")}
+          footer={t("Abgeglichene Befunde mit Belegzitat, Grundlage der Meta-Aggregation nach JBI. Nicht gestützte Befunde gehen nicht in die Synthese ein; ConQual erarbeitet das Team.")}
         >
           <div className="report-stats">
             <Stat label={capital(term(review.workflow.terms, "sources", t("Quellen")))} value={report.findings.n_sources} />
@@ -700,6 +702,10 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
         <button className="small" disabled={report.findings.n_findings === 0} onClick={() => saveFile("findings")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
           </div>
         </Group>
+      )}
+
+      {report.findings && report.findings.n_findings > 0 && (
+        <MetaAggregationGroup reviewId={review.id} onSave={() => saveFile("meta_aggregation")} />
       )}
 
       {(report.ai_evaluation.screening.length > 0 || report.ai_evaluation.extraction.length > 0) && (

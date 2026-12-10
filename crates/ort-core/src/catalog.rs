@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 53] = [
+pub static CATALOG: [Spec; 54] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -397,6 +397,15 @@ pub static CATALOG: [Spec; 53] = [
         writer: Writer::Manage,
         stage: StageRule::None,
         check: external_duplicates_recorded,
+    },
+    Spec {
+        name: "MetaAggregationSet",
+        label: "Meta-Aggregation festgehalten",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: meta_aggregation_set,
     },
     Spec {
         name: "RetractionCheckRecorded",
@@ -868,6 +877,29 @@ fn external_duplicates_recorded(p: &Value) -> Check {
         return Err(tr!("Feld „{}“ ist länger als {} Zeichen.", "note", MAX_EVIDENCE));
     }
     Ok(())
+}
+
+/// Kategorien und synthetisierte Befunde der Meta-Aggregation; der ganze Stand in einem Ereignis.
+fn meta_aggregation_set(p: &Value) -> Check {
+    use crate::synthesis::{MetaAggregation, MAX_CATEGORIES, MAX_CATEGORY_FINDINGS, MAX_SYNTHESES};
+    let meta: MetaAggregation =
+        serde_json::from_value(p.clone()).map_err(|_| tr!("Die Meta-Aggregation hat nicht die erwartete Form."))?;
+    if meta.categories.len() > MAX_CATEGORIES || meta.syntheses.len() > MAX_SYNTHESES {
+        return Err(tr!("Höchstens {} Kategorien und {} synthetisierte Befunde.", MAX_CATEGORIES, MAX_SYNTHESES));
+    }
+    for c in &meta.categories {
+        if c.label.chars().count() > MAX_LABEL || c.findings.len() > MAX_CATEGORY_FINDINGS {
+            return Err(tr!("Eine Kategorie ist zu groß."));
+        }
+        if c.findings.iter().any(|f| f.is_empty() || f.chars().count() > 400) {
+            return Err(tr!("Eine Kategorie nennt einen Befund ohne gültige Referenz."));
+        }
+    }
+    if meta.syntheses.iter().any(|s| s.statement.chars().count() > MAX_EVIDENCE || s.categories.len() > MAX_CATEGORIES)
+    {
+        return Err(tr!("Ein synthetisierter Befund ist zu lang."));
+    }
+    meta.check()
 }
 
 /// Höchstzahl der Personen, die eine Runde als Abstimmende nennt.

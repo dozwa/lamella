@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 20] = [
+pub const REPORT_FILES: [(&str, &str); 21] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -51,6 +51,7 @@ pub const REPORT_FILES: [(&str, &str); 20] = [
     ("overlap", "ueberschneidung.csv"),
     ("overlap_matrix", "ueberschneidung.svg"),
     ("findings", "befunde.csv"),
+    ("meta_aggregation", "meta-aggregation.csv"),
     ("retractions", "rueckzuege.csv"),
 ];
 
@@ -807,6 +808,54 @@ impl Review {
         })
     }
 
+    /// Der zuletzt festgehaltene Stand der Meta-Aggregation; leer, solange es keinen gibt.
+    fn meta_state(&self) -> Result<crate::synthesis::MetaAggregation> {
+        let mut events = self.store.events_of_types(&["MetaAggregationSet"])?;
+        events.sort_by(|a, b| crate::projection::order_key(a).cmp(&crate::projection::order_key(b)));
+        Ok(events.last().and_then(|e| serde_json::from_value(e.payload.clone()).ok()).unwrap_or_default())
+    }
+
+    /// Abgeglichene Befunde der Haupt-Formular-Station; `None` ohne Feld vom Typ `finding`.
+    fn finding_rows(&self, data: &Data) -> Option<Vec<crate::synthesis::FindingRow>> {
+        self.main_form_view(&self.charting(data)).as_ref().and_then(crate::synthesis::findings)
+    }
+
+    /// Meta-Aggregation nach JBI: Kategorien und synthetisierte Befunde über den abgeglichenen Befunden.
+    /// `None`, wenn das Formular keine Befunde kennt.
+    pub fn meta_aggregation(&self) -> Result<Option<crate::synthesis::MetaView>> {
+        let data = self.report_data()?;
+        let role = self.state()?.role_of(&self.me.actor_id).unwrap_or_default().to_string();
+        let editable = crate::service::MANAGE_ROLES.contains(&role.as_str());
+        let Some(rows) = self.finding_rows(&data) else { return Ok(None) };
+        Ok(Some(crate::synthesis::meta_view(&self.meta_state()?, &rows, editable)))
+    }
+
+    /// Hält den ganzen Stand der Meta-Aggregation fest (nur die Leitung). Jeder genannte Befund muss
+    /// abgeglichen vorliegen; ein unveränderter Stand schreibt nichts.
+    pub fn set_meta_aggregation(&self, meta: &crate::synthesis::MetaAggregation) -> Result<crate::synthesis::MetaView> {
+        require(&self.state()?, &self.me.actor_id, &crate::service::MANAGE_ROLES)?;
+        meta.check().map_err(invalid)?;
+        let data = self.report_data()?;
+        let rows = self.finding_rows(&data).ok_or_else(|| invalid(tr!("Das Formular kennt keine Befunde.")))?;
+        let known: BTreeSet<&str> = rows.iter().map(|r| r.reference.as_str()).collect();
+        let before = self.meta_state()?;
+        // Referenzen, die schon festgehalten waren, dürfen bleiben, auch wenn ihr Befund inzwischen fehlt.
+        let kept: BTreeSet<&str> =
+            before.categories.iter().flat_map(|c| c.findings.iter().map(String::as_str)).collect();
+        if meta
+            .categories
+            .iter()
+            .flat_map(|c| &c.findings)
+            .any(|f| !known.contains(f.as_str()) && !kept.contains(f.as_str()))
+        {
+            return Err(invalid(tr!("Ein Befund ist unbekannt oder noch nicht abgeglichen.")));
+        }
+        if *meta != before {
+            self.append("MetaAggregationSet", None, serde_json::to_value(meta).expect("Meta-Aggregation als JSON"))?;
+        }
+        Ok(crate::synthesis::meta_view(meta, &rows, true))
+    }
+
     /// Ansicht der Formular-Station, aus der Tabelle, Überschneidung und Befunde stammen, über alle Runden;
     /// `None` ohne solche Station oder solange sie verblindet ist.
     fn main_form_view(&self, charting: &[ChartStation]) -> Option<crate::forms::FormStageView> {
@@ -991,6 +1040,13 @@ impl Review {
                     .filter(|r| !r.is_empty())
                     .ok_or_else(|| invalid(tr!("Es gibt noch keine abgeglichenen Befunde.")))?;
                 crate::synthesis::findings_csv(&rows)
+            }
+            "meta_aggregation" => {
+                let view = self
+                    .meta_aggregation()?
+                    .filter(|v| !v.categories.is_empty())
+                    .ok_or_else(|| invalid(tr!("Es gibt noch keine Kategorien der Meta-Aggregation.")))?;
+                crate::synthesis::meta_csv(&view)
             }
             "retractions" => {
                 let view = self.retractions()?;
@@ -1364,6 +1420,11 @@ impl Review {
             out.push_str(&subsets_text(&stages, &flow.sources_term));
             if main_charting(charting).is_some_and(|m| m.station.key == chart.station.key) {
                 out.push_str(&synthesis_text(self.main_form_view(charting).as_ref(), &flow.sources_term));
+                let view = self.main_form_view(charting);
+                if let Some(rows) = view.as_ref().and_then(crate::synthesis::findings) {
+                    let meta = crate::synthesis::meta_view(&self.meta_state()?, &rows, false);
+                    out.push_str(&crate::synthesis::meta_text(&meta));
+                }
             }
         }
 

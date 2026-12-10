@@ -6,18 +6,20 @@
 //!   entstehen die Zitationsmatrix und die korrigierte überdeckte Fläche (CCA, Pieper et al. 2014), für
 //!   alle Reviews zusammen und je Paar.
 //! - Befunde (qualitative Evidenzsynthese nach JBI): Felder vom Typ `finding` mit Belegzitat, Seite und
-//!   Glaubwürdigkeit. Die Liste aller Befunde ist die Grundlage der Meta-Aggregation, die außerhalb der
-//!   App geschieht.
+//!   Glaubwürdigkeit. Die Liste aller Befunde ist die Grundlage der Meta-Aggregation.
+//! - Meta-Aggregation: Die Leitung fasst Befunde zu Kategorien und Kategorien zu synthetisierten Befunden
+//!   zusammen (`MetaAggregationSet`, das letzte Ereignis gilt). Die Befunde selbst nennt das Ereignis nur
+//!   über ihre Referenz (`FindingRow::reference`); Text und Glaubwürdigkeit kommen aus dem Abgleich.
 //!
 //! Gezählt werden nur Quellen, deren Abgleich fertig ist (`done`).
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::forms::{instance_key, sections, FormRow, FormStageView, CREDIBILITY};
+use crate::forms::{credibility_code, instance_key, sections, FormRow, FormStageView, CREDIBILITY};
 use crate::report::xml;
 use crate::service::csv_field;
 
@@ -299,6 +301,13 @@ pub struct FindingRow {
     pub page: Option<i64>,
     /// Schlüssel aus [`CREDIBILITY`] oder leer.
     pub credibility: String,
+    /// Stabile Referenz für die Meta-Aggregation: Quelle, Feld und Vergleichsform des Eintrags.
+    pub reference: String,
+}
+
+/// Referenz eines Befunds: `<record>/<field>/<Vergleichsform des Eintrags>` (leer bei einem einzelnen Feld).
+pub fn finding_reference(record: &Uuid, field: &str, entry: &str) -> String {
+    format!("{record}/{field}/{}", instance_key(entry))
 }
 
 /// Zahlen für Methodentext und Bericht.
@@ -321,7 +330,7 @@ pub(crate) fn findings(view: &FormStageView) -> Option<Vec<FindingRow>> {
     }
     let mut out = Vec::new();
     for row in view.rows.iter().filter(|r| r.status == Some("done")) {
-        let mut push = |entry: &str, label: &str, value: &Value| {
+        let mut push = |entry: &str, key: &str, label: &str, value: &Value| {
             let Some(parts) = value.as_object() else { return };
             let text = |k: &str| parts.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             out.push(FindingRow {
@@ -336,13 +345,14 @@ pub(crate) fn findings(view: &FormStageView) -> Option<Vec<FindingRow>> {
                 illustration: text("illustration"),
                 page: parts.get("page").and_then(Value::as_i64),
                 credibility: text("credibility"),
+                reference: finding_reference(&row.record_id, key, entry),
             });
         };
         for f in &kinds {
             match f.repeat {
                 false => {
                     if let Some(cell) = fields.iter().position(|g| g.key == f.key).and_then(|i| row.cells.get(i)) {
-                        push("", &f.label, &cell.value);
+                        push("", &f.key, &f.label, &cell.value);
                     }
                 }
                 true => {
@@ -352,7 +362,7 @@ pub(crate) fn findings(view: &FormStageView) -> Option<Vec<FindingRow>> {
                     };
                     for entry in entries(view, row, section.id) {
                         if let Some(value) = entry.values.get(&f.key) {
-                            push(&entry.label, &f.label, value);
+                            push(&entry.label, &f.key, &f.label, value);
                         }
                     }
                 }
@@ -407,6 +417,221 @@ pub(crate) fn findings_csv(rows: &[FindingRow]) -> String {
             r.page.map(|p| p.to_string()).unwrap_or_default(),
             crate::forms::credibility_code(&r.credibility).to_string(),
         ]));
+    }
+    out
+}
+
+// ---------------------------------------------------------------- Meta-Aggregation
+
+/// Höchstzahlen im Ereignis `MetaAggregationSet`.
+pub const MAX_CATEGORIES: usize = 500;
+pub const MAX_SYNTHESES: usize = 200;
+pub const MAX_CATEGORY_FINDINGS: usize = 2000;
+
+/// Eine Kategorie: ähnliche Befunde unter einer Bezeichnung.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Category {
+    pub id: Uuid,
+    pub label: String,
+    /// Referenzen der Befunde ([`FindingRow::reference`]).
+    pub findings: Vec<String>,
+}
+
+/// Ein synthetisierter Befund aus mehreren Kategorien.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Synthesized {
+    pub id: Uuid,
+    pub statement: String,
+    pub categories: Vec<Uuid>,
+}
+
+/// Stand der Meta-Aggregation, wie ihn das letzte `MetaAggregationSet` festhält.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MetaAggregation {
+    pub categories: Vec<Category>,
+    pub syntheses: Vec<Synthesized>,
+}
+
+impl MetaAggregation {
+    /// Prüft, was sich ohne die Befunde prüfen lässt: eindeutige Kennungen, Bezeichnungen und bekannte
+    /// Kategorien. Ein Befund steht in höchstens einer Kategorie.
+    pub fn check(&self) -> Result<(), String> {
+        let mut ids = std::collections::BTreeSet::new();
+        let mut placed = std::collections::BTreeSet::new();
+        for c in &self.categories {
+            if !ids.insert(c.id) {
+                return Err(crate::tr!("Eine Kennung steht doppelt in der Meta-Aggregation."));
+            }
+            if c.label.trim().is_empty() {
+                return Err(crate::tr!("Jede Kategorie braucht eine Bezeichnung."));
+            }
+            for f in &c.findings {
+                if !placed.insert(f.as_str()) {
+                    return Err(crate::tr!("Ein Befund steht in höchstens einer Kategorie."));
+                }
+            }
+        }
+        for s in &self.syntheses {
+            if !ids.insert(s.id) {
+                return Err(crate::tr!("Eine Kennung steht doppelt in der Meta-Aggregation."));
+            }
+            if s.statement.trim().is_empty() {
+                return Err(crate::tr!("Jeder synthetisierte Befund braucht eine Aussage."));
+            }
+            if s.categories.iter().any(|id| !self.categories.iter().any(|c| c.id == *id)) {
+                return Err(crate::tr!("Ein synthetisierter Befund nennt eine unbekannte Kategorie."));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Glaubwürdigkeit einer Gruppe von Befunden: je Stufe aus [`CREDIBILITY`] und ohne Angabe.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Credibility {
+    pub by_level: [i64; 3],
+    pub unrated: i64,
+}
+
+impl Credibility {
+    fn of<'a>(rows: impl Iterator<Item = &'a FindingRow>) -> Credibility {
+        let mut out = Credibility::default();
+        for row in rows {
+            match CREDIBILITY.iter().position(|c| *c == row.credibility) {
+                Some(i) => out.by_level[i] += 1,
+                None => out.unrated += 1,
+            }
+        }
+        out
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CategoryView {
+    pub id: Uuid,
+    pub label: String,
+    pub findings: Vec<FindingRow>,
+    pub credibility: Credibility,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SynthesizedView {
+    pub id: Uuid,
+    pub statement: String,
+    pub categories: Vec<Uuid>,
+    pub n_findings: i64,
+    pub credibility: Credibility,
+}
+
+/// Die Meta-Aggregation mit den Befunden aus dem Abgleich.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MetaView {
+    pub categories: Vec<CategoryView>,
+    pub syntheses: Vec<SynthesizedView>,
+    /// Befunde ohne Kategorie, in der Reihenfolge der Liste.
+    pub unassigned: Vec<FindingRow>,
+    /// Referenzen, zu denen es keinen abgeglichenen Befund mehr gibt (etwa nach einer späteren Klärung).
+    pub missing: Vec<String>,
+    /// Ob die Leitung die Zusammenfassung ändern darf.
+    pub editable: bool,
+}
+
+/// Verknüpft den festgehaltenen Stand mit den Befunden.
+pub fn meta_view(meta: &MetaAggregation, rows: &[FindingRow], editable: bool) -> MetaView {
+    let by_ref: BTreeMap<&str, &FindingRow> = rows.iter().map(|r| (r.reference.as_str(), r)).collect();
+    let mut missing = Vec::new();
+    let categories: Vec<CategoryView> = meta
+        .categories
+        .iter()
+        .map(|c| {
+            let findings: Vec<FindingRow> = c
+                .findings
+                .iter()
+                .filter_map(|f| match by_ref.get(f.as_str()) {
+                    Some(row) => Some((*row).clone()),
+                    None => {
+                        missing.push(f.clone());
+                        None
+                    }
+                })
+                .collect();
+            let credibility = Credibility::of(findings.iter());
+            CategoryView { id: c.id, label: c.label.clone(), findings, credibility }
+        })
+        .collect();
+    let placed: std::collections::BTreeSet<&str> =
+        meta.categories.iter().flat_map(|c| c.findings.iter().map(String::as_str)).collect();
+    let syntheses = meta
+        .syntheses
+        .iter()
+        .map(|s| {
+            let rows: Vec<&FindingRow> =
+                categories.iter().filter(|c| s.categories.contains(&c.id)).flat_map(|c| c.findings.iter()).collect();
+            SynthesizedView {
+                id: s.id,
+                statement: s.statement.clone(),
+                categories: s.categories.clone(),
+                n_findings: rows.len() as i64,
+                credibility: Credibility::of(rows.into_iter()),
+            }
+        })
+        .collect();
+    let unassigned = rows.iter().filter(|r| !placed.contains(r.reference.as_str())).cloned().collect();
+    MetaView { categories, syntheses, unassigned, missing, editable }
+}
+
+/// Absatz im Methodentext: wie viele Befunde in wie viele Kategorien und synthetisierte Befunde eingingen.
+pub(crate) fn meta_text(view: &MetaView) -> String {
+    if view.categories.is_empty() {
+        return String::new();
+    }
+    let placed: i64 = view.categories.iter().map(|c| c.findings.len() as i64).sum();
+    let mut out = crate::tr!(
+        "\nMeta-Aggregation nach JBI: Die Befunde wurden nach Ähnlichkeit der Bedeutung zu Kategorien und diese zu synthetisierten Befunden zusammengefasst (Befunde in Kategorien: {}, Kategorien: {}, synthetisierte Befunde: {}, Befunde ohne Kategorie: {}). Die Zuordnung steht in {}.\n",
+        placed,
+        view.categories.len(),
+        view.syntheses.len(),
+        view.unassigned.len(),
+        crate::i18n::text("meta-aggregation.csv")
+    );
+    for s in &view.syntheses {
+        let c = &s.credibility;
+        out.push_str(&crate::tr!(
+            "- „{}“: Befunde {} (eindeutig {}, glaubwürdig {}, nicht gestützt {}, ohne Angabe {})\n",
+            s.statement,
+            s.n_findings,
+            c.by_level[0],
+            c.by_level[1],
+            c.by_level[2],
+            c.unrated
+        ));
+    }
+    out
+}
+
+/// `meta-aggregation.csv`: je Befund in einer Kategorie eine Zeile, mit Kategorie und synthetisierten Befunden.
+pub(crate) fn meta_csv(view: &MetaView) -> String {
+    let line = |cells: Vec<String>| cells.iter().map(|c| csv_field(c)).collect::<Vec<_>>().join(",") + "\n";
+    let mut out = line(
+        ["synthesized_finding", "category", "source", "entry", "finding", "illustration", "page", "credibility"]
+            .map(String::from)
+            .to_vec(),
+    );
+    for c in &view.categories {
+        let synthesized: Vec<&str> =
+            view.syntheses.iter().filter(|s| s.categories.contains(&c.id)).map(|s| s.statement.as_str()).collect();
+        for f in &c.findings {
+            out.push_str(&line(vec![
+                synthesized.join(" | "),
+                c.label.clone(),
+                f.source.clone(),
+                f.entry.clone(),
+                f.finding.clone(),
+                f.illustration.clone(),
+                f.page.map(|p| p.to_string()).unwrap_or_default(),
+                credibility_code(&f.credibility).to_string(),
+            ]));
+        }
     }
     out
 }

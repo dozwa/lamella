@@ -705,7 +705,7 @@ pub fn label_similarity(a: &str, b: &str) -> u32 {
     };
     let (wa, wb) = (words(&ka), words(&kb));
     let union = wa.union(&wb).count();
-    let jaccard = if union == 0 { 0 } else { (wa.intersection(&wb).count() * 100 / union) as u32 };
+    let jaccard = (wa.intersection(&wb).count() * 100).checked_div(union).unwrap_or(0) as u32;
     let contained = !wa.is_empty() && !wb.is_empty() && (wa.is_subset(&wb) || wb.is_subset(&wa));
     if contained {
         jaccard.max(80)
@@ -916,7 +916,7 @@ impl FormState {
                     }
                 }
             }
-            similar.sort_by(|x, y| y.score.cmp(&x.score));
+            similar.sort_by_key(|x| std::cmp::Reverse(x.score));
         }
         Compared { status, cells, n_completed: done.len(), extractors, duplicates, similar }
     }

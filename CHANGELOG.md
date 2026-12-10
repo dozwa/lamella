@@ -126,6 +126,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Der Test fürs Aufhören erscheint erst ab 20 Einträgen und nur, solange noch Einträge ungesichtet sind.
 - Registrierung für PROSPERO: Im Schritt „Einreichen“ stehen dieselben Texte nach den Pflichtfeldern von PROSPERO geordnet, je Feld zum Kopieren; die Markdown-Datei hat dafür einen eigenen Abschnitt.
 - Beim Festhalten der Registrierung fragt die App, wenn noch Felder ohne Text sind, und prüft die Kennung: PROSPERO „CRD“ mit 11 Ziffern, OSF fünf Zeichen (auch als Adresse oder DOI).
+- Beim Abgleich wiederholbarer Abschnitte (etwa Befunde oder Primärstudien) schlägt Lamella Einträge, die zwei Personen verschieden benannt haben, als mögliches Paar vor; „Zusammenführen“ übernimmt übereinstimmende Werte und nennt die, die noch festzulegen sind. Der Bericht weist auf ähnlich geschriebene Primärstudien in der Überschneidungsmatrix hin.
+- Meta-Aggregation nach JBI im Bericht: Die Leitung fasst abgeglichene Befunde zu Kategorien und diese zu synthetisierten Befunden zusammen, jeweils mit der Glaubwürdigkeit (U/C/NS) der enthaltenen Befunde. Der Methodentext nennt das Ergebnis, die Datei `meta-aggregation.csv` enthält die Zuordnung.
 
 ## Versionen
 

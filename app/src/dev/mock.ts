@@ -8,6 +8,37 @@ import { core } from "./core";
 import { formStage, mockForms } from "./mockForms";
 import { mockGuidance } from "./mockGuidance";
 import { mockReport } from "./mockReport";
+import type { FindingRow, MetaAggregation, MetaView } from "../api";
+
+// Meta-Aggregation: zwölf Befunde aus drei Studien, Kategorien und Synthesen wie im Kern verknüpft.
+const mockFindings: FindingRow[] = Array.from({ length: 12 }, (_, i) => ({
+  record_id: `rec-${i % 3}`, source: ["Meyer 2019", "Okafor 2021", "Lindqvist 2022"][i % 3], authors: "", year: 2019 + (i % 3), title: "",
+  entry: `Befund ${i + 1}`, field: "Befunde",
+  finding: ["Tagesstruktur gibt Halt", "Verlust sozialer Kontakte", "Angst vor Kontrollverlust", "Rituale stiften Sicherheit"][i % 4],
+  illustration: "„…“", page: 3 + i, credibility: i === 11 ? "unsupported" : i % 2 ? "credible" : "unequivocal", reference: `rec-${i % 3}/finding/befund ${i + 1}`,
+}));
+let mockMeta: MetaAggregation = { categories: [], syntheses: [] };
+function metaView(): MetaView {
+  const count = (rows: FindingRow[]) => ({
+    by_level: [0, 1, 2].map((k) => rows.filter((r) => r.credibility === ["unequivocal", "credible", "unsupported"][k]).length) as [number, number, number],
+    unrated: rows.filter((r) => !r.credibility).length,
+  });
+  const categories = mockMeta.categories.map((c) => {
+    const findings = mockFindings.filter((f) => c.findings.includes(f.reference));
+    return { id: c.id, label: c.label, findings, credibility: count(findings) };
+  });
+  const placed = new Set(mockMeta.categories.flatMap((c) => c.findings));
+  return {
+    categories,
+    syntheses: mockMeta.syntheses.map((s) => {
+      const rows = categories.filter((c) => s.categories.includes(c.id)).flatMap((c) => c.findings);
+      return { ...s, n_findings: rows.length, credibility: count(rows) };
+    }),
+    unassigned: mockFindings.filter((f) => !placed.has(f.reference)),
+    missing: [],
+    editable: true,
+  };
+}
 import { mockColor, mockSettings, readMockSettings } from "./mockSettings";
 
 // Protokoll, Abweichungen und Checkliste des Berichts
@@ -926,6 +957,8 @@ export function installMock() {
       case "report": return a.reviewId === "r2"
         ? { ...reportExtras(false), ...mockReport, flow: { ...mockReport.flow, sources: [], identified: 0, exact_duplicates: 0, resolved_duplicates: 0, external_duplicates: 0, external: [], unique: 0, levels: [], included: null }, svg: "", methods: "# Methoden: Auswahl der Quellen\n\nDas Review lief ohne feste Vorlage.", search_appendix: "# Suchanhang\n\nEs ist keine Suche festgehalten.\n", n_excluded_rows: 0 }
         : { ...mockReport, ...reportExtras(true) };
+      case "meta_aggregation_get": return metaView();
+      case "meta_aggregation_set": mockMeta = a.meta as MetaAggregation; return metaView();
       case "report_export": return null;
       case "report_export_png": return null;
       case "publication_preview": return { n_records: 312, n_events: 1840, n_people: 3, n_quotes: 14, n_notes: 9, blind_stages: [], registration: mockProtocol.registration, owner_key: "3f9a 1c0e 77b2 4d05 a8e1 90cc 5b3d 2f64" };

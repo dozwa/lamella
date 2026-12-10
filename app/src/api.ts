@@ -1589,6 +1589,41 @@ export interface Overlap {
   similar: [string, string][];
 }
 
+export interface FindingRow {
+  record_id: string;
+  source: string;
+  authors: string;
+  year: number | null;
+  title: string;
+  entry: string;
+  field: string;
+  finding: string;
+  illustration: string;
+  page: number | null;
+  /** `unequivocal`, `credible`, `unsupported` oder leer. */
+  credibility: string;
+  reference: string;
+}
+
+export interface CredibilityCount {
+  by_level: [number, number, number];
+  unrated: number;
+}
+
+/** Was die Leitung festhält: Kategorien aus Befunden, synthetisierte Befunde aus Kategorien. */
+export interface MetaAggregation {
+  categories: { id: string; label: string; findings: string[] }[];
+  syntheses: { id: string; statement: string; categories: string[] }[];
+}
+
+export interface MetaView {
+  categories: { id: string; label: string; findings: FindingRow[]; credibility: CredibilityCount }[];
+  syntheses: { id: string; statement: string; categories: string[]; n_findings: number; credibility: CredibilityCount }[];
+  unassigned: FindingRow[];
+  missing: string[];
+  editable: boolean;
+}
+
 export interface FindingCounts {
   n_sources: number;
   n_findings: number;
@@ -1948,7 +1983,7 @@ export function showValue(value: FormValue | undefined): string {
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "retractions";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "meta_aggregation" | "retractions";
 
 export interface Demo {
   key: string;
@@ -2066,6 +2101,8 @@ export const api = {
   setSourceType: (reviewId: string, records: string[], sourceType: string) =>
     call<number>("source_type_set", { reviewId, records, sourceType }),
   report: (reviewId: string, lang?: string) => call<Report>("report", { reviewId, lang }),
+  metaAggregation: (reviewId: string) => call<MetaView | null>("meta_aggregation_get", { reviewId }),
+  setMetaAggregation: (reviewId: string, meta: MetaAggregation) => call<MetaView>("meta_aggregation_set", { reviewId, meta }),
   registerProtocol: (reviewId: string, registeredOn: string, registry: string, identifier: string, note: string) =>
     call<Protocol>("protocol_register", { reviewId, registeredOn, registry, identifier, note }),
   /** Sprache des Kerns: Fehlermeldungen, Vorlagentexte, Bericht, Leitlinien. */

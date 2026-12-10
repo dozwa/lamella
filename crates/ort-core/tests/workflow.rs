@@ -3468,6 +3468,47 @@ fn same_walk_runs_with_the_qualitative_template() {
     // Die Tabelle der Quellen zeigt den Befund als Text mit Kürzel.
     let table = t.owner.report_file("table").unwrap().content;
     assert!(table.contains("(S. 2) [C]"), "{table}");
+    // Meta-Aggregation: drei Befunde in eine Kategorie, diese in einen synthetisierten Befund.
+    use ort_core::synthesis::{Category, MetaAggregation, Synthesized};
+    let meta = t.owner.meta_aggregation().unwrap().expect("Befunde vorhanden");
+    assert_eq!((meta.unassigned.len(), meta.categories.len(), meta.editable), (4, 0, true));
+    assert!(matches!(t.owner.report_file("meta_aggregation"), Err(Error::Invalid(_))));
+    let refs: Vec<String> = meta.unassigned.iter().map(|f| f.reference.clone()).collect();
+    let category = Uuid::new_v4();
+    let set = MetaAggregation {
+        categories: vec![Category { id: category, label: "Halt im Alltag".into(), findings: refs[..3].to_vec() }],
+        syntheses: vec![Synthesized {
+            id: Uuid::new_v4(),
+            statement: "Struktur gibt Sicherheit".into(),
+            categories: vec![category],
+        }],
+    };
+    let view = t.owner.set_meta_aggregation(&set).unwrap();
+    assert_eq!((view.categories[0].findings.len(), view.unassigned.len()), (3, 1));
+    assert_eq!((view.syntheses[0].n_findings, view.syntheses[0].credibility.by_level), (3, [0, 3, 0]));
+    let n = t.owner.verify_chain().unwrap();
+    assert!(n.ok);
+    // Ein unveränderter Stand schreibt nichts; ein Befund in zwei Kategorien und Unbekanntes werden abgelehnt.
+    let count = || t.owner.events().unwrap().len();
+    let before = count();
+    t.owner.set_meta_aggregation(&set).unwrap();
+    assert_eq!(count(), before);
+    let mut twice = set.clone();
+    twice.categories.push(Category { id: Uuid::new_v4(), label: "Zweite".into(), findings: refs[..1].to_vec() });
+    assert!(matches!(t.owner.set_meta_aggregation(&twice), Err(Error::Invalid(_))));
+    let mut unknown = set.clone();
+    unknown.categories[0].findings.push("gibt-es-nicht".into());
+    assert!(matches!(t.owner.set_meta_aggregation(&unknown), Err(Error::Invalid(_))));
+    assert!(matches!(t.r1.set_meta_aggregation(&set), Err(Error::Forbidden(_))));
+    let csv = t.owner.report_file("meta_aggregation").unwrap().content;
+    assert_eq!(csv.lines().count(), 4, "{csv}");
+    assert!(csv.lines().nth(1).unwrap().starts_with("Struktur gibt Sicherheit,Halt im Alltag,"), "{csv}");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    let part = "(Befunde in Kategorien: 3, Kategorien: 1, synthetisierte Befunde: 1, Befunde ohne Kategorie: 1)";
+    assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    // Was die Leitung festhält, kommt beim Team an.
+    send_package(&t.owner, &t.r1);
+    assert_eq!(t.r1.meta_aggregation().unwrap().unwrap().categories.len(), 1);
     let checklist = report.checklist.unwrap();
     assert_eq!((checklist.name.as_str(), checklist.items.len()), ("ENTREQ", 21));
     assert_eq!((checklist.items[19].number, checklist.items[19].status), (20, "ready"));
