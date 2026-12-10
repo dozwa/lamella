@@ -2,7 +2,7 @@
   "bundle": { "createUpdaterArtifacts": true },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdGOTQ4MDk2RDIwMDhCNEMKUldSTWl3RFNsb0NVZjJLd3NrMEV2ZlIya1Z5dlJhNk5TNFYrc1ZCcDhWUEhiTWRaQVdiQmpRdEkK",
       "requireSignedVersion": true
     }
   }

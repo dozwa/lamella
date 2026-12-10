@@ -6,9 +6,13 @@ geprüft wird.
 ## Stand
 
 - **Vorbereitet, noch nie gelaufen:** der Release-Workflow, das Signieren und Notarisieren, die Updates.
-  Die Secrets fehlen noch; ohne sie baut der Workflow dieselbe App unsigniert und ohne Updater.
+  Die acht Secrets sind seit dem 10.12.2026 hinterlegt, der öffentliche Schlüssel für Updates steht in
+  `tauri.updater.conf.json`.
 - **Geprüft:** Was `scripts/release.py` mit den beiden Branches tut, lief in einem Klon durch. Die
-  Signierprobe baute ohne Secrets für beide Architekturen.
+  Signierprobe baute ohne Secrets für beide Architekturen. Vor dem Hinterlegen lokal: Die .p12 lässt sich
+  mit ihrem Passwort in einen Schlüsselbund importieren und enthält eine gültige Identität, Apple-ID,
+  app-spezifisches Passwort und Team werden von `notarytool` angenommen, der Schlüssel für Updates
+  signiert mit seinem Passwort.
 - **Nicht geprüft:** dass der Workflow nach `main` und `dev` pushen darf, die Signatur, die Notarisierung,
   ein Update zwischen zwei veröffentlichten Versionen.
 - **Nur macOS.** Windows und Linux brauchen zuerst die Portierung (Schlüsselbund, Fenster); siehe #6.
