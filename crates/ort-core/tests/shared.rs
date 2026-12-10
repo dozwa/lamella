@@ -304,3 +304,35 @@ fn files_for_people_who_no_longer_get_them_are_removed() {
     assert_eq!(t.owner.sync_shared().unwrap().removed, 1);
     assert!(!folder.join(stray.text()).exists() && folder.join(foreign.text()).exists());
 }
+
+#[test]
+fn packages_and_returns_saved_by_hand_open_only_for_their_recipient() {
+    let (t, _) = screened();
+    let r1 = t.r1.me().actor_id;
+    let package = t.owner.sealed_package(&r1).unwrap();
+    assert_eq!(package.actor_id, r1);
+    assert!(is_sealed(&package.text));
+    // Nichts Lesbares: weder Titel noch Ereignistypen, auch für jemanden, der die Datei abfängt.
+    for word in ["VoteCast", "RecordsImported", "abstract", &t.owner.state().unwrap().title] {
+        assert!(!package.text.contains(word), "{word} steht lesbar in der Datei");
+    }
+    assert!(matches!(
+        unseal(&package.text, t.r2.me()),
+        Err(Error::Invalid(_) | Error::Integrity(_) | Error::Forbidden(_))
+    ));
+    let opened = unseal(&package.text, t.r1.me()).unwrap();
+    assert!(merge(&t.r1, &opened).unwrap().rejected.is_empty());
+
+    // Die Rückmeldung geht an die Leitung und nur an sie.
+    let returns = t.r1.sealed_returns().unwrap();
+    assert_eq!(returns.iter().map(|f| f.actor_id).collect::<Vec<_>>(), [t.owner.me().actor_id]);
+    assert!(!returns[0].text.contains("VoteCast"));
+    assert!(unseal(&returns[0].text, t.r2.me()).is_err());
+    let before = n_votes(&t.owner);
+    merge(&t.owner, &unseal(&returns[0].text, t.owner.me()).unwrap()).unwrap();
+    assert_eq!(n_votes(&t.owner), before + 2);
+
+    // Wer allein leitet, hat niemanden, dem eine Rückmeldung nützt.
+    assert!(matches!(t.owner.sealed_returns(), Err(Error::Invalid(_))));
+    assert!(matches!(t.owner.sealed_package(&Uuid::new_v4()), Err(Error::NotFound(_))));
+}

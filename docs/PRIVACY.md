@@ -36,7 +36,8 @@ Teams work together through files that you send yourself or put into a shared fo
 
 - **Identity file:** your name and your public key.
 - **Packages and returns:** records, events and the members' names. While a stage is blind, a package holds
-  only the votes of the person who receives it.
+  only the votes of the person who receives it. Each of these files is encrypted for exactly one person; as
+  in the shared folder only ids stay readable, no names and no content.
 - **Shared folder:** every file there is encrypted for exactly one person. The id of the review and the
   pseudonymous ids of sender and recipient stay readable. Whoever runs the folder (a university, a cloud
   provider) sees that files are exchanged, and when.

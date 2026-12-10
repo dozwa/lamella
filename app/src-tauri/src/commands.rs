@@ -31,7 +31,7 @@ use ort_core::service::{
 };
 use ort_core::settings::{self, Effective, ProjectSettings, Settings};
 use ort_core::setup::SetupView;
-use ort_core::shared::{SharedStatus, SyncReport};
+use ort_core::shared::{SealedFile, SharedStatus, SyncReport};
 use ort_core::sources::SourceList;
 use ort_core::store::BatchRow;
 use ort_core::subsets::{SubsetAssignment, SubsetsView};
@@ -1505,18 +1505,31 @@ pub async fn form_export(
 
 // ---------------------------------------------------------------- Austausch
 
+/// Speichert das Paket für ein Mitglied, für genau diese Person verschlüsselt.
 #[tauri::command]
 pub async fn package_export(state: State<'_, AppState>, review_id: String, actor_id: String, path: String) -> Res<()> {
-    let review = open(&state, &review_id)?;
-    let bundle = exchange::export_package(&review, &uuid(&actor_id)?).map_err(err)?;
-    std::fs::write(path, bundle.to_json().map_err(err)?).map_err(err)
+    let file = open(&state, &review_id)?.sealed_package(&uuid(&actor_id)?).map_err(err)?;
+    std::fs::write(path, file.text).map_err(err)
 }
 
+/// Speichert die eigene Rückmeldung, für die Leitung verschlüsselt. Leiten mehrere Personen, entsteht je Person
+/// eine Datei neben dem gewählten Pfad, mit ihrem Namen dahinter.
 #[tauri::command]
-pub async fn return_export(state: State<'_, AppState>, review_id: String, path: String) -> Res<usize> {
-    let bundle = exchange::export_return(&open(&state, &review_id)?).map_err(err)?;
-    std::fs::write(path, bundle.to_json().map_err(err)?).map_err(err)?;
-    Ok(bundle.events.len())
+pub async fn return_export(state: State<'_, AppState>, review_id: String, path: String) -> Res<Vec<SealedFile>> {
+    let files = open(&state, &review_id)?.sealed_returns().map_err(err)?;
+    let chosen = Path::new(&path);
+    for file in &files {
+        let target = if files.len() == 1 {
+            chosen.to_path_buf()
+        } else {
+            let stem = chosen.file_stem().and_then(|s| s.to_str()).unwrap_or("rueckmeldung");
+            let name: String = file.name.chars().map(|c| if "/\\:".contains(c) { '_' } else { c }).collect();
+            let extension = chosen.extension().and_then(|e| e.to_str()).unwrap_or("ortvotes");
+            chosen.with_file_name(format!("{stem} – {name}.{extension}"))
+        };
+        std::fs::write(target, &file.text).map_err(err)?;
+    }
+    Ok(files)
 }
 
 #[derive(Serialize)]

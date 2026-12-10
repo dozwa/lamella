@@ -155,7 +155,56 @@ fn write_whole(folder: &Path, name: &str, text: &str) -> Result<()> {
     Ok(())
 }
 
+/// Eine versiegelte Datei für den Weg von Hand: für wen sie ist und was darin steht.
+#[derive(Clone, Debug, Serialize)]
+pub struct SealedFile {
+    pub actor_id: Uuid,
+    /// Name der Person, nur für die Anzeige.
+    pub name: String,
+    pub events: usize,
+    /// Der Inhalt der Datei.
+    #[serde(skip)]
+    pub text: String,
+}
+
 impl Review {
+    /// Das Paket für ein Mitglied, für genau diese Person versiegelt. Auch von Hand weitergegeben (Mail,
+    /// Cloud-Ordner) kann es niemand sonst lesen: weder Titel noch Abstracts noch Stimmen.
+    pub fn sealed_package(&self, actor: &Uuid) -> Result<SealedFile> {
+        let state = self.state()?;
+        let member = state.members.get(actor).ok_or_else(|| not_found(tr!("Diese Person ist kein Mitglied.")))?;
+        let bundle = export_package(self, actor)?;
+        Ok(SealedFile {
+            actor_id: *actor,
+            name: self.shown_name(actor)?,
+            events: bundle.events.len(),
+            text: seal(&bundle, actor, &member.public_key)?,
+        })
+    }
+
+    /// Die eigene Rückmeldung, je Person mit Leitungsrolle einmal und nur für sie versiegelt.
+    pub fn sealed_returns(&self) -> Result<Vec<SealedFile>> {
+        let state = self.state()?;
+        let bundle = export_return(self)?;
+        let mut files = Vec::new();
+        for (actor, member) in &state.members {
+            if *actor != self.me.actor_id && MANAGE_ROLES.contains(&member.role.as_str()) {
+                files.push(SealedFile {
+                    actor_id: *actor,
+                    name: self.shown_name(actor)?,
+                    events: bundle.events.len(),
+                    text: seal(&bundle, actor, &member.public_key)?,
+                });
+            }
+        }
+        if files.is_empty() {
+            return Err(invalid(tr!(
+                "Außer dir leitet niemand dieses Review. Es gibt niemanden, der eine Rückmeldung einliest."
+            )));
+        }
+        Ok(files)
+    }
+
     fn shared_folder(&self) -> Result<Option<PathBuf>> {
         let dir = self.project_settings()?.shared_dir;
         Ok((!dir.is_empty()).then(|| PathBuf::from(dir)))

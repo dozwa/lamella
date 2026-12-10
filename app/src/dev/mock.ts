@@ -986,6 +986,8 @@ export function installMock() {
         if (split) split.people[at] = a.claimed ? [...split.people[at], me.actor_id] : split.people[at].filter((id) => id !== me.actor_id);
         return subsetsView(String(a.stageId), records.length);
       }
+      case "return_export":
+        return wait([{ actor_id: "leitung", name: "Mira Brandt", events: 12 }], 300);
       default: return null;
     }
   });

@@ -35,7 +35,8 @@ Zusammenarbeit läuft über Dateien, die Sie selbst verschicken oder in einen ge
 
 - **Identitätsdatei:** Ihr Name und Ihr öffentlicher Schlüssel.
 - **Pakete und Rückmeldungen:** Einträge, Ereignisse und die Namen der Mitglieder. Während einer verblindeten
-  Stufe enthält ein Paket nur die Stimmen der Person, die es bekommt.
+  Stufe enthält ein Paket nur die Stimmen der Person, die es bekommt. Jede dieser Dateien ist für genau eine Person
+  verschlüsselt; lesbar bleiben wie im gemeinsamen Ordner nur Kennungen, keine Namen und keine Inhalte.
 - **Gemeinsamer Ordner:** Jede Datei dort ist für genau eine Person verschlüsselt. Lesbar bleiben die Kennung
   des Reviews und die pseudonymen Kennungen von Absender und Empfänger. Wer den Ordner betreibt (Hochschule,
   Cloud-Anbieter), sieht, dass und wann Dateien ausgetauscht werden.

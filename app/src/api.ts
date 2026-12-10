@@ -1835,6 +1835,13 @@ export interface Demo {
 /** Feste Ziele von `link_open`: Handbuch (auch eine Seite daraus), Rechtstexte, Unterstützen. */
 export type LinkTarget = "guide" | `guide:${string}` | "releases" | "privacy" | "terms" | "coffee" | "star";
 
+/** Eine für eine Person verschlüsselte Austauschdatei: für wen sie ist und wie viele Ereignisse sie enthält. */
+export interface SealedFile {
+  actor_id: string;
+  name: string;
+  events: number;
+}
+
 /** Was die Suche nach Updates gefunden hat. */
 export type UpdateFound =
   | {
@@ -2111,7 +2118,8 @@ export const api = {
 
   exportPackage: (reviewId: string, actorId: string, path: string) =>
     call<void>("package_export", { reviewId, actorId, path }),
-  exportReturn: (reviewId: string, path: string) => call<number>("return_export", { reviewId, path }),
+  /** Speichert die eigene Rückmeldung, je Person mit Leitungsrolle eine nur für sie lesbare Datei. */
+  exportReturn: (reviewId: string, path: string) => call<SealedFile[]>("return_export", { reviewId, path }),
   importBundle: (path: string) => call<BundleImported>("bundle_import", { path }),
   /** Zeitstempel des Reviews; holt dabei einen fälligen nach, wenn ein Dienst eingetragen ist. */
   timestamps: (reviewId: string) => call<TimestampsStatus>("timestamps_get", { reviewId }),

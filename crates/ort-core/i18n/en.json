@@ -1871,5 +1871,6 @@
   "Die gefundene Version ist nicht neuer als diese.": "The version found is not newer than this one.",
   "Das Update brach ab, bevor es installiert war.": "The update stopped before it was installed.",
   "Das Update ist installiert. Es gilt nach dem nächsten Start der App.": "The update is installed. It takes effect the next time the app starts.",
-  "Nach Updates suchen …": "Check for updates …"
+  "Nach Updates suchen …": "Check for updates …",
+  "Außer dir leitet niemand dieses Review. Es gibt niemanden, der eine Rückmeldung einliest.": "Nobody but you leads this review. There is nobody to read in a return."
 }

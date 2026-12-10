@@ -33,6 +33,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   und Volltext, übernommen aus MeSH, AGROVOC, GEMET oder einer SKOS-Datei.
 - **Gemeinsamer Ordner** (#7): Pakete und Rückmeldungen über einen Sync-Ordner austauschen, jede Datei nur
   für eine Person lesbar.
+- **Pakete und Rückmeldungen sind verschlüsselt:** Jede Datei, die du speicherst und weitergibst, öffnet
+  nur die Person, für die sie bestimmt ist. Wer sie sonst in die Hände bekommt, liest weder Titel noch
+  Abstracts. Ein Passwort braucht es dafür nicht. Leiten mehrere Personen ein Review, entsteht je Person
+  eine Rückmeldung. Version 0.3.0 liest solche Dateien nicht: Im Team aktualisieren alle zusammen.
 - **Identität sichern** und auf einem anderen Rechner wiederherstellen, mit Passwort verschlüsselt.
 - **Rückzüge und Korrekturen** (#8): eingeschlossene Quellen mit Crossref abgleichen.
 - **Zeitstempel** (#9): den Stand des Logs bei einem Dienst nach RFC 3161 verankern.
