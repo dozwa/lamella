@@ -109,8 +109,14 @@ function PeerReviewForm({ review, search, version, run, onDone }: {
       onDone();
     }, t("Peer-Review vermerkt."));
   }
+  // Das Formular öffnet unter der Suche; es rückt ins Bild, statt unterhalb des Fensters zu warten.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    form.current?.querySelector<HTMLElement>("textarea, input")?.focus({ preventScroll: true });
+  }, []);
   return (
-    <form className="search-form" onSubmit={submit}>
+    <form className="search-form" onSubmit={submit} ref={form}>
       <div className="stack-field">
         <label htmlFor="pr-note">{t("Vermerk")} <small>{t("wer geprüft hat (Rolle, kein Name nötig), womit und mit welchem Ergebnis, z. B. „Bibliothekarin, PRESS: ohne Befund“")}</small></label>
         <input id="pr-note" value={note} onChange={(e) => setNote(e.target.value)} required />

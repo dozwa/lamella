@@ -66,8 +66,9 @@ function pattern(key: string, count?: number): string {
   return entry[plural.select(count ?? 0)] ?? entry.other ?? key;
 }
 
+// Das Leerzeichen vor „%“ bricht nicht um, damit die Zahl nicht am Zeilenende allein steht.
 const fill = (text: string, params?: Params) =>
-  params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? String(params[name]) : whole)) : text;
+  (params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? String(params[name]) : whole)) : text).replace(/ %/g, "\u00a0%");
 
 /** Text in der Sprache der Oberfläche. Werte stehen als `{name}` im Text. */
 export function t(key: Key, params?: Params): string {

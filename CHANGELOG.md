@@ -109,6 +109,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Bei „Eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme (eine Person je Teilmenge); prüfen kann jede Person, auch Einträge aus anderen Teilmengen.
 - Allein arbeiten: Ohne weitere Abstimmende sind die Regeln eingeklappt, Übereinstimmung, Alpha und Teilmengen ausgeblendet, der Stopptest steht einmal da, und Formular-Stufen mit einer Person heißen „eine Person“ statt „doppelt“.
 - Klärung: Ausschlüsse mit verschiedenen Hauptgründen stehen als „Gründe uneinig“ zur Festlegung bereit, ohne das Schließen aufzuhalten. Der Konsens hat ein Notizfeld, und wer mit eigener Stimme gegen die Mehrheit entscheidet, wird gefragt.
+- Kleine Fenster: Das Hilfe-Panel bricht seinen Text um, die Regeltabelle passt in die Seite, „Zweite Stimme für“ steht unter ihrer Beschriftung, und im Screening werden Liste und Kriterien schmaler, damit Text und PDF Platz behalten. Lange Rundennamen werden in der Kopfzeile gekürzt (ganz im Tooltip) und stehen in der Seitenleiste auf zwei Zeilen.
+- Eine neue Seite, ein anderer Bereich oder Assistentenschritt beginnt oben statt an der Scrollposition der vorigen Seite. Das Formular für das Peer Review der Suche rückt beim Öffnen ins Bild.
+- Prozentangaben brechen nicht mehr zwischen Zahl und „%“ um.
+- Überschneidungsmatrix: Das Dreieck der CCA je Paar hat die Spaltennummern oben, keine leere letzte Spalte mehr und eine Legende, die nicht abgeschnitten wird.
+- Formulareditor: Der Hinweis zum Ausfüllen ist mehrzeilig, vorhandene Abschnitte stehen zur Auswahl, der Hinweis zum wiederholbaren Abschnitt steht in eigener Zeile, und „Die Einträge sind Primärstudien“ gibt es nur noch bei Umbrella Reviews und der freien Vorlage.
 
 ## Versionen
 

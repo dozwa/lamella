@@ -665,7 +665,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
             <span>{t("Eine Person extrahiert, eine zweite prüft jede {source}. Die Stufe ist nicht verblindet.", { source: term(review.workflow.terms, "source", t("Quelle")) })}</span>
           </Row>
         ) : single ? (
-          <><Row>
+          <><Row className="stacked">
             <label htmlFor="stage-verify">
               {t("Zweite Stimme für")}
               <small>{t("Die zweite Person sieht die Ausschlüsse; die Stufe ist nicht verblindet")}</small>

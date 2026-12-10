@@ -959,7 +959,7 @@ export function FormEntryPage() {
   return (
     <div className="screening form-entry">
       <div className="screening-top">
-        <Link to={base} className="back-link"><Icon name="back" size={14} /> {stage.name}</Link>
+        <Link to={base} className="back-link" title={stage.name}><Icon name="back" size={14} /> {stage.name}</Link>
         <div className="screening-title">
           <strong>{t("{source} {position} von {total}", { source, position: entry.position, total: entry.total })}</strong>
           {stage.blind_active && <Pill tone="violet"><Icon name="lock" size={11} /> {t("verblindet")}</Pill>}

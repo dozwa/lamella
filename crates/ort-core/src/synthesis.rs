@@ -187,13 +187,28 @@ impl Overlap {
     /// CCA je Paar als Dreieck (wie GROOVE), Farben nach den Stufen von Pieper et al. (2014), feste Farben
     /// auf Weiß. Texte aus dem Review sind maskiert.
     pub fn svg(&self) -> String {
+        // Unteres Dreieck: Zeile = späteres Review, Spalte = früheres. Die letzte Spalte hätte keine Zelle
+        // und fehlt deshalb; die erste Zeile bleibt leer, nennt aber den Namen zu Spalte 1.
         let n = self.reviews.len();
+        let columns = n.saturating_sub(1).max(1);
         let cell = 44;
-        let label_width = 170;
-        let top = 30;
-        let width = label_width + cell * n.max(1) + 20;
-        let legend_y = top + cell * n + 24;
-        let height = legend_y + 40;
+        let label_width = 190;
+        let top = 34;
+        let grid_bottom = top + cell * n;
+        let levels = [
+            ("slight", crate::tr!("leicht (0–5 %)")),
+            ("moderate", crate::tr!("mäßig (6–10 %)")),
+            ("high", crate::tr!("hoch (11–15 %)")),
+            ("very_high", crate::tr!("sehr hoch (> 15 %)")),
+        ];
+        let caption = crate::tr!("CCA je Paar in Prozent (Pieper et al. 2014)");
+        let caption_y = grid_bottom + 24;
+        let legend_y = caption_y + 10;
+        let height = legend_y + 18 * levels.len() + 8;
+        // Breite aus Gitter, Überschrift und Legende (grob 6,5 px je Zeichen bei 11 px Schrift).
+        let text_width = |t: &str| t.chars().count() * 13 / 2;
+        let widest = levels.iter().map(|(_, t)| 20 + text_width(t)).max().unwrap_or(0).max(text_width(&caption)) + 12;
+        let width = (label_width + cell * columns + 20).max(widest);
         let colour = |level: &str| match level {
             "slight" => "#d9efd9",
             "moderate" => "#fff1b8",
@@ -209,21 +224,22 @@ impl Overlap {
         };
         for (i, name) in self.reviews.iter().enumerate() {
             let y = top + cell * i + cell / 2 + 4;
+            out.push_str(&format!(r##"<text x="4" y="{y}" text-anchor="start" fill="#666666">{}</text>"##, i + 1));
             out.push_str(&format!(
                 r##"<text x="{}" y="{y}" text-anchor="end" fill="#222222">{}</text>"##,
                 label_width - 8,
                 short(name)
             ));
-            let x = label_width + cell * i + cell / 2;
-            out.push_str(&format!(
-                r##"<text x="{x}" y="{}" text-anchor="middle" fill="#222222">{}</text>"##,
-                top + cell * n + 14,
-                i + 1
-            ));
-            out.push_str(&format!(r##"<text x="{}" y="{y}" text-anchor="start" fill="#666666">{}</text>"##, 4, i + 1));
+            if i < columns {
+                let x = label_width + cell * i + cell / 2;
+                out.push_str(&format!(
+                    r##"<text x="{x}" y="{}" text-anchor="middle" fill="#666666">{}</text>"##,
+                    top - 10,
+                    i + 1
+                ));
+            }
         }
         for p in &self.pairs {
-            // Unteres Dreieck: Zeile = späteres Review, Spalte = früheres.
             let (x, y) = (label_width + cell * p.a, top + cell * p.b);
             let (fill, text) = match p.cca {
                 Some(v) => (colour(cca_level(v)), format!("{:.0}", 100.0 * v)),
@@ -235,28 +251,15 @@ impl Overlap {
                 y + cell / 2 + 4
             ));
         }
-        let levels = [
-            ("slight", crate::tr!("leicht (0–5 %)")),
-            ("moderate", crate::tr!("mäßig (6–10 %)")),
-            ("high", crate::tr!("hoch (11–15 %)")),
-            ("very_high", crate::tr!("sehr hoch (> 15 %)")),
-        ];
-        let mut x = 4;
-        out.push_str(&format!(
-            r##"<text x="4" y="{}" fill="#222222">{}</text>"##,
-            legend_y - 6,
-            xml(&crate::tr!("CCA je Paar in Prozent (Pieper et al. 2014)"))
-        ));
-        for (level, text) in levels {
+        out.push_str(&format!(r##"<text x="4" y="{caption_y}" fill="#222222">{}</text>"##, xml(&caption)));
+        for (k, (level, text)) in levels.iter().enumerate() {
+            let y = legend_y + 18 * k;
             out.push_str(&format!(
-                r##"<rect x="{x}" y="{}" width="12" height="12" fill="{}"/><text x="{}" y="{}" fill="#222222">{}</text>"##,
-                legend_y + 2,
+                r##"<rect x="4" y="{y}" width="12" height="12" fill="{}"/><text x="20" y="{}" fill="#222222">{}</text>"##,
                 colour(level),
-                x + 16,
-                legend_y + 12,
-                xml(&text)
+                y + 10,
+                xml(text)
             ));
-            x += 16 + 8 * text.chars().count() + 12;
         }
         out.push_str("</svg>");
         out
@@ -396,6 +399,35 @@ pub(crate) fn findings_csv(rows: &[FindingRow]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Das Dreieck hat keine leere letzte Spalte, und die Legende liegt innerhalb der Breite.
+    #[test]
+    fn overlap_triangle_fits() {
+        let reviews: Vec<String> = (1..=6).map(|i| format!("Review {i}")).collect();
+        let mut pairs = Vec::new();
+        for b in 1..6 {
+            for a in 0..b {
+                pairs.push(PairOverlap { a, b, shared: 1, union: 4, cca: Some(0.05 * (a + b) as f64) });
+            }
+        }
+        let overlap = Overlap {
+            review_ids: vec![Uuid::nil(); 6],
+            reviews,
+            studies: Vec::new(),
+            matrix: Vec::new(),
+            n_mentions: 0,
+            cca: None,
+            pairs,
+        };
+        let svg = overlap.svg();
+        if let Ok(path) = std::env::var("ORT_SVG_OUT") {
+            std::fs::write(path, &svg).unwrap();
+        }
+        let width: usize = svg.split("width=\"").nth(1).unwrap().split('"').next().unwrap().parse().unwrap();
+        // Spaltennummern 1 bis 5, keine 6 über dem Gitter.
+        assert!(svg.contains(">5</text>") && !svg.contains(r##"text-anchor="middle" fill="#666666">6<"##));
+        assert!(width >= 20 + "sehr hoch (> 15 %)".chars().count() * 13 / 2);
+    }
 
     #[test]
     fn cca_follows_pieper() {

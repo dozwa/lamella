@@ -384,7 +384,7 @@ function Screening() {
       <div className="screening-top">
         <Link to={`/reviews/${reviewId}`} className="back-link"><Icon name="back" size={14} /> {t("Review")}</Link>
         <div className="screening-title">
-          <strong>{stage.name}</strong>
+          <strong title={stage.name}>{stage.name}</strong>
           {stage.blind_active && <Pill tone="violet"><Icon name="lock" size={11} /> {t("verblindet")}</Pill>}
           {stage.closed && <Pill>{t("geschlossen")}</Pill>}
         </div>

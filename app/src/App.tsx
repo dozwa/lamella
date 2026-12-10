@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { WINDOWS } from "./platform";
 import { createRoot } from "react-dom/client";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
@@ -416,6 +416,11 @@ function Shell({ me }: { me: Person }) {
   const setNotice = (text: string, at = here) => setNoticeAt({ text, at });
   // Wer die Seite verlässt, sieht die Meldung bei der Rückkehr nicht noch einmal.
   useEffect(() => setNoticeAt((current) => (current.text && current.at !== here ? { text: "", at: "" } : current)), [here]);
+  // Eine neue Seite, ein anderer Bereich oder Schritt beginnt oben, nicht an der Stelle der vorigen.
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    content.current?.scrollTo(0, 0);
+  }, [here]);
   const [error, setError] = useState("");
   // Begriffe und Stufen des offenen Reviews für die Seitenleiste. Die Seite des Reviews meldet sie nach jedem
   // Laden; auf den Seiten einer Stufe lädt die Hülle sie selbst.
@@ -471,7 +476,7 @@ function Shell({ me }: { me: Person }) {
       <TermsContext.Provider value={shareTerms}>
       <div className="shell">
         <Sidebar me={me} reviews={reviews} terms={known ? shared.terms : {}} stages={known ? shared.stages : []} onImport={actions.importBundle} onNew={newReview} />
-        <div className="content">
+        <div className="content" ref={content}>
           <div className="content-drag" data-tauri-drag-region />
           <div className="toast-layer"><div id="toasts" /></div>
           <UpdateWatch atHome={location.pathname === "/"} />

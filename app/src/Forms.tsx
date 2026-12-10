@@ -38,7 +38,9 @@ function keyFrom(label: string, taken: string[]): string {
 
 const toDraft = (field: FormField, fixed: boolean): Draft => ({ ...field, fixed, optionsText: (field.options ?? []).join("\n") });
 
-function FormEditor({ name: startName, fields: startFields, form, purpose, onCancel, onSave }: {
+function FormEditor({ name: startName, fields: startFields, form, purpose, overlapOffered, onCancel, onSave }: {
+  /** Die Überschneidungsmatrix gehört zu Umbrella Reviews (und zur freien Vorlage). */
+  overlapOffered: boolean;
   name: string;
   fields: Draft[];
   form: Form | null;
@@ -94,6 +96,10 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
           <input id="form-name" value={name} onChange={(e) => setName(e.target.value)} required />
         </Row>
       </Group>
+      {/* Vorhandene Abschnitte zur Auswahl: Ein Tippfehler legte sonst still einen neuen an. */}
+      <datalist id="form-sections">
+        {[...new Set(fields.map((f) => f.group.trim()).filter(Boolean))].map((g) => <option key={g} value={g} />)}
+      </datalist>
       {fields.map((f, i) => (
         <fieldset className="field-draft" key={i}>
           <legend>{t("Feld {n}", { n: i + 1 })}{f.fixed && <small>, {t("Schlüssel {key}", { key: f.key })}</small>}</legend>
@@ -110,7 +116,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
             </label>
             <label>
               {t("Abschnitt")}
-              <input value={f.group} onChange={(e) => change(i, { group: e.target.value })} placeholder={t("z. B. Methodik")} />
+              <input value={f.group} onChange={(e) => change(i, { group: e.target.value })} placeholder={t("z. B. Methodik")} list="form-sections" />
             </label>
             <label className="check">
               <input type="checkbox" checked={f.required} onChange={(e) => change(i, { required: e.target.checked })} /> {t("Pflichtfeld")}
@@ -122,12 +128,14 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
                   checked={Boolean(f.repeat)}
                   disabled={wasRepeat(f.group)}
                   onChange={(e) => setRepeat(f.group, e.target.checked)}
-                />{" "}
-                {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
-                {f.repeat && <small>, {t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+                />
+                <span>
+                  {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
+                  {f.repeat && <small className="check-note">{t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+                </span>
               </label>
             )}
-            {f.repeat && firstOf(i) && (
+            {f.repeat && firstOf(i) && (overlapOffered || f.overlap) && (
               <label className="check wide" title={t("Für Umbrella Reviews: Aus den Bezeichnungen entstehen Zitationsmatrix und CCA im Bericht. Höchstens ein Abschnitt je Formular.")}>
                 <input
                   type="checkbox"
@@ -139,7 +147,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
             )}
             <label className="wide">
               {t("Hinweis zum Ausfüllen")}
-              <input value={f.description} onChange={(e) => change(i, { description: e.target.value })} />
+              <textarea rows={2} value={f.description} onChange={(e) => change(i, { description: e.target.value })} />
             </label>
             <label className="wide">
               {t("Auswertung")}
@@ -313,6 +321,7 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
     return (
       <FormEditor
         {...editing}
+        overlapOffered={["umbrella_review", "free"].includes(review.workflow.template_key)}
         onCancel={() => setEditing(null)}
         onSave={(data) =>
           run(async () => {
