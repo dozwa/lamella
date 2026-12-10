@@ -14,7 +14,13 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-### Neu
+Noch nichts.
+
+## Versionen
+
+### 0.4.0 (2026-12-10)
+
+#### Neu
 
 - **Die App heißt Lamella** und trägt ein neues Logo. Bis Dezember 2026 hieß sie „Open Review Tool“. Deine
   Reviews, deine Identität und der Eintrag im Schlüsselbund bleiben, wo sie sind.
@@ -48,14 +54,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Unterstützen (#19, #21). Das [Handbuch](https://github.com/dozwa/lamella/wiki) steht im Wiki (#20).
 - **Die Version steht unten in der Seitenleiste**, damit immer zu sehen ist, mit welchem Stand du arbeitest.
 
-### Geändert
+#### Geändert
 
 - **Die Oberfläche** folgt durchgehend festen Regeln: Gesperrte Knöpfe sagen, warum; was geklappt hat, wird
   bestätigt; lange Vorgänge lassen sich anhalten.
 - **Die Version von der Releases-Seite ist jetzt die App für die Arbeit.** Der Build aus der CI ist die
   Dev-App „Lamella Dev“ mit eigenem Datenordner und eigenem Eintrag im Schlüsselbund (#17).
-
-## Versionen
 
 ### 0.3.0 (2026-12-07)
 
