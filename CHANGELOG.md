@@ -42,6 +42,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Nur noch für Apple Silicon (M1 und neuer):** Für Macs mit Intel-Prozessor gibt es keine neuen Versionen
   mehr, weil sie sich im Projekt nicht testen lassen. Wer einen Intel-Mac hat, bleibt bei Version 0.4.1.
 
+### Behoben
+
+- **Bericht: „geprüft“ zählte auch offene Einträge.** Solange in einer Ebene Einträge offen sind, sagen
+  Flussdiagramm, Methodentext und Tabelle jetzt „48 zugeteilt, 30 entschieden, noch offen: 18“ statt
+  „48 geprüft“ (#25).
+
 ## Versionen
 
 ### 0.4.1 (2026-12-10)

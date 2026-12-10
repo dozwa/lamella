@@ -361,7 +361,8 @@ function LevelRow({ level, branch }: { level: FlowLevel; branch: boolean }) {
       </th>
       <td>{level.input}</td>
       <td>{r ? r.unavailable + r.open : "–"}</td>
-      <td>{level.assessed}</td>
+      {/* Offene Einträge sind zugeteilt, aber nicht entschieden: dann „30 von 48“. */}
+      <td>{level.open > 0 ? t("{done} von {total}", { done: level.included + level.excluded, total: level.assessed }) : level.assessed}</td>
       {branch && <td>{level.other_assessed}</td>}
       <td>{level.included}</td>
       <td>{level.excluded}</td>

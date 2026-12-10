@@ -819,7 +819,12 @@ pub fn verification_text(v: &Verification, compared_key: bool) -> String {
         out.push_str(&tr!("    identifiziert: {}\n", flow.identified));
         out.push_str(&tr!("    nach Dubletten: {}\n", flow.unique));
         for level in &flow.levels {
-            out.push_str(&tr!("    {}: {} geprüft, {} eingeschlossen\n", level.label, level.assessed, level.included));
+            out.push_str(&tr!(
+                "    {}: {} geprüft, {} eingeschlossen\n",
+                level.label,
+                level.included + level.excluded,
+                level.included
+            ));
         }
     }
     if v.flow.is_some() {

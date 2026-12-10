@@ -1599,14 +1599,23 @@ impl Review {
                 }
                 out.push_str(". ");
             }
-            out.push_str(&tr!(
-                "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
-                level.assessed,
-                level.included,
-                level.excluded
-            ));
+            // Offene Einträge sind zugeteilt, aber nicht entschieden; „geprüft“ hieße hier zu viel.
             if level.open > 0 {
-                out.push_str(&tr!(", noch offen: {}", level.open));
+                out.push_str(&tr!(
+                    "Zugeteilt: {}, davon entschieden: {} (eingeschlossen: {}, ausgeschlossen: {}), noch offen: {}",
+                    level.assessed,
+                    level.included + level.excluded,
+                    level.included,
+                    level.excluded,
+                    level.open
+                ));
+            } else {
+                out.push_str(&tr!(
+                    "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
+                    level.assessed,
+                    level.included,
+                    level.excluded
+                ));
             }
             out.push_str(".\n");
             if level.fulltext && level.excluded > 0 {
@@ -2728,9 +2737,12 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
             };
             out.push((TextBox::new(sought), Side::Out(missing)));
         }
-        let head = match reports {
-            true => tr!("{}: {} Berichte auf Eignung geprüft", level.label, level.assessed),
-            false => tr!("{}: {} geprüft", level.label, level.assessed),
+        let decided = level.included + level.excluded;
+        let head = match (reports, level.open > 0) {
+            (true, false) => tr!("{}: {} Berichte auf Eignung geprüft", level.label, level.assessed),
+            (false, false) => tr!("{}: {} geprüft", level.label, level.assessed),
+            (true, true) => tr!("{}: {} Berichte zugeteilt, {} geprüft", level.label, level.assessed, decided),
+            (false, true) => tr!("{}: {} zugeteilt, {} entschieden", level.label, level.assessed, decided),
         };
         let main = TextBox::new(head)
             .line_if(level.rounds > 1, tr!("in {} Runden", level.rounds))
@@ -2947,6 +2959,19 @@ mod tests {
         let mut open = flow();
         open.complete = false;
         assert!(diagram_svg(&open).contains("vorläufig"));
+    }
+
+    #[test]
+    fn open_records_are_assigned_but_not_called_assessed() {
+        // 100 zugeteilt, 30 + 40 entschieden, 30 offen: „100 geprüft“ wäre falsch.
+        let mut f = flow();
+        f.levels[0] = level("ta", None, 100, 100, 30, 40);
+        f.complete = false;
+        assert_eq!(f.check(), Vec::<String>::new());
+        let svg = diagram_svg(&f);
+        assert!(svg.contains("ta: 100 zugeteilt, 70 entschieden"), "{svg}");
+        assert!(svg.contains("noch offen: 30"), "{svg}");
+        assert!(!svg.contains("ta: 100 geprüft"), "{svg}");
     }
 
     #[test]
