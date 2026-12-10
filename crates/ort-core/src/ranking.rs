@@ -40,10 +40,11 @@ use crate::tr;
 use serde_json::json;
 
 /// Verfahren, die sich einschalten lassen; `off` schaltet aus.
-pub const METHODS: [&str; 3] = ["classic", "semantic", "off"];
+pub const METHODS: [&str; 4] = ["classic", "semantic", "prior", "off"];
 /// Version der Verfahren, die diese App rechnet. Ändern sich Werte, kommt eine neue Version.
-pub const CLASSIC_VERSION: i64 = 1;
+pub const CLASSIC_VERSION: i64 = 2;
 pub const SEMANTIC_VERSION: i64 = 1;
+pub const PRIOR_VERSION: i64 = 1;
 /// Längster Name eines Modells für Bedeutungsvektoren.
 pub const MAX_MODEL: usize = 200;
 
@@ -55,13 +56,22 @@ pub struct Params {
     pub ratio: f64,
     pub max_df: f64,
     pub weight: f64,
+    /// Gewicht der Bewertung durch die KI (0–1) als eigene Spalte neben den übrigen Merkmalen; 0 = ohne.
+    pub prior_weight: f64,
 }
 
 /// `classic` Version 1 (ASReview ELAS u4).
-pub const CLASSIC: Params = Params { c: 0.11, ratio: 9.8, max_df: 0.95, weight: 0.0 };
+pub const CLASSIC: Params = Params { c: 0.11, ratio: 9.8, max_df: 0.95, weight: 0.0, prior_weight: 0.0 };
+/// `classic` Version 2 (ASReview ELAS u5, Standard seit ASReview 3.0.9): andere Werte, sonst gleich.
+pub const CLASSIC_U5: Params = Params { c: 0.024, ratio: 9.242, max_df: 1.0, ..CLASSIC };
 /// `semantic` Version 1 (ASReview ELAS h5, `tfidf-mxbai` aus asreview-dory): TF-IDF und daneben die
 /// L2-normierten Bedeutungsvektoren mit Gewicht 0,747.
-pub const SEMANTIC: Params = Params { c: 0.0129, ratio: 4.578, max_df: 0.962, weight: 0.747 };
+pub const SEMANTIC: Params = Params { c: 0.0129, ratio: 4.578, max_df: 0.962, weight: 0.747, prior_weight: 0.0 };
+/// `prior` Version 1: wie `classic` Version 2; die Bewertung durch die KI (`prior.rs`) ordnet nur, solange
+/// es keinen Einschluss gibt, und liefert bis zum ersten Ausschluss die vorläufigen Ausschlüsse (die am
+/// niedrigsten bewerteten). Als Spalte der SVM (`prior_weight` > 0) schadete sie in der Simulation mit einem
+/// 7B-Modell auf SYNERGY (`docs/pruefung.md`), deshalb Gewicht 0.
+pub const PRIOR: Params = Params { prior_weight: 0.0, ..CLASSIC_U5 };
 const MAX_ITER: usize = 5000;
 const TOL: f64 = 1e-4;
 /// Wie viele ungesichtete Einträge vorläufig als Ausschluss gelten, solange es keinen echten gibt.
@@ -103,6 +113,8 @@ pub struct Features {
     /// leer ohne.
     dense: Vec<f32>,
     dims: usize,
+    /// Bewertung durch die KI je Eintrag, auf 0–1 gebracht (ohne Bewertung der Mittelwert); leer ohne.
+    prior: Vec<f64>,
 }
 
 /// Eine Zeile für die SVM: TF-IDF und, wenn vorhanden, der Bedeutungsvektor.
@@ -169,7 +181,7 @@ impl Features {
                 row
             })
             .collect();
-        Features { rows, words, lengths, vocab, idf, df, n_features, dense: Vec::new(), dims: 0 }
+        Features { rows, words, lengths, vocab, idf, df, n_features, dense: Vec::new(), dims: 0, prior: Vec::new() }
     }
 
     /// Fügt jedem Eintrag seinen Bedeutungsvektor hinzu (gleiche Reihenfolge wie die Texte, alle gleich
@@ -187,6 +199,34 @@ impl Features {
         }
         self.dims = dims;
         self
+    }
+
+    /// Fügt die Bewertung durch die KI hinzu (`scores` je Eintrag auf der Skala 0..=`scale`, `None` = nicht
+    /// bewertet und dann wie der Mittelwert). Mit `weight` > 0 wird sie eine weitere Spalte der Merkmale,
+    /// sodass die SVM selbst lernt, wie viel sie zählt; vor dem ersten Einschluss ordnet sie allein.
+    pub fn with_prior(mut self, scores: &[Option<i64>], scale: i64, weight: f64) -> Features {
+        if scores.len() != self.rows.len() || scale <= 0 {
+            return self;
+        }
+        let known: Vec<f64> = scores.iter().flatten().map(|s| (*s).clamp(0, scale) as f64 / scale as f64).collect();
+        let mean = if known.is_empty() { 0.5 } else { known.iter().sum::<f64>() / known.len() as f64 };
+        self.prior = scores.iter().map(|s| s.map_or(mean, |s| s.clamp(0, scale) as f64 / scale as f64)).collect();
+        if weight > 0.0 {
+            let d = self.dims;
+            let mut dense = Vec::with_capacity((d + 1) * self.rows.len());
+            for (i, p) in self.prior.iter().enumerate() {
+                dense.extend_from_slice(&self.dense[i * d..(i + 1) * d]);
+                dense.push((p * weight) as f32);
+            }
+            self.dense = dense;
+            self.dims = d + 1;
+        }
+        self
+    }
+
+    /// Ob eine Bewertung durch die KI dabei ist.
+    pub fn has_prior(&self) -> bool {
+        !self.prior.is_empty()
     }
 
     /// Ob Bedeutungsvektoren dabei sind.
@@ -369,7 +409,12 @@ pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, 
     let pseudo_doc;
     let mut rows: Vec<Row<'_>> = labels.keys().map(|i| features.row(*i)).collect();
     let mut ys: Vec<bool> = labels.values().copied().collect();
-    if n1 == 0 && (n0 == 0 || query.trim().is_empty()) {
+    if n1 == 0 && features.has_prior() {
+        // Ohne Einschluss ordnet die Bewertung durch die KI; Gleichstand löst der Suchtext.
+        let bm25 = features.bm25(query);
+        let top = bm25.iter().cloned().fold(0.0, f64::max);
+        features.prior.iter().zip(&bm25).map(|(p, b)| p + if top > 0.0 { b / top * 1e-3 } else { 0.0 }).collect()
+    } else if n1 == 0 && (n0 == 0 || query.trim().is_empty()) {
         // Ohne Einschluss: nach dem Suchtext, sonst in der Reihenfolge der Stufe.
         features.bm25(query)
     } else {
@@ -381,6 +426,12 @@ pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, 
         if n0 == 0 {
             let mut pool = unseen;
             pool.shuffle(&mut ChaCha8Rng::seed_from_u64(seed ^ labels.len() as u64));
+            if features.has_prior() {
+                // Mit Bewertung durch die KI: die am niedrigsten bewerteten als vorläufige Ausschlüsse.
+                pool.sort_by(|a, b| {
+                    features.prior[*a].partial_cmp(&features.prior[*b]).unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
             for i in pool.into_iter().take(PSEUDO_EXCLUDES) {
                 rows.push(features.row(i));
                 ys.push(false);
@@ -432,6 +483,8 @@ pub struct RankingView {
     pub model: Option<String>,
     /// Bei `semantic`: wie viele Texte der Stufe auf diesem Rechner schon einen Vektor haben.
     pub vectors: Option<VectorCount>,
+    /// Bei `prior`: wie viele Einträge der Stufe eine Bewertung durch die KI haben.
+    pub scored: Option<VectorCount>,
     /// Ob die Leitung KI-Funktionen für das Review erlaubt (sonst lässt sich `semantic` nicht einschalten).
     pub ai_allowed: bool,
     /// Test fürs Aufhören über die eigenen Entscheidungen, in der Reihenfolge, in der ich sie traf.
@@ -460,7 +513,9 @@ pub struct VectorJob {
 pub fn params(method: &str, version: i64) -> Option<Params> {
     match (method, version) {
         ("classic", 1) => Some(CLASSIC),
+        ("classic", 2) => Some(CLASSIC_U5),
         ("semantic", 1) => Some(SEMANTIC),
+        ("prior", 1) => Some(PRIOR),
         _ => None,
     }
 }
@@ -492,6 +547,9 @@ impl Review {
             return Err(invalid(tr!("Unbekanntes Verfahren der Relevanzsortierung.")));
         }
         let model = model.map(str::trim).filter(|m| !m.is_empty() && method == "semantic");
+        if method == "prior" && !state.ai_allowed() {
+            return Err(conflict(tr!("Die Leitung hat KI-Funktionen für dieses Review ausgeschaltet.")));
+        }
         if method == "semantic" {
             if !state.ai_allowed() {
                 return Err(conflict(tr!(
@@ -520,9 +578,10 @@ impl Review {
                 if seed < 0 {
                     return Err(invalid(tr!("Der Seed ist eine ganze Zahl ab 0.")));
                 }
-                match model {
-                    Some(m) => json!({"method": method, "version": SEMANTIC_VERSION, "seed": seed, "model": m}),
-                    None => json!({"method": method, "version": CLASSIC_VERSION, "seed": seed}),
+                match (method, model) {
+                    (_, Some(m)) => json!({"method": method, "version": SEMANTIC_VERSION, "seed": seed, "model": m}),
+                    ("prior", None) => json!({"method": method, "version": PRIOR_VERSION, "seed": seed}),
+                    _ => json!({"method": method, "version": CLASSIC_VERSION, "seed": seed}),
                 }
             }
         };
@@ -588,7 +647,7 @@ impl Review {
         let rows = self.store.stage_records(stage_id)?;
         let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
         let texts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.title, r.abstract_text)).collect();
-        let mut params = params(&setting.method, setting.version).unwrap_or(CLASSIC);
+        let mut params = params(&setting.method, setting.version).unwrap_or(CLASSIC_U5);
         // Bedeutungsvektoren nur, wenn alle da sind; sonst wie `classic`, bis sie berechnet sind.
         let vectors = match setting.model.as_deref().filter(|_| params.weight > 0.0) {
             Some(model) => {
@@ -599,20 +658,28 @@ impl Review {
             None => None,
         };
         if params.weight > 0.0 && vectors.is_none() {
-            params = CLASSIC;
+            params = CLASSIC_U5;
         }
+        // Bewertungen durch die KI, solange die Sortierung sie nutzt; ohne Bewertung zählt der Mittelwert.
+        let prior: Option<Vec<Option<i64>>> = (setting.method == "prior" && !stage.prior.is_empty())
+            .then(|| ids.iter().map(|id| stage.prior.get(&id.to_string()).copied()).collect());
         // Stufen-IDs sind eindeutig; die Prüfsumme der IDs merkt, wenn sich der Bestand ändert.
         let key = format!(
-            "{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}",
             stage_id,
             sha256_hex(ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",").as_bytes()),
             params.max_df,
-            vectors.as_ref().map_or("", |_| setting.model.as_deref().unwrap_or(""))
+            vectors.as_ref().map_or("", |_| setting.model.as_deref().unwrap_or("")),
+            prior.as_ref().map_or(String::new(), |p| sha256_hex(format!("{p:?}").as_bytes()))
         );
         let features = features_cached(&key, || {
             let f = Features::build_with(&texts, params.max_df);
-            match &vectors {
+            let f = match &vectors {
                 Some(v) => f.with_vectors(v, params.weight),
+                None => f,
+            };
+            match &prior {
+                Some(p) => f.with_prior(p, crate::prior::SCALE, params.prior_weight),
                 None => f,
             }
         });
@@ -681,7 +748,16 @@ impl Review {
             }
             None => None,
         };
+        let scored = match setting.filter(|r| r.method == "prior") {
+            Some(_) => {
+                let ids = self.store.stage_keys(stage_id)?;
+                let done = ids.iter().filter(|k| stage.prior.contains_key(&k.id.to_string())).count();
+                Some(VectorCount { done, total: ids.len() })
+            }
+            None => None,
+        };
         Ok(RankingView {
+            scored,
             model: setting.and_then(|r| r.model.clone()),
             vectors,
             ai_allowed: state.ai_allowed(),

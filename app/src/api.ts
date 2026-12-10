@@ -870,6 +870,8 @@ export interface RankingView {
   model: string | null;
   /** Bei `semantic`: wie viele Texte der Stufe auf diesem Rechner einen Vektor haben. */
   vectors: { done: number; total: number } | null;
+  /** Bei `prior`: wie viele Einträge eine Bewertung durch die KI haben. */
+  scored: { done: number; total: number } | null;
   /** Ob die Leitung KI-Funktionen erlaubt. */
   ai_allowed: boolean;
   /** Test über die eigenen Entscheidungen. */
@@ -2021,8 +2023,11 @@ export const api = {
   withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
     call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
   ranking: (reviewId: string, stageId: string) => call<RankingView>("ranking_get", { reviewId, stageId }),
-  setRanking: (reviewId: string, stageId: string, method: "classic" | "semantic" | "off", seed: number | null, model: string | null) =>
+  setRanking: (reviewId: string, stageId: string, method: "classic" | "semantic" | "prior" | "off", seed: number | null, model: string | null) =>
     call<RankingView>("ranking_set", { reviewId, stageId, method, seed, model }),
+  /** Lässt die nächste Portion Einträge von der KI bewerten (Leitung); `skip` sind schon unlesbare. */
+  rankingPrior: (reviewId: string, stageId: string, requestId: string, skip: string[]) =>
+    call<{ done: number; total: number; failed: string[] }>("ranking_prior", { reviewId, stageId, requestId, skip }),
   /** Berechnet die nächste Portion Bedeutungsvektoren; rufen, bis `done` gleich `total` ist. */
   rankingEmbed: (reviewId: string, stageId: string) =>
     call<{ done: number; total: number }>("ranking_embed", { reviewId, stageId }),

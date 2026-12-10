@@ -312,6 +312,19 @@ pub struct StageState {
     pub extensions: BTreeMap<Uuid, Extension>,
     /// Einstellungen der Relevanzsortierung in der Reihenfolge des Logs; die letzte gilt.
     pub ranking: Vec<RankingSetting>,
+    /// Bewertung durch die KI je Eintrag für die Relevanzsortierung (`AiPriorRecorded`); die letzte gilt.
+    pub prior: BTreeMap<String, i64>,
+    /// Woher die Bewertungen stammen: je Ereignis Modell, Prüfsumme des Prompts, Zahl und Zeit.
+    pub prior_runs: Vec<PriorRun>,
+}
+
+/// Ein Ereignis `AiPriorRecorded`, ohne die Bewertungen.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PriorRun {
+    pub model: String,
+    pub prompt_sha256: String,
+    pub n: usize,
+    pub at: String,
 }
 
 /// Wie die Leitung die Relevanzsortierung einer Stufe eingestellt hat (`ScreeningRankingSet`).
@@ -451,6 +464,8 @@ impl StageState {
             rule_changes: Vec::new(),
             extensions: BTreeMap::new(),
             ranking: Vec::new(),
+            prior: BTreeMap::new(),
+            prior_runs: Vec::new(),
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -507,6 +522,20 @@ impl StageState {
                         fields,
                         reason: e.payload_str("reason").unwrap_or_default().to_string(),
                         by: e.actor_id,
+                        at: e.occurred_at.clone(),
+                    });
+                }
+                ("AiPriorRecorded", _) => {
+                    let scores = e.payload.get("scores").and_then(Value::as_object);
+                    for (record, score) in scores.into_iter().flatten() {
+                        if let Some(s) = score.as_i64() {
+                            state.prior.insert(record.clone(), s);
+                        }
+                    }
+                    state.prior_runs.push(PriorRun {
+                        model: e.payload_str("model").unwrap_or_default().to_string(),
+                        prompt_sha256: e.payload_str("prompt_sha256").unwrap_or_default().to_string(),
+                        n: scores.map_or(0, |s| s.len()),
                         at: e.occurred_at.clone(),
                     });
                 }

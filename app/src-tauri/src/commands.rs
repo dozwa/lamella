@@ -1052,6 +1052,66 @@ pub struct VectorProgress {
     pub total: usize,
 }
 
+/// Fortschritt beim Bewerten durch die KI; `failed` sind Einträge, deren Antwort keine Zahl war.
+#[derive(Serialize)]
+pub struct PriorProgress {
+    pub done: usize,
+    pub total: usize,
+    pub failed: Vec<String>,
+}
+
+/// Lässt die KI die nächste Portion Einträge einer Stufe bewerten und vermerkt die Bewertungen im Log
+/// (Leitung). Die Oberfläche ruft das, bis nichts mehr fehlt; `skip` sind Einträge, deren Antwort sich
+/// schon nicht lesen ließ. `ai_cancel` mit `request_id` hält vor der nächsten Anfrage an; was bis dahin
+/// bewertet ist, wird vermerkt.
+#[tauri::command]
+pub async fn ranking_prior(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    request_id: String,
+    skip: Vec<String>,
+) -> Res<PriorProgress> {
+    let stage = uuid(&stage_id)?;
+    let job = {
+        let review = open(&state, &review_id)?;
+        let own = settings::resolve(&Settings::load(&state.data_dir), &review.project_settings().map_err(err)?);
+        review.prior_job(&stage, own.ai_publication, &skip).map_err(err)?
+    };
+    let mut failed = Vec::new();
+    if job.requests.is_empty() {
+        return Ok(PriorProgress { done: job.total - job.missing, total: job.total, failed });
+    }
+    let (access, key) = ai_access(&state)?;
+    let model = access.model.trim().to_string();
+    let _running = state.busy.start();
+    let mut scores = Vec::new();
+    let mut problem = None;
+    for (id, request) in job.requests {
+        if state.cancelled.lock().map_err(err)?.remove(&request_id) {
+            break;
+        }
+        let (a, k, m) = (access.clone(), key.clone(), request.messages);
+        match tauri::async_runtime::spawn_blocking(move || ai::complete(&a, k.as_deref(), &m)).await.map_err(err)? {
+            Ok(text) => match ort_core::prior::parse(&text) {
+                Some(score) => scores.push((id, score)),
+                None => failed.push(id),
+            },
+            Err(e) => {
+                problem = Some(e);
+                break;
+            }
+        }
+    }
+    if !scores.is_empty() {
+        open(&state, &review_id)?.record_prior(&stage, &model, &job.prompt_sha256, &scores).map_err(err)?;
+    }
+    if let Some(p) = problem {
+        return Err(p);
+    }
+    Ok(PriorProgress { done: job.total - job.missing + scores.len(), total: job.total, failed })
+}
+
 /// Holt die Bedeutungsvektoren für die nächste Portion der Texte einer Stufe über den eingestellten
 /// KI-Zugang und legt sie auf diesem Rechner ab. Die Oberfläche ruft das, bis nichts mehr fehlt; Anhalten
 /// heißt, nicht weiter zu rufen.

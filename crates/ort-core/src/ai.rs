@@ -270,7 +270,22 @@ impl Review {
         }
         let record = self.require_assigned(stage_id, record_id)?.to_string();
         let record = self.record_item(&record)?;
-        let criteria = stage_criteria(&state, &stage);
+        let mut blocks = self.screening_blocks(&state, &stage)?;
+        blocks.record = record_block(&record, options.publication);
+        blocks.format = format_block(&stage_criteria(&state, &stage));
+        let content = render(&options.template, &blocks);
+        let prompt_sha256 = sha256_hex(content.as_bytes());
+        Ok(Request { messages: vec![Message { role: "user".into(), content }], prompt_sha256 })
+    }
+
+    /// Was der Prompt über Review, Fragestellung, Kriterien und Begriffe einer Screening-Stufe sagt;
+    /// Eintrag und Antwortformat setzt der Aufrufer ein.
+    pub(crate) fn screening_blocks(
+        &self,
+        state: &ReviewState,
+        stage: &crate::projection::StageState,
+    ) -> Result<Blocks> {
+        let criteria = stage_criteria(state, stage);
         let workflow = self.workflow()?;
         let template = workflow.template.localized();
 
@@ -279,7 +294,7 @@ impl Review {
         // Der Name der Vorlage, nicht ihr interner Schlüssel.
         review.extend(line(tr!("Art des Reviews"), &template.name));
         review.extend(line(tr!("Stufe"), &stage.config.name));
-        if workflow.station_of(&stage).is_some_and(|s| s.requires_fulltext) {
+        if workflow.station_of(stage).is_some_and(|s| s.requires_fulltext) {
             review.push(tr!("Zur Beurteilung liegen nur Titel und Abstract vor, nicht der Volltext."));
         }
 
@@ -294,17 +309,14 @@ impl Review {
         let element = |key: &str| {
             template.criteria_schema.iter().find(|e| e.key == key).map(|e| e.label.clone()).unwrap_or_default()
         };
-        let blocks = Blocks {
+        Ok(Blocks {
             review: review.join("\n"),
             questions,
             criteria: criteria_block(&criteria, element),
             glossary: nothing_if_empty(self.thesaurus()?.glossary_block(&criteria)),
-            record: record_block(&record, options.publication),
-            format: format_block(&criteria),
-        };
-        let content = render(&options.template, &blocks);
-        let prompt_sha256 = sha256_hex(content.as_bytes());
-        Ok(Request { messages: vec![Message { role: "user".into(), content }], prompt_sha256 })
+            record: String::new(),
+            format: String::new(),
+        })
     }
 
     /// Liest die Antwort der KI gegen die Kriterien der Stufe und vermerkt den Vorschlag im Log.

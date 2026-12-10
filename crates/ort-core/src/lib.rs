@@ -45,6 +45,7 @@ pub mod i18n;
 pub mod import;
 pub mod instruments;
 pub mod matching;
+pub mod prior;
 pub mod projection;
 pub mod protocol;
 pub mod publication;

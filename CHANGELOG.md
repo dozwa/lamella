@@ -25,6 +25,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Relevanzsortierung „semantisch“:** Zu den Wörtern kommen Bedeutungsvektoren (wie ASReview ELAS h5), damit
   auch anders formulierte passende Einträge nach vorn rücken. Jede Person berechnet die Vektoren einmal über
   ihren KI-Zugang, etwa ein lokales Ollama mit `mxbai-embed-large`; sie bleiben auf dem Rechner.
+- **Relevanzsortierung „KI-Vorwissen“:** Die Leitung lässt jeden Eintrag einmal von ihrer KI nach den Kriterien
+  bewerten (0 bis 19). Bis zum ersten Einschluss ordnet diese Bewertung die Liste, danach lernt die Sortierung
+  nur aus den Entscheidungen. Die Bewertungen stehen im Log, zählen nie als Stimme und gelten für alle.
+- „Klassisch“ rechnet in neu eingeschalteten Stufen mit den Werten des neuen ASReview-Standards (ELAS u5); in
+  Simulationen fand es damit früher, was relevant ist.
 - **Ausgewählter Text im Volltext lässt sich sofort weiterverwenden:** Neben Farbe und „Kommentieren“
   stehen „Kopieren“ und „In Feld übernehmen“, mit einer Auswahl aller Textfelder des Formulars. Bisher ging
   das erst, nachdem die Stelle markiert war. Übernommener Text wird zugleich markiert, damit der Wert auf

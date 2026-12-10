@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 51] = [
+pub static CATALOG: [Spec; 52] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -190,6 +190,15 @@ pub static CATALOG: [Spec; 51] = [
         writer: Writer::Manage,
         stage: StageRule::Open,
         check: screening_ranking_set,
+    },
+    Spec {
+        name: "AiPriorRecorded",
+        label: "KI-Bewertung für die Relevanzsortierung",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: ai_prior_recorded,
     },
     Spec {
         name: "AiScreeningRecorded",
@@ -1355,6 +1364,29 @@ fn screening_ranking_set(p: &Value) -> Check {
         return Err(tr!("Ein Modell gibt es nur bei der Sortierung mit Bedeutungsvektoren."));
     }
     optional(p, "seed", |p, key| integer(p, key, 0))
+}
+
+/// Bewertungen durch die KI für die Relevanzsortierung: Modell, Skala, Prüfsumme des Prompts ohne den
+/// Eintrag und je Eintrag eine ganze Zahl von 0 bis zur Skala.
+fn ai_prior_recorded(p: &Value) -> Check {
+    filled(p, "model")?;
+    filled(p, "prompt_sha256")?;
+    if p.get("scale").and_then(Value::as_i64) != Some(crate::prior::SCALE) {
+        return Err(tr!("Feld „scale“ muss {} sein.", crate::prior::SCALE));
+    }
+    let scores = p.get("scores").and_then(Value::as_object).ok_or_else(|| tr!("Feld „scores“ fehlt."))?;
+    if scores.is_empty() || scores.len() > crate::prior::MAX_SCORES {
+        return Err(tr!("Feld „scores“ muss 1 bis {} Einträge haben.", crate::prior::MAX_SCORES));
+    }
+    for (record, score) in scores {
+        if Uuid::parse_str(record).is_err() {
+            return Err(tr!("Feld „scores“: „{}“ ist keine ID eines Eintrags.", record));
+        }
+        if !score.as_i64().is_some_and(|s| (0..=crate::prior::SCALE).contains(&s)) {
+            return Err(tr!("Feld „scores“: Bewertung muss eine ganze Zahl von 0 bis {} sein.", crate::prior::SCALE));
+        }
+    }
+    Ok(())
 }
 
 /// Regeln, nach denen mehrere Läufe eines KI-Screenings einen Eintrag einschließen.

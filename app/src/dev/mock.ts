@@ -324,12 +324,14 @@ const subsetState = new Map<string, { rule: string; seed: number | null; people:
 let rankingMethod: string | null = null;
 let rankingModel: string | null = null;
 let rankingVectors = 0;
+let rankingScored = 0;
 function rankingView() {
   const done = doneCount();
   return {
     method: rankingMethod, version: rankingMethod ? 1 : 0, seed: rankingMethod ? 4711 : 0, since: rankingMethod ? "2026-12-10T09:00:00Z" : null, editable: true,
     model: rankingModel, ai_allowed: true,
     vectors: rankingMethod === "semantic" ? { done: rankingVectors, total: records.length } : null,
+    scored: rankingMethod === "prior" ? { done: rankingScored, total: records.length } : null,
     mine: done ? { n_seen: done, n_included: Math.ceil(done / 4), n_total: records.length, p_x10000: 3500, reached: false, recall_at_least: 80, since_last_include: 2 } : null,
     stage: null,
   };
@@ -976,7 +978,11 @@ export function installMock() {
         rankingMethod = a.method === "off" ? null : String(a.method);
         rankingModel = a.method === "semantic" ? String(a.model) : null;
         rankingVectors = 0;
+        rankingScored = 0;
         return rankingView();
+      case "ranking_prior":
+        rankingScored = Math.min(records.length, rankingScored + 2);
+        return wait({ done: rankingScored, total: records.length, failed: [] }, 600);
       case "ranking_embed":
         rankingVectors = Math.min(records.length, rankingVectors + 3);
         return wait({ done: rankingVectors, total: records.length }, 400);

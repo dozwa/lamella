@@ -4,7 +4,7 @@ Aufruf (Python 3.12 mit `asreview>=3` und `synergy-dataset` in einer eigenen Umg
 
     cargo build -p ort-core --release --example ranking_simulate
     synergy_dataset get -l -o daten -d Appenzeller-Herzog_2019 Wolters_2018 Bos_2018 Muthu_2020 Hall_2011
-    python scripts/ranking-compare.py ergebnis daten/*.csv
+    python scripts/ranking-compare.py u4 ergebnis daten/*.csv   # u4 oder u5
 
 1. Merkmale: Zahl der TF-IDF-Merkmale gleich?
 2. Werte: Rangkorrelation der Werte nach denselben Entscheidungen (sklearn LinearSVC vs. Rust).
@@ -24,9 +24,10 @@ from asreview.models.queriers import TopDown
 from asreview.models.stoppers import IsFittable
 
 SIM = str(Path(__file__).resolve().parent.parent / "target/release/examples/ranking_simulate")
-OUT = Path(sys.argv[1])
+MODEL = sys.argv[1]
+OUT = Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
-FILES = sys.argv[2:]
+FILES = sys.argv[3:]
 RUNS = 5
 
 
@@ -43,7 +44,7 @@ def metrics(order, labels):
 
 
 def asreview_order(df, labels, priors, seed):
-    meta = get_ai_config("elas_u4")["value"]
+    meta = get_ai_config(f"elas_{MODEL}")["value"]
     cycle = ActiveLearningCycle.from_meta(meta)
     try:
         cycle.classifier.set_params(random_state=seed)
@@ -72,9 +73,9 @@ for f in FILES:
     given = {int(i): 1 for i in rng.choice(inc, max(1, len(inc) // 5), replace=False)}
     given.update({int(i): 0 for i in rng.choice(exc, 200, replace=False)})
     (OUT / "given.json").write_text(json.dumps({str(k): v for k, v in given.items()}))
-    ours = json.loads(subprocess.run([SIM, str(data), "scores", str(OUT / "given.json")], capture_output=True,
+    ours = json.loads(subprocess.run([SIM, str(data), "scores", str(OUT / "given.json"), "--classic", MODEL], capture_output=True,
                                      text=True, check=True).stdout)
-    meta = get_ai_config("elas_u4")["value"]
+    meta = get_ai_config(f"elas_{MODEL}")["value"]
     cycle = ActiveLearningCycle.from_meta(meta)
     X = cycle.transform(df)
     idx = np.array(list(given))
@@ -93,7 +94,7 @@ for f in FILES:
         r = np.random.default_rng(1000 + run)
         priors = [int(r.choice(inc)), int(r.choice(exc))]
         t0 = time.time()
-        o = json.loads(subprocess.run([SIM, str(data), str(priors[0]), str(priors[1]), str(run)],
+        o = json.loads(subprocess.run([SIM, str(data), str(priors[0]), str(priors[1]), str(run), "--classic", MODEL],
                                       capture_output=True, text=True, check=True).stdout)
         t1 = time.time()
         a = asreview_order(df, labels, priors, run)

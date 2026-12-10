@@ -1888,12 +1888,20 @@ fn ranking_text(stages: &[&StageState], units: &str) -> String {
             .into_iter()
             .map(|(method, version, model)| match method {
                 "semantic" => tr!(
-                    "Verfahren „semantisch“ Version {}, wie ASReview ELAS h5: TF-IDF aus Wörtern und Wortpaaren und daneben Bedeutungsvektoren des Modells „{}“ mit Gewicht 0,747, beide L2-normiert, lineare SVM mit quadriertem Hinge-Verlust, C = 0,0129, Gewichtung der Einschlüsse 4,578; die Vektoren berechnete jede Person über ihren eigenen KI-Zugang, bis dahin sortierte die Liste wie im Verfahren „klassisch“",
+                    "Verfahren „semantisch“ Version {}, wie ASReview ELAS h5: TF-IDF aus Wörtern und Wortpaaren und daneben Bedeutungsvektoren des Modells „{}“ mit Gewicht 0,747, beide L2-normiert, lineare SVM mit quadriertem Hinge-Verlust, C = 0,0129, Gewichtung der Einschlüsse 4,578; die Vektoren berechnete jede Person über ihren eigenen KI-Zugang, bis dahin sortierte die Liste wie im Verfahren „klassisch“ Version 2",
                     version,
                     model.unwrap_or("")
                 ),
-                _ => tr!(
+                "prior" => tr!(
+                    "Verfahren „KI-Vorwissen“ Version {}: wie „klassisch“ Version 2, dazu bewertete eine KI jeden Eintrag einmal nach Titel, Abstract und Kriterien auf einer Skala von 0 bis 19; bis zum ersten Einschluss ordnete diese Bewertung die Liste, bis zum ersten Ausschluss galten die am niedrigsten bewerteten Einträge als vorläufige Ausschlüsse, danach lernte die Sortierung nur aus den Entscheidungen",
+                    version
+                ),
+                _ if version == 1 => tr!(
                     "Verfahren „klassisch“ Version {}, wie ASReview ELAS u4: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,11, Gewichtung der Einschlüsse 9,8",
+                    version
+                ),
+                _ => tr!(
+                    "Verfahren „klassisch“ Version {}, wie ASReview ELAS u5: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,024, Gewichtung der Einschlüsse 9,242",
                     version
                 ),
             })
@@ -1913,6 +1921,23 @@ fn ranking_text(stages: &[&StageState], units: &str) -> String {
             ),
             false => tr!("Die Sortierung lernte aus den eigenen Stimmen und den Entscheidungen der Runde."),
         });
+        if !stage.prior_runs.is_empty() {
+            let mut models: Vec<&str> = Vec::new();
+            for run in &stage.prior_runs {
+                if !models.contains(&run.model.as_str()) {
+                    models.push(run.model.as_str());
+                }
+            }
+            let prompts: BTreeSet<&str> = stage.prior_runs.iter().map(|r| r.prompt_sha256.as_str()).collect();
+            out.push(' ');
+            out.push_str(&tr!(
+                "Bewertet hat die KI {} von {} Einträgen (Modell {}, Prüfsumme des Prompts ohne den Eintrag {}). Die Bewertungen stehen im Log; sie zählten nie als Stimme.",
+                stage.prior.len(),
+                stage.config.n_records,
+                models.join(", "),
+                prompts.into_iter().map(|p| &p[..p.len().min(12)]).collect::<Vec<_>>().join(", ")
+            ));
+        }
         if let Some(off) = stage.ranking.iter().rfind(|r| r.method == "off").filter(|r| r.at > first.at) {
             out.push(' ');
             out.push_str(&tr!("Ab {} war sie ausgeschaltet.", local_date(&off.at[..off.at.len().min(10)])));

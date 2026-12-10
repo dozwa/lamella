@@ -39,12 +39,20 @@
   oder fehlenden Eintrag, ein verändertes Votum, ein weggelassenes letztes Ereignis einer Kette, fehlende
   Zuweisungen, eine fehlende Bestätigung und einen fremden Schlüssel. Mit einer verblindeten Stufe entsteht
   kein Paket, und in ein Review lässt es sich nicht einlesen.
-- **Relevanzsortierung:** Gegen ASReview 3.1 (ELAS u4, scikit-learn 1.10) auf fünf Datensätzen aus SYNERGY+ 4.0
+- **Relevanzsortierung:** Gegen ASReview 3.1 (ELAS u4 und u5, scikit-learn 1.10) auf fünf Datensätzen aus SYNERGY+ 4.0
   (Appenzeller-Herzog 2019, Bos 2018, Hall 2011, Muthu 2020, Wolters 2018; je fünf Läufe mit denselben zwei
   Starteinträgen): Die TF-IDF-Merkmale stimmen überein (bei Muthu 2020 drei von 111.709 nicht, Wörter mit
   kombinierenden Zeichen trennt Rust anders als Python), die Werte nach denselben Entscheidungen haben eine
   Rangkorrelation von 1,0, und alle 25 Läufe sichten in derselben Reihenfolge (gleiches WSS@95 und Recall nach
-  10 %). Lamella braucht dafür etwa die halbe Zeit. Wiederholen: `scripts/ranking-compare.py` mit dem Beispiel
+  10 %), für u4 („klassisch“ Version 1) wie für u5 (Version 2). Lamella braucht dafür etwa die halbe Zeit. Im
+  Mittel der 25 Läufe: WSS@95 0,569 mit u4, 0,596 mit u5 und 0,607 mit „semantisch“ (Vektoren von
+  `mxbai-embed-large` über Ollama), Recall nach 10 % 0,64, 0,71 und 0,77; „semantisch“ ist je nach Datensatz
+  deutlich besser oder etwas schlechter. „KI-Vorwissen“ mit Bewertungen von Mistral 7B (lokal über Ollama, 1–2
+  s je Eintrag; AUC gegen die Einschlüsse 0,94, 0,81 und 0,56 bei Hall, Appenzeller-Herzog und Muthu): Ohne
+  Starteinträge (Suchtext = Titel des Reviews) kam der erste Einschluss im Mittel nach 11,7 statt 14,7
+  gesichteten Einträgen bei gleichem WSS@95 (0,646 gegen 0,660); als Spalte der SVM machte die Bewertung die
+  Sortierung schlechter (WSS@95 0,49 bis 0,64 je nach Gewicht). Version 1 nutzt sie deshalb nur bis zum ersten
+  Einschluss. Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
   `ranking_simulate`. Der Test fürs Aufhören rechnet gegen einen von Hand gerechneten Wert der
   hypergeometrischen Verteilung.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.

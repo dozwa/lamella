@@ -4412,7 +4412,7 @@ fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
     t.owner.set_ranking(&stage, "classic", Some(7), None).unwrap();
     assert_eq!(t.owner.events().unwrap().len(), n_events, "unverändert schreibt nichts");
     let view = t.owner.ranking_view(&stage).unwrap();
-    assert_eq!((view.method.as_deref(), view.version, view.seed, view.editable), (Some("classic"), 1, 7, true));
+    assert_eq!((view.method.as_deref(), view.version, view.seed, view.editable), (Some("classic"), 2, 7, true));
 
     // Vor der ersten Entscheidung sortieren die Schlagwörter; die Liste enthält weiter alle Einträge.
     let all = order_of(&t.owner, &stage);
@@ -4452,7 +4452,7 @@ fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
     let methods = t.owner.report_file("methods").unwrap().content;
     for part in [
         "nach Relevanz sortiert",
-        "ELAS u4",
+        "ELAS u5",
         "Seed 7",
         "nur aus deren eigenen Stimmen",
         "ausgeschlossen hat sie nichts",
@@ -4532,4 +4532,69 @@ fn semantic_ranking_needs_vectors_on_this_computer_and_falls_back_until_then() {
     assert!(matches!(t.owner.ranking_vector_job(&stage), Err(Error::Conflict(_))));
     assert!(matches!(t.owner.set_ranking(&stage, "semantic", Some(4), Some("test-embed")), Err(Error::Conflict(_))));
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn ai_prior_scores_are_logged_once_and_order_the_list_for_everyone() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let by_relevance = RecordFilter { sort: Some("relevance".into()), ..RecordFilter::default() };
+    let order = |r: &Review| -> Vec<String> {
+        r.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect()
+    };
+    // Ohne eingeschaltetes Verfahren gibt es nichts zu bewerten.
+    assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "prior", Some(5), None).unwrap();
+    assert_eq!(t.owner.ranking_view(&stage).unwrap().version, 1);
+
+    // Die App holt Portionen; der Prompt nennt Kriterien und Skala, im Log stehen nur Zahlen.
+    let all = order_of(&t.owner, &stage);
+    let job = t.owner.prior_job(&stage, false, &[]).unwrap();
+    assert_eq!((job.missing, job.total), (all.len(), all.len()));
+    assert!(job.requests.len() <= ort_core::prior::PORTION);
+    let prompt = job.requests[0].1.prompt();
+    assert!(prompt.contains("19 (sicher relevant)") && prompt.contains("## Kriterien"), "{prompt}");
+    // Erfunden: Die KI hält den letzten Eintrag der Stufe für den relevantesten.
+    let wanted = all.last().unwrap().clone();
+    let skip = vec![all[0].clone()];
+    let mut seen = 0;
+    loop {
+        let job = t.owner.prior_job(&stage, false, &skip).unwrap();
+        if job.requests.is_empty() {
+            assert_eq!(job.missing, 1, "der übersprungene fehlt noch");
+            break;
+        }
+        let scores: Vec<(String, i64)> =
+            job.requests.iter().map(|(id, _)| (id.clone(), if *id == wanted { 19 } else { 2 })).collect();
+        seen += scores.len();
+        t.owner.record_prior(&stage, "test-llm", &job.prompt_sha256, &scores).unwrap();
+    }
+    assert_eq!(seen, all.len() - 1);
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!(view.scored.as_ref().map(|s| (s.done, s.total)), Some((all.len() - 1, all.len())));
+    assert_eq!(order(&t.owner)[0], wanted, "vor dem ersten Einschluss ordnet die Bewertung");
+
+    // Andere bekommen die Bewertungen mit dem Paket; bewerten lassen darf nur die Leitung.
+    send_package(&t.owner, &t.r1);
+    assert_eq!(order(&t.r1)[0], wanted);
+    assert!(matches!(t.r1.prior_job(&stage, false, &[]), Err(Error::Forbidden(_))));
+    assert!(matches!(t.r1.record_prior(&stage, "x", "y", &[(wanted.clone(), 3)]), Err(Error::Forbidden(_))));
+    assert!(matches!(
+        t.owner.record_prior(&stage, "x", "y", &[(Uuid::new_v4().to_string(), 3)]),
+        Err(Error::Invalid(_))
+    ));
+
+    // Nach Entscheidungen lernt die SVM weiter; der Methodentext nennt Verfahren, Modell und Zahl.
+    vote(&t.owner, &stage, &wanted, "include");
+    vote(&t.owner, &stage, &all[1], "exclude");
+    assert_eq!(order(&t.owner).len(), all.len());
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in
+        ["KI-Vorwissen", "test-llm", &format!("{} von {} Einträgen", all.len() - 1, all.len()), "nie als Stimme"]
+    {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+    t.owner.set_ai_policy(false).unwrap();
+    assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Conflict(_))));
 }

@@ -45,7 +45,10 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
   const [view, setView] = useState<RankingView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [method, setMethod] = useState<"classic" | "semantic">("classic");
+  const [method, setMethod] = useState<"classic" | "semantic" | "prior">("classic");
+  // Bewerten durch die KI: Stand, solange es läuft, und die Kennung, mit der es sich anhalten lässt.
+  const [rating, setRating] = useState<{ done: number; total: number; request: string } | null>(null);
+  const [unreadable, setUnreadable] = useState(0);
   const [model, setModel] = useState(DEFAULT_MODEL);
   // Berechnen der Bedeutungsvektoren: Stand, solange es läuft; `stop` hält vor der nächsten Portion an.
   const [embedding, setEmbedding] = useState<{ done: number; total: number } | null>(null);
@@ -56,7 +59,30 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
   }, [reviewId, stageId]);
   useEffect(load, [load, stamp]);
 
-  const set = useCallback(async (next: "classic" | "semantic" | "off") => {
+  const rate = useCallback(async () => {
+    setError("");
+    stop.current = false;
+    const request = `prior-${Date.now()}`;
+    const skip: string[] = [];
+    setRating({ done: view?.scored?.done ?? 0, total: view?.scored?.total ?? 0, request });
+    try {
+      for (;;) {
+        const step = await api.rankingPrior(reviewId, stageId, request, skip);
+        skip.push(...step.failed);
+        setUnreadable(skip.length);
+        setRating({ done: step.done, total: step.total, request });
+        if (step.done + skip.length >= step.total || stop.current) break;
+      }
+      onChange?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setRating(null);
+      load();
+    }
+  }, [reviewId, stageId, view, onChange, load]);
+
+  const set = useCallback(async (next: "classic" | "semantic" | "prior" | "off") => {
     setError("");
     setBusy(true);
     try {
@@ -92,6 +118,8 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
   const on = view.method !== null;
   if (!on && !view.editable) return null;
   const semantic = view.method === "semantic";
+  const prior = view.method === "prior";
+  const unrated = view.scored ? view.scored.total - view.scored.done : 0;
   const missing = view.vectors ? view.vectors.total - view.vectors.done : 0;
 
   return (
@@ -103,14 +131,14 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
         </button>
       )}
       footer={t("Die Sortierung ordnet nur die Liste; ausschließen tut sie nie. Aufhören ist eine Entscheidung der Leitung.")}
-      more={t("Verfahren „semantisch“ wie ASReview (ELAS h5): Zu den Wörtern kommen Bedeutungsvektoren, sodass auch anders formulierte, aber inhaltlich passende {units} nach vorn rücken; in Simulationen von ASReview bringt das wenig mehr als „klassisch“ und kostet einmal Rechenzeit.", { units }) + " " + t("Verfahren „klassisch“ wie ASReview (ELAS u4): Aus Titel und Abstract lernt eine lineare SVM nach jeder Entscheidung, welche {units} relevant aussehen, und bietet sie zuerst an. Vor dem ersten Ein- und Ausschluss sortieren die Schlagwörter für den Einschluss. In einer verblindeten Stufe lernt die Sortierung nur aus den eigenen Stimmen. Der Test fürs Aufhören (Callaghan & Müller-Hansen 2020) prüft an den zuletzt gesichteten {units}, wie viele relevante höchstens noch fehlen. Ausschlüsse in Folge sind nur ein Hinweis: Wer nach 50 aufhörte, verfehlte in Studien oft das Ziel. Der Methodentext nennt Verfahren, Werte und Seed.", { units })}
+      more={t("Verfahren „semantisch“ wie ASReview (ELAS h5): Zu den Wörtern kommen Bedeutungsvektoren, sodass auch anders formulierte, aber inhaltlich passende {units} nach vorn rücken; in Simulationen von ASReview bringt das wenig mehr als „klassisch“ und kostet einmal Rechenzeit.", { units }) + " " + t("Verfahren „klassisch“ wie ASReview (ELAS u5): Aus Titel und Abstract lernt eine lineare SVM nach jeder Entscheidung, welche {units} relevant aussehen, und bietet sie zuerst an. Vor dem ersten Ein- und Ausschluss sortieren die Schlagwörter für den Einschluss. In einer verblindeten Stufe lernt die Sortierung nur aus den eigenen Stimmen. Der Test fürs Aufhören (Callaghan & Müller-Hansen 2020) prüft an den zuletzt gesichteten {units}, wie viele relevante höchstens noch fehlen. Ausschlüsse in Folge sind nur ein Hinweis: Wer nach 50 aufhörte, verfehlte in Studien oft das Ziel. Der Methodentext nennt Verfahren, Werte und Seed.", { units })}
     >
       {error && <Banner kind="error">{error}</Banner>}
       <Row>
         <span>
           {on
             ? t("An seit {date}: Verfahren „{method}“, Version {version}, Seed {seed}. Beim Screening ist die Liste nach Relevanz sortiert.", {
-              date: view.since ? formatDate(view.since) : "", method: semantic ? t("semantisch") : t("klassisch"), version: view.version, seed: view.seed,
+              date: view.since ? formatDate(view.since) : "", method: semantic ? t("semantisch") : prior ? t("KI-Vorwissen") : t("klassisch"), version: view.version, seed: view.seed,
             })
             : t("Aus. Die Liste folgt der Reihenfolge der Stufe.")}
         </span>
@@ -119,9 +147,10 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
         <Row className="ranking-choice">
           <label>
             {t("Verfahren")}
-            <select value={method} onChange={(e) => setMethod(e.target.value as "classic" | "semantic")}>
+            <select value={method} onChange={(e) => setMethod(e.target.value as "classic" | "semantic" | "prior")}>
               <option value="classic">{t("klassisch (Wörter)")}</option>
               <option value="semantic" disabled={!view.ai_allowed}>{t("semantisch (Wörter und Bedeutung)")}</option>
+              <option value="prior" disabled={!view.ai_allowed}>{t("KI-Vorwissen (Wörter und Bewertung durch die KI)")}</option>
             </select>
           </label>
           {method === "semantic" && (
@@ -137,6 +166,34 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
           <More as="small" more={t("Jede Person berechnet die Vektoren einmal über ihren eigenen KI-Zugang, etwa ein lokales Ollama („ollama pull {model}“). Dabei gehen Titel und Abstract jedes Eintrags an diesen Zugang. Die Vektoren bleiben auf dem Rechner und kommen nie in eine Datei für das Team.", { model: model.trim() || DEFAULT_MODEL })}>
             {t("Braucht den KI-Zugang aus den Einstellungen. Bis die Vektoren berechnet sind, sortiert die Liste klassisch.")}
           </More>
+        </Row>
+      )}
+      {!on && view.editable && method === "prior" && (
+        <Row>
+          <More as="small" more={t("Die KI aus den Einstellungen der Leitung bewertet jeden Eintrag einmal nach Titel, Abstract und Kriterien mit einer Zahl von 0 bis 19. Die Zahlen kommen ins Log und gehen so an alle. Sie ordnen die Liste, bis es den ersten Einschluss gibt; danach lernt die Sortierung wie „klassisch“ nur aus den Entscheidungen. Lokal dauert das Bewerten etwa eine bis sechs Sekunden je Eintrag.")}>
+            {t("Die Leitung lässt die Einträge einmal von ihrer KI bewerten. Eine Bewertung ist nie eine Stimme.")}
+          </More>
+        </Row>
+      )}
+      {prior && view.scored && (
+        <Row className="ranking-vectors">
+          {rating ? (
+            <Working ai done={rating.done} total={rating.total} onStop={() => { stop.current = true; void api.aiCancel(rating.request); }}>
+              {t("Einträge von der KI bewerten lassen …")}
+            </Working>
+          ) : (
+            <>
+              <span>
+                {unrated === 0
+                  ? t("Alle {total} Einträge sind von der KI bewertet.", { total: formatNumber(view.scored.total) })
+                  : t("Von der KI bewertet: {done} von {total}. Nicht bewertete zählen wie der Durchschnitt.", {
+                    done: formatNumber(view.scored.done), total: formatNumber(view.scored.total),
+                  })}
+                {unreadable > 0 && <> {t("Bei {count} ließ sich die Antwort nicht lesen.", { count: formatNumber(unreadable) })}</>}
+              </span>
+              {unrated > 0 && view.editable && view.ai_allowed && <button className="small" onClick={rate}>{t("Bewerten lassen")}</button>}
+            </>
+          )}
         </Row>
       )}
       {semantic && view.vectors && (
