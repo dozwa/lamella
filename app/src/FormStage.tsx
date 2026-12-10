@@ -889,13 +889,49 @@ export function FormEntryPage() {
     return <React.Fragment key={block.id}>{compareSection(block, labelField, block.name)}</React.Fragment>;
   }
 
+  /**
+   * Zwei verschieden benannte Einträge zu einem: `keep` bleibt mit seiner Bezeichnung, `drop` wird verworfen.
+   * Felder mit nur einem Wert über beide hinweg werden geklärt; weichen Werte ab, nennt die Meldung sie.
+   */
+  async function merge(block: Extract<Block, { kind: "section" }>, labelField: FormField, keep: string, drop: string) {
+    const cellOf = (key: string, name: string) => compared?.cells.find((c) => c.field === key)?.instances?.find((c) => c.instance === name);
+    const open: string[] = [];
+    setError("");
+    try {
+      for (const field of block.fields.filter((f) => f.key !== labelField.key)) {
+        const given = [cellOf(field.key, keep), cellOf(field.key, drop)].flatMap((c) => c?.values ?? []).map((g) => g.value).filter((v) => v !== null);
+        const distinct = [...new Map(given.map((v) => [JSON.stringify(v), v])).values()];
+        if (distinct.length === 1) await api.formConsensus(reviewId, stageId, recordId, field.key, distinct[0], "", keep);
+        else if (distinct.length > 1) open.push(field.label);
+      }
+      await api.formConsensus(reviewId, stageId, recordId, labelField.key, keep, "", keep);
+      await api.formConsensus(reviewId, stageId, recordId, labelField.key, null, t("zusammengeführt mit „{name}“", { name: keep }), drop);
+      await load();
+      setNotice(open.length
+        ? t("„{drop}“ ist in „{keep}“ aufgegangen. Noch festzulegen, weil die Werte abweichen: {fields}.", { drop, keep, fields: open.join(", ") })
+        : t("„{drop}“ ist in „{keep}“ aufgegangen.", { drop, keep }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   /** Abgleich eines wiederholbaren Abschnitts: je Bezeichnung die Werte aller, mit Klärung. */
   function compareSection(block: Extract<Block, { kind: "section" }>, labelField: FormField, title: string) {
     const cells = (key: string) => compared?.cells.find((c) => c.field === key)?.instances ?? [];
     const labels = cells(block.id);
+    const pairs = (compared?.similar ?? []).filter((p) => p.section === block.id);
     return (
       <>
         <h3 className="form-group-title">{title} <small className="muted">{t("wiederholbar")}</small></h3>
+        {mayResolve && pairs.map((p) => (
+          <div className="similar-pair" key={`${p.a}|${p.b}`}>
+            <span>{t("Vermutlich derselbe Eintrag, verschieden benannt: „{a}“ und „{b}“", { a: p.a, b: p.b })}</span>
+            <span className="inline-actions">
+              <button type="button" className="small" onClick={() => merge(block, labelField, p.a, p.b)}>{t("Als „{name}“ zusammenführen", { name: p.a })}</button>
+              <button type="button" className="small" onClick={() => merge(block, labelField, p.b, p.a)}>{t("Als „{name}“ zusammenführen", { name: p.b })}</button>
+            </span>
+          </div>
+        ))}
         {labels.length === 0 && <p className="muted small-text">{t("Kein Eintrag.")}</p>}
         {labels.map((label, i) => {
           const name = label.instance ?? "";

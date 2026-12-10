@@ -1585,6 +1585,8 @@ export interface Overlap {
   /** CCA nach Pieper et al. (2014), 0–1. */
   cca: number | null;
   pairs: { a: number; b: number; shared: number; union: number; cca: number | null }[];
+  /** Ähnlich geschriebene Primärstudien: vermutlich dieselbe, in der Matrix noch getrennt. */
+  similar: [string, string][];
 }
 
 export interface FindingCounts {
@@ -1888,6 +1890,8 @@ export interface FormCompared {
   extractors: string[];
   /** Bezeichnungen, die eine Person im selben Abschnitt doppelt vergeben hat. */
   duplicates: string[];
+  /** Ähnlich benannte Einträge aus verschiedenen Händen: vermutlich derselbe Eintrag. */
+  similar: { section: string; a: string; b: string; score: number }[];
 }
 
 export interface FormEntryView {

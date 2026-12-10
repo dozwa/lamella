@@ -647,6 +647,13 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
               detail={report.overlap.cca === null ? t("ab zwei Reviews mit Primärstudien") : ccaLevel(report.overlap.cca)}
             />
           </div>
+          {(report.overlap.similar ?? []).length > 0 && (
+            <Banner kind="warning">
+              {t("Vermutlich dieselbe Primärstudie, verschieden geschrieben: {pairs}. Die Matrix zählt sie getrennt, bis die Bezeichnungen im Abgleich angeglichen sind.", {
+                pairs: report.overlap.similar.map(([a, b]) => `„${a}“ / „${b}“`).join("; "),
+              })}
+            </Banner>
+          )}
           {report.overlap_svg && <div className="appraisal-plot" dangerouslySetInnerHTML={{ __html: report.overlap_svg }} />}
           <div className="report-file">
             <div>

@@ -93,6 +93,9 @@ pub struct Overlap {
     /// CCA = (N − r) / (r · c − r), 0 bis 1; ohne mindestens zwei Reviews mit Primärstudien leer.
     pub cca: Option<f64>,
     pub pairs: Vec<PairOverlap>,
+    /// Primärstudien mit ähnlicher, aber nicht gleicher Bezeichnung: vermutlich dieselbe Studie, verschieden
+    /// geschrieben. Die Matrix zählt sie getrennt, bis die Bezeichnungen angeglichen sind.
+    pub similar: Vec<(String, String)>,
 }
 
 /// CCA nach Pieper et al. (2014).
@@ -156,7 +159,16 @@ pub(crate) fn overlap(view: &FormStageView) -> Option<Overlap> {
             pairs.push(PairOverlap { a, b, shared, union, cca: cca(n, union, 2) });
         }
     }
+    let mut similar = Vec::new();
+    for (i, a) in studies.iter().enumerate() {
+        for b in &studies[i + 1..] {
+            if crate::forms::label_similarity(a, b) >= SIMILAR_STUDY {
+                similar.push((a.clone(), b.clone()));
+            }
+        }
+    }
     Some(Overlap {
+        similar,
         reviews,
         review_ids,
         cca: if with_studies >= 2 { cca(n_mentions, studies.len() as i64, with_studies) } else { None },
@@ -166,6 +178,9 @@ pub(crate) fn overlap(view: &FormStageView) -> Option<Overlap> {
         pairs,
     })
 }
+
+/// Ab dieser Ähnlichkeit der Bezeichnungen gelten zwei Primärstudien als möglicherweise dieselbe.
+const SIMILAR_STUDY: u32 = 60;
 
 impl Overlap {
     /// Matrix als CSV: je Primärstudie eine Zeile, je Review eine Spalte mit 1, am Ende die Zahl der Reviews.
@@ -411,6 +426,7 @@ mod tests {
             }
         }
         let overlap = Overlap {
+            similar: Vec::new(),
             review_ids: vec![Uuid::nil(); 6],
             reviews,
             studies: Vec::new(),

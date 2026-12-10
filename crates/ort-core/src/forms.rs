@@ -670,7 +670,52 @@ pub struct Compared {
     pub extractors: Vec<Uuid>,
     /// Bezeichnungen, die eine Person in einem wiederholbaren Abschnitt doppelt vergeben hat.
     pub duplicates: Vec<String>,
+    /// Einträge, die nur ein Teil der Personen angelegt hat und deren Bezeichnungen sich ähneln:
+    /// vermutlich derselbe Befund oder dieselbe Primärstudie, verschieden benannt.
+    pub similar: Vec<SimilarPair>,
 }
+
+/// Zwei ähnliche Einträge eines wiederholbaren Abschnitts aus verschiedenen Händen.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SimilarPair {
+    /// Abschnitt (Schlüssel seines ersten Feldes).
+    pub section: String,
+    pub a: String,
+    pub b: String,
+    /// Ähnlichkeit der Bezeichnungen in Prozent.
+    pub score: u32,
+}
+
+/// Ähnlichkeit zweier Bezeichnungen in Prozent: Anteil gemeinsamer Wörter (ab drei Zeichen, Vergleichsform,
+/// grober Stamm) an allen; stecken die Wörter der einen ganz in der anderen, mindestens 80.
+pub fn label_similarity(a: &str, b: &str) -> u32 {
+    let (ka, kb) = (instance_key(a), instance_key(b));
+    if ka.is_empty() || kb.is_empty() {
+        return 0;
+    }
+    if ka == kb {
+        return 100;
+    }
+    let words = |k: &str| -> BTreeSet<String> {
+        // Wortstamm grob: die ersten sechs Zeichen, damit „schrumpfender“ und „schrumpft“ zusammenfallen.
+        k.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 3)
+            .map(|w| w.chars().take(6).collect())
+            .collect()
+    };
+    let (wa, wb) = (words(&ka), words(&kb));
+    let union = wa.union(&wb).count();
+    let jaccard = if union == 0 { 0 } else { (wa.intersection(&wb).count() * 100 / union) as u32 };
+    let contained = !wa.is_empty() && !wb.is_empty() && (wa.is_subset(&wb) || wb.is_subset(&wa));
+    if contained {
+        jaccard.max(80)
+    } else {
+        jaccard
+    }
+}
+
+/// Ab dieser Ähnlichkeit schlägt der Abgleich zwei Einträge als mögliches Paar vor.
+pub const SIMILAR_MIN: u32 = 50;
 
 impl FormState {
     /// Baut den Zustand aus den Ereignissen einer Stufe.
@@ -838,7 +883,42 @@ impl FormState {
         } else {
             "done"
         };
-        Compared { status, cells, n_completed: done.len(), extractors, duplicates }
+        let mut similar = Vec::new();
+        if extractors.len() >= 2 {
+            for section in sections(fields) {
+                // Nur Einträge, die nicht alle angelegt haben und die noch nicht geklärt sind.
+                let givers = |key: &str| -> BTreeSet<Uuid> {
+                    extractors
+                        .iter()
+                        .filter(|a| self.instances_of(record, a, &section).iter().any(|(_, l)| instance_key(l) == key))
+                        .copied()
+                        .collect()
+                };
+                let open: Vec<(&String, &String, BTreeSet<Uuid>)> = groups[section.id]
+                    .iter()
+                    .filter(|(key, _, dropped)| {
+                        !dropped && !self.consensus.contains_key(&(record.to_string(), format!("{}@{key}", section.id)))
+                    })
+                    .map(|(key, label, _)| (key, label, givers(key)))
+                    .filter(|(_, _, by)| !by.is_empty() && by.len() < extractors.len())
+                    .collect();
+                for (i, (_, a, by_a)) in open.iter().enumerate() {
+                    for (_, b, by_b) in &open[i + 1..] {
+                        let score = label_similarity(a, b);
+                        if by_a.is_disjoint(by_b) && score >= SIMILAR_MIN {
+                            similar.push(SimilarPair {
+                                section: section.id.to_string(),
+                                a: (*a).clone(),
+                                b: (*b).clone(),
+                                score,
+                            });
+                        }
+                    }
+                }
+            }
+            similar.sort_by(|x, y| y.score.cmp(&x.score));
+        }
+        Compared { status, cells, n_completed: done.len(), extractors, duplicates, similar }
     }
 
     /// Ein Feld im Abgleich: Werte der Extrahierenden, geklärter Wert unter `place`. Bei der Bezeichnung
@@ -2342,6 +2422,15 @@ mod tests {
             unrated: Vec::new(),
             overlap: false,
         }
+    }
+
+    #[test]
+    fn similar_labels_are_found_despite_other_wording() {
+        assert_eq!(label_similarity("Smith 2019", "Smith et al. 2019"), 100);
+        assert!(label_similarity("Schrumpfender Freundeskreis", "Freundeskreis schrumpft") >= SIMILAR_MIN);
+        assert!(label_similarity("Verlust der Tagesstruktur", "Tagesstruktur geht verloren") < 100);
+        assert!(label_similarity("Pflege braucht Zeit", "Einsamkeit im Alter") < SIMILAR_MIN);
+        assert_eq!(label_similarity("", "x"), 0);
     }
 
     #[test]

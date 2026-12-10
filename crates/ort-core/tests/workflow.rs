@@ -2632,6 +2632,34 @@ fn entries_of_repeatable_sections_match_by_their_label() {
 }
 
 #[test]
+fn differently_named_entries_are_offered_as_pairs() {
+    let t = team_before_charting();
+    t.owner.publish_form(&arms_form()).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let a = &sources_of(&t.r1, &pilot.id)[0];
+    // Derselbe Arm, verschieden benannt; dazu ein Arm, den beide gleich nennen.
+    for (reviewer, label) in [(&t.r1, "Kraft- und Balancetraining"), (&t.r2, "Balancetraining mit Kraft")] {
+        arm(reviewer, &pilot.id, a, 1, "Kontrolle", 38, "");
+        arm(reviewer, &pilot.id, a, 2, label, 40, "");
+        reviewer.record_form_value(&pilot.id, a, "country", &json!("Polen")).unwrap();
+        reviewer.complete_form_entry(&pilot.id, a, None).unwrap();
+        send_return(reviewer, &t.owner);
+    }
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    let compared = t.owner.form_entry(&pilot.id, a).unwrap().compared.unwrap();
+    assert_eq!(compared.similar.len(), 1, "{:?}", compared.similar);
+    let pair = &compared.similar[0];
+    assert_eq!((pair.section.as_str(), pair.score >= 50), ("arm", true));
+    assert_eq!(
+        BTreeSet::from([pair.a.as_str(), pair.b.as_str()]),
+        BTreeSet::from(["Kraft- und Balancetraining", "Balancetraining mit Kraft"])
+    );
+    // Ist einer der beiden verworfen, ist das Paar erledigt.
+    t.owner.record_form_consensus_at(&pilot.id, a, "arm", Some(&pair.b), &Value::Null, "derselbe Arm").unwrap();
+    assert!(t.owner.form_entry(&pilot.id, a).unwrap().compared.unwrap().similar.is_empty());
+}
+
+#[test]
 fn ai_extraction_fills_repeatable_sections_per_entry() {
     let t = team_before_charting();
     t.owner.publish_form(&arms_form()).unwrap();

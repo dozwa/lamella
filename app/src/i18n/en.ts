@@ -2000,4 +2000,10 @@ export const en = {
   "Noch offen.": "Still open.",
   "Zeigen": "Show",
   "Ausblenden": "Hide",
+  "zusammengeführt mit „{name}“": "merged with “{name}”",
+  "„{drop}“ ist in „{keep}“ aufgegangen. Noch festzulegen, weil die Werte abweichen: {fields}.": "“{drop}” was merged into “{keep}”. Still to decide because the values differ: {fields}.",
+  "„{drop}“ ist in „{keep}“ aufgegangen.": "“{drop}” was merged into “{keep}”.",
+  "Vermutlich derselbe Eintrag, verschieden benannt: „{a}“ und „{b}“": "Probably the same entry, named differently: “{a}” and “{b}”",
+  "Als „{name}“ zusammenführen": "Merge as “{name}”",
+  "Vermutlich dieselbe Primärstudie, verschieden geschrieben: {pairs}. Die Matrix zählt sie getrennt, bis die Bezeichnungen im Abgleich angeglichen sind.": "Probably the same primary study, spelled differently: {pairs}. The matrix counts them separately until the labels are aligned during reconciliation.",
 } satisfies Record<string, Entry>;
