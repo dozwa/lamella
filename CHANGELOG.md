@@ -129,6 +129,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Beim Abgleich wiederholbarer Abschnitte (etwa Befunde oder Primärstudien) schlägt Lamella Einträge, die zwei Personen verschieden benannt haben, als mögliches Paar vor; „Zusammenführen“ übernimmt übereinstimmende Werte und nennt die, die noch festzulegen sind. Der Bericht weist auf ähnlich geschriebene Primärstudien in der Überschneidungsmatrix hin.
 - Meta-Aggregation nach JBI im Bericht: Die Leitung fasst abgeglichene Befunde zu Kategorien und diese zu synthetisierten Befunden zusammen, jeweils mit der Glaubwürdigkeit (U/C/NS) der enthaltenen Befunde. Der Methodentext nennt das Ergebnis, die Datei `meta-aggregation.csv` enthält die Zuordnung.
 - Der Bericht zeigt, was ein Formular als Auswertung nennt: eine Zeitleiste der Quellen nach Jahr mit hervorgehobenen Wendepunkten (SVG und PNG, `zeitleiste.svg`) und die Häufigkeit je Kategorie bei Auswahlfeldern, beides auch im Methodentext. Das betrifft vor allem die Vorlage „State of the Art“.
+- Leichterer Einstieg: Der erste Start erklärt Identität und Schlüssel in einem Satz, der Rest steht hinter „Mehr“; der Hinweis auf das Schlüsselbund-Passwort kommt erst nach einem Update. Die Startseite hat einen Bereich „Zum Kennenlernen“ mit Beispielen, Benutzerhandbuch und den Tasten fürs Screening, und jedes Review zeigt seinen Stand (erledigte Stationen und was als Nächstes ansteht).
+- Beim Anlegen eines Reviews sagt jeder Typ in Alltagssprache, wann er passt; „Welcher Typ passt?“ schlägt ihn über eine Frage vor. Der Einrichtungsassistent zeigt den Ablauf zuerst als Übersicht mit „Passt so (empfohlen)“ und „Anpassen …“, und nach dem Einlesen der Treffer führt „Erste Stufe öffnen“ direkt zur ersten Stufe.
+- „Als Nächstes“ im Ablauf ist ein Knopf, der zur offenen Runde oder zur Station führt; im Screening ist die eigene Stimme am Entscheidungsknopf gefüllt markiert.
 
 ## Versionen
 

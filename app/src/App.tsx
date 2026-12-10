@@ -15,11 +15,12 @@ import { NewReviewPage } from "./NewReview";
 import { SetupPage } from "./Setup";
 import { ReviewPage } from "./ReviewPage";
 import { ScreeningPage } from "./Screening";
-import { folder, inFolder } from "./settings";
+import { folder, inFolder, useSettings } from "./settings";
+import { shortcutLabel } from "./shortcuts";
 import { SettingsPage } from "./SettingsPage";
 import { StagePage } from "./StagePages";
 import { inFlowOrder, isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext, useRefreshSidebar } from "./shared";
-import { Avatar, Banner, Icon, Modal, Working } from "./ui";
+import { Avatar, Banner, Icon, Modal, More, Working } from "./ui";
 
 /** Aktionen, die von überall erreichbar sind. */
 function useGlobalActions(me: Person, onDone: (message: string, reviewId?: string) => void, onError: (e: string) => void) {
@@ -135,7 +136,17 @@ function Setup({ onDone }: { onDone: (me: Person) => void }) {
           <span>{t("Wie heißt du?")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Vor- und Nachname")} autoFocus required />
         </label>
-        <KeyNotes first={t("Die App erzeugt einen Schlüssel, mit dem sie jede deiner Entscheidungen signiert.")} />
+        <More
+          more={<>
+            {t("Dafür erzeugt Lamella einen Schlüssel, mit dem es jede deiner Entscheidungen signiert.")}{" "}
+            {WINDOWS
+              ? t("Er liegt in der Anmeldeinformationsverwaltung von Windows unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")
+              : t("Er liegt im Schlüsselbund dieses Macs unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")}{" "}
+            {t("Sichern oder auf einen anderen Computer mitnehmen kannst du ihn später in den Einstellungen.")}
+          </>}
+        >
+          {t("Dein Name steht bei deinen Entscheidungen, damit dein Team sieht, wer was entschieden hat. Ein Konto brauchst du nicht.")}
+        </More>
         {error && <Banner kind="error">{error}</Banner>}
         <button className="primary large" type="submit">{t("Los geht’s")}</button>
         <button type="button" className="link" onClick={() => setRestoring(true)}>{t("Ich habe schon eine Identität: aus einer Sicherung wiederherstellen")}</button>
@@ -328,11 +339,30 @@ function Examples({ onClose }: { onClose: () => void }) {
 
 function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: ReviewListItem[] | null; onImport: () => void; onIdentity: () => void }) {
   const [examples, setExamples] = useState(false);
+  const shortcuts = useSettings().shortcuts;
+  const keys = {
+    include: shortcutLabel(shortcuts.include || "I"),
+    exclude: shortcutLabel(shortcuts.exclude || "E"),
+    maybe: shortcutLabel(shortcuts.maybe || "M"),
+  };
+  const guide = () => void api.openLink("guide").catch(() => {});
+  // Wer noch kein eigenes Review hat (Beispiele zählen nicht), sieht den Einstieg oben.
+  const newcomer = reviews !== null && reviews.length === 0;
+  const start = (
+    <section className={`home-part${newcomer ? " home-start" : ""}`}>
+      <h2>{t("Zum Kennenlernen")}</h2>
+      <p>{t("Am schnellsten lernst du Lamella an einem Beispiel kennen: Die App legt Reviews in verschiedenen Ständen an, mit erfundenen Einträgen und Teammitgliedern. Im Screening entscheidest du mit {include} (einschließen), {exclude} (ausschließen) und {maybe} (vielleicht).", keys)}</p>
+      <div className="inline-actions">
+        <button className={newcomer ? "primary" : ""} onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
+        <button onClick={guide}><Icon name="help" size={13} /> {t("Benutzerhandbuch öffnen")}</button>
+      </div>
+    </section>
+  );
   const steps = [
     [t("Identität teilen"), t("Jede Person schickt ihre Identitätsdatei an die Leitung.")],
     [t("Review anlegen"), t("Die Leitung wählt den Review-Typ, importiert die Treffer und öffnet eine Stufe.")],
     [t("Pakete verteilen"), t("Jedes Mitglied bekommt ein Paket – verblindet nur mit den eigenen Stimmen.")],
-    [t("Screenen"), t("Mit i, e und m geht es schnell. Danach eine Rückmeldung speichern.")],
+    [t("Screenen"), t("Mit {include}, {exclude} und {maybe} geht es schnell. Danach eine Rückmeldung speichern.", keys)],
     [t("Zusammenführen"), t("Die Leitung liest Rückmeldungen ein, klärt Konflikte und schließt ab.")],
   ];
 
@@ -343,6 +373,8 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
         <h1>{t("Hallo {name}", { name: me.name.split(" ")[0] })}</h1>
         <NavLink className="button primary" to="/neu">{t("Review anlegen …")}</NavLink>
       </header>
+
+      {newcomer && start}
 
       <section className="home-part">
         <h2>{t("Deine Reviews")}</h2>
@@ -356,6 +388,15 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
                 <NavLink to={`/reviews/${r.id}`}>
                   <span className={r.color ? `tag-dot tag-${r.color}` : "tag-dot tag-none"} />
                   <span className="review-title">{r.title}</span>
+                  {r.progress && (
+                    <span className="review-progress muted">
+                      {r.progress.setup
+                        ? t("in Einrichtung")
+                        : r.progress.next
+                        ? t("{done} von {total} Stationen · als Nächstes: {next}", { done: r.progress.done, total: r.progress.total, next: r.progress.next })
+                        : t("alle Stationen erledigt")}
+                    </span>
+                  )}
                   {r.role && <span className="muted">{ROLE_LABEL[r.role]}</span>}
                 </NavLink>
               </li>
@@ -377,17 +418,9 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
               </div>
             </dd>
           </div>
-          <div>
-            <dt>{t("Erst einmal ausprobieren")}</dt>
-            <dd>
-              <p>{t("Beispiel-Reviews in verschiedenen Ständen, vom frisch eingerichteten bis zum fertigen Bericht, und eines zum Zusammenarbeiten.")}</p>
-              <div className="inline-actions">
-                <button onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
-              </div>
-            </dd>
-          </div>
         </dl>
       </section>
+      {!newcomer && start}
       {examples && <Examples onClose={() => setExamples(false)} />}
 
       <section className="home-part">

@@ -77,6 +77,7 @@ export function MetaAggregationGroup({ reviewId, onSave }: { reviewId: string; o
       title={t("Meta-Aggregation")}
       footer={t("Ähnliche Befunde bilden eine Kategorie, mehrere Kategorien einen synthetisierten Befund. Nicht gestützte Befunde (NS) gehen nach JBI nicht in die Synthese ein.")}
     >
+      <div className="meta-body">
       {error && <Banner kind="error">{error}</Banner>}
       {v.missing.length > 0 && (
         <Banner kind="warning">{tn("{n} zugeordneter Befund ist nicht mehr abgeglichen.", "{n} zugeordnete Befunde sind nicht mehr abgeglichen.", v.missing.length)}</Banner>
@@ -191,6 +192,7 @@ export function MetaAggregationGroup({ reviewId, onSave }: { reviewId: string; o
         <p className="muted small-text">{t("Lege zuerst eine Kategorie an, dann ordne die Befunde ihr zu.")}</p>
       )}
 
+      </div>
       <div className="report-file">
         <div>
           <strong>{t("Meta-Aggregation")}</strong>

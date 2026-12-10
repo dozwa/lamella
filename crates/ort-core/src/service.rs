@@ -62,6 +62,19 @@ pub struct ReviewListItem {
     pub role: Option<String>,
     /// Kennfarbe aus den Einstellungen des Reviews auf diesem Rechner; leer heißt ohne.
     pub color: String,
+    /// Stand für die Liste der Reviews; fehlt, wenn er sich nicht bestimmen lässt.
+    pub progress: Option<ListProgress>,
+}
+
+/// Wie weit ein Review ist, kurz: erledigte Stationen und was als Nächstes ansteht.
+#[derive(Clone, Debug, Serialize)]
+pub struct ListProgress {
+    pub done: usize,
+    pub total: usize,
+    /// Bezeichnung der nächsten Station (angezeigte Sprache); leer, wenn alles erledigt ist.
+    pub next: String,
+    /// Ob noch keine Stufe geöffnet ist (das Review ist in Einrichtung).
+    pub setup: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1258,6 +1271,23 @@ impl Review {
             title: state.title.clone(),
             role: state.role_of(&self.me.actor_id).map(str::to_string),
             color: self.project_settings()?.color,
+            progress: self.list_progress(&state).ok(),
+        })
+    }
+
+    /// Stand für die Liste: Wie im Reiter „Ablauf“ ist die nächste Station die erste verfügbare, nicht
+    /// erledigte und nicht gesperrte, die blockiert oder in der gearbeitet wird.
+    fn list_progress(&self, state: &ReviewState) -> Result<ListProgress> {
+        let stations = self.stations()?;
+        let counted: Vec<_> = stations.iter().filter(|s| s.available).collect();
+        let next = counted.iter().find(|s| {
+            s.state != "done" && s.state != "locked" && (s.blocking || s.kind == "screening" || s.kind == "form")
+        });
+        Ok(ListProgress {
+            done: counted.iter().filter(|s| s.state == "done").count(),
+            total: counted.len(),
+            next: next.map(|s| s.label.clone()).unwrap_or_default(),
+            setup: state.stage_ids.is_empty(),
         })
     }
 

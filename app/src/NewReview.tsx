@@ -9,6 +9,28 @@ import { t } from "./i18n";
 import { useRefreshSidebar } from "./shared";
 import { Banner, Group, Icon, PageHeader, Why } from "./ui";
 
+/** Wofür ein Typ passt, in Alltagssprache; die Beschreibung der Vorlage nennt danach die Methode. */
+const PLAIN: Record<string, string> = {
+  jbi_scoping: t("Passt, wenn du wissen willst, was es zu einem Thema überhaupt an Forschung gibt und wo Lücken sind."),
+  systematic_review: t("Passt, wenn du eine eng gefasste Frage streng beantworten willst, etwa ob eine Maßnahme wirkt."),
+  umbrella_review: t("Passt, wenn du nicht einzelne Studien, sondern bestehende Reviews zusammenfassen willst."),
+  qualitative_review: t("Passt, wenn du wissen willst, wie Menschen etwas erleben, aus Interviews und anderen qualitativen Studien."),
+  rapid_review: t("Passt, wenn eine belastbare Antwort in wenigen Wochen nötig ist und dafür Abkürzungen in Ordnung sind."),
+  state_of_the_art: t("Passt, wenn du den aktuellen Stand eines Feldes beschreiben willst, etwa für eine Einleitung oder die Lehre."),
+  free: t("Passt, wenn du erst ausprobieren oder ohne feste Schritte und Regeln arbeiten willst."),
+};
+
+/** Fragen für „Welcher Typ passt?“: je Antwort der passende Typ. */
+const QUESTIONS: [string, string][] = [
+  [t("Was gibt es zu einem Thema, und wo fehlt Forschung?"), "jbi_scoping"],
+  [t("Wirkt etwas, und wie stark ist der Beleg?"), "systematic_review"],
+  [t("Was sagen die vorhandenen Reviews zusammen?"), "umbrella_review"],
+  [t("Wie erleben Menschen etwas?"), "qualitative_review"],
+  [t("Ich brauche schnell eine belastbare Antwort."), "rapid_review"],
+  [t("Wo steht das Feld gerade?"), "state_of_the_art"],
+  [t("Ich will erst einmal ausprobieren."), "free"],
+];
+
 export function NewReviewPage() {
   const navigate = useNavigate();
   const refresh = useRefreshSidebar();
@@ -17,6 +39,7 @@ export function NewReviewPage() {
   const [template, setTemplate] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [helping, setHelping] = useState(false);
 
   useEffect(() => {
     api.templates()
@@ -53,12 +76,34 @@ export function NewReviewPage() {
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("Titel des Reviews")} aria-label={t("Titel des Reviews")} required autoFocus />
         </div>
       </Group>
-      <Group title={t("Review-Typ")} footer={t("Der Typ legt Stationen, Regeln und Begriffe fest. Die Vorlage wird ins Review kopiert und gilt dort unabhängig von der App-Version.")}>
+      <Group
+        title={t("Review-Typ")}
+        footer={t("Der Typ legt Stationen, Regeln und Begriffe fest. Die Vorlage wird ins Review kopiert und gilt dort unabhängig von der App-Version.")}
+        action={<button type="button" className="link" aria-expanded={helping} onClick={() => setHelping(!helping)}>{t("Welcher Typ passt?")}</button>}
+      >
+        {helping && (
+          <div className="type-help">
+            <p>{t("Was willst du herausfinden?")}</p>
+            <div className="type-help-answers">
+              {QUESTIONS.filter(([, key]) => templates.some((o) => o.key === key)).map(([question, key]) => (
+                <button
+                  type="button"
+                  key={key}
+                  className={key === template ? "small selected" : "small"}
+                  onClick={() => { setTemplate(key); setHelping(false); }}
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {templates.map((option) => (
           <label key={option.key} className={`template-option${option.key === template ? " selected" : ""}`}>
             <input type="radio" name="template" value={option.key} checked={option.key === template} onChange={() => setTemplate(option.key)} />
             <span>
               <strong>{option.name}</strong>
+              {PLAIN[option.key] && <span className="template-plain">{PLAIN[option.key]}</span>}
               <small>{option.description}</small>
             </span>
           </label>

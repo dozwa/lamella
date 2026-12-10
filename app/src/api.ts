@@ -25,6 +25,8 @@ export interface ReviewListItem {
   role: string | null;
   /** Kennfarbe aus den Einstellungen des Reviews; leer heißt ohne. */
   color: string;
+  /** Stand: erledigte Stationen und die nächste; fehlt, wenn er sich nicht bestimmen lässt. */
+  progress?: { done: number; total: number; next: string; setup: boolean } | null;
 }
 
 /** Ein Kriterium. Das Kürzel eines Ausschlusskriteriums ist zugleich der Ausschlussgrund. */

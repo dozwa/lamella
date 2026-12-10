@@ -475,8 +475,10 @@ button.danger { color: var(--c-exc); }
 .s-later .station-name { color: var(--faint); }
 
 /* Der nächste Schritt: eine Zeile, mit der die Seite beginnt, kein Kasten. */
-.next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 14px 0; font-size: var(--size-lead); border-top: 1px solid var(--rule); }
+.next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; width: 100%; margin: 6px 0 12px; padding: 12px 16px; font: inherit; font-size: var(--size-lead); text-align: left; color: inherit; background: var(--page); border: 1px solid var(--rule); box-shadow: inset 3px 0 0 var(--accent); border-radius: var(--radius); cursor: pointer; }
+.next-step:hover { background: var(--hover); }
 .next-step .icon { display: none; }
+.next-step .next-go { margin-left: auto; color: var(--accent); font-weight: 600; white-space: nowrap; }
 
 /* Die Stationen stehen als Liste auf der Seite, durch Linien getrennt; ein Kasten ist nur die Runde darin. */
 .stations { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
@@ -830,6 +832,10 @@ main:has(.screening) { max-width: none; padding: 40px 0 0; }
 .vote:hover { background: color-mix(in srgb, var(--v) 24%, var(--page)); border-color: color-mix(in srgb, var(--v) 60%, transparent); }
 .vote:active { background: var(--v); border-color: transparent; color: var(--on-color); transform: none; }
 .vote:active .icon { color: inherit; }
+/* Die eigene Stimme zum Eintrag steht gefüllt; ein neuer Klick ändert sie. */
+.vote.chosen { background: var(--v); border-color: transparent; color: var(--on-color); }
+.vote.chosen .icon { color: inherit; }
+.vote.chosen kbd { background: rgb(255 255 255 / 0.22); }
 .vote:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--v) 35%, transparent); }
 .vote-include { --v: var(--c-inc); }
 .vote-maybe { --v: var(--c-may); }
@@ -1483,3 +1489,14 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .meta-finding { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--rule); }
 .meta-finding .pill { margin-left: 6px; }
 .meta-form input { flex: 1 1 320px; min-width: 0; }
+.home-start { padding: 16px 18px; border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: inset 3px 0 0 var(--accent); }
+.review-list .review-progress { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.type-help { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--desk); }
+.type-help p { margin: 0 0 8px; }
+.type-help-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-help-answers .selected { border-color: var(--accent); }
+.template-plain { display: block; margin: 2px 0; }
+.setup-overview { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 6px; }
+.setup-overview .pill { margin-left: 4px; }
+.meta-body { padding: 4px 14px 12px; }
+.meta-body .form-group-title:first-of-type { margin-top: 4px; }

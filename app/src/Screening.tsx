@@ -608,13 +608,13 @@ function Screening() {
                     )}
                   </div>
                   <div className="vote-buttons">
-                    <button className="vote vote-include" disabled={busy} onClick={() => vote("include")}>
+                    <button className={`vote vote-include${myVote?.decision === "include" ? " chosen" : ""}`} aria-pressed={myVote?.decision === "include"} disabled={busy} onClick={() => vote("include")}>
                       <Icon name="check" /> Include {keys.include && <Kbd>{shortcutLabel(keys.include)}</Kbd>}
                     </button>
-                    <button className="vote vote-maybe" disabled={busy} onClick={() => vote("maybe")}>
+                    <button className={`vote vote-maybe${myVote?.decision === "maybe" ? " chosen" : ""}`} aria-pressed={myVote?.decision === "maybe"} disabled={busy} onClick={() => vote("maybe")}>
                       <Icon name="help" /> Maybe {keys.maybe && <Kbd>{shortcutLabel(keys.maybe)}</Kbd>}
                     </button>
-                    <button className="vote vote-exclude" disabled={busy || (required && !primary)} onClick={() => vote("exclude")}>
+                    <button className={`vote vote-exclude${myVote?.decision === "exclude" ? " chosen" : ""}`} aria-pressed={myVote?.decision === "exclude"} disabled={busy || (required && !primary)} onClick={() => vote("exclude")}>
                       <Icon name="x" /> Exclude {keys.exclude && <Kbd>{shortcutLabel(keys.exclude)}</Kbd>}
                     </button>
                   </div>

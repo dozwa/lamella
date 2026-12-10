@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import {
@@ -229,7 +229,21 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
   const [overriding, setOverriding] = useState("");
   const [reason, setReason] = useState("");
   const manage = canManage(review.role);
+  const navigate = useNavigate();
   const { workflow } = review;
+  // Aus dem Assistenten: „Erste Stufe öffnen“ zeigt gleich das Formular der Station, wenn sie offen ist.
+  const [query, setQuery] = useSearchParams();
+  const wanted = query.get("open");
+  useEffect(() => {
+    if (!wanted) return;
+    const station = workflow.stations.find((s) => s.key === wanted);
+    if (station && manage && station.state !== "locked") {
+      setCreating(station);
+      setTimeout(() => document.getElementById(`station-${station.key}`)?.scrollIntoView({ block: "start" }), 50);
+    }
+    query.delete("open");
+    setQuery(query, { replace: true });
+  }, [wanted]);
   const records = term(workflow.terms, "records", t("Einträge"));
   const stages = new Map(review.stages.map((s) => [s.id, s]));
   const unique = review.n_records - review.n_duplicates;
@@ -272,8 +286,16 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
           <Stat label={t("Abschlussregeln")} value={`${blocking.filter((s) => s.state === "done").length} / ${blocking.length}`} detail={t("Stationen mit erfülltem Gate")} />
         )}
       </div>
-      {next && (
-        <p className="next-step">
+      {next && (() => {
+        // Wer abstimmen darf, kommt bei einer offenen Runde gleich zur Arbeit; sonst zeigt der Knopf die Station.
+        const round = next.rounds.find((r) => !r.closed);
+        const form = next.kind === "form";
+        const work = round && canVote(review.role)
+          ? `/reviews/${review.id}/${form ? "forms" : "stages"}/${round.stage_id}${form ? "" : "/screen"}`
+          : null;
+        const go = () => (work ? navigate(work) : document.getElementById(`station-${next.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        return (
+        <button type="button" className="next-step" onClick={go}>
           <Icon name="play" size={12} />{" "}
           {(next.kind === "screening" || next.kind === "form") && next.rounds.length === 0
             // Noch keine Runde: Der nächste Schritt ist das Öffnen; die Abschlussregeln kommen danach.
@@ -284,8 +306,10 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                 checks: next.checks.filter((c) => c.passed === false && c.label.trim()).map((c) => c.label).join(", "),
               })
             : tx("Als Nächstes: {station}", { station: <strong>{next.label}</strong> })}
-        </p>
-      )}
+          <span className="next-go">{work ? (form ? t("Weiterarbeiten") : t("Weiter screenen")) : t("Zur Station")} →</span>
+        </button>
+        );
+      })()}
 
       <div className="stations">
         {workflow.stations.map((station, i) => {
