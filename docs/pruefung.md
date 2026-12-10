@@ -1,0 +1,45 @@
+# Wie Lamella geprüft ist
+
+- **Kern:** 261 Tests, dazu 9 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung, Antworten von Crossref). Die Prüfung der Zeitstempel läuft gegen echte Zeitstempel von fünf Diensten (RSA und ECDSA). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+  Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
+  sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
+- **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
+  Kette, doppeltes Einlesen, Paket für eine andere Person, untergeschobene Records, selbst vergebene Rollen.
+- **Vorlagen und Gates:** Pilot unter 75 % sperrt Titel/Abstract, eine neue Runde oder ein Übersteuern mit
+  Begründung öffnet es; `liberal` und `single_verified` gegen Handrechnung; die Prüfstichprobe lässt sich aus Seed
+  und ID nachrechnen; Dritt-Entscheid wird auch beim Einlesen erzwungen; derselbe Durchlauf mit allen Vorlagen, ohne dass im Test ein Schlüssel einer Station steht.
+- **Kriterien und Gründe:** Volltext-Ausschluss ohne Hauptgrund oder mit unbekanntem Kürzel wird in der App und
+  beim Einlesen abgewiesen, ebenso ein solcher Konsens; eine Stufe prüft gegen ihre eigene Kriterienversion;
+  Filter nach Konflikt, Person und Stimmenzahl sind verblindet auch bei der Leitung gesperrt.
+- **Suche und Dubletten:** Ohne Suche und mit offenen Dublettenpaaren ist der Pilot gesperrt; derselbe Artikel
+  mit und ohne DOI wird vorgeschlagen, Titel mit anderer Zahl nicht; eine entschiedene Dublette fehlt in neuen
+  Stufen, offene Stufen bleiben; ein Import mit unbekannter Suchversion wird beim Einlesen abgewiesen; Treffer je
+  Quelle und Dublettenzahl aus dem Log stimmen auf jedem Rechner mit den Tabellen überein; Dubletten, die vor
+  dem Import woanders entfernt wurden, und Treffer je Zeile der Suche stehen im Bericht.
+- **Volltexte:** Die Volltext-Stufe enthält nur beschaffte Einträge, ein Nachzügler läuft allein als zweite
+  Runde; die Zahlen stehen an der Station. Eine ersetzte Datei fällt an der Prüfsumme auf, eine fehlende wird
+  gemeldet; nichts außerhalb des verknüpften Ordners lässt sich zuordnen, auch nicht über ein eingelesenes
+  Ereignis mit `../` im Pfad. Jede Person verknüpft den Ordner an ihrem eigenen Ort; im Log steht kein
+  lokaler Pfad. Status darf setzen, wer Schreibrecht hat; Zotero verknüpft nur die Leitung.
+- **Bericht:** Jede Ebene des Flussdiagramms wird nachgerechnet (Eingang gleich geprüft plus nicht zugeteilt
+  plus nicht beschafft; geprüft gleich eingeschlossen plus ausgeschlossen plus offen; Ausschlüsse gleich Summe
+  der Gründe), vor dem Volltext, während der verblindeten Stufe, im Konflikt und nach dem Abschluss, bei der
+  Leitung und bei der Person mit Leserecht. Entscheidungen einer verblindeten Stufe stehen in keiner Zahl und
+  in keiner Datei. Der RIS-Export wird vom eigenen Import wieder gelesen.
+- **Zitationssuche und Bündel:** Nach einem Import mit der Herkunft „Zitationssuche“ bekommt die zweite Runde
+  von Titel/Abstract und Volltext nur die neuen Einträge; eine dritte Runde ohne Neues wird abgewiesen. Der
+  Zweig „andere Quellen“ steht im Diagramm, und es geht weiter auf. Zwei gebündelte Einträge zählen in
+  Bericht, Diagramm und Quellen-CSV als eine Quelle; aufgelöst zählen sie wieder einzeln. Bündeln und
+  Quellenart darf nur die Leitung, über die App und an ihr vorbei.
+- **Ablauf:** Owner, zwei Reviewer und eine Person mit Leserecht mit getrennten Dateien, nur über Pakete und
+  Rückmeldungen: verblindetes Screening, Paket ohne fremde Stimmen, Entblinden, Konflikte, Konsens, Revision,
+  CSV, Abschluss mit Snapshot, abgewiesene Nachzügler, Folgestufe, Bericht, Prüfung aller Ketten.
+- **Reproduktionspaket:** Das Paket eines abgeschlossenen Beispiel-Reviews enthält keinen Namen und kein
+  Abstract, und die Prüfung bestätigt es mit denselben Zahlen wie der Bericht. Sie bemerkt einen veränderten
+  oder fehlenden Eintrag, ein verändertes Votum, ein weggelassenes letztes Ereignis einer Kette, fehlende
+  Zuweisungen, eine fehlende Bestätigung und einen fremden Schlüssel. Mit einer verblindeten Stufe entsteht
+  kein Paket, und in ein Review lässt es sich nicht einlesen.
+- **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
+
+Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe
+(20.000 Einträge) und der Schlüsselbund in der CI.

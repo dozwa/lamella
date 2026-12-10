@@ -8,7 +8,7 @@ The app is called **Lamella** (until December 2026 „Open Review Tool“). The 
 
 Open-source screening tool for scoping reviews (JBI) and systematic reviews, built as a native macOS app (Rust core + Tauri 2 + React). There is no server: team members exchange signed files. All project prose is **German**: code comments, docstrings, UI strings, error messages, docs, CI step names and commit messages. Keep new text German. The app itself is bilingual (German, English): the German text in the source is the key, translations live in catalogues (see `i18n.rs` below), and every new user-facing text needs its English entry.
 
-`docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). The README lists deviations from the plan and open decisions.
+`docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). `docs/abweichungen.md` lists deviations from the plan and open decisions, `docs/pruefung.md` what the tests cover; the README stays short and points to the wiki and these files.
 
 ## Commands
 
