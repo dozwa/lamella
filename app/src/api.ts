@@ -1833,7 +1833,31 @@ export interface Demo {
 }
 
 /** Feste Ziele von `link_open`: Handbuch (auch eine Seite daraus), Rechtstexte, Unterstützen. */
-export type LinkTarget = "guide" | `guide:${string}` | "privacy" | "terms" | "coffee" | "star";
+export type LinkTarget = "guide" | `guide:${string}` | "releases" | "privacy" | "terms" | "coffee" | "star";
+
+/** Was die Suche nach Updates gefunden hat. */
+export type UpdateFound =
+  | {
+      state: "newer";
+      version: string;
+      /** Was sich geändert hat (Markdown aus dem Changelog). */
+      notes: string;
+      date: string;
+      /** Die App hat diese Version noch nicht von selbst gezeigt. */
+      is_news: boolean;
+      /** Diese Kopie kann die Version selbst laden und installieren. */
+      can_install: boolean;
+      /** Die Version schreibt Dateien, die ältere Versionen nicht mehr lesen. */
+      changes_format: boolean;
+    }
+  | { state: "newest" };
+
+/** Wie weit das Laden eines Updates ist. */
+export interface UpdateProgress {
+  done: number;
+  total: number | null;
+  is_fetched: boolean;
+}
 
 export const api = {
   identity: () => call<Person | null>("identity_get"),
@@ -2107,6 +2131,14 @@ export const api = {
   /** Öffnet ein festes Ziel im Browser; die Adressen stehen in Rust. */
   openLink: (which: LinkTarget) => call<void>("link_open", { which }),
   appVersion: () => call<string>("app_version"),
+  /** Ob diese Version nach Updates sucht (die Dev-App nicht). */
+  updateAsks: () => call<boolean>("update_asks"),
+  /** Die Prüfung beim Start; `null`, wenn sie ausgeschaltet ist, scheitert oder die Version übersprungen wurde. */
+  updateAtStart: () => call<UpdateFound | null>("update_at_start"),
+  updateCheck: () => call<UpdateFound>("update_check"),
+  updateSkip: (version: string) => call<void>("update_skip", { version }),
+  /** Lädt und installiert die gefundene Version und startet die App neu. */
+  updateInstall: () => call<void>("update_install"),
   /** Zählt diesen Start und sagt, ob die App um Unterstützung bitten darf. Einmal je Start. */
   supportDue: () => call<boolean>("support_due"),
   supportAnswered: (answer: "coffee" | "feedback" | "star" | "later") => call<void>("support_answered", { answer }),

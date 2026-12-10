@@ -8,17 +8,25 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use ort_core::{tr, Identity, PublicIdentity};
 
+/// Eintrag im Schlüsselbund. Die Dev-App („Lamella Dev“, Kennung mit `.dev`) hat ihren eigenen, damit sie die
+/// Schlüssel der veröffentlichten App weder liest noch überschreibt.
 const KEYCHAIN_SERVICE: &str = "open-review-tool";
+const KEYCHAIN_SERVICE_DEV: &str = "open-review-tool-dev";
 
 pub struct IdentityStore {
     dir: PathBuf,
     file_keys: bool,
+    service: &'static str,
 }
 
 impl IdentityStore {
-    pub fn new(dir: &Path) -> IdentityStore {
+    pub fn new(dir: &Path, dev: bool) -> IdentityStore {
         let file_keys = std::env::var("ORT_KEY_STORE").is_ok_and(|v| v == "file");
-        IdentityStore { dir: dir.to_path_buf(), file_keys }
+        IdentityStore {
+            dir: dir.to_path_buf(),
+            file_keys,
+            service: if dev { KEYCHAIN_SERVICE_DEV } else { KEYCHAIN_SERVICE },
+        }
     }
 
     fn public_path(&self) -> PathBuf {
@@ -115,7 +123,7 @@ impl IdentityStore {
                 Err(e) => Err(e.to_string()),
             };
         }
-        match keyring::Entry::new(KEYCHAIN_SERVICE, name).and_then(|entry| entry.get_password()) {
+        match keyring::Entry::new(self.service, name).and_then(|entry| entry.get_password()) {
             Ok(text) => Ok(Some(text)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(tr!("Der Schlüsselbund lässt sich nicht lesen: {}", e)),
@@ -128,7 +136,7 @@ impl IdentityStore {
             let _ = std::fs::remove_file(&path);
             return write_private(&path, value);
         }
-        keyring::Entry::new(KEYCHAIN_SERVICE, name)
+        keyring::Entry::new(self.service, name)
             .and_then(|entry| entry.set_password(value))
             .map_err(|e| tr!("Schlüssel konnte nicht im Schlüsselbund gespeichert werden: {}", e))
     }
@@ -140,7 +148,7 @@ impl IdentityStore {
                 _ => Ok(()),
             };
         }
-        match keyring::Entry::new(KEYCHAIN_SERVICE, name).and_then(|entry| entry.delete_credential()) {
+        match keyring::Entry::new(self.service, name).and_then(|entry| entry.delete_credential()) {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(tr!("Der Schlüssel lässt sich nicht aus dem Schlüsselbund entfernen: {}", e)),
         }
@@ -150,7 +158,7 @@ impl IdentityStore {
         let encoded = if self.file_keys {
             std::fs::read_to_string(self.key_path()).map_err(|e| tr!("identity.key fehlt: {}", e))?
         } else {
-            keyring::Entry::new(KEYCHAIN_SERVICE, &public.actor_id.to_string())
+            keyring::Entry::new(self.service, &public.actor_id.to_string())
                 .and_then(|entry| entry.get_password())
                 .map_err(|e| tr!("Privater Schlüssel nicht im Schlüsselbund gefunden: {}", e))?
         };
@@ -162,7 +170,7 @@ impl IdentityStore {
         if self.file_keys {
             write_private(&self.key_path(), &encoded)
         } else {
-            keyring::Entry::new(KEYCHAIN_SERVICE, &identity.actor_id.to_string())
+            keyring::Entry::new(self.service, &identity.actor_id.to_string())
                 .and_then(|entry| entry.set_password(&encoded))
                 .map_err(|e| tr!("Schlüssel konnte nicht im Schlüsselbund gespeichert werden: {}", e))
         }

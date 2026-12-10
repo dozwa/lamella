@@ -1,5 +1,9 @@
 name: CI
 
+# Gearbeitet wird auf dem Branch `dev`; `main` ist der Stand der veröffentlichten Version. Jeder Push und jeder
+# Pull Request wird geprüft. Gebaut wird dabei die Dev-App („Lamella Dev“, eigener Datenordner, eigener Eintrag
+# im Schlüsselbund), unsigniert. Die veröffentlichte App entsteht nur, wenn `dev` nach `main` gemergt wird
+# (release.yml, docs/entwickeln.md).
 on:
   push:
   pull_request:
@@ -15,6 +19,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Rust-Werkzeuge
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - name: Eine Version in allen Dateien
+        run: python3 scripts/set-version.py --check
       - name: Formatierung
         run: cargo fmt --all --check
       - name: Clippy
@@ -65,15 +71,17 @@ jobs:
         run: npm run build
       - name: Clippy
         run: cargo clippy -p open-review-tool -- -D warnings
-      - name: App bauen (unsigniert)
+      - name: Tests der App-Hülle
+        run: cargo test -p open-review-tool
+      - name: Dev-App bauen (unsigniert)
         working-directory: app
         run: npx tauri build --bundles app
-      - name: App verpacken
-        run: ditto -c -k --keepParent "target/release/bundle/macos/Lamella.app" lamella-macos.zip
+      - name: Dev-App verpacken
+        run: ditto -c -k --keepParent "target/release/bundle/macos/Lamella Dev.app" lamella-dev-macos.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: lamella-macos
-          path: lamella-macos.zip
+          name: lamella-dev-macos
+          path: lamella-dev-macos.zip
       - name: Prüfwerkzeug bauen
         run: cargo build --release -p ort-verify
       - uses: actions/upload-artifact@v4

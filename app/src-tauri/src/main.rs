@@ -11,6 +11,7 @@ mod identity;
 mod osf;
 mod thesauri;
 mod timestamp;
+mod update;
 mod zotero;
 
 use std::path::PathBuf;
@@ -27,6 +28,10 @@ pub struct AppState {
     /// Kennungen abgebrochener Anfragen (KI, Crossref): Ihre Antwort wird verworfen, wenn sie noch eintrifft.
     /// Geteilt, damit auch eine laufende Abfrage in ihrem eigenen Thread nachsehen kann.
     pub cancelled: std::sync::Arc<Mutex<std::collections::HashSet<String>>>,
+    /// Die neuere Version, die die letzte Prüfung gefunden hat, mit der Antwort: Daraus wird installiert.
+    pub newer: Mutex<Option<update::Release>>,
+    /// Was gerade läuft und von einem Neustart abgebrochen würde; solange installiert die App kein Update.
+    pub busy: update::Busy,
 }
 
 /// Alle Befehle der Oberfläche. Eine Liste für die App und die Entwicklungsbrücke.
@@ -171,6 +176,11 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::app_version,
         commands::support_due,
         commands::support_answered,
+        update::update_asks,
+        update::update_at_start,
+        update::update_check,
+        update::update_skip,
+        update::update_install,
         commands::highlights,
         commands::highlight_add,
         commands::highlight_update,
@@ -191,9 +201,10 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
 }
 
 /// Zustand der App für ein Datenverzeichnis.
-fn state(data_dir: PathBuf) -> std::io::Result<AppState> {
+/// `dev`: die Dev-App mit eigenem Eintrag im Schlüsselbund.
+fn state(data_dir: PathBuf, dev: bool) -> std::io::Result<AppState> {
     std::fs::create_dir_all(data_dir.join("reviews"))?;
-    let identities = identity::IdentityStore::new(&data_dir);
+    let identities = identity::IdentityStore::new(&data_dir, dev);
     // Würde macOS dabei nach dem Passwort fragen, wartet das Lesen, bis die Oberfläche es erklärt hat
     // (`identity_pending`, `identity_unlock`).
     let me = if identities.needs_notice() {
@@ -204,7 +215,14 @@ fn state(data_dir: PathBuf) -> std::io::Result<AppState> {
             None
         })
     };
-    Ok(AppState { data_dir, identities, me: Mutex::new(me), cancelled: Default::default() })
+    Ok(AppState {
+        data_dir,
+        identities,
+        me: Mutex::new(me),
+        cancelled: Default::default(),
+        newer: Mutex::new(None),
+        busy: Default::default(),
+    })
 }
 
 fn main() {
@@ -212,9 +230,18 @@ fn main() {
     if let Some(port) = std::env::var("ORT_BRIDGE_PORT").ok().and_then(|p| p.parse().ok()) {
         return bridge::run(port);
     }
+    // Ohne das bricht das Laden eines Updates sofort ab; die übrigen Abrufe bringen ihre Kryptografie selbst mit.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Nur eine veröffentlichte Version nennt den Updater und seinen Schlüssel in ihrer Konfiguration;
+            // die Dev-App hat beides nicht und aktualisiert sich nie.
+            if update::can_update_itself(app.handle()) {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
+            // Die Dev-App („Lamella Dev“) hat eine eigene Kennung und damit Datenordner und Schlüsselbund für sich.
+            let dev = app.config().identifier.ends_with(".dev");
             // ORT_DATA_DIR erlaubt eine zweite Identität auf demselben Rechner (Entwicklung, Tests).
             let data_dir = match std::env::var_os("ORT_DATA_DIR") {
                 Some(dir) => PathBuf::from(dir),
@@ -222,13 +249,17 @@ fn main() {
             };
             // Mit eigener Wahl der Sprache steht sie schon vor dem Fenster fest; sonst meldet die Oberfläche die des Systems.
             ort_core::i18n::set_default(&ort_core::settings::Settings::load(&data_dir).language);
-            app.manage(state(data_dir)?);
+            app.manage(state(data_dir, dev)?);
 
             // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,.
             let menu = Menu::default(app.handle())?;
             if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
                 let label = tr!("Einstellungen …");
                 first.insert(&MenuItem::with_id(app, commands::SETTINGS_MENU, label, true, Some("CmdOrCtrl+,"))?, 1)?;
+                if update::asks(app.handle()) {
+                    let label = tr!("Nach Updates suchen …");
+                    first.insert(&MenuItem::with_id(app, update::MENU, label, true, None::<&str>)?, 1)?;
+                }
             }
             app.set_menu(menu)?;
             Ok(())
@@ -236,6 +267,8 @@ fn main() {
         .on_menu_event(|app, event| {
             if event.id() == commands::SETTINGS_MENU {
                 let _ = app.emit("open-settings", ());
+            } else if event.id() == update::MENU {
+                let _ = app.emit("update-asked", ());
             }
         })
         .invoke_handler(handler())

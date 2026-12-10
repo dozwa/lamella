@@ -64,6 +64,8 @@ export interface Settings {
   package_dir: string;
   /** Adresse eines Zeitstempeldienstes nach RFC 3161; leer: keine Zeitstempel. */
   timestamp_url: string;
+  /** Beim Start nach einer neueren Version der App sehen. */
+  update_check: boolean;
 }
 
 /** `null` heißt „wie im Programm“. */
@@ -117,6 +119,7 @@ export const DEFAULTS: Settings = {
   export_dir: "",
   package_dir: "",
   timestamp_url: "",
+  update_check: true,
 };
 
 let program: Settings = DEFAULTS;

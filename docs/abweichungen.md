@@ -209,6 +209,6 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
 
 ## Offene Entscheidungen
 
-- Signieren und Notarisieren (Apple Developer ID)
+- Signieren, Notarisieren und Updates sind vorbereitet (`veroeffentlichen.md`); Zertifikat und Schlüssel fehlen noch
 - Windows und Linux (mit Tauri möglich)
 - Peters et al. 2022 und Pollock et al. 2023 (JBI) auswerten

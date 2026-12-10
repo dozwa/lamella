@@ -59,12 +59,14 @@ service sees your internet address. The maker of Lamella takes no part and learn
 | Reading in a registration | when the lead reads a registration from OSF | the id of the registration | OSF, Center for Open Science (`api.osf.io`) |
 | Timestamps | if a service is entered: on registering, on closing a stage, before a reproduction package, on opening the “Audit trail” area (when a stamp is due) and on request | a hash of the state of the log, nothing else | the timestamping service whose address you entered |
 | Loading a thesaurus | when you load MeSH or AGROVOC | nothing but the request for the file | U.S. National Library of Medicine (`nlmpubs.nlm.nih.gov`) or FAO (`agrovoc.fao.org`) |
+| Check for updates | at every start of the released app while “Check for updates at start” is switched on, and on request | nothing but the request for a file; no version, no identifier, nothing about your reviews | GitHub (`raw.githubusercontent.com`) |
+| Installing an update | when you choose “Install and restart” in the dialog | nothing but the request for the file of the new version | GitHub (`github.com` and the servers GitHub delivers files from) |
 | Zotero | when you match full texts from Zotero | requests to Zotero on your own computer (`127.0.0.1`) | nobody outside your computer |
 
 With an AI on your own computer (such as Ollama or LM Studio) nothing leaves your computer here either. The
 lead can switch AI suggestions off for a whole review.
 
-The requests to Crossref, OSF, the timestamping service and the thesauri name only “open-review-tool” as
+The requests to Crossref, OSF, the timestamping service, the thesauri and the check for updates name only “open-review-tool” as
 their sender, no name and no email address.
 
 **Full texts and AI:** for extraction the text of a full text goes to the AI service. Check that the full

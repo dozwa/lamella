@@ -4,11 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-The app is called **Lamella** (until December 2026 „Open Review Tool“). The repository is `dozwa/lamella` and the CI artifact `lamella-macos`. Otherwise only the visible name changed: crates (`ort-core`, `ort-verify`, `open-review-tool`), the bundle identifier `org.openreviewtool.desktop` (it fixes the data folder and must stay), file formats and the Keychain entry keep the old name. Logo sources are in `docs/img/logo`; the app icon in `app/src-tauri/icons` and `app/public/logo.png` are cut from `lamella-icon.jpg`; sizes up to 64 px and `app/public/favicon.png` use the simplified `lamella-favicon.jpg`.
+The app is called **Lamella** (until December 2026 „Open Review Tool“). The repository is `dozwa/lamella`. Otherwise only the visible name changed: crates (`ort-core`, `ort-verify`, `open-review-tool`), the bundle identifier `org.openreviewtool.desktop` (it fixes the data folder and must stay), file formats and the Keychain entry keep the old name. Logo sources are in `docs/img/logo`; the app icon in `app/src-tauri/icons` and `app/public/logo.png` are cut from `lamella-icon.jpg`; sizes up to 64 px and `app/public/favicon.png` use the simplified `lamella-favicon.jpg`.
 
 Open-source screening tool for scoping reviews (JBI) and systematic reviews, built as a native macOS app (Rust core + Tauri 2 + React). There is no server: team members exchange signed files. All project prose is **German**: code comments, docstrings, UI strings, error messages, docs, CI step names and commit messages. Keep new text German. The app itself is bilingual (German, English): the German text in the source is the key, translations live in catalogues (see `i18n.rs` below), and every new user-facing text needs its English entry.
 
-`docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). `docs/abweichungen.md` lists deviations from the plan and open decisions, `docs/pruefung.md` what the tests cover; the README stays short and points to the wiki and these files.
+`docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). `CHANGELOG.md` says what changed for users. `docs/abweichungen.md` lists deviations from the plan and open decisions, `docs/pruefung.md` what the tests cover; the README stays short and points to the wiki and these files.
+
+## Branches and releases
+
+Work happens on the branch **`dev`**; `main` is the state of the released version and is never committed to directly. `docs/entwickeln.md` (day to day, making a version) and `docs/veroeffentlichen.md` (secrets, signing, updates, rehearsal) are the references.
+
+- `app/src-tauri/tauri.conf.json` describes the **dev app** („Lamella Dev“, identifier `org.openreviewtool.desktop.dev`, so its own data folder; Keychain service `open-review-tool-dev`, chosen in `main.rs` from the identifier and passed to `IdentityStore::new`). `tauri dev`, a plain `tauri build` and CI (artifact `lamella-dev-macos`) build it. Only `scripts/build-release.sh` (release workflow, signing trial, rehearsal) lays `tauri.release.conf.json` over it, and `tauri.updater.conf.json` while that holds a public key.
+- Versions: `X.Y.Z-dev` on `dev`, `X.Y.Z` on `main`. `scripts/set-version.py <version>` writes every file, `--check` (CI) verifies they agree. A merge of `dev` into `main` (merge commit, never squash) runs `.github/workflows/release.yml`: `scripts/release.py version` sets the version, moves the changelog entries, commits and tags; the app is built for both Mac architectures into a **draft** release with `latest.json`; `scripts/release.py dev` merges back and sets the next dev version. Publishing the draft runs `updates.yml`, which puts `latest.json` on the branch `updates`.
+- **Every change a user would notice gets a line in `CHANGELOG.md`** under „Auf `dev`, in keiner Version“ (German, written for users; the update dialog shows it). The script depends on the headings „## Auf `dev`, in keiner Version“ and „## Versionen“.
+- Updates: `app/src-tauri/src/update.rs` (check of the fixed address `SERVER` with `ureq`, nothing sent; `files_are_ours`; told and skipped versions in `update.json` in the data dir; `Busy` counts running AI requests, syncs and Crossref checks, during which nothing is installed; commands `update_asks`, `update_at_start`, `update_check`, `update_skip`, `update_install`; the updater plugin is only registered when the configuration names it) and `app/src/Update.tsx` (`UpdateWatch` in the shell, dialog, sidebar hint, row in „Über Lamella“; setting `Settings.update_check`). A dev version never asks; `ORT_UPDATE_SERVER=http://127.0.0.1:…` is the trial address. `exchange::compatibility()` (schema step, bundle format, number of event types; printed by `ort-verify --compatibility`) goes into `latest.json`, and the dialog warns when a newer version raises one of them. `store::SCHEMA_STEP` must equal `MIGRATIONS.len()` (compile-time assert).
 
 ## Commands
 
@@ -16,6 +25,7 @@ Rust comes from Homebrew's keg-only `rustup`; if `cargo` is not on PATH, use `ex
 
 ```bash
 cargo test -p ort-core                         # all core tests
+cargo test -p open-review-tool                 # tests of the app shell (feedback, update, Zotero, Crossref)
 cargo test -p ort-core --test flow             # one test file (eventlog, projections, agreement, importers, exchange, shared, flow, workflow, publication, timestamp, demo, vocab)
 cargo run -p ort-verify -- <folder, .ortpub or .ortreview>  # verification tool for a reproduction package or a review file (--owner-key, --member-key, --json, --lang)
 cargo test -p ort-core gap_in_chain            # single test by name
@@ -27,7 +37,7 @@ cd app
 npm install
 npm run typecheck
 npm run tauri dev                              # runs Vite on 127.0.0.1:5173 and the app
-npm run tauri build -- --bundles app           # unsigned .app in target/release/bundle/macos/
+npm run tauri build -- --bundles app           # unsigned „Lamella Dev.app“ in target/release/bundle/macos/
 ```
 
 A second identity on the same machine (for trying the exchange): `ORT_DATA_DIR=/tmp/x ORT_KEY_STORE=file npm run tauri dev`.

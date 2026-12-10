@@ -6,6 +6,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
+import { UpdateHint, UpdateWatch } from "./Update";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t } from "./i18n";
 import { RestoreForm } from "./IdentityBackup";
@@ -225,6 +226,7 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
         <button className="nav-item" onClick={onImport}>
           <Icon name="download" /> {t("Paket einlesen")}
         </button>
+        <UpdateHint />
         <FeedbackButton />
         <NavLink className="me" to="/settings" title={t("Einstellungen")}>
           <Avatar name={me.name} size={26} />
@@ -450,6 +452,7 @@ function Shell({ me }: { me: Person }) {
         <div className="content">
           <div className="content-drag" data-tauri-drag-region />
           <div className="toast-layer"><div id="toasts" /></div>
+          <UpdateWatch atHome={location.pathname === "/"} />
           <main>
             {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
             {notice.text && notice.at === here && <Banner kind="notice" onClose={() => setNotice("")}>{notice.text}</Banner>}

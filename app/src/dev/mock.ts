@@ -797,6 +797,17 @@ export function installMock() {
         return wait(null, 100);
       case "app_version":
         return "0.3.0";
+      // Vorschau des Updates: `?update` zeigt eine neuere Version, `?update=fest` eine, die sich nicht selbst installiert.
+      case "update_asks":
+        return true;
+      case "update_at_start":
+        return new URLSearchParams(window.location.search).has("update") ? mockUpdate(true) : null;
+      case "update_check":
+        return wait(new URLSearchParams(window.location.search).has("update") ? mockUpdate(false) : { state: "newest" }, 700);
+      case "update_skip":
+        return null;
+      case "update_install":
+        return wait(null, 1500).then(() => Promise.reject("In der Vorschau wird nichts installiert."));
       case "support_due":
         return new URLSearchParams(window.location.search).has("support");
       case "support_answered":
@@ -978,4 +989,16 @@ export function installMock() {
       default: return null;
     }
   });
+}
+
+function mockUpdate(isNews: boolean) {
+  return {
+    state: "newer",
+    version: "0.4.1",
+    notes: "### Neu\n\n- **Updates aus der App heraus:** Lamella meldet eine neue Version beim Start und installiert sie\n  auf Wunsch.\n- Ein Hinweis, wenn eine Version das Austauschformat ändert.\n\n### Behoben\n\n- Der Abgleich mit dem gemeinsamen Ordner läuft nicht mehr doppelt.",
+    date: "2026-12-20",
+    is_news: isNews,
+    can_install: new URLSearchParams(window.location.search).get("update") !== "fest",
+    changes_format: true,
+  };
 }

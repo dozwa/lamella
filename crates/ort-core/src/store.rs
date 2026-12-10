@@ -29,6 +29,11 @@ use crate::tr;
 const MIGRATIONS: &[&str] =
     &[SCHEMA, "CREATE INDEX IF NOT EXISTS event_actor_time_idx ON event (actor_id, occurred_at);"];
 
+/// Nummer des letzten Schritts. Eine ältere App-Version öffnet keine Datei mit höherer Nummer
+/// ([`crate::exchange::compatibility`]).
+pub const SCHEMA_STEP: usize = 2;
+const _: () = assert!(MIGRATIONS.len() == SCHEMA_STEP, "SCHEMA_STEP nennt die Zahl der Schritte in MIGRATIONS");
+
 const SCHEMA: &str = r#"
 
 CREATE TABLE IF NOT EXISTS meta (

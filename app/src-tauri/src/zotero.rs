@@ -265,7 +265,7 @@ mod tests {
     #[ignore = "braucht ein laufendes Zotero mit eingeschalteter lokaler Schnittstelle und ORT_DATA_DIR"]
     fn live_zotero_finds_the_records_of_the_linked_review() {
         let dir = PathBuf::from(std::env::var_os("ORT_DATA_DIR").expect("ORT_DATA_DIR fehlt"));
-        let me = crate::identity::IdentityStore::new(&dir).load().unwrap().expect("keine Identität");
+        let me = crate::identity::IdentityStore::new(&dir, true).load().unwrap().expect("keine Identität");
         let found = libraries().unwrap();
         println!("{} Bibliotheken, {} Collections in der eigenen", found.len(), found[0].collections.len());
         let mut checked = 0;

@@ -1,0 +1,73 @@
+name: Updates
+
+# Sagt installierten Apps von einer Version. Sie lesen eine einzige Datei, `latest.json` auf dem Branch
+# `updates` (die Adresse ist `SERVER` in app/src-tauri/src/update.rs). Wird ein Release veröffentlicht, kommt
+# sein `latest.json` dorthin, wenn seine Version neuer ist als die, die dort steht. Ein Entwurf sagt niemandem
+# etwas; ebenso wenig ein Release ohne `latest.json`.
+# Von Hand (Actions ▸ Updates ▸ Run workflow): dasselbe für das genannte Tag, und mit `force` auch für eine
+# ältere Version, um ein Release zurückzunehmen, das nicht hätte hinausgehen sollen.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Das veröffentlichte Release, von dem Apps erfahren sollen, etwa v0.4.0
+        required: true
+      force:
+        description: Auch wenn es nicht neuer ist als das, wovon sie jetzt erfahren
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: updates
+  cancel-in-progress: false
+
+jobs:
+  tell:
+    name: latest.json auf den Branch updates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: latest.json des Release auf den Branch updates legen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != false ]; then
+            echo "::error::$TAG ist kein veröffentlichtes Release."
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/new"
+          if ! gh release download "$TAG" --dir "$RUNNER_TEMP/new" --pattern latest.json; then
+            echo "::notice::$TAG hat kein latest.json: Apps erfahren nichts davon."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin updates; then
+            git worktree add -B updates "$RUNNER_TEMP/updates" FETCH_HEAD
+          else
+            # das erste Mal: ein Branch, in dem nichts vom Quelltext liegt
+            git worktree add --detach "$RUNNER_TEMP/updates"
+            git -C "$RUNNER_TEMP/updates" checkout --orphan updates
+            git -C "$RUNNER_TEMP/updates" rm -rfq .
+          fi
+          newer=$(python3 scripts/latest-json.py newer --tag "$TAG" --new "$RUNNER_TEMP/new/latest.json" --old "$RUNNER_TEMP/updates/latest.json")
+          if [ "$newer" != yes ] && [ "$FORCE" != true ]; then
+            echo "::notice::Apps erfahren schon von einer Version, die nicht älter ist als $TAG: nichts geändert."
+            exit 0
+          fi
+          cp "$RUNNER_TEMP/new/latest.json" "$RUNNER_TEMP/updates/latest.json"
+          cd "$RUNNER_TEMP/updates"
+          git add latest.json
+          if git diff --cached --quiet; then
+            echo "::notice::latest.json ist schon das von $TAG."
+            exit 0
+          fi
+          git commit -m "Apps erfahren von $TAG"
+          git push origin updates

@@ -99,6 +99,10 @@ pub async fn language_set<R: Runtime>(app: AppHandle<R>, code: String) -> Res<()
         if let Some(entry) = entry.as_ref().and_then(|entry| entry.as_menuitem()) {
             entry.set_text(tr!("Einstellungen …")).map_err(err)?;
         }
+        let entry = item.as_submenu().and_then(|submenu| submenu.get(crate::update::MENU));
+        if let Some(entry) = entry.as_ref().and_then(|entry| entry.as_menuitem()) {
+            entry.set_text(tr!("Nach Updates suchen …")).map_err(err)?;
+        }
     }
     Ok(())
 }
@@ -680,6 +684,7 @@ pub async fn retractions_check(
     request_id: Option<String>,
 ) -> Res<RetractionsView> {
     let request = open(&state, &review_id)?.retraction_request(&scope).map_err(err)?;
+    let _running = state.busy.start();
     let lang = i18n::current();
     // Mit `ai_cancel` und derselben Kennung hält die Leitung die Prüfung an; vermerkt wird dann nichts.
     let cancelled = state.cancelled.clone();
@@ -1559,6 +1564,7 @@ pub async fn shared_folder_set(state: State<'_, AppState>, review_id: String, pa
 pub async fn shared_sync(state: State<'_, AppState>, review_id: String) -> Res<SyncReport> {
     let (path, me) = (review_path(&state, &uuid(&review_id)?), me(&state)?);
     let lang = i18n::current();
+    let _running = state.busy.start();
     tauri::async_runtime::spawn_blocking(move || {
         // Nacheinander: Zwei Abgleiche zugleich (beim Öffnen und per Knopf) kämen sich in der Datei in die Quere.
         static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -1702,6 +1708,7 @@ async fn ai_answer(
 ) -> Res<String> {
     let model = access.model.trim().to_string();
     let started = std::time::Instant::now();
+    let _running = state.busy.start();
     let answer = tauri::async_runtime::spawn_blocking(move || ai::complete(&access, key.as_deref(), &messages)).await;
     let cancelled = state.cancelled.lock().map_err(err)?.remove(request_id);
     let answer = answer.map_err(err)??;
