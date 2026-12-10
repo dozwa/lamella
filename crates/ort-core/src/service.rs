@@ -1272,6 +1272,17 @@ impl Review {
             if current.role == "owner" && role != "owner" && owners == 1 {
                 return Err(invalid(tr!("Ein Review braucht mindestens eine Leitung.")));
             }
+            if current.role == role {
+                // Nichts zu protokollieren; ein neuer Name aus der Identitätsdatei gilt trotzdem.
+                if !person.name.trim().is_empty() {
+                    self.store.set_person(&person.actor_id, person.name.trim())?;
+                }
+                let name = self.store.person_name(&person.actor_id)?.unwrap_or_default();
+                return Err(conflict(tr!(
+                    "{} ist schon Mitglied mit dieser Rolle. Eine andere Rolle wählst du in der Liste der Mitglieder.",
+                    name
+                )));
+            }
         }
         let tx = self.store.conn().unchecked_transaction()?;
         self.append(

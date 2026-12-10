@@ -99,6 +99,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   nachrückende Paar entscheidet. „Alle mit gleichem Titel bestätigen“ zeigt vorher, was entschieden wird (#30).
 - „Übersteuern …“ steht in einer Station abgesetzt rechts und erscheint nicht neben dem Formular einer neuen
   Runde; beide Formulare sind nie gleichzeitig offen (#30).
+- Austausch: Kommt eine Stimme oder ein Formularwert erst nach dem Schließen der Stufe bei der Leitung an, erfährt das Mitglied es mit dem nächsten Paket („… zählt nicht“). Abweisungen und solche Hinweise bleiben im Bereich „Austausch“ stehen, bis jemand „Gesehen“ wählt, und erscheinen danach nicht bei jedem Abgleich neu.
+- Mit gemeinsamem Ordner gleicht die App nach dem Öffnen einer Runde, dem Entblinden, dem Schließen, neuen Regeln und einem neuen Formular gleich ab und beim Öffnen der Screening-Seite vor dem Abstimmen. Der Hinweis „Schick den Mitgliedern ein neues Paket“ erscheint nur noch, wenn kein Ordner verknüpft ist und es weitere Mitglieder gibt.
+- Klarere Meldungen: Eine Datei für jemand anderen nennt, für wen sie ist und wie die eigene Datei im Ordner heißt; wer eine Person erneut mit derselben Rolle aufnimmt, erfährt, dass sie schon Mitglied ist.
 
 ## Versionen
 

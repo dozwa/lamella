@@ -175,6 +175,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::return_export,
         commands::bundle_import,
         commands::shared_status,
+        commands::shared_notes_ack,
         commands::shared_folder_set,
         commands::shared_sync,
         commands::chain_verify,

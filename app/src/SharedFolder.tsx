@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, ReviewDetail, SharedStatus, SyncReport } from "./api";
 import { formatDateTime, t, tn } from "./i18n";
 import { forgetProjectSettings } from "./settings";
-import { Group, Icon, Pill, Row, Working } from "./ui";
+import { Banner, Group, Icon, Pill, Row, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -12,6 +12,7 @@ type Run = (action: () => Promise<string | void>, done?: string) => Promise<void
 export function syncSummary(report: SyncReport): string {
   const accepted = report.received.reduce((sum, r) => sum + r.report.accepted, 0);
   const rejected = report.received.reduce((sum, r) => sum + r.report.rejected.length, 0);
+  const late = report.received.reduce((sum, r) => sum + (r.report.late ?? []).reduce((n, l) => n + l.n_records, 0), 0);
   const parts = [
     report.received.length
       ? t("{files} eingelesen ({events})", {
@@ -22,6 +23,7 @@ export function syncSummary(report: SyncReport): string {
     report.written.length ? t("{files} abgelegt", { files: tn("{n} Datei", "{n} Dateien", report.written.length) }) : t("nichts abzulegen"),
   ];
   if (rejected) parts.push(t("{n} abgewiesen", { n: rejected }));
+  if (late) parts.push(tn("{n} eigener Eintrag kam nach dem Schließen an", "{n} eigene Einträge kamen nach dem Schließen an", late));
   if (report.unreadable.length) parts.push(t("{n} noch nicht lesbar", { n: report.unreadable.length }));
   return t("Abgeglichen: {details}.", { details: parts.join(", ") });
 }
@@ -42,6 +44,18 @@ export function syncIfLinked(reviewId: string): Promise<SyncReport | null> {
     .finally(() => running.delete(reviewId));
   running.set(reviewId, now);
   return now;
+}
+
+/**
+ * Meldung nach einer Aktion der Leitung, die andere betrifft (Runde öffnen, entblinden, schließen, Formular).
+ * Mit verknüpftem Ordner gleicht die App gleich ab, statt ans Paket zu erinnern; ohne weitere Mitglieder gibt es
+ * niemanden, dem ein Paket fehlte. `members`: Zahl der Mitglieder einschließlich der eigenen Person, falls bekannt.
+ */
+export async function distribute(reviewId: string, done: string, members?: number): Promise<string> {
+  const report = await syncIfLinked(reviewId).catch(() => null);
+  if (report) return t("{done} Im gemeinsamen Ordner abgelegt; die Mitglieder bekommen es mit ihrem nächsten Abgleich.", { done });
+  if (members !== undefined && members <= 1) return done;
+  return t("{done} Schick den Mitgliedern unter „Austausch“ ein neues Paket.", { done });
 }
 
 /** Gemeinsamer Ordner im Bereich „Austausch“: verknüpfen, abgleichen und sehen, was der letzte Abgleich tat. */
@@ -102,6 +116,18 @@ export function SharedFolderGroup({ review, run, report, onReport }: {
           ? <><Icon name="file" size={14} /> <code>{status?.folder}</code> {!status?.reachable && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</>
           : <span className="muted">{t("Auf diesem Rechner ist kein Ordner verknüpft. Pakete und Rückmeldungen gehen von Hand weiter, wie unten.")}</span>}
       </p>
+      {/* Abweisungen und zu spät angekommene Arbeit bleiben stehen, bis jemand sie gesehen hat; ein Abgleich
+          im Hintergrund verschluckt sie so nicht. */}
+      {linked && (status?.notes.length ?? 0) > 0 && (
+        <Banner kind="warning">
+          <ul className="sync-notes">
+            {status!.notes.map((note) => (
+              <li key={note.at + note.text}>{note.text}</li>
+            ))}
+          </ul>
+          <button className="small" onClick={() => api.acknowledgeSharedNotes(review.id).then(refresh)}>{t("Gesehen")}</button>
+        </Banner>
+      )}
       {linked && (
         <Row>
           <span className="muted">
@@ -120,6 +146,7 @@ export function SharedFolderGroup({ review, run, report, onReport }: {
                   {tn("{n} neues Ereignis", "{n} neue Ereignisse", r.report.accepted)}
                   {r.report.records_added > 0 && <>, {tn("{n} neuer Eintrag", "{n} neue Einträge", r.report.records_added)}</>}
                   {r.report.rejected.length > 0 && <>, {t("Abgewiesen: {list}", { list: r.report.rejected.join(", ") })}</>}
+                  {(r.report.late ?? []).length > 0 && <>, {tn("{n} eigener Eintrag kam nach dem Schließen an", "{n} eigene Einträge kamen nach dem Schließen an", r.report.late.reduce((n, l) => n + l.n_records, 0))}</>}
                 </small>
               </span>
             </Row>

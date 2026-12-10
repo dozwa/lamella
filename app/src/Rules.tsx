@@ -2,6 +2,7 @@
 // Runde beim Öffnen davon abweichen darf. Gespeichert wird eine neue Version der Vorlage im Log.
 import React, { useEffect, useState } from "react";
 import { AgreementGate, AgreementMetric, agreementRequirement, api, canManage, canVote, CONFLICT_LABEL, errorText, Member, METRIC_LABEL, ReviewDetail, Roles, Rule, RuleChanges, RuleOverrides, Rules, RulesView, RULE_LABEL, Stage, VerifyRule } from "./api";
+import { distribute } from "./SharedFolder";
 import { formatDate, t } from "./i18n";
 import { Banner, Group, Modal, Row, Why } from "./ui";
 
@@ -319,7 +320,7 @@ export function RuleChangeDialog({ reviewId, stage, members, onClose, onDone }: 
     setError("");
     try {
       await api.changeStageRules(reviewId, stage.id, changes, reason);
-      onDone(t("Regeln der Runde geändert. Schick den Mitgliedern ein neues Paket."));
+      onDone(await distribute(reviewId, t("Regeln der Runde geändert.")));
     } catch (e) {
       setError(errorText(e));
     }

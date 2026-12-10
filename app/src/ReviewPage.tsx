@@ -46,7 +46,7 @@ import { RolesPicker, RulesGroup } from "./Rules";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
-import { SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
+import { distribute, SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
 import { TimestampsGroup } from "./Timestamps";
 import { SUBSET_RULES } from "./Subsets";
 import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
@@ -105,7 +105,7 @@ export function ReviewPage() {
         if (!current || !report) return;
         setShared(report);
         // Gemeldet wird nur, was sich geändert hat oder Aufmerksamkeit braucht.
-        const news = report.received.some((r) => r.report.accepted + r.report.records_added + r.report.rejected.length > 0);
+        const news = report.received.some((r) => r.report.accepted + r.report.records_added + r.report.rejected.length + (r.report.late?.length ?? 0) > 0);
         if (!news && report.unreadable.length === 0) return;
         setNotice(syncSummary(report));
         await load();
@@ -422,7 +422,8 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                     run(async () => {
                       await api.openStage(review.id, params);
                       setCreating(null);
-                    }, t("Stufe geöffnet. Schick den Mitgliedern unter „Austausch“ ein neues Paket."))
+                      return distribute(review.id, t("Stufe geöffnet."), review.members.length);
+                    })
                       // Das Formular ist weg und die Seite kürzer; die Station mit der neuen Runde bleibt im Blick.
                       .then(() => document.getElementById(`station-${station.key}`)?.scrollIntoView({ block: "center" }))
                   }

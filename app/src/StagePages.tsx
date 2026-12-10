@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
 import { api, canManage, canVote, Conflict, CONFLICT_LABEL, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits } from "./api";
+import { distribute, syncIfLinked } from "./SharedFolder";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { formatNumber, formatPercent, t } from "./i18n";
@@ -116,12 +117,13 @@ export function StagePage() {
     }, t("Konsens gespeichert."));
   }
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  /** `done` ist die Meldung danach; ohne sie meldet die Aktion selbst, wenn sie Text liefert. */
+  async function run(action: () => Promise<unknown>, done?: string) {
     setError("");
     setNotice("");
     try {
-      await action();
-      setNotice(done);
+      const said = await action();
+      setNotice(done ?? (typeof said === "string" ? said : ""));
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -140,7 +142,10 @@ export function StagePage() {
     const ok = await ask(t("Danach sehen alle, die ein neues Paket bekommen, die Stimmen der anderen. Das lässt sich nicht zurücknehmen."), {
       title: t("Stufe entblinden?"), kind: "warning", okLabel: t("Entblinden"), cancelLabel: t("Abbrechen"),
     });
-    if (ok) await run(() => api.unblind(reviewId, stageId), t("Stufe entblindet. Schick den Mitgliedern ein neues Paket."));
+    if (ok) await run(async () => {
+      await api.unblind(reviewId, stageId);
+      return distribute(reviewId, t("Stufe entblindet."), detail?.members.length);
+    });
   }
 
   async function closeStage() {
@@ -183,6 +188,8 @@ export function StagePage() {
     setNotice("");
     try {
       const closed = await api.close(reviewId, stageId);
+      // Wer noch abstimmt, soll vom Schließen erfahren, bevor weitere Stimmen verloren gehen.
+      void syncIfLinked(reviewId).catch(() => null);
       refreshSidebar();
       if (!closed.gate) setNotice(t("Stufe geschlossen, Snapshot erstellt."));
       else if (closed.gate.passed) setNotice(t("Stufe geschlossen, Snapshot erstellt. Gate erfüllt: {gate}.", { gate: gateText(closed.gate) }));

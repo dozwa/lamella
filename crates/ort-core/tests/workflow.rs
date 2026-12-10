@@ -2257,7 +2257,7 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     t.owner.confirm_form(&form.id).unwrap();
     assert!(matches!(t.owner.confirm_form(&form.id), Err(Error::Conflict(_))));
     assert_eq!((states(&t.owner)["charting_pilot"], states(&t.owner)["charting"]), ("done", "open"));
-    send_package(&t.owner, &t.r1);
+    assert!(send_package(&t.owner, &t.r1).late.is_empty(), "wer rechtzeitig war, hört nichts");
     assert!(matches!(t.r1.record_form_value(&pilot.id, a, "country", &json!("CZ")), Err(Error::Conflict(_))));
 
     // Charting: alle vier Quellen, auch die aus dem Pilot.
@@ -3097,6 +3097,8 @@ fn form_events_are_checked_when_a_file_is_read() {
     // geschlossene Stufe
     let late = person("spät");
     t.owner.set_member(&late.public(), "reviewer").unwrap();
+    let again = t.owner.set_member(&late.public(), "reviewer").unwrap_err().to_string();
+    assert!(again.contains("spät ist schon Mitglied"), "{again}");
     let pkg = wire(&ort_core::exchange::export_package(&t.owner, &late.actor_id).unwrap());
     let late = ort_core::exchange::create_from_package(&t.dir.path().join("late.sqlite"), late, &pkg).unwrap().0;
     late.record_form_value(&pilot.id, &record, "country", &json!("Polen")).unwrap();
@@ -3105,6 +3107,10 @@ fn form_events_are_checked_when_a_file_is_read() {
     let report = send_return(&late, &t.owner);
     assert!(report.rejected[0].contains("bereits geschlossen"), "{:?}", report.rejected);
     assert!(t.owner.verify_chain().unwrap().ok);
+    // Das Mitglied erfährt es mit dem nächsten Paket: ein Eintrag, dessen Wert nicht mehr zählt.
+    let back = send_package(&t.owner, &late);
+    assert_eq!(back.late.len(), 1, "{:?}", back.late);
+    assert_eq!((back.late[0].stage_id, back.late[0].n_records), (pilot.id, 1));
 }
 
 /// Derselbe Ablauf für jede Vorlage: Stationen der Reihe nach, bis alle abgeschlossen sind, die die

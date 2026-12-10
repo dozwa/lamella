@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from "react";
 
 import { api, canManage, errorText, FIELD_TYPE_LABEL, FieldType, Form, FormField, FormStarter, FormsView, ReviewDetail } from "./api";
+import { distribute } from "./SharedFolder";
 import { formatDate, t, tn } from "./i18n";
 import { Banner, Empty, Group, Icon, Pill, Row, Why } from "./ui";
 
@@ -316,7 +317,8 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
           run(async () => {
             await api.publishForm(review.id, data);
             setEditing(null);
-          }, t("Formular veröffentlicht. Schick den Mitgliedern unter „Austausch“ ein neues Paket."))
+            return distribute(review.id, t("Formular veröffentlicht."), review.members.length);
+          })
         }
       />
     );

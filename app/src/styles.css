@@ -1458,3 +1458,4 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 
 /* Ein selten gebrauchter Knopf rechts abgesetzt, damit er nicht an die Stelle eines häufigen rückt. */
 .station-actions .push-right { margin-left: auto; }
+.sync-notes { margin: 0 0 8px; padding-left: 18px; }

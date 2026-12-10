@@ -1683,7 +1683,13 @@ pub struct BundleImported {
 #[tauri::command]
 pub async fn bundle_import(state: State<'_, AppState>, path: String) -> Res<BundleImported> {
     let me = me(&state)?;
-    let bundle = sealed::read_file(Path::new(&path), &me).map_err(err)?;
+    // Für wen eine fremde Datei ist, weiß nur das Review auf diesem Rechner, falls es schon da ist.
+    let name_of = |review: &Uuid, actor: &Uuid| {
+        let path = review_path(&state, review);
+        let review = path.exists().then(|| Review::open(&path, me.clone()).ok()).flatten()?;
+        review.store().person_name(actor).ok().flatten()
+    };
+    let bundle = sealed::read_file_named(Path::new(&path), &me, &name_of).map_err(err)?;
     let target = review_path(&state, &bundle.review_id);
     let (created, review, report) = if target.exists() {
         let review = Review::open(&target, me).map_err(err)?;
@@ -1701,6 +1707,12 @@ pub async fn bundle_import(state: State<'_, AppState>, path: String) -> Res<Bund
 #[tauri::command]
 pub async fn shared_status(state: State<'_, AppState>, review_id: String) -> Res<SharedStatus> {
     open(&state, &review_id)?.shared_status().map_err(err)
+}
+
+/// Die Hinweise früherer Abgleiche (Abweisungen, zu spät angekommene Arbeit) sind gesehen.
+#[tauri::command]
+pub async fn shared_notes_ack(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    open(&state, &review_id)?.acknowledge_shared_notes().map_err(err)
 }
 
 /// Verknüpft den gemeinsamen Ordner; ohne Pfad wird die Verknüpfung gelöst. Im Ordner ändert das nichts.

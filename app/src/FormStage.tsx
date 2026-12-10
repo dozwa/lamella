@@ -30,6 +30,7 @@ import {
   term,
   ValueSource,
 } from "./api";
+import { distribute, syncIfLinked } from "./SharedFolder";
 import { ExtractionDialog, ExtractionLine, ExtractionState } from "./AiExtraction";
 import { Block, blocksOf, slot, splitPlace } from "./formBlocks";
 import { requestId } from "./AiSuggestion";
@@ -110,12 +111,13 @@ export function FormStagePage() {
     load();
   }, [load]);
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  /** `done` ist die Meldung danach; ohne sie meldet die Aktion selbst, wenn sie Text liefert. */
+  async function run(action: () => Promise<unknown>, done?: string) {
     setError("");
     setNotice("");
     try {
-      await action();
-      setNotice(done);
+      const said = await action();
+      setNotice(done ?? (typeof said === "string" ? said : ""));
       await load();
       return true;
     } catch (e) {
@@ -148,7 +150,10 @@ export function FormStagePage() {
     const ok = await ask(text, {
       title: t("Stufe entblinden?"), kind: "warning", okLabel: t("Entblinden"), cancelLabel: t("Abbrechen"),
     });
-    if (ok) await run(() => api.unblind(reviewId, stageId), t("Stufe entblindet. Schick den Mitgliedern ein neues Paket."));
+    if (ok) await run(async () => {
+      await api.unblind(reviewId, stageId);
+      return distribute(reviewId, t("Stufe entblindet."), view?.members.length);
+    });
   }
 
   async function closeStage() {
@@ -169,7 +174,11 @@ export function FormStagePage() {
     if (gate) text += "\n\n" + (gate.passed ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate, appraisal) }) : t("Das Gate der Station ist nicht erfüllt: {gate}.", { gate: gateText(gate, appraisal) }));
     if (differing > 0) text += "\n\n" + t("Quellen mit offenen Abweichungen: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: differing });
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
-    if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) refreshSidebar();
+    if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) {
+      refreshSidebar();
+      // Wer noch extrahiert, soll vom Schließen erfahren, bevor weitere Arbeit verloren geht.
+      void syncIfLinked(reviewId).catch(() => null);
+    }
   }
 
   async function exportFile(kind: "table" | "frequencies" | "json" | "long") {

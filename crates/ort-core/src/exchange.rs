@@ -228,6 +228,18 @@ pub struct MergeReport {
     /// Ereignisse, die hinter einer Abweisung in derselben Kette lagen und deshalb nicht geprüft wurden.
     pub skipped: usize,
     pub records_added: usize,
+    /// Nur beim Einlesen eines Pakets: eigene Stimmen und Werte in einer Stufe, die die Leitung schon
+    /// geschlossen hatte, ohne sie zu kennen. Sie zählen nicht; die Leitung hat sie abgewiesen oder wird es tun.
+    pub late: Vec<LateWork>,
+}
+
+/// Eigene Arbeit in einer Stufe, die geschlossen wurde, bevor sie bei der Leitung ankam.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LateWork {
+    pub stage_id: Uuid,
+    pub stage: String,
+    /// Einträge oder Quellen, zu denen eigene Ereignisse fehlen.
+    pub n_records: usize,
 }
 
 /// Legt aus einem Paket ein neues Review an (erstes Einlesen bei einer Person).
@@ -525,7 +537,44 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
     }
 
     tx.commit()?;
+    if bundle.kind == BundleKind::Package {
+        report.late = late_work(review, bundle)?;
+    }
     Ok(report)
+}
+
+/// Eigene Ereignisse in geschlossenen Stufen, die das Paket der Leitung nicht enthält. Das Paket bringt die
+/// eigene Kette so weit zurück, wie die Leitung sie angenommen hat; was danach kommt und in einer
+/// geschlossenen Stufe liegt, kann sie nicht mehr annehmen.
+fn late_work(review: &Review, bundle: &Bundle) -> Result<Vec<LateWork>> {
+    let me = review.me.actor_id;
+    let mut known: BTreeMap<&str, i64> = BTreeMap::new();
+    for e in bundle.events.iter().filter(|e| e.actor_id == me) {
+        let seq = known.entry(e.stream.as_str()).or_insert(0);
+        *seq = (*seq).max(e.seq);
+    }
+    let mut out = Vec::new();
+    for opened in review.store.events_of_types(&["StageInstanceOpened"])? {
+        let Some(stage_id) = opened.stage_instance_id else { continue };
+        let events = review.store.stage_events(&stage_id)?;
+        if !events.iter().any(|e| e.event_type == "StageInstanceClosed") {
+            continue;
+        }
+        let records: BTreeSet<&str> = events
+            .iter()
+            .filter(|e| e.actor_id == me && e.stream.starts_with("stage:"))
+            .filter(|e| e.seq > known.get(e.stream.as_str()).copied().unwrap_or(0))
+            .filter_map(|e| e.payload_str("record_id"))
+            .collect();
+        if !records.is_empty() {
+            out.push(LateWork {
+                stage_id,
+                stage: opened.payload_str("name").unwrap_or_default().to_string(),
+                n_records: records.len(),
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// Was beim Einlesen über das Review bekannt sein muss, um ein einzelnes Ereignis zu prüfen.

@@ -1210,6 +1210,8 @@ export interface MergeReport {
   /** Ereignisse hinter einer Abweisung in derselben Kette; nicht geprüft und nicht übernommen. */
   skipped: number;
   records_added: number;
+  /** Nur beim Einlesen eines Pakets: eigene Arbeit, die nach dem Schließen ankam und nicht zählt. */
+  late: LateWork[];
 }
 
 export interface BundleImported {
@@ -1307,6 +1309,21 @@ export interface SharedStatus {
   folder: string;
   reachable: boolean;
   last_sync: string;
+  /** Hinweise früherer Abgleiche, bis sie gesehen sind. */
+  notes: SyncNote[];
+}
+
+export interface SyncNote {
+  name: string;
+  text: string;
+  at: string;
+}
+
+/** Eigene Arbeit in einer Stufe, die geschlossen war, bevor sie bei der Leitung ankam. */
+export interface LateWork {
+  stage_id: string;
+  stage: string;
+  n_records: number;
 }
 
 export interface StageParams {
@@ -2200,6 +2217,7 @@ export const api = {
   reviewRetraction: (reviewId: string, recordId: string, noticeDoi: string, decision: string, note: string) =>
     call<void>("retraction_review", { reviewId, recordId, noticeDoi, decision, note }),
   sharedStatus: (reviewId: string) => call<SharedStatus>("shared_status", { reviewId }),
+  acknowledgeSharedNotes: (reviewId: string) => call<void>("shared_notes_ack", { reviewId }),
   setSharedFolder: (reviewId: string, path: string | null) => call<void>("shared_folder_set", { reviewId, path }),
   /** Liest Neues aus dem gemeinsamen Ordner ein und legt den eigenen Stand dort ab. */
   sharedSync: (reviewId: string) => call<SyncReport>("shared_sync", { reviewId }),
@@ -2242,7 +2260,10 @@ export function importSummary(result: BundleImported): string {
   if (r.rejected.length) parts.push(t("{n} abgewiesen", { n: r.rejected.length }));
   if (r.skipped) parts.push(t("{n} nicht übernommen", { n: r.skipped }));
   const details = parts.join(", ");
-  return result.created
+  const summary = result.created
     ? t("Review angelegt: {title} ({details}).", { title: result.title, details })
     : t("Eingelesen: {title} ({details}).", { title: result.title, details });
+  // Eigene Arbeit, die die Leitung nach dem Schließen nicht mehr annehmen kann, soll niemand übersehen.
+  const late = (r.late ?? []).map((l) => tn("In „{stage}“ kam deine Arbeit an {n} Eintrag erst nach dem Schließen der Stufe an und zählt nicht.", "In „{stage}“ kam deine Arbeit an {n} Einträgen erst nach dem Schließen der Stufe an und zählt nicht.", l.n_records, { stage: l.stage }));
+  return [summary, ...late].join(" ");
 }

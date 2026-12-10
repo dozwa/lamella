@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
 import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term, TextHits } from "./api";
+import { syncIfLinked } from "./SharedFolder";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -201,6 +202,14 @@ function Screening() {
         show(next.record, null);
         // Wer bei „eine Stimme mit Prüfung“ nur Ausschlüsse prüft, sieht in der Liste zuerst nur diese.
         if (loaded.stage.decision_rule === "single_verified" && canVote(loaded.role) && next.progress.total < loaded.stage.n_records) setDecision("todo");
+        // Mit gemeinsamem Ordner vor dem Abstimmen abgleichen: Hat die Leitung die Stufe inzwischen
+        // geschlossen, soll das hier stehen, bevor weitere Stimmen verloren gehen.
+        const synced = await syncIfLinked(reviewId).catch(() => null);
+        if (stale || !synced?.received.some((r) => r.report.accepted > 0)) return;
+        const [fresh, after] = await Promise.all([api.stage(reviewId, stageId), api.next(reviewId, stageId, ranked ? "relevance" : undefined)]);
+        if (stale) return;
+        setDetail(fresh);
+        setProgress(after.progress);
       } catch (e) {
         if (!stale) setError(errorText(e));
       }

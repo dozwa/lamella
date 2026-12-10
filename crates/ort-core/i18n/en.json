@@ -1951,5 +1951,11 @@
   "{} wurde eingeschlossen (vorläufig).\n": "{} was included (provisional).\n",
   "{} davon blieben in einer früheren Runde ohne Abgleich und wurden hier weiter bearbeitet. ": "{} of them were left unreconciled in an earlier round and were continued here. ",
   "Kein Platz mehr auf dem Datenträger. Es wurde nichts gespeichert; deine Eingaben bleiben auf der Seite. Schaffe Platz und versuche es erneut.": "No space left on the disk. Nothing was saved; your input stays on the page. Free some space and try again.",
-  "Schreibfehler auf dem Datenträger (oft ist er voll). Es wurde nichts gespeichert; deine Eingaben bleiben auf der Seite. Prüfe den freien Platz und versuche es erneut.": "Write error on the disk (often it is full). Nothing was saved; your input stays on the page. Check the free space and try again."
+  "Schreibfehler auf dem Datenträger (oft ist er voll). Es wurde nichts gespeichert; deine Eingaben bleiben auf der Seite. Prüfe den freien Platz und versuche es erneut.": "Write error on the disk (often it is full). Nothing was saved; your input stays on the page. Check the free space and try again.",
+  "Abgewiesen: {}": "Rejected: {}",
+  "In „{}“ kam deine Arbeit an 1 Eintrag erst nach dem Schließen der Stufe an und zählt nicht.": "In “{}”, your work on 1 record arrived only after the stage was closed and does not count.",
+  "In „{}“ kam deine Arbeit an {} Einträgen erst nach dem Schließen der Stufe an und zählt nicht.": "In “{}”, your work on {} records arrived only after the stage was closed and does not count.",
+  "eine andere Person (Kennung {})": "another person (ID {})",
+  "Diese Datei ist für {} bestimmt, nicht für dich. Deine Datei trägt im gemeinsamen Ordner den Namen „{}“. Fehlt sie, hat die Leitung dich noch nicht aufgenommen oder noch nicht abgeglichen.": "This file is meant for {}, not for you. In the shared folder, your file is named “{}”. If it is missing, the lead has not added you yet or has not synced yet.",
+  "{} ist schon Mitglied mit dieser Rolle. Eine andere Rolle wählst du in der Liste der Mitglieder.": "{} is already a member with this role. Choose a different role in the list of members."
 }

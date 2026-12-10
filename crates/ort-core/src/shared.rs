@@ -42,6 +42,42 @@ struct Memo {
     /// Je fremder Datei, was zuletzt eingelesen wurde.
     seen: BTreeMap<String, Seen>,
     last_sync: String,
+    /// Abweisungen und zu spät angekommene eigene Arbeit, bis die Person sie gesehen hat. Ein Abgleich im
+    /// Hintergrund soll sie nicht verschlucken.
+    notes: Vec<SyncNote>,
+    /// Gesehene Hinweise; dieselbe Abweisung kommt mit jeder neuen Rückmeldung wieder und bleibt dann still.
+    acknowledged: BTreeSet<String>,
+}
+
+/// Ein Hinweis aus einem Abgleich, der bleibt, bis die Person ihn gesehen hat.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncNote {
+    /// Von wem die Datei kam.
+    pub name: String,
+    pub text: String,
+    /// Woran derselbe Hinweis wiedererkannt wird.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    pub at: String,
+}
+
+/// Eine Abweisung ohne den angehängten Satz über übersprungene Ereignisse.
+fn without_skipped(text: &str) -> String {
+    let one = format!(" {}", tr!("1 weiteres Ereignis dieser Kette wurde deshalb nicht übernommen."));
+    if let Some(head) = text.strip_suffix(&one) {
+        return head.to_string();
+    }
+    let many = tr!("{} weitere Ereignisse dieser Kette wurden deshalb nicht übernommen.", "\u{1}");
+    if let Some((before, after)) = many.split_once('\u{1}') {
+        if let Some(head) = text.strip_suffix(after) {
+            let head = head.trim_end_matches(|c: char| c.is_ascii_digit());
+            if let Some(head) = head.strip_suffix(before) {
+                return head.trim_end().to_string();
+            }
+        }
+    }
+    text.to_string()
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -98,6 +134,8 @@ pub struct SharedStatus {
     pub reachable: bool,
     /// Zeitpunkt des letzten Abgleichs mit diesem Ordner, leer ohne.
     pub last_sync: String,
+    /// Ungesehene Hinweise aus früheren Abgleichen.
+    pub notes: Vec<SyncNote>,
 }
 
 /// Teile eines Dateinamens im Ordner.
@@ -255,11 +293,22 @@ impl Review {
 
     pub fn shared_status(&self) -> Result<SharedStatus> {
         let Some(folder) = self.shared_folder()? else { return Ok(SharedStatus::default()) };
+        let memo = self.shared_memo(&folder)?;
         Ok(SharedStatus {
             reachable: folder.is_dir(),
-            last_sync: self.shared_memo(&folder)?.last_sync,
+            last_sync: memo.last_sync,
+            notes: memo.notes,
             folder: folder.to_string_lossy().into_owned(),
         })
+    }
+
+    /// Die Hinweise des Abgleichs sind gesehen; dieselben erscheinen nicht wieder.
+    pub fn acknowledge_shared_notes(&self) -> Result<()> {
+        let Some(folder) = self.shared_folder()? else { return Ok(()) };
+        let mut memo = self.shared_memo(&folder)?;
+        let seen: Vec<String> = memo.notes.drain(..).map(|n| n.key).collect();
+        memo.acknowledged.extend(seen);
+        self.store.set_meta(MEMO_KEY, &serde_json::to_string(&memo)?)
     }
 
     /// Gleicht mit dem gemeinsamen Ordner ab: erst einlesen, was für die eigene Person neu ist, dann den
@@ -319,6 +368,20 @@ impl Review {
                     memo.seen.insert(name.clone(), now);
                     // Der Name kann erst mit dieser Datei bekannt geworden sein.
                     let name = self.shown_name(&file.sender)?;
+                    // Dieselbe Abweisung kommt mit jeder Rückmeldung wieder, nur die Zahl der übersprungenen
+                    // Ereignisse wächst; verglichen wird ohne sie.
+                    let texts = merged
+                        .rejected
+                        .iter()
+                        .map(|r| (tr!("Abgewiesen: {}", r), without_skipped(r)))
+                        .chain(merged.late.iter().map(|l| (late_text(l), late_text(l))));
+                    for (text, key) in texts {
+                        if !memo.acknowledged.contains(&key) && !memo.notes.iter().any(|n| n.key == key) {
+                            memo.notes.push(SyncNote { name: name.clone(), text, key, at: now_timestamp() });
+                        } else if let Some(note) = memo.notes.iter_mut().find(|n| n.key == key) {
+                            note.text = text;
+                        }
+                    }
                     report.received.push(Received { actor_id: file.sender, name, kind: file.kind, report: merged });
                 }
                 // Ein Fehler der eigenen Datenbank ist kein Mangel der Datei im Ordner.
@@ -378,5 +441,20 @@ impl Review {
         report.synced_at = memo.last_sync.clone();
         self.store.set_meta(MEMO_KEY, &serde_json::to_string(&memo)?)?;
         Ok(report)
+    }
+}
+
+/// Satz für eigene Arbeit, die nach dem Schließen der Stufe ankam.
+pub fn late_text(late: &crate::exchange::LateWork) -> String {
+    match late.n_records {
+        1 => tr!(
+            "In „{}“ kam deine Arbeit an 1 Eintrag erst nach dem Schließen der Stufe an und zählt nicht.",
+            late.stage
+        ),
+        n => tr!(
+            "In „{}“ kam deine Arbeit an {} Einträgen erst nach dem Schließen der Stufe an und zählt nicht.",
+            late.stage,
+            n
+        ),
     }
 }
