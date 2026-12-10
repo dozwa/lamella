@@ -140,7 +140,12 @@ export function FormStagePage() {
   const entry = (recordId: string, stage = stageId) => `/reviews/${reviewId}/forms/${stage}/${recordId}`;
 
   async function unblind() {
-    const ok = await ask(t("Danach sehen alle, die ein neues Paket bekommen, die Werte der anderen. Das lässt sich nicht zurücknehmen."), {
+    let text = t("Danach sehen alle, die ein neues Paket bekommen, die Werte der anderen. Das lässt sich nicht zurücknehmen.");
+    // Wer zu früh entblindet, nimmt den Übrigen die Unabhängigkeit; das soll die Frage sagen.
+    if (view && view.sources_ready < rows.length) {
+      text += "\n\n" + t("Erst {ready} von {n} {sources} sind von so vielen Personen fertig gemeldet, wie die Stufe verlangt. Wer danach noch extrahiert, sieht die Werte der anderen.", { ready: view.sources_ready, n: rows.length, sources });
+    }
+    const ok = await ask(text, {
       title: t("Stufe entblinden?"), kind: "warning", okLabel: t("Entblinden"), cancelLabel: t("Abbrechen"),
     });
     if (ok) await run(() => api.unblind(reviewId, stageId), t("Stufe entblindet. Schick den Mitgliedern ein neues Paket."));

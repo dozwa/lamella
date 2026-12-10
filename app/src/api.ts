@@ -1809,6 +1809,8 @@ export interface FormStageView {
   mine_done: number;
   todo: number;
   counts: Record<EntryStatus, number> | null;
+  /** Quellen, die so viele Personen fertig gemeldet haben, wie die Stufe verlangt; auch verblindet. */
+  sources_ready: number;
   times: { source_type: string; n: number; seconds: number }[];
   members: Member[];
   source_types: SchemaElement[];

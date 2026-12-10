@@ -2141,6 +2141,8 @@ fn an_empty_charting_pilot_is_not_reported_as_a_pilot() {
     let t = team_before_charting();
     let form = t.owner.publish_form(&charting_form(json!({}))).unwrap();
     let pilot = open(&t, "charting_pilot", |_| {});
+    let view = t.owner.form_stage(&pilot.id).unwrap();
+    assert_eq!((view.sources_ready, view.counts.is_none()), (0, true), "verblindet: nur wie viele fertig sind");
     t.owner.unblind_stage(&pilot.id).unwrap();
     t.owner.confirm_form(&form.id).unwrap();
     t.owner.close_stage(&pilot.id).unwrap();
@@ -3022,6 +3024,7 @@ fn single_extraction_is_checked_by_a_second_person() {
     chart(&t.r1, &stage.id, record, "Polen", "RCT");
     send_return(&t.r1, &t.owner);
     assert_eq!(t.owner.form_stage(&stage.id).unwrap().counts.unwrap().extracted, 1);
+    assert_eq!(t.owner.form_stage(&stage.id).unwrap().sources_ready, 1, "eine Person genügt bei single_verified");
 
     // Die zweite Person sieht die Werte, trägt nichts Eigenes ein und korrigiert über geklärte Werte.
     send_package(&t.owner, &t.r2);

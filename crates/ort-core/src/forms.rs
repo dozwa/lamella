@@ -1043,6 +1043,9 @@ pub struct FormStageView {
     pub todo: usize,
     /// Fehlt, solange die Stufe verblindet ist.
     pub counts: Option<FormCounts>,
+    /// Quellen, die so viele Personen fertig gemeldet haben, wie die Stufe verlangt. Verrät keine Werte
+    /// und steht deshalb auch in einer verblindeten Stufe da (wie der Fortschritt im Screening).
+    pub sources_ready: usize,
     pub times: Vec<TimeRow>,
     pub members: Vec<MemberView>,
     pub source_types: Vec<SchemaElement>,
@@ -1542,7 +1545,19 @@ impl Review {
             }
         };
         let blind = parts.stage.blind_active();
+        let needed = match parts.stage.config.decision_rule.as_str() {
+            "single_verified" => 1,
+            _ => parts.stage.config.min_reviewers.max(1) as usize,
+        };
+        let sources_ready = self
+            .store
+            .assignments(Some(stage_id))?
+            .iter()
+            .map(|a| a.record_id.to_string())
+            .filter(|id| parts.values.completed.iter().filter(|((r, _), c)| r == id && !c.verify).count() >= needed)
+            .count();
         Ok(FormStageView {
+            sources_ready,
             mine_done: rows.iter().filter(|r| r.mine == "completed").count(),
             todo: rows.iter().filter(|r| r.mine == "todo").count(),
             counts: (!blind).then_some(counts),

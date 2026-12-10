@@ -1941,4 +1941,7 @@ export const en = {
   "Formular anlegen": "Create form",
   "Dieser Ablauf hat keine Formular-Station": "This workflow has no form station",
   "Formulare für Extraktion und Bewertung gehören zu Stationen der Vorlage. Der freie Ablauf kennt nur das Screening; wer extrahieren will, legt ein Review mit einer anderen Vorlage an, etwa „State-of-the-Art-Review“ oder „JBI Scoping Review“.": "Forms for extraction and appraisal belong to stations of the template. The free workflow only knows screening; to extract, create a review with another template, such as “State of the Art” or “JBI scoping review”.",
+  "Folgerunde in „{station}“ öffnen": "Open follow-up round in “{station}”",
+  "Neue und unentschiedene {records}": "New and undecided {records}",
+  "Erst {ready} von {n} {sources} sind von so vielen Personen fertig gemeldet, wie die Stufe verlangt. Wer danach noch extrahiert, sieht die Werte der anderen.": "Only {ready} of {n} {sources} have been reported as finished by as many people as the stage requires. Anyone who extracts after this will see the others' values.",
 } satisfies Record<string, Entry>;

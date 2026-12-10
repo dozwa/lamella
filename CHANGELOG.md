@@ -84,6 +84,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Fehlt einer Formular-Station das Formular, sagt das der Dialog zum Öffnen der Runde gleich und führt mit
   „Formular anlegen“ zum Reiter. Im freien Ablauf, der keine Formular-Station hat, bietet der Reiter „Formular“
   kein leeres Formular mehr an, sondern erklärt, welche Vorlagen extrahieren (#26).
+- **Zitationssuche → Auswahl:** Meldet eine Station neue Einträge ohne Runde, führt „Folgerunde in
+  „Titel/Abstract“ öffnen“ direkt zum Dialog. Dort heißt der Umfang einer Folgerunde „Neue und unentschiedene
+  Einträge“ statt „Alle Einträge ohne Dubletten“, weil nur diese zugeteilt werden (#26).
+- Entblinden einer Extraktion oder Bewertung fragt nach, wenn erst ein Teil der Quellen von genug Personen fertig
+  gemeldet ist, und nennt die Zahl (#26).
 
 ## Versionen
 

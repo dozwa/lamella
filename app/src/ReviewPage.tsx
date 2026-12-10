@@ -362,6 +362,18 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                   <button key={tool.tab} onClick={() => goTo(tool.tab, tool.origin)}>{tool.label}</button>
                 ))}
                 {station.kind === "form" && <button onClick={() => goTo("forms")}>{t("Formular öffnen")}</button>}
+                {/* Neue Einträge etwa aus der Zitationssuche: der Weg zur Folgerunde der ersten Auswahl. */}
+                {manage && station.checks.some((c) => c.check === "all_records_assigned" && c.passed === false) && (() => {
+                  const first = workflow.stations.find((s) => s.kind === "screening" && s.state !== "locked" && s.rounds.every((r) => r.closed) && s.defaults?.scope !== "sample");
+                  return first && (
+                    <button className="primary" onClick={() => {
+                      setCreating(first);
+                      setTimeout(() => document.getElementById(`station-${first.key}`)?.scrollIntoView({ block: "start" }), 50);
+                    }}>
+                      <Icon name="plus" size={14} /> {t("Folgerunde in „{station}“ öffnen", { station: first.label })}
+                    </button>
+                  );
+                })()}
                 {station.kind === "report" && station.available && (
                   <button onClick={() => goTo("report")}>{t("Bericht öffnen")}</button>
                 )}
@@ -546,7 +558,10 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
             {isForm && <option value="all">{t("Alle eingeschlossenen {sources}", { sources })}</option>}
             <option value="sample">{isForm ? t("Erprobung: Stichprobe je Quellenart") : t("Zufallsstichprobe")}</option>
             {!isForm && (!scopeFixed || sampleStation) && <option value="list">{t("Vorgegebene Liste aus einer Datei")}</option>}
-            {!isForm && (!scopeFixed || !sampleStation) && <option value="all">{t("Alle {records} ohne Dubletten", { records })}</option>}
+            {!isForm && (!scopeFixed || !sampleStation) && <option value="all">
+              {/* Eine Folgerunde bekommt nur, was noch in keiner Runde war oder dort unentschieden blieb. */}
+              {scopeFixed && defaults.round > 1 ? t("Neue und unentschiedene {records}", { records }) : t("Alle {records} ohne Dubletten", { records })}
+            </option>}
             {!isForm && (!scopeFixed || !sampleStation) && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
           </select>
         </Row>
