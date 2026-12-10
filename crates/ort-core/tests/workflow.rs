@@ -2122,6 +2122,21 @@ fn chart(review: &Review, stage: &Uuid, record: &str, country: &str, design: &st
 }
 
 #[test]
+fn an_empty_charting_pilot_is_not_reported_as_a_pilot() {
+    let t = team_before_charting();
+    let form = t.owner.publish_form(&charting_form(json!({}))).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    t.owner.confirm_form(&form.id).unwrap();
+    t.owner.close_stage(&pilot.id).unwrap();
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(!methods.contains("erprobt und im Team abgestimmt"), "{methods}");
+    for part in ["erfasst wurde dabei nichts", "ohne Erprobung", "nicht an einer Stichprobe erprobt"] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+}
+
+#[test]
 fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     let t = team_before_charting();
     // Ohne Formular keine Stufe; nur die Leitung veröffentlicht eines.
@@ -2707,6 +2722,10 @@ fn appraisal_runs_per_study_design_and_the_report_draws_it() {
     assert!(methods.contains("- D1 Störfaktoren: Schwerwiegendes Risiko 2"), "{methods}");
     assert!(methods.contains("bewertete nur eine Person jede Studie"));
     assert!(!methods.contains("Signalfrage"), "die Signalfragen stehen nur im Original");
+    // Beide Instrumente mit ihren Domänen, nicht nur das der letzten Runde.
+    for part in ["Beurteilt wurden mit „RoB 2", "Beurteilt wurden mit „ROBINS-I"] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
     assert!(report.checklist.is_none(), "der Rapid Review nennt keine Checkliste");
 }
 

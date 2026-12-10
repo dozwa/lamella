@@ -51,6 +51,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Bericht: „geprüft“ zählte auch offene Einträge.** Solange in einer Ebene Einträge offen sind, sagen
   Flussdiagramm, Methodentext und Tabelle jetzt „48 zugeteilt, 30 entschieden, noch offen: 18“ statt
   „48 geprüft“ (#25).
+- **Methodentext: Formular-Pilot und Bewertungsinstrumente.** Ein Extraktions-Pilot, in dem nichts erfasst
+  wurde, gilt nicht mehr als „erprobt und im Team abgestimmt“; der Text sagt dann, dass das Formular ohne
+  Erprobung bestätigt wurde, und nennt das als Einschränkung. Laufen mehrere Bewertungsinstrumente (etwa RoB 2
+  und ROBINS-I), listet er die Domänen jedes Instruments, nicht nur die des letzten (#25).
 
 ## Versionen
 

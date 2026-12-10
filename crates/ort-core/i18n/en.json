@@ -1927,5 +1927,11 @@
   "Die Leitung beendete die Sichtung am {}, bevor alle {} gesichtet waren: {} von {} entschieden, davon {} eingeschlossen. Begründung: „{}“. ": "The lead ended screening on {} before all {} had been screened: {} of {} decided, {} of them included. Reason: “{}”. ",
   "Nach dem Test fürs Aufhören (Callaghan und Müller-Hansen 2020, Ziel 95 %, α = 5 %) waren zu diesem Zeitpunkt mit 95 % Konfidenz mindestens {} % der relevanten Einträge gefunden.": "According to the stopping test (Callaghan and Müller-Hansen 2020, target 95 %, α = 5 %), at that point at least {} % of the relevant records had been found with 95 % confidence.",
   "Der Test fürs Aufhören (Callaghan und Müller-Hansen 2020) konnte zu diesem Zeitpunkt nicht einmal 50 % der relevanten Einträge mit 95 % Konfidenz bestätigen.": "At that point the stopping test (Callaghan and Müller-Hansen 2020) could not confirm even 50 % of the relevant records with 95 % confidence.",
-  "- In „{}“ endete die Sichtung vor dem letzten Eintrag; {} blieben ungesichtet. Passende {} können darunter sein; wie viele, schätzt der Test fürs Aufhören.\n": "- In “{}” screening ended before the last record; {} remained unscreened. Relevant {} may be among them; the stopping test estimates how many.\n"
+  "- In „{}“ endete die Sichtung vor dem letzten Eintrag; {} blieben ungesichtet. Passende {} können darunter sein; wie viele, schätzt der Test fürs Aufhören.\n": "- In “{}” screening ended before the last record; {} remained unscreened. Relevant {} may be among them; the stopping test estimates how many.\n",
+  "Für das Formular „{}“ war eine Erprobung an einer Stichprobe vorgesehen; erfasst wurde dabei nichts. ": "A trial of the form “{}” on a sample was planned; nothing was recorded in it. ",
+  "Das Formular „{}“ wurde in 1 Runde an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ": "The form “{}” was piloted by one person in 1 round on a random sample per source type. ",
+  "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ": "The form “{}” was piloted by one person in {} rounds on a random sample per source type. ",
+  "Die Leitung bestätigte das Formular ohne Erprobung. ": "The lead confirmed the form without a pilot. ",
+  "- Das Formular „{}“ wurde vor der Extraktion nicht an einer Stichprobe erprobt.\n": "- The form “{}” was not piloted on a sample before extraction.\n",
+  "\nBeurteilt wurden mit „{}“:\n\n": "\nAssessed with “{}”:\n\n"
 }

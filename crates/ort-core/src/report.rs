@@ -2192,21 +2192,44 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     let Some((_, summary)) = chart.stages.last() else { return String::new() };
     let mut out = String::new();
     if is_sample(chart.station) {
-        out.push_str(&match chart.stages.len() {
-            1 => tr!(
+        // Nur Runden, in denen jemand Werte erfasst hat, zählen als Erprobung; „im Team“ erst ab zwei Personen.
+        let ran = chart.stages.iter().filter(|(_, s)| s.n_people.unwrap_or(0) > 0).count();
+        let team = chart.stages.iter().any(|(_, s)| s.n_people.unwrap_or(0) >= 2);
+        out.push_str(&match (ran, team) {
+            (0, _) => tr!(
+                "Für das Formular „{}“ war eine Erprobung an einer Stichprobe vorgesehen; erfasst wurde dabei nichts. ",
+                summary.form_name
+            ),
+            (1, true) => tr!(
                 "Das Formular „{}“ wurde in 1 Runde an einer Zufallsstichprobe je Quellenart erprobt und im Team abgestimmt. ",
                 summary.form_name
             ),
-            n => tr!(
+            (n, true) => tr!(
                 "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart erprobt und im Team abgestimmt. ",
                 summary.form_name,
                 n
             ),
+            (1, false) => tr!(
+                "Das Formular „{}“ wurde in 1 Runde an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ",
+                summary.form_name
+            ),
+            (n, false) => tr!(
+                "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ",
+                summary.form_name,
+                n
+            ),
         });
-        out.push_str(&match summary.confirmed {
-            true => tr!("Danach bestätigte die Leitung das Formular. "),
-            false => tr!("Das Formular ist noch nicht bestätigt. "),
+        out.push_str(&match (summary.confirmed, ran) {
+            (true, 0) => tr!("Die Leitung bestätigte das Formular ohne Erprobung. "),
+            (true, _) => tr!("Danach bestätigte die Leitung das Formular. "),
+            (false, _) => tr!("Das Formular ist noch nicht bestätigt. "),
         });
+        if ran == 0 {
+            limitations.push(tr!(
+                "- Das Formular „{}“ wurde vor der Extraktion nicht an einer Stichprobe erprobt.\n",
+                summary.form_name
+            ));
+        }
     } else if is_appraisal(chart.station) {
         // Je Runde ein Formular, oft je Studiendesign ein anderes Instrument.
         let used: Vec<String> = chart
@@ -2312,10 +2335,21 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     out.push('\n');
     out.push_str(&extraction_ai_text(data, &label, chart, limitations));
     if !is_sample(chart.station) && appraisal {
-        // Die Domänen ohne Wortlaut der Signalfragen; die Stufen in der Reihenfolge des Formulars.
-        let judged: Vec<&Field> = summary.fields.iter().filter(|f| !f.judgement.is_empty()).collect();
-        if !judged.is_empty() {
-            out.push_str(&tr!("\nBeurteilt wurden:\n\n"));
+        // Die Domänen ohne Wortlaut der Signalfragen; die Stufen in der Reihenfolge des Formulars. Mehrere
+        // Instrumente (je Runde eines) stehen jedes für sich, sonst fehlten die Domänen aller außer dem letzten.
+        let mut forms: Vec<(&str, i64, Vec<&Field>)> = Vec::new();
+        for (_, s) in &chart.stages {
+            let judged: Vec<&Field> = s.fields.iter().filter(|f| !f.judgement.is_empty()).collect();
+            if !judged.is_empty() && !forms.iter().any(|(n, v, _)| *n == s.form_name && *v == s.form_version) {
+                forms.push((s.form_name.as_str(), s.form_version, judged));
+            }
+        }
+        let several = forms.len() > 1;
+        for (name, _, judged) in forms {
+            out.push_str(&match several {
+                true => tr!("\nBeurteilt wurden mit „{}“:\n\n", name),
+                false => tr!("\nBeurteilt wurden:\n\n"),
+            });
             for field in judged {
                 out.push_str(&format!("- {} ({})\n", field.label, field.options.join(", ")));
             }
