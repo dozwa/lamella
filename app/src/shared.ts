@@ -70,3 +70,6 @@ export async function leaveUnsaved(): Promise<boolean> {
     title: t("Änderungen verwerfen?"), kind: "warning", okLabel: t("Verwerfen und weiter"), cancelLabel: t("Hierbleiben"),
   });
 }
+
+/** Entscheidungen heißen überall gleich, auch in Hinweisen wie „erste Stimme: Exclude“. */
+export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };

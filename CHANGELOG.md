@@ -114,6 +114,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Prozentangaben brechen nicht mehr zwischen Zahl und „%“ um.
 - Überschneidungsmatrix: Das Dreieck der CCA je Paar hat die Spaltennummern oben, keine leere letzte Spalte mehr und eine Legende, die nicht abgeschnitten wird.
 - Formulareditor: Der Hinweis zum Ausfüllen ist mehrzeilig, vorhandene Abschnitte stehen zur Auswahl, der Hinweis zum wiederholbaren Abschnitt steht in eigener Zeile, und „Die Einträge sind Primärstudien“ gibt es nur noch bei Umbrella Reviews und der freien Vorlage.
+- Keine Rohschlüssel mehr: Die Prüfung „Über jeden Rückzug entschieden“ ist beschriftet, und der Assistent bietet nur Prüfungen an, deren Werkzeug die Vorlage hat (keine Zitationssuche im Rapid Review, keine Rückzüge ohne Rückzugsstation). In der Prüfmenge steht „erste Stimme: Exclude“ statt des Rohwerts.
+- Zahlen stimmen: „1 Eintrag“, „1 Suche“, „2 Personen mit Stimme“ (mit „mindestens n nötig“, wo mehr gebraucht werden).
+- Ein Begriff je Sache: „Konflikt“ statt „Widerspruch“, markierte Einträge heißen „Nicht entscheidbar“, „Maybe“ auch beim Übernehmen. Methodentext und Hinweise sprechen von „allen Studien“ statt „jede Review“, Formular-Stufen von „eintragen“ statt „extrahieren“, damit es auch bei Bewertungen passt.
+- Bewertung: Überschrift und Grafiken heißen „Kritische Bewertung“ bzw. „Bewertung je Domäne“ statt „Verzerrungsrisiko“ (AMSTAR 2 und JBI messen kein Verzerrungsrisiko). „Nicht zutreffend“ hat in der Ampel ein eigenes Zeichen (–).
+- Neue Kriterien stehen hinter dem letzten Kriterium ihrer Art. Zitate in Befunden bekommen keine doppelten Anführungszeichen mehr.
 
 ## Versionen
 

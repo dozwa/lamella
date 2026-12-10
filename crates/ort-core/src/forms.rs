@@ -408,8 +408,10 @@ pub fn show(value: &Value) -> String {
         Value::Object(parts) => {
             let text = |k: &str| parts.get(k).and_then(Value::as_str).unwrap_or_default();
             let mut out = text("finding").to_string();
-            if !text("illustration").is_empty() {
-                out.push_str(&format!(" „{}“", text("illustration")));
+            // Ein Zitat, das schon Anführungszeichen trägt, bekommt keine zweiten.
+            let quote = text("illustration").trim().trim_matches(|c| "\"'„“”‚‘’«»".contains(c)).trim();
+            if !quote.is_empty() {
+                out.push_str(&format!(" „{quote}“"));
             }
             if let Some(page) = parts.get("page").and_then(Value::as_i64) {
                 out.push_str(&tr!(" (S. {})", page));
@@ -2362,6 +2364,7 @@ mod tests {
             show(&json!({"finding": "B", "illustration": "z", "page": 2, "credibility": "unsupported"})),
             "B „z“ (S. 2) [NS]"
         );
+        assert_eq!(show(&json!({"finding": "B", "illustration": "\"The bus…\""})), "B „The bus…“");
         // Primärstudien markiert nur die Bezeichnung eines wiederholbaren Abschnitts, höchstens einmal.
         let label = |key: &str, group: &str| Field {
             repeat: true,

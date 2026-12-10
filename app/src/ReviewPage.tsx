@@ -31,6 +31,7 @@ import {
   StationCheck,
   SyncReport,
   term,
+  counted,
 } from "./api";
 import { CriteriaEditor, CriteriaView } from "./Criteria";
 import { ThesaurusTab, useThesaurus } from "./Thesaurus";
@@ -277,10 +278,10 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
           {(next.kind === "screening" || next.kind === "form") && next.rounds.length === 0
             // Noch keine Runde: Der nächste Schritt ist das Öffnen; die Abschlussregeln kommen danach.
             ? tx("Als Nächstes: {station} – Stufe öffnen", { station: <strong>{next.label}</strong> })
-            : next.checks.some((c) => c.passed === false)
+            : next.checks.some((c) => c.passed === false && c.label.trim())
             ? tx("Als Nächstes: {station} – offen: {checks}", {
                 station: <strong>{next.label}</strong>,
-                checks: next.checks.filter((c) => c.passed === false).map((c) => c.label).join(", "),
+                checks: next.checks.filter((c) => c.passed === false && c.label.trim()).map((c) => c.label).join(", "),
               })
             : tx("Als Nächstes: {station}", { station: <strong>{next.label}</strong> })}
         </p>
@@ -324,7 +325,7 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                         </div>
                         <h3>{stage.name}</h3>
                         <p className="muted">
-                          {formatNumber(stage.n_records)} {stage.form_id ? term(workflow.terms, "sources", t("Quellen")) : records},{" "}
+                          {counted(workflow.terms, stage.n_records, stage.form_id ? "sources" : "records")},{" "}
                           {stage.decision_rule === "unanimous" && stage.min_reviewers <= 1
                             ? (stage.form_id ? t("eine Person") : t("eine Stimme je Eintrag"))
                             : stage.form_id ? FORM_RULE_LABEL[stage.decision_rule] ?? stage.decision_rule : RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}
@@ -662,7 +663,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
         </Row>
         {single && isForm ? (
           <Row>
-            <span>{t("Eine Person extrahiert, eine zweite prüft jede {source}. Die Stufe ist nicht verblindet.", { source: term(review.workflow.terms, "source", t("Quelle")) })}</span>
+            <span>{t("Eine Person extrahiert, eine zweite prüft die {sources}. Die Stufe ist nicht verblindet.", { sources: term(review.workflow.terms, "sources", t("Quellen")) })}</span>
           </Row>
         ) : single ? (
           <><Row className="stacked">

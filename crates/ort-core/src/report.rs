@@ -2046,6 +2046,7 @@ fn ranking_text(stages: &[&StageState], units: &str) -> String {
                     version,
                     model.unwrap_or("")
                 ),
+                "prior" if version >= 2 => tr!("Verfahren „KI-Vorwissen“ Version {}: wie „klassisch“ Version 2, dazu bewertete eine KI jeden Eintrag einmal nach Titel, Abstract und Kriterien auf einer Skala von 0 bis 19; bis zum ersten Einschluss ordnete diese Bewertung die Liste, bis zum ersten Ausschluss galten die am niedrigsten bewerteten Einträge als vorläufige Ausschlüsse, danach war sie eine weitere Spalte der SVM mit Gewicht 0,5, solange sie die bisherigen Entscheidungen mit einer AUC von mindestens 0,75 trennte und es mindestens zwei Ein- und zwei Ausschlüsse gab, sonst lernte die Sortierung nur aus den Entscheidungen", version),
                 "prior" => tr!(
                     "Verfahren „KI-Vorwissen“ Version {}: wie „klassisch“ Version 2, dazu bewertete eine KI jeden Eintrag einmal nach Titel, Abstract und Kriterien auf einer Skala von 0 bis 19; bis zum ersten Einschluss ordnete diese Bewertung die Liste, bis zum ersten Ausschluss galten die am niedrigsten bewerteten Einträge als vorläufige Ausschlüsse, danach lernte die Sortierung nur aus den Entscheidungen",
                     version
@@ -2364,58 +2365,58 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     for rule in rules {
         match rule {
             ("single_verified", _, _) if appraisal => {
-                out.push_str(&tr!("Eine Person bewertete jede {}; eine zweite prüfte die Urteile und berichtigte sie. ", source));
+                out.push_str(&tr!("Eine Person bewertete alle {}; eine zweite prüfte die Urteile und berichtigte sie. ", sources));
                 limitations.push(tr!(
-                    "- In „{}“ bewertete nur eine Person jede {}; eine zweite prüfte die Urteile. Das weicht von zwei unabhängigen Bewertungen ab.\n",
+                    "- In „{}“ bewertete nur eine Person alle {}; eine zweite prüfte die Urteile. Das weicht von zwei unabhängigen Bewertungen ab.\n",
                     label,
-                    source
+                    sources
                 ));
             }
             (_, 1, _) if appraisal => {
-                out.push_str(&tr!("Jede {} wurde von einer Person bewertet. ", source));
-                limitations.push(tr!("- In „{}“ bewertete nur eine Person jede {}, ohne Prüfung durch eine zweite.\n", label, source));
+                out.push_str(&tr!("Die {} wurden je von einer Person bewertet. ", sources));
+                limitations.push(tr!("- In „{}“ bewertete nur eine Person alle {}, ohne Prüfung durch eine zweite.\n", label, sources));
             }
             (_, n, true) if appraisal => out.push_str(&tr!(
-                "Jede {} wurde von mindestens {} Personen unabhängig bewertet; die Urteile der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Domäne geklärt. ",
-                source,
+                "Die {} wurden je von mindestens {} Personen unabhängig bewertet; die Urteile der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Domäne geklärt. ",
+                sources,
                 n
             )),
             (_, n, false) if appraisal => {
                 out.push_str(&tr!(
-                    "Jede {} wurde von mindestens {} Personen bewertet; die Urteile waren gegenseitig sichtbar. Abweichungen wurden je Domäne geklärt. ",
-                    source,
+                    "Die {} wurden je von mindestens {} Personen bewertet; die Urteile waren gegenseitig sichtbar. Abweichungen wurden je Domäne geklärt. ",
+                    sources,
                     n
                 ));
                 limitations.push(tr!("- In „{}“ waren die Urteile nicht verblindet.\n", label));
             }
             ("single_verified", _, _) => {
                 out.push_str(&tr!(
-                    "Eine Person extrahierte jede {}; eine zweite prüfte die Angaben und berichtigte sie. ",
-                    source
+                    "Eine Person extrahierte alle {}; eine zweite prüfte die Angaben und berichtigte sie. ",
+                    sources
                 ));
                 limitations.push(tr!(
-                    "- In „{}“ extrahierte nur eine Person jede {}; eine zweite prüfte die Angaben. Das weicht von zwei unabhängigen Extraktionen ab.\n",
+                    "- In „{}“ extrahierte nur eine Person alle {}; eine zweite prüfte die Angaben. Das weicht von zwei unabhängigen Extraktionen ab.\n",
                     label,
-                    source
+                    sources
                 ));
             }
             (_, 1, _) => {
-                out.push_str(&tr!("Jede {} wurde von einer Person extrahiert. ", source));
+                out.push_str(&tr!("Die {} wurden je von einer Person extrahiert. ", sources));
                 limitations.push(tr!(
-                    "- In „{}“ extrahierte nur eine Person jede {}, ohne Prüfung durch eine zweite.\n",
+                    "- In „{}“ extrahierte nur eine Person alle {}, ohne Prüfung durch eine zweite.\n",
                     label,
-                    source
+                    sources
                 ));
             }
             (_, n, true) => out.push_str(&tr!(
-                "Jede {} wurde von mindestens {} Personen unabhängig extrahiert; die Angaben der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Feld geklärt. ",
-                source,
+                "Die {} wurden je von mindestens {} Personen unabhängig extrahiert; die Angaben der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Feld geklärt. ",
+                sources,
                 n
             )),
             (_, n, false) => {
                 out.push_str(&tr!(
-                    "Jede {} wurde von mindestens {} Personen extrahiert; die Angaben waren gegenseitig sichtbar. Abweichungen wurden je Feld geklärt. ",
-                    source,
+                    "Die {} wurden je von mindestens {} Personen extrahiert; die Angaben waren gegenseitig sichtbar. Abweichungen wurden je Feld geklärt. ",
+                    sources,
                     n
                 ));
                 limitations.push(tr!("- In „{}“ waren die Angaben nicht verblindet.\n", label));

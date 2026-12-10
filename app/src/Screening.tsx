@@ -43,7 +43,7 @@ const LIST_ORDERS: [ListOrder, string][] = [
   ["year_desc", t("Nach Jahr, neueste zuerst")],
   ["year", t("Nach Jahr, älteste zuerst")],
 ];
-const STATUS_LABEL: Record<string, string> = { disagreement: t("Konflikt"), needs_clarification: t("Zur Klärung"), consensus: t("Konsens") };
+const STATUS_LABEL: Record<string, string> = { disagreement: t("Konflikt"), needs_clarification: t("Nicht entscheidbar"), consensus: t("Konsens") };
 
 /** Je Stufe eine eigene Instanz, damit Filter und Auswahl nicht von einer Stufe in die nächste wandern. */
 /** Wie eine frühere Runde zu ihrer Entscheidung kam (`RecordDetail.earlier`). */

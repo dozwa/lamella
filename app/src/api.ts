@@ -1403,6 +1403,16 @@ export function term(terms: Record<string, string> | undefined, key: string, fal
   return terms?.[key] || fallback;
 }
 
+/**
+ * Zahl mit dem Begriff der Vorlage in Einzahl oder Mehrzahl: „1 Eintrag“, „12 Einträge“. `plural` ist der
+ * Schlüssel der Mehrzahl (`records`, `sources`); die Einzahl steht unter demselben Schlüssel ohne „s“.
+ */
+export function counted(terms: Record<string, string> | undefined, n: number, plural: "records" | "sources"): string {
+  const one = plural === "records" ? term(terms, "record", t("Eintrag")) : term(terms, "source", t("Quelle"));
+  const many = plural === "records" ? term(terms, "records", t("Einträge")) : term(terms, "sources", t("Quellen"));
+  return `${formatNumber(n)}\u00a0${n === 1 ? one : many}`;
+}
+
 /** Ergebnis eines Gates in einem Satz je Prüfung; `appraisal` für eine Bewertungsstation. */
 export function gateText(gate: GateResult, appraisal = false): string {
   return gate.checks

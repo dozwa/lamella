@@ -296,6 +296,29 @@ pub fn allowed_checks(kind: &str) -> &'static [&'static str] {
     }
 }
 
+/// Was eine Prüfung in der Vorlage voraussetzt: ein Werkzeug oder eine Station mit Volltext. Prüfungen ohne
+/// Eintrag gehen in jeder Vorlage.
+fn check_needs(check: &str) -> Option<&'static str> {
+    match check {
+        "citation_search_documented" => Some("citation"),
+        "source_types_set" => Some("bundling"),
+        "no_unreviewed_retractions" => Some("retractions"),
+        "all_fulltext_status" => Some("fulltext"),
+        _ => None,
+    }
+}
+
+impl Template {
+    /// Die Prüfungen, die eine Station dieser Art in dieser Vorlage bekommen kann. Eine Prüfung, deren
+    /// Werkzeug die Vorlage nicht hat, würde nie erfüllt oder nie gebraucht und wird nicht angeboten.
+    pub fn offered_checks(&self, kind: &str) -> Vec<String> {
+        let has = |need: &str| {
+            self.stations.iter().any(|s| s.tool.as_deref() == Some(need) || (need == "fulltext" && s.requires_fulltext))
+        };
+        allowed_checks(kind).iter().filter(|check| check_needs(check).is_none_or(has)).map(|c| c.to_string()).collect()
+    }
+}
+
 /// Regeln einer geplanten Aufteilung; dieselben wie beim Festlegen an einer offenen Stufe.
 fn check_subset_plan(plan: &SubsetPlan) -> Check {
     if !SUBSET_RULES.contains(&plan.rule.as_str()) {
@@ -1067,7 +1090,7 @@ impl Workflow {
                 tr!("{} ohne Runde", facts.unassigned_records),
             ),
             "source_types_set" => (
-                tr!("Jede eingeschlossene {} hat eine Quellenart", self.template.term("source")),
+                tr!("Alle eingeschlossenen {} haben eine Quellenart", self.template.term("sources")),
                 facts.n_sources > 0 && facts.sources_without_type == 0,
                 tr!("{} von {} ohne Quellenart", facts.sources_without_type, facts.n_sources),
             ),
@@ -1361,6 +1384,32 @@ mod tests {
     }
 
     /// Jeder Text der mitgelieferten Vorlagen steht in jedem Katalog; Begriffe unter ihrem Vorsatz.
+    #[test]
+    fn every_check_has_a_label_in_the_ui() {
+        // Die Oberfläche beschriftet Prüfungen in `CHECK_LABEL` (Setup.tsx); fehlt einer, stünde der Schlüssel roh da.
+        let ui = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/Setup.tsx")).unwrap();
+        let table = ui.split("const CHECK_LABEL").nth(1).unwrap().split("};").next().unwrap();
+        for kind in STATION_KINDS {
+            for check in allowed_checks(kind) {
+                assert!(table.contains(&format!("{check}:")), "Beschriftung fehlt: {check}");
+            }
+        }
+    }
+
+    #[test]
+    fn checks_are_offered_only_where_the_template_can_use_them() {
+        let rapid = builtin_template("rapid_review").unwrap();
+        let offered = rapid.offered_checks("setup");
+        assert!(!offered.contains(&"citation_search_documented".to_string()), "{offered:?}");
+        assert!(offered.contains(&"no_unreviewed_retractions".to_string()), "{offered:?}");
+        let free = builtin_template("free").unwrap();
+        let offered = free.offered_checks("setup");
+        assert!(!offered.contains(&"no_unreviewed_retractions".to_string()), "{offered:?}");
+        assert!(offered.contains(&"criteria_published".to_string()));
+        let jbi = builtin_template("jbi_scoping").unwrap();
+        assert_eq!(jbi.offered_checks("setup").len(), allowed_checks("setup").len());
+    }
+
     #[test]
     fn template_texts_are_translated() {
         let mut missing = Vec::new();

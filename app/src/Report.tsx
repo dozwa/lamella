@@ -596,7 +596,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
       {report.appraisal_svg && (
         <Group
-          title={t("Bewertung des Verzerrungsrisikos")}
+          title={t("Kritische Bewertung")}
           footer={t("Abgeglichene Urteile je Quelle und Domäne; für eine Quelle gilt ihre späteste Runde. Verblindete Runden fehlen.")}
         >
           {/* Das SVG baut der Kern mit festen Farben auf Weiß; Texte aus dem Review sind dort maskiert. */}

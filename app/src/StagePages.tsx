@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, Conflict, CONFLICT_LABEL, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits, CarrySource } from "./api";
+import { api, canManage, canVote, Conflict, CONFLICT_LABEL, counted, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits, CarrySource } from "./api";
 import { distribute, syncIfLinked } from "./SharedFolder";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
@@ -16,7 +16,8 @@ import { RankingGroup } from "./Ranking";
 import { AiScreeningDialog, AiScreeningGroup, ExtendDialog, ExtensionsGroup, VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
-export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };
+export { DECISION_LABEL } from "./shared";
+import { DECISION_LABEL } from "./shared";
 
 /** Ein Eintrag. Ohne `showSource` bleiben Autoren und Zeitschrift ausgeblendet, damit sie das Urteil nicht färben. */
 export function RecordView({ record, hits, glossary, large = false, showSource = true }: {
@@ -236,7 +237,7 @@ export function StagePage() {
         subtitle={
           <>
             <Pill>{stageState(stage)}</Pill>
-            <span>{formatNumber(stage.n_records)} {records}</span>
+            <span>{counted(detail.terms, stage.n_records, "records")}</span>
             <span>{RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
             {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Stimmen", { n: stage.min_reviewers })}</span>}
             {stage.verify && <span>{stage.verify.scope === "sample"

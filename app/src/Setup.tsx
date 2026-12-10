@@ -46,6 +46,7 @@ const CHECK_LABEL: Record<string, string> = {
   all_extracted: t("Alle Quellen bearbeitet"),
   no_open_differences: t("Keine offenen Abweichungen"),
   all_sources_assigned: t("Alle Quellen einer Runde zugeteilt"),
+  no_unreviewed_retractions: t("Über jeden Rückzug entschieden"),
 };
 
 const KIND_LABEL: Record<string, string> = {

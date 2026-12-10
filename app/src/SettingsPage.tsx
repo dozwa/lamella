@@ -25,7 +25,7 @@ const ACCENT_LABEL: Record<(typeof ACCENTS)[number], string> = {
 const COLOR_LABEL: Record<(typeof PROJECT_COLORS)[number], string> = {
   blue: t("Blau"), purple: t("Violett"), pink: t("Pink"), red: t("Rot"), orange: t("Orange"), yellow: t("Gelb"), green: t("Grün"), gray: t("Grau"),
 };
-const DECISIONS = [["inc", "Include"], ["may", "Maybe"], ["cla", t("Zur Klärung")], ["dis", t("Konflikt")], ["exc", "Exclude"]];
+const DECISIONS = [["inc", "Include"], ["may", "Maybe"], ["cla", t("Nicht entscheidbar")], ["dis", t("Konflikt")], ["exc", "Exclude"]];
 
 /** Farbfelder zur Auswahl; `none` ist der Eintrag ohne Farbe. */
 function Swatches<T extends string>({ value, options, onChange, label, none }: {

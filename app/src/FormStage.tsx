@@ -53,12 +53,12 @@ const MINE_LABEL: Record<MineStatus, string> = {
   completed: t("fertig"),
   todo: t("nachzutragen"),
   to_verify: t("zu prüfen"),
-  locked: t("extrahiert jemand anderes"),
+  locked: t("bearbeitet jemand anderes"),
   other: t("andere Teilmenge"),
 };
 const MINE_TONE: Record<MineStatus, string | undefined> = { open: undefined, draft: "yellow", completed: "green", todo: "red", to_verify: "blue", locked: undefined, other: undefined };
 const STATUS_LABEL: Record<EntryStatus, string> = {
-  open: t("wartet auf Extraktion"),
+  open: t("wartet auf Bearbeitung"),
   extracted: t("wartet auf Prüfung"),
   conflict: t("Abweichung"),
   incomplete: t("Pflichtfeld leer"),
@@ -149,7 +149,7 @@ export function FormStagePage() {
     let text = t("Danach sehen alle, die ein neues Paket bekommen, die Werte der anderen. Das lässt sich nicht zurücknehmen.");
     // Wer zu früh entblindet, nimmt den Übrigen die Unabhängigkeit; das soll die Frage sagen.
     if (view && view.sources_ready < rows.length) {
-      text += "\n\n" + t("Erst {ready} von {n} {sources} sind von so vielen Personen fertig gemeldet, wie die Stufe verlangt. Wer danach noch extrahiert, sieht die Werte der anderen.", { ready: view.sources_ready, n: rows.length, sources });
+      text += "\n\n" + t("Erst {ready} von {n} {sources} sind von so vielen Personen fertig gemeldet, wie die Stufe verlangt. Wer danach noch einträgt, sieht die Werte der anderen.", { ready: view.sources_ready, n: rows.length, sources });
     }
     const ok = await ask(text, {
       title: t("Stufe entblinden?"), kind: "warning", okLabel: t("Entblinden"), cancelLabel: t("Abbrechen"),
@@ -250,7 +250,7 @@ export function FormStagePage() {
 
       <div className="stats">
         {watching
-          ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben extrahiert; du klärst Abweichungen")} />
+          ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben eingetragen; du klärst Abweichungen")} />
           : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${mineTotal}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : verifying ? t("fertig gemeldet oder geprüft") : t("fertig gemeldet")} />}
         {counts ? (
           <>
@@ -1020,13 +1020,13 @@ export function FormEntryPage() {
             <div className={`reading${layout.highlight ? "" : " no-highlight"}`}>
               {all.map((r, i) => (
                 <article className={i === 0 ? "record record-large" : "record"} key={r.id}>
-                  {i > 0 && <p className="muted small-text">{t("Weiterer Eintrag dieser {source}", { source })}</p>}
+                  {i > 0 && <p className="muted small-text">{t("Weiterer Eintrag im Bündel")}</p>}
                   <h2>{r.title ? <TermText text={r.title} hits={entry.hits[r.id]?.title} glossary={glossary} /> : t("(ohne Titel)")}</h2>
                   <p className="record-meta">{[r.authors, r.journal, r.year].filter(Boolean).join(", ")}</p>
                   {r.abstract ? <p className="abstract"><TermText text={r.abstract} hits={entry.hits[r.id]?.abstract} glossary={glossary} /></p> : <p className="abstract missing">{t("Kein Abstract vorhanden.")}</p>}
                 </article>
               ))}
-              {entry.fulltexts.length === 0 && <p className="reading-note">{t("Zu dieser {source} ist kein Volltext beschafft.", { source })}</p>}
+              {entry.fulltexts.length === 0 && <p className="reading-note">{t("Hierzu ist kein Volltext beschafft.")}</p>}
             </div>
           )}
         </section>
@@ -1044,11 +1044,11 @@ export function FormEntryPage() {
               {entry.ai.suggestion && <ExtractionLine suggestion={entry.ai.suggestion} onShow={() => setAi({ step: "done", recordId, suggestion: entry.ai.suggestion! })} />}
             </div>
           )}
-          {mode === "verify" && <p className="reading-note">{t("Diese {source} hat jemand anderes extrahiert. Prüfe die Werte am Volltext, lege Korrekturen als gültigen Wert fest und schließe die Prüfung ab.", { source })}</p>}
+          {mode === "verify" && <p className="reading-note">{t("Die Werte hier hat jemand anderes eingetragen. Prüfe sie am Volltext, lege Korrekturen als gültigen Wert fest und schließe die Prüfung ab.")}</p>}
           {mode === "resolve" && (
             <p className="reading-note">
-              {t("Diese {source} haben andere schon extrahiert. Du siehst die gültigen Werte und kannst Abweichungen klären.", { source })}{" "}
-              <button className="link" onClick={() => setOwn(true)}>{t("Selbst extrahieren")}</button>
+              {t("Hier haben andere schon Werte eingetragen. Du siehst die gültigen Werte und kannst Abweichungen klären.")}{" "}
+              <button className="link" onClick={() => setOwn(true)}>{t("Selbst eintragen")}</button>
             </p>
           )}
           {entry.completed && mode === "extract" && missing.length > 0 && <p className="reading-note">{t("Nachzutragen: {fields}", { fields: missing.join(", ") })}</p>}

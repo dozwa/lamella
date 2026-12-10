@@ -5,6 +5,7 @@ import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, CarrySource, 
 import { formatNumber, t, tn } from "./i18n";
 import { folder } from "./settings";
 import { Banner, Group, Modal, Row, Why, Working } from "./ui";
+import { DECISION_LABEL } from "./shared";
 
 /** Liste mit höchstens fünf Einträgen und Auslassungszeichen. */
 function few(items: string[]): string {
@@ -387,7 +388,7 @@ export function ExtendDialog({ reviewId, stageId, records, onClose, onDone }: {
           <option value="">{t("gleich welche")}</option>
           <option value="exclude">{t("Ausschluss")}</option>
           <option value="include">{t("Einschluss")}</option>
-          <option value="maybe">{t("Vielleicht")}</option>
+          <option value="maybe">Maybe</option>
         </select>
       </label>
       {spec.source === "random" && (
@@ -459,7 +460,7 @@ export function ExtensionsGroup({ items, manage, records, onWithdraw }: {
         <Row key={x.id}>
           <span>
             <strong>{how(x)}</strong>
-            {x.decision && <small className="muted">, {t("erste Stimme: {d}", { d: x.decision })}</small>}
+            {x.decision && <small className="muted">, {t("erste Stimme: {d}", { d: DECISION_LABEL[x.decision] ?? x.decision })}</small>}
             {[x.origin, x.note].filter(Boolean).map((s, i) => <small key={i} className="muted">, {s}</small>)}
             <small className="muted">, {x.by}</small>
           </span>

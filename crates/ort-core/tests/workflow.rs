@@ -310,7 +310,7 @@ fn setup_adjusts_the_workflow_and_plans_subsets_before_the_start() {
     let steps = done(&setup);
     assert!(steps["workflow"] && steps["rules"] && steps["subsets"]);
     assert!(!steps["team"] && !steps["criteria"] && !steps["search"] && !steps["forms"], "{steps:?}");
-    assert_eq!(setup.steps.iter().find(|s| s.key == "team").unwrap().detail, "1 von 2 Personen mit Stimme");
+    assert_eq!(setup.steps.iter().find(|s| s.key == "team").unwrap().detail, "1 Person mit Stimme, mindestens 2 nötig");
 
     let t = jbi_team_with_protocol();
     let steps = done(&t.owner.setup().unwrap());
@@ -2778,7 +2778,7 @@ fn appraisal_runs_per_study_design_and_the_report_draws_it() {
         "{methods}"
     );
     assert!(methods.contains("- D1 Störfaktoren: Schwerwiegendes Risiko 2"), "{methods}");
-    assert!(methods.contains("bewertete nur eine Person jede Studie"));
+    assert!(methods.contains("bewertete nur eine Person alle Studien"));
     assert!(!methods.contains("Signalfrage"), "die Signalfragen stehen nur im Original");
     // Beide Instrumente mit ihren Domänen, nicht nur das der letzten Runde.
     for part in ["Beurteilt wurden mit „RoB 2", "Beurteilt wurden mit „ROBINS-I"] {
@@ -3516,7 +3516,7 @@ fn rapid_review_runs_with_the_same_parts_and_names_its_shortcuts() {
     }
     assert!(!limitations.contains("- In „Pilot und doppelte Bewertung“"));
     assert!(limitations.contains("einzelne passende Studien können dadurch fehlen"));
-    assert!(limitations.contains("extrahierte nur eine Person jede Studie"));
+    assert!(limitations.contains("extrahierte nur eine Person alle Studien"));
     assert_eq!((report.flow.sources_term.as_str(), report.table.n_charted), ("Studien", 4));
     assert!(report.checklist.is_none(), "PRISMA-ScR passt nicht; eine eigene Checkliste gibt es noch nicht");
 }
@@ -4722,7 +4722,7 @@ fn ai_prior_scores_are_logged_once_and_order_the_list_for_everyone() {
     // Ohne eingeschaltetes Verfahren gibt es nichts zu bewerten.
     assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Invalid(_))));
     t.owner.set_ranking(&stage, "prior", Some(5), None).unwrap();
-    assert_eq!(t.owner.ranking_view(&stage).unwrap().version, 1);
+    assert_eq!(t.owner.ranking_view(&stage).unwrap().version, 2);
 
     // Die App holt Portionen; der Prompt nennt Kriterien und Skala, im Log stehen nur Zahlen.
     let all = order_of(&t.owner, &stage);
