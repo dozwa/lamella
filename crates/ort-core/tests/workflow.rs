@@ -4405,11 +4405,11 @@ fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
     assert!(matches!(t.owner.stage_records(&stage, &by_relevance), Err(Error::Invalid(_))));
     assert_eq!(t.owner.ranking_view(&stage).unwrap().method, None);
     send_package(&t.owner, &t.r1);
-    assert!(matches!(t.r1.set_ranking(&stage, "classic", Some(7)), Err(Error::Forbidden(_))));
-    assert!(matches!(t.owner.set_ranking(&stage, "neu", None), Err(Error::Invalid(_))));
-    t.owner.set_ranking(&stage, "classic", Some(7)).unwrap();
+    assert!(matches!(t.r1.set_ranking(&stage, "classic", Some(7), None), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.set_ranking(&stage, "neu", None, None), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "classic", Some(7), None).unwrap();
     let n_events = t.owner.events().unwrap().len();
-    t.owner.set_ranking(&stage, "classic", Some(7)).unwrap();
+    t.owner.set_ranking(&stage, "classic", Some(7), None).unwrap();
     assert_eq!(t.owner.events().unwrap().len(), n_events, "unverändert schreibt nichts");
     let view = t.owner.ranking_view(&stage).unwrap();
     assert_eq!((view.method.as_deref(), view.version, view.seed, view.editable), (Some("classic"), 1, 7, true));
@@ -4461,7 +4461,75 @@ fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
     }
 
     // Ausschalten: danach wieder ein Fehler beim Sortieren.
-    t.owner.set_ranking(&stage, "off", None).unwrap();
+    t.owner.set_ranking(&stage, "off", None, None).unwrap();
     assert!(matches!(t.owner.stage_records(&stage, &by_relevance), Err(Error::Invalid(_))));
     assert!(t.owner.report_file("methods").unwrap().content.contains("war sie ausgeschaltet"));
+}
+
+#[test]
+fn semantic_ranking_needs_vectors_on_this_computer_and_falls_back_until_then() {
+    let dir = std::env::temp_dir().join(format!("ort-embeddings-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    ort_core::embeddings::set_store(dir.join("embeddings.sqlite"));
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let by_relevance = RecordFilter { sort: Some("relevance".into()), ..RecordFilter::default() };
+    let order = |r: &Review| -> Vec<String> {
+        r.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect()
+    };
+
+    // Ohne Modell geht es nicht; mit Modell steht es im Log, die Vektoren nie.
+    assert!(matches!(t.owner.set_ranking(&stage, "semantic", Some(3), None), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "semantic", Some(3), Some("test-embed")).unwrap();
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!((view.method.as_deref(), view.model.as_deref()), (Some("semantic"), Some("test-embed")));
+    let total = view.vectors.as_ref().unwrap().total;
+    assert_eq!(view.vectors.as_ref().map(|v| v.done), Some(0));
+
+    // Ohne Vektoren sortiert die Liste wie „klassisch“.
+    let all = order_of(&t.owner, &stage);
+    vote(&t.owner, &stage, &all[0], "include");
+    vote(&t.owner, &stage, &all[1], "exclude");
+    let classic = order(&t.owner);
+    assert_eq!(classic.len(), all.len());
+
+    // Die App holt die Vektoren in Portionen; hier stehen erfundene an ihrer Stelle.
+    loop {
+        let job = t.owner.ranking_vector_job(&stage).unwrap();
+        if job.texts.is_empty() {
+            assert_eq!(job.missing, 0);
+            break;
+        }
+        assert_eq!(job.model, "test-embed");
+        let items: Vec<(String, Vec<f32>)> = job
+            .texts
+            .iter()
+            .map(|text| {
+                let h = sha256_hex(text.as_bytes());
+                let v = h.bytes().take(8).map(|b| f32::from(b) / 255.0).collect();
+                (ort_core::embeddings::key(text), v)
+            })
+            .collect();
+        ort_core::embeddings::put("test-embed", &items).unwrap();
+    }
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!(view.vectors.as_ref().map(|v| (v.done, v.total)), Some((total, total)));
+    let semantic = order(&t.owner);
+    assert_eq!(semantic.len(), all.len());
+    assert_eq!(order(&t.owner), semantic, "gleicher Stand, gleiche Reihenfolge");
+    let set = t.owner.events().unwrap().into_iter().rfind(|e| e.event_type == "ScreeningRankingSet").unwrap();
+    assert_eq!(set.payload, json!({"method": "semantic", "version": 1, "seed": 3, "model": "test-embed"}));
+
+    // Der Methodentext nennt Verfahren und Modell.
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in ["ELAS h5", "„test-embed“", "eigenen KI-Zugang", "Seed 3"] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+
+    // Schaltet die Leitung KI-Funktionen aus, holt niemand mehr Vektoren.
+    t.owner.set_ai_policy(false).unwrap();
+    assert!(matches!(t.owner.ranking_vector_job(&stage), Err(Error::Conflict(_))));
+    assert!(matches!(t.owner.set_ranking(&stage, "semantic", Some(4), Some("test-embed")), Err(Error::Conflict(_))));
+    std::fs::remove_dir_all(&dir).ok();
 }

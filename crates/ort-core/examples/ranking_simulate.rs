@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use ort_core::ranking::{rank, scores, Features};
+use ort_core::ranking::{rank, scores, Features, CLASSIC};
 use serde_json::json;
 
 fn main() {
@@ -32,7 +32,7 @@ fn main() {
             serde_json::from_slice(&std::fs::read(&args[2]).expect("Datei lesen")).expect("JSON lesen");
         let labels: BTreeMap<usize, bool> =
             given.into_iter().map(|(i, l)| (i.parse().expect("Index"), l == 1)).collect();
-        let out = json!({ "n_features": features.n_kept(), "scores": scores(&features, &labels, "", 0) });
+        let out = json!({ "n_features": features.n_kept(), "scores": scores(&features, &labels, "", 0, CLASSIC) });
         println!("{out}");
         return;
     }
@@ -49,7 +49,7 @@ fn main() {
     }
     let mut found = labels.values().filter(|l| **l).count();
     while order.len() < texts.len() && (all || found < n_relevant) {
-        let next = rank(&features, &labels, "", seed)[0];
+        let next = rank(&features, &labels, "", seed, CLASSIC)[0];
         labels.insert(next, truth[next]);
         order.push(next);
         found += truth[next] as usize;

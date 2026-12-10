@@ -32,6 +32,7 @@ pub mod catalog;
 pub mod criteria;
 pub mod demo;
 pub mod duplicates;
+pub mod embeddings;
 pub mod error;
 pub mod event;
 pub mod exchange;

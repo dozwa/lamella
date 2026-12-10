@@ -21,6 +21,10 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   relevant ist, nach dem Standardmodell von ASReview (TF-IDF und lineare SVM, neu nach jeder Entscheidung).
   Sie schließt nichts aus, lernt in verblindeten Stufen nur aus den eigenen Stimmen und steht mit Seed im
   Methodentext. Dazu zeigt die Stufe, wie viele relevante Einträge mit 95 % Konfidenz mindestens gefunden sind.
+  Die Reihenfolge stimmt in Simulationen Eintrag für Eintrag mit ASReview überein.
+- **Relevanzsortierung „semantisch“:** Zu den Wörtern kommen Bedeutungsvektoren (wie ASReview ELAS h5), damit
+  auch anders formulierte passende Einträge nach vorn rücken. Jede Person berechnet die Vektoren einmal über
+  ihren KI-Zugang, etwa ein lokales Ollama mit `mxbai-embed-large`; sie bleiben auf dem Rechner.
 - **Ausgewählter Text im Volltext lässt sich sofort weiterverwenden:** Neben Farbe und „Kommentieren“
   stehen „Kopieren“ und „In Feld übernehmen“, mit einer Auswahl aller Textfelder des Formulars. Bisher ging
   das erst, nachdem die Stelle markiert war. Übernommener Text wird zugleich markiert, damit der Wert auf

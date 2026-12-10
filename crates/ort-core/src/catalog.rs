@@ -1342,8 +1342,17 @@ fn verification_extended(p: &Value) -> Check {
 /// `off` schaltet sie aus. Werte des Modells stehen nie im Log.
 fn screening_ranking_set(p: &Value) -> Check {
     one_of(p, "method", &crate::ranking::METHODS)?;
-    if p.get("method").and_then(Value::as_str) != Some("off") {
+    let method = p.get("method").and_then(Value::as_str);
+    if method != Some("off") {
         integer(p, "version", 1)?;
+    }
+    if method == Some("semantic") {
+        let model = p.get("model").and_then(Value::as_str).map(str::trim).unwrap_or("");
+        if model.is_empty() || model.chars().count() > crate::ranking::MAX_MODEL {
+            return Err(tr!("Für die Sortierung mit Bedeutungsvektoren fehlt das Modell."));
+        }
+    } else if p.get("model").is_some() {
+        return Err(tr!("Ein Modell gibt es nur bei der Sortierung mit Bedeutungsvektoren."));
     }
     optional(p, "seed", |p, key| integer(p, key, 0))
 }

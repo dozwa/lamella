@@ -108,6 +108,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::verification_extend,
         commands::ranking_get,
         commands::ranking_set,
+        commands::ranking_embed,
         commands::verification_withdraw,
         commands::rules_get,
         commands::rules_set,
@@ -254,6 +255,7 @@ fn main() {
             };
             // Mit eigener Wahl der Sprache steht sie schon vor dem Fenster fest; sonst meldet die Oberfläche die des Systems.
             ort_core::i18n::set_default(&ort_core::settings::Settings::load(&data_dir).language);
+            ort_core::embeddings::set_store(data_dir.join("embeddings.sqlite"));
             app.manage(state(data_dir, dev)?);
 
             // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,. Unter Windows hat das Fenster

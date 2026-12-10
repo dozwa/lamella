@@ -40,14 +40,28 @@ use crate::tr;
 use serde_json::json;
 
 /// Verfahren, die sich einschalten lassen; `off` schaltet aus.
-pub const METHODS: [&str; 2] = ["classic", "off"];
-/// Version des Verfahrens `classic`, die diese App rechnet. Ändern sich Werte, kommt eine neue Version.
+pub const METHODS: [&str; 3] = ["classic", "semantic", "off"];
+/// Version der Verfahren, die diese App rechnet. Ändern sich Werte, kommt eine neue Version.
 pub const CLASSIC_VERSION: i64 = 1;
+pub const SEMANTIC_VERSION: i64 = 1;
+/// Längster Name eines Modells für Bedeutungsvektoren.
+pub const MAX_MODEL: usize = 200;
 
-/// Werte von `classic` Version 1 (ASReview ELAS u4).
-pub const C: f64 = 0.11;
-pub const RATIO: f64 = 9.8;
-pub const MAX_DF: f64 = 0.95;
+/// Werte eines Verfahrens: C der SVM, Gewichtung der Einschlüsse, `max_df` der TF-IDF und das Gewicht der
+/// Bedeutungsvektoren neben der TF-IDF (0 = ohne).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Params {
+    pub c: f64,
+    pub ratio: f64,
+    pub max_df: f64,
+    pub weight: f64,
+}
+
+/// `classic` Version 1 (ASReview ELAS u4).
+pub const CLASSIC: Params = Params { c: 0.11, ratio: 9.8, max_df: 0.95, weight: 0.0 };
+/// `semantic` Version 1 (ASReview ELAS h5, `tfidf-mxbai` aus asreview-dory): TF-IDF und daneben die
+/// L2-normierten Bedeutungsvektoren mit Gewicht 0,747.
+pub const SEMANTIC: Params = Params { c: 0.0129, ratio: 4.578, max_df: 0.962, weight: 0.747 };
 const MAX_ITER: usize = 5000;
 const TOL: f64 = 1e-4;
 /// Wie viele ungesichtete Einträge vorläufig als Ausschluss gelten, solange es keinen echten gibt.
@@ -85,6 +99,17 @@ pub struct Features {
     /// Zahl der Einträge, die ein Wort enthalten (für BM25).
     df: Vec<u32>,
     n_features: u32,
+    /// Bedeutungsvektoren je Eintrag hintereinander, L2-normiert und schon mit dem Gewicht malgenommen;
+    /// leer ohne.
+    dense: Vec<f32>,
+    dims: usize,
+}
+
+/// Eine Zeile für die SVM: TF-IDF und, wenn vorhanden, der Bedeutungsvektor.
+#[derive(Clone, Copy)]
+struct Row<'a> {
+    sparse: &'a [(u32, f64)],
+    dense: &'a [f32],
 }
 
 fn grams(words: &[String]) -> impl Iterator<Item = String> + '_ {
@@ -92,7 +117,12 @@ fn grams(words: &[String]) -> impl Iterator<Item = String> + '_ {
 }
 
 impl Features {
+    /// Merkmale mit `max_df` von `classic` Version 1.
     pub fn build(texts: &[String]) -> Features {
+        Features::build_with(texts, CLASSIC.max_df)
+    }
+
+    pub fn build_with(texts: &[String], max_df: f64) -> Features {
         let mut vocab: HashMap<String, u32> = HashMap::new();
         let mut counts: Vec<Vec<(u32, u32)>> = Vec::with_capacity(texts.len());
         let mut words: Vec<Vec<(u32, u32)>> = Vec::with_capacity(texts.len());
@@ -125,7 +155,7 @@ impl Features {
             .iter()
             .map(|d| {
                 let d = *d as f64;
-                (d <= MAX_DF * n || texts.len() < 2).then(|| ((1.0 + n) / (1.0 + d)).ln() + 1.0)
+                (d <= max_df * n || texts.len() < 2).then(|| ((1.0 + n) / (1.0 + d)).ln() + 1.0)
             })
             .collect();
         let rows = counts
@@ -139,7 +169,42 @@ impl Features {
                 row
             })
             .collect();
-        Features { rows, words, lengths, vocab, idf, df, n_features }
+        Features { rows, words, lengths, vocab, idf, df, n_features, dense: Vec::new(), dims: 0 }
+    }
+
+    /// Fügt jedem Eintrag seinen Bedeutungsvektor hinzu (gleiche Reihenfolge wie die Texte, alle gleich
+    /// lang), L2-normiert und mit `weight` malgenommen wie `transformer_weights` in scikit-learn.
+    pub fn with_vectors(mut self, vectors: &[Vec<f32>], weight: f64) -> Features {
+        let dims = vectors.first().map_or(0, Vec::len);
+        if vectors.len() != self.rows.len() || dims == 0 || vectors.iter().any(|v| v.len() != dims) {
+            return self;
+        }
+        self.dense = Vec::with_capacity(dims * vectors.len());
+        for v in vectors {
+            let norm = v.iter().map(|x| f64::from(*x) * f64::from(*x)).sum::<f64>().sqrt();
+            let scale = if norm > 0.0 { weight / norm } else { 0.0 };
+            self.dense.extend(v.iter().map(|x| (f64::from(*x) * scale) as f32));
+        }
+        self.dims = dims;
+        self
+    }
+
+    /// Ob Bedeutungsvektoren dabei sind.
+    pub fn has_vectors(&self) -> bool {
+        self.dims > 0
+    }
+
+    fn row(&self, i: usize) -> Row<'_> {
+        let dense = match self.dims {
+            0 => &[][..],
+            d => &self.dense[i * d..(i + 1) * d],
+        };
+        Row { sparse: &self.rows[i], dense }
+    }
+
+    /// Zahl aller Merkmale samt Bedeutungsvektor, ohne Achsenabschnitt.
+    fn width(&self) -> usize {
+        self.n_features as usize + self.dims
     }
 
     pub fn len(&self) -> usize {
@@ -209,23 +274,45 @@ fn dot(w: &[f64], row: &[(u32, f64)]) -> f64 {
     row.iter().map(|(id, v)| w[*id as usize] * v).sum()
 }
 
+/// Skalarprodukt mit einer Zeile; der Bedeutungsvektor sitzt in `w` ab `offset`.
+fn dot_row(w: &[f64], row: Row<'_>, offset: usize) -> f64 {
+    dot(w, row.sparse) + row.dense.iter().zip(&w[offset..]).map(|(x, wi)| f64::from(*x) * wi).sum::<f64>()
+}
+
 /// Lineare SVM mit quadriertem Hinge-Verlust und L2-Regularisierung, dual gelöst (Hsieh et al. 2008, ohne
 /// Schrumpfen). `weights` je Beispiel wie `sample_weight` in scikit-learn (C_i = C·w_i). Der letzte
 /// Eintrag des Ergebnisses ist der Achsenabschnitt (Merkmal mit Wert 1, mitregularisiert wie liblinear).
-fn svm(rows: &[&[(u32, f64)]], labels: &[bool], weights: &[f64], n_features: usize, c: f64, seed: u64) -> Vec<f64> {
-    let bias = n_features;
-    let mut w = vec![0.0; n_features + 1];
+fn svm(
+    rows: &[Row<'_>],
+    labels: &[bool],
+    weights: &[f64],
+    n_sparse: usize,
+    width: usize,
+    c: f64,
+    seed: u64,
+) -> Vec<f64> {
+    let bias = width;
+    let mut w = vec![0.0; width + 1];
     let mut alpha = vec![0.0; rows.len()];
     let y: Vec<f64> = labels.iter().map(|l| if *l { 1.0 } else { -1.0 }).collect();
     let d: Vec<f64> = weights.iter().map(|wi| 1.0 / (2.0 * c * wi)).collect();
-    let q: Vec<f64> = rows.iter().zip(&d).map(|(r, d)| r.iter().map(|(_, v)| v * v).sum::<f64>() + 1.0 + d).collect();
+    let q: Vec<f64> = rows
+        .iter()
+        .zip(&d)
+        .map(|(r, d)| {
+            r.sparse.iter().map(|(_, v)| v * v).sum::<f64>()
+                + r.dense.iter().map(|x| f64::from(*x) * f64::from(*x)).sum::<f64>()
+                + 1.0
+                + d
+        })
+        .collect();
     let mut order: Vec<usize> = (0..rows.len()).collect();
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     for _ in 0..MAX_ITER {
         order.shuffle(&mut rng);
         let (mut max_pg, mut min_pg) = (f64::NEG_INFINITY, f64::INFINITY);
         for &i in &order {
-            let g = y[i] * (dot(&w, rows[i]) + w[bias]) - 1.0 + d[i] * alpha[i];
+            let g = y[i] * (dot_row(&w, rows[i], n_sparse) + w[bias]) - 1.0 + d[i] * alpha[i];
             let pg = if alpha[i] == 0.0 { g.min(0.0) } else { g };
             max_pg = max_pg.max(pg);
             min_pg = min_pg.min(pg);
@@ -233,8 +320,11 @@ fn svm(rows: &[&[(u32, f64)]], labels: &[bool], weights: &[f64], n_features: usi
                 let old = alpha[i];
                 alpha[i] = (alpha[i] - g / q[i]).max(0.0);
                 let step = (alpha[i] - old) * y[i];
-                for (id, v) in rows[i] {
+                for (id, v) in rows[i].sparse {
                     w[*id as usize] += step * v;
+                }
+                for (k, x) in rows[i].dense.iter().enumerate() {
+                    w[n_sparse + k] += step * f64::from(*x);
                 }
                 w[bias] += step;
             }
@@ -262,8 +352,8 @@ pub fn seed_of(text: &str) -> u64 {
 
 /// Rangfolge der Einträge ohne Entscheidung (Indizes in `features`), relevanteste zuerst; Gleichstand bleibt
 /// in der Reihenfolge der Stufe.
-pub fn rank(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, seed: u64) -> Vec<usize> {
-    let scores = scores(features, labels, query, seed);
+pub fn rank(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, seed: u64, params: Params) -> Vec<usize> {
+    let scores = scores(features, labels, query, seed, params);
     let mut order: Vec<usize> = (0..features.len()).filter(|i| !labels.contains_key(i)).collect();
     order.sort_by(|a, b| scores[*b].partial_cmp(&scores[*a]).unwrap_or(std::cmp::Ordering::Equal));
     order
@@ -271,12 +361,13 @@ pub fn rank(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, se
 
 /// Wert jedes Eintrags (Indizes in `features`): je höher, desto eher relevant. `labels` sind die
 /// Entscheidungen, aus denen gelernt wird (Index → eingeschlossen), `query` der Suchtext für den Kaltstart.
-pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, seed: u64) -> Vec<f64> {
+/// Mit Bedeutungsvektoren in `features` rechnet die SVM über beide Blöcke, sonst nur über die TF-IDF.
+pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, seed: u64, params: Params) -> Vec<f64> {
     let unseen: Vec<usize> = (0..features.len()).filter(|i| !labels.contains_key(i)).collect();
     let n1 = labels.values().filter(|l| **l).count();
     let n0 = labels.len() - n1;
     let pseudo_doc;
-    let mut rows: Vec<&[(u32, f64)]> = labels.keys().map(|i| features.rows[*i].as_slice()).collect();
+    let mut rows: Vec<Row<'_>> = labels.keys().map(|i| features.row(*i)).collect();
     let mut ys: Vec<bool> = labels.values().copied().collect();
     if n1 == 0 && (n0 == 0 || query.trim().is_empty()) {
         // Ohne Einschluss: nach dem Suchtext, sonst in der Reihenfolge der Stufe.
@@ -284,31 +375,32 @@ pub fn scores(features: &Features, labels: &BTreeMap<usize, bool>, query: &str, 
     } else {
         if n1 == 0 {
             pseudo_doc = features.transform(query);
-            rows.push(&pseudo_doc);
+            rows.push(Row { sparse: &pseudo_doc, dense: &[] });
             ys.push(true);
         }
         if n0 == 0 {
             let mut pool = unseen;
             pool.shuffle(&mut ChaCha8Rng::seed_from_u64(seed ^ labels.len() as u64));
             for i in pool.into_iter().take(PSEUDO_EXCLUDES) {
-                rows.push(&features.rows[i]);
+                rows.push(features.row(i));
                 ys.push(false);
             }
         }
         if !ys.iter().any(|y| !*y) {
             features.bm25(query)
         } else {
-            let weights = balanced(&ys, RATIO);
-            let w = svm(&rows, &ys, &weights, features.n_features as usize, C, seed);
-            let bias = w[features.n_features as usize];
-            (0..features.len()).map(|i| dot(&w, &features.rows[i]) + bias).collect()
+            let weights = balanced(&ys, params.ratio);
+            let n_sparse = features.n_features as usize;
+            let w = svm(&rows, &ys, &weights, n_sparse, features.width(), params.c, seed);
+            let bias = w[features.width()];
+            (0..features.len()).map(|i| dot_row(&w, features.row(i), n_sparse) + bias).collect()
         }
     }
 }
 
 /// Merkmale einer Stufe für die Dauer des Programms: Gebaut werden sie einmal je Stufe und Bestand an
 /// Einträgen, gerechnet wird danach bei jeder Entscheidung nur noch die SVM.
-pub fn features_cached(key: &str, texts: impl FnOnce() -> Vec<String>) -> std::sync::Arc<Features> {
+pub fn features_cached(key: &str, build: impl FnOnce() -> Features) -> std::sync::Arc<Features> {
     type Slot = Option<(String, std::sync::Arc<Features>)>;
     static CACHE: OnceLock<Mutex<Slot>> = OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(None));
@@ -318,7 +410,7 @@ pub fn features_cached(key: &str, texts: impl FnOnce() -> Vec<String>) -> std::s
             return f.clone();
         }
     }
-    let features = std::sync::Arc::new(Features::build(&texts()));
+    let features = std::sync::Arc::new(build());
     *slot = Some((key.to_string(), features.clone()));
     features
 }
@@ -336,10 +428,41 @@ pub struct RankingView {
     pub since: Option<String>,
     /// Ob ich sie ändern darf (Leitung, Screening-Stufe offen).
     pub editable: bool,
+    /// Modell der Bedeutungsvektoren bei `semantic`.
+    pub model: Option<String>,
+    /// Bei `semantic`: wie viele Texte der Stufe auf diesem Rechner schon einen Vektor haben.
+    pub vectors: Option<VectorCount>,
+    /// Ob die Leitung KI-Funktionen für das Review erlaubt (sonst lässt sich `semantic` nicht einschalten).
+    pub ai_allowed: bool,
     /// Test fürs Aufhören über die eigenen Entscheidungen, in der Reihenfolge, in der ich sie traf.
     pub mine: Option<Stopping>,
     /// Derselbe Test über die Entscheidungen der Stufe; erst nach dem Entblinden.
     pub stage: Option<Stopping>,
+}
+
+/// Bedeutungsvektoren einer Stufe auf diesem Rechner.
+#[derive(Clone, Debug, Serialize)]
+pub struct VectorCount {
+    pub done: usize,
+    pub total: usize,
+}
+
+/// Texte einer Stufe, denen auf diesem Rechner noch ein Vektor fehlt: höchstens `embeddings::BATCH` davon.
+#[derive(Clone, Debug)]
+pub struct VectorJob {
+    pub model: String,
+    pub texts: Vec<String>,
+    pub missing: usize,
+    pub total: usize,
+}
+
+/// Werte eines Verfahrens in einer Version.
+pub fn params(method: &str, version: i64) -> Option<Params> {
+    match (method, version) {
+        ("classic", 1) => Some(CLASSIC),
+        ("semantic", 1) => Some(SEMANTIC),
+        _ => None,
+    }
 }
 
 /// Ob eine Entscheidung zum Lernen als Einschluss zählt; „vielleicht“ zählt mit (vorsichtig).
@@ -353,7 +476,9 @@ fn as_label(decision: &str) -> Option<bool> {
 
 impl Review {
     /// Schaltet die Relevanzsortierung einer offenen Screening-Stufe ein oder aus (Leitung).
-    pub fn set_ranking(&self, stage_id: &Uuid, method: &str, seed: Option<i64>) -> Result<()> {
+    /// `model` braucht nur `semantic`: das Modell der Bedeutungsvektoren, das jede Person über ihren
+    /// KI-Zugang abfragt.
+    pub fn set_ranking(&self, stage_id: &Uuid, method: &str, seed: Option<i64>, model: Option<&str>) -> Result<()> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
         let stage = self.stage_state(stage_id)?;
@@ -366,9 +491,25 @@ impl Review {
         if !METHODS.contains(&method) {
             return Err(invalid(tr!("Unbekanntes Verfahren der Relevanzsortierung.")));
         }
+        let model = model.map(str::trim).filter(|m| !m.is_empty() && method == "semantic");
+        if method == "semantic" {
+            if !state.ai_allowed() {
+                return Err(conflict(tr!(
+                    "Die Leitung hat KI-Funktionen für dieses Review ausgeschaltet; Bedeutungsvektoren gibt es dann nicht."
+                )));
+            }
+            match model {
+                None => return Err(invalid(tr!("Für die Sortierung mit Bedeutungsvektoren fehlt das Modell."))),
+                Some(m) if m.chars().count() > MAX_MODEL => {
+                    return Err(invalid(tr!("Der Name des Modells ist zu lang.")))
+                }
+                _ => {}
+            }
+        }
         let current = stage.ranking.last().filter(|r| r.method != "off");
         if current.map_or("off", |r| r.method.as_str()) == method
             && seed.is_none_or(|s| current.is_some_and(|r| r.seed == s))
+            && current.and_then(|r| r.model.as_deref()) == model
         {
             return Ok(());
         }
@@ -379,7 +520,10 @@ impl Review {
                 if seed < 0 {
                     return Err(invalid(tr!("Der Seed ist eine ganze Zahl ab 0.")));
                 }
-                json!({"method": method, "version": CLASSIC_VERSION, "seed": seed})
+                match model {
+                    Some(m) => json!({"method": method, "version": SEMANTIC_VERSION, "seed": seed, "model": m}),
+                    None => json!({"method": method, "version": CLASSIC_VERSION, "seed": seed}),
+                }
             }
         };
         self.append("ScreeningRankingSet", Some(*stage_id), payload)?;
@@ -443,14 +587,35 @@ impl Review {
         let Some(setting) = Self::ranking_setting(stage) else { return Ok(None) };
         let rows = self.store.stage_records(stage_id)?;
         let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        let texts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.title, r.abstract_text)).collect();
+        let mut params = params(&setting.method, setting.version).unwrap_or(CLASSIC);
+        // Bedeutungsvektoren nur, wenn alle da sind; sonst wie `classic`, bis sie berechnet sind.
+        let vectors = match setting.model.as_deref().filter(|_| params.weight > 0.0) {
+            Some(model) => {
+                let keys: Vec<String> = texts.iter().map(|t| crate::embeddings::key(t)).collect();
+                let found = crate::embeddings::get(model, &keys)?;
+                keys.iter().map(|k| found.get(k).cloned()).collect::<Option<Vec<Vec<f32>>>>()
+            }
+            None => None,
+        };
+        if params.weight > 0.0 && vectors.is_none() {
+            params = CLASSIC;
+        }
         // Stufen-IDs sind eindeutig; die Prüfsumme der IDs merkt, wenn sich der Bestand ändert.
         let key = format!(
-            "{}:{}",
+            "{}:{}:{}:{}",
             stage_id,
-            sha256_hex(ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",").as_bytes())
+            sha256_hex(ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",").as_bytes()),
+            params.max_df,
+            vectors.as_ref().map_or("", |_| setting.model.as_deref().unwrap_or(""))
         );
-        let features =
-            features_cached(&key, || rows.iter().map(|r| format!("{} {}", r.title, r.abstract_text)).collect());
+        let features = features_cached(&key, || {
+            let f = Features::build_with(&texts, params.max_df);
+            match &vectors {
+                Some(v) => f.with_vectors(v, params.weight),
+                None => f,
+            }
+        });
         let index: HashMap<String, usize> = ids.iter().enumerate().map(|(i, id)| (id.to_string(), i)).collect();
         let labels: BTreeMap<usize, bool> = self
             .ranking_labels(stage)
@@ -459,7 +624,7 @@ impl Review {
             .collect();
         let query = self.ranking_query(stage)?;
         let seed = seed_of(&format!("{stage_id}:{}:{}", self.me.actor_id, setting.seed));
-        let scores = scores(&features, &labels, &query, seed);
+        let scores = scores(&features, &labels, &query, seed, params);
         let mut order: Vec<usize> = (0..ids.len()).collect();
         order.sort_by(|a, b| scores[*b].partial_cmp(&scores[*a]).unwrap_or(std::cmp::Ordering::Equal));
         Ok(Some(order.into_iter().enumerate().map(|(place, i)| (ids[i], place)).collect()))
@@ -503,7 +668,23 @@ impl Review {
             seen.into_iter().map(|(_, l)| l).collect::<Vec<bool>>()
         });
         let labels: Vec<bool> = mine.into_iter().map(|(_, l)| l).collect();
+        let vectors = match setting.and_then(|r| r.model.as_deref()) {
+            Some(model) => {
+                let keys: Vec<String> = self
+                    .store
+                    .stage_records(stage_id)?
+                    .iter()
+                    .map(|r| crate::embeddings::key(&format!("{} {}", r.title, r.abstract_text)))
+                    .collect();
+                let found = crate::embeddings::get(model, &keys)?;
+                Some(VectorCount { done: keys.iter().filter(|k| found.contains_key(*k)).count(), total: keys.len() })
+            }
+            None => None,
+        };
         Ok(RankingView {
+            model: setting.and_then(|r| r.model.clone()),
+            vectors,
+            ai_allowed: state.ai_allowed(),
             method: setting.map(|r| r.method.clone()),
             version: setting.map_or(0, |r| r.version),
             seed: setting.map_or(0, |r| r.seed),
@@ -512,6 +693,39 @@ impl Review {
             mine: (!labels.is_empty()).then(|| stopping(&labels, total)),
             stage: stage_seen.filter(|s| !s.is_empty()).map(|s| stopping(&s, total)),
         })
+    }
+}
+
+impl Review {
+    /// Texte der Stufe, denen auf diesem Rechner noch ein Bedeutungsvektor fehlt, für die nächste Anfrage.
+    /// Nur bei `semantic` und solange die Leitung KI-Funktionen erlaubt.
+    pub fn ranking_vector_job(&self, stage_id: &Uuid) -> Result<VectorJob> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &ROLES)?;
+        if !state.ai_allowed() {
+            return Err(conflict(tr!(
+                "Die Leitung hat KI-Funktionen für dieses Review ausgeschaltet; Bedeutungsvektoren gibt es dann nicht."
+            )));
+        }
+        let stage = self.stage_state(stage_id)?;
+        let Some(model) = Self::ranking_setting(&stage).and_then(|r| r.model.clone()) else {
+            return Err(invalid(tr!("In dieser Stufe sortiert die Liste nicht mit Bedeutungsvektoren.")));
+        };
+        let mut texts: Vec<String> =
+            self.store.stage_records(stage_id)?.iter().map(|r| format!("{} {}", r.title, r.abstract_text)).collect();
+        let total = texts.len();
+        let keys: Vec<String> = texts.iter().map(|t| crate::embeddings::key(t)).collect();
+        let found = crate::embeddings::get(&model, &keys)?;
+        let mut seen = std::collections::HashSet::new();
+        texts = texts
+            .into_iter()
+            .zip(keys)
+            .filter(|(_, k)| !found.contains_key(k) && seen.insert(k.clone()))
+            .map(|(t, _)| t)
+            .collect();
+        let missing = texts.len();
+        texts.truncate(crate::embeddings::BATCH);
+        Ok(VectorJob { model, texts, missing, total })
     }
 }
 
@@ -621,23 +835,23 @@ mod tests {
     fn learns_from_one_include_and_one_exclude() {
         let f = Features::build(&texts());
         let labels = BTreeMap::from([(0, true), (1, false)]);
-        let order = rank(&f, &labels, "", 7);
+        let order = rank(&f, &labels, "", 7, CLASSIC);
         assert_eq!(order.len(), 78);
         // Die ersten 39 sind die übrigen Einträge zum gleichen Thema wie der Einschluss.
         assert!(order[..39].iter().all(|i| i % 2 == 0), "{order:?}");
-        assert_eq!(rank(&f, &labels, "", 7), order, "gleicher Seed, gleiche Reihenfolge");
+        assert_eq!(rank(&f, &labels, "", 7, CLASSIC), order, "gleicher Seed, gleiche Reihenfolge");
     }
 
     #[test]
     fn cold_start_follows_the_keywords() {
         let f = Features::build(&texts());
-        let order = rank(&f, &BTreeMap::new(), "nitrogen maize", 1);
+        let order = rank(&f, &BTreeMap::new(), "nitrogen maize", 1, CLASSIC);
         assert!(order[..40].iter().all(|i| i % 2 == 1));
         // Nur Ausschlüsse: Der Suchtext gilt als Einschluss.
-        let order = rank(&f, &BTreeMap::from([(0, false), (2, false)]), "nitrogen", 1);
+        let order = rank(&f, &BTreeMap::from([(0, false), (2, false)]), "nitrogen", 1, CLASSIC);
         assert!(order[..40].iter().all(|i| i % 2 == 1));
         // Nur ein Einschluss: vorläufige Ausschlüsse aus dem Rest.
-        let order = rank(&f, &BTreeMap::from([(1, true)]), "", 1);
+        let order = rank(&f, &BTreeMap::from([(1, true)]), "", 1, CLASSIC);
         assert!(order[..20].iter().all(|i| i % 2 == 1));
     }
 
@@ -684,7 +898,7 @@ mod tests {
         println!("Merkmale: {:?}, {} Merkmale", start.elapsed(), f.n_features);
         let labels: BTreeMap<usize, bool> = (0..2000).map(|i| (i, i % 20 == 0)).collect();
         let start = std::time::Instant::now();
-        let order = rank(&f, &labels, "", 1);
+        let order = rank(&f, &labels, "", 1, CLASSIC);
         println!("Rangfolge nach 2.000 Entscheidungen: {:?}", start.elapsed());
         assert_eq!(order.len(), 18_000);
     }

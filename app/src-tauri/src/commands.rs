@@ -1037,11 +1037,44 @@ pub async fn ranking_set(
     stage_id: String,
     method: String,
     seed: Option<i64>,
+    model: Option<String>,
 ) -> Res<RankingView> {
     let review = open(&state, &review_id)?;
     let stage = uuid(&stage_id)?;
-    review.set_ranking(&stage, &method, seed).map_err(err)?;
+    review.set_ranking(&stage, &method, seed, model.as_deref()).map_err(err)?;
     review.ranking_view(&stage).map_err(err)
+}
+
+/// Fortschritt beim Berechnen der Bedeutungsvektoren einer Stufe.
+#[derive(Serialize)]
+pub struct VectorProgress {
+    pub done: usize,
+    pub total: usize,
+}
+
+/// Holt die Bedeutungsvektoren für die nächste Portion der Texte einer Stufe über den eingestellten
+/// KI-Zugang und legt sie auf diesem Rechner ab. Die Oberfläche ruft das, bis nichts mehr fehlt; Anhalten
+/// heißt, nicht weiter zu rufen.
+#[tauri::command]
+pub async fn ranking_embed(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<VectorProgress> {
+    let job = open(&state, &review_id)?.ranking_vector_job(&uuid(&stage_id)?).map_err(err)?;
+    if job.texts.is_empty() {
+        return Ok(VectorProgress { done: job.total, total: job.total });
+    }
+    let access = Settings::load(&state.data_dir).ai;
+    if !access.enabled || access.url.trim().is_empty() {
+        return Err(tr!("Die KI ist nicht eingerichtet. Trage in den Einstellungen die Adresse ein."));
+    }
+    let key = state.identities.secret(ai::KEY_NAME)?;
+    let _running = state.busy.start();
+    let (model, texts) = (job.model.clone(), job.texts.clone());
+    let vectors = tauri::async_runtime::spawn_blocking(move || ai::embed(&access, key.as_deref(), &model, &texts))
+        .await
+        .map_err(err)??;
+    let items: Vec<(String, Vec<f32>)> = job.texts.iter().map(|t| ort_core::embeddings::key(t)).zip(vectors).collect();
+    ort_core::embeddings::put(&job.model, &items).map_err(err)?;
+    let left = job.missing - items.len().min(job.missing);
+    Ok(VectorProgress { done: job.total - left.min(job.total), total: job.total })
 }
 
 /// Erweitert die Prüfmenge einer Stufe; ohne `apply` nur die Vorschau.

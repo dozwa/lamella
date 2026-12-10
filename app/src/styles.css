@@ -1257,6 +1257,11 @@ button.primary .icon-ai { color: inherit; }
 .subset-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px 14px; }
 .subset-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--size-small); color: var(--soft); }
 .subset-form input[type="number"] { width: 110px; }
+.ranking-choice { flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 14px; }
+.ranking-choice label { display: flex; flex-direction: column; gap: 4px; font-size: var(--size-small); color: var(--soft); }
+.row.ranking-choice label select:not(.narrow-input), .row.ranking-choice label input:not(.switch) { width: 260px; max-width: 100%; }
+.ranking-vectors { gap: 10px; }
+.ranking-vectors .working { flex: 1; }
 .subset-summary { padding: 10px 14px 4px; color: var(--soft); }
 .subset-table td { vertical-align: top; }
 .subset-table tr.subset-mine td:first-child { font-weight: 650; }

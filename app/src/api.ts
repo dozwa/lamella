@@ -866,6 +866,12 @@ export interface RankingView {
   seed: number;
   since: string | null;
   editable: boolean;
+  /** Modell der Bedeutungsvektoren bei `semantic`. */
+  model: string | null;
+  /** Bei `semantic`: wie viele Texte der Stufe auf diesem Rechner einen Vektor haben. */
+  vectors: { done: number; total: number } | null;
+  /** Ob die Leitung KI-Funktionen erlaubt. */
+  ai_allowed: boolean;
   /** Test über die eigenen Entscheidungen. */
   mine: Stopping | null;
   /** Test über die Entscheidungen der Stufe; erst nach dem Entblinden. */
@@ -2015,8 +2021,11 @@ export const api = {
   withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
     call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
   ranking: (reviewId: string, stageId: string) => call<RankingView>("ranking_get", { reviewId, stageId }),
-  setRanking: (reviewId: string, stageId: string, method: "classic" | "off", seed: number | null) =>
-    call<RankingView>("ranking_set", { reviewId, stageId, method, seed }),
+  setRanking: (reviewId: string, stageId: string, method: "classic" | "semantic" | "off", seed: number | null, model: string | null) =>
+    call<RankingView>("ranking_set", { reviewId, stageId, method, seed, model }),
+  /** Berechnet die nächste Portion Bedeutungsvektoren; rufen, bis `done` gleich `total` ist. */
+  rankingEmbed: (reviewId: string, stageId: string) =>
+    call<{ done: number; total: number }>("ranking_embed", { reviewId, stageId }),
   extendVerification: (reviewId: string, stageId: string, spec: ExtendSpec, apply: boolean) =>
     call<ExtensionPreview>("verification_extend", { reviewId, stageId, spec, apply }),
   withdrawExtension: (reviewId: string, stageId: string, extension: string) =>

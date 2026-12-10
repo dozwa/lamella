@@ -1,11 +1,14 @@
 // Relevanzsortierung einer Screening-Stufe: Die Leitung schaltet sie ein, jede Person sieht, wie weit der
 // Test fürs Aufhören ist. Rechnen, Rechte und Verblindung sitzen im Kern (`ranking.rs`).
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, errorText, RankingView, Stopping } from "./api";
 import { formatDate, formatNumber, t } from "./i18n";
-import { Banner, Group, More, Row } from "./ui";
+import { Banner, Group, More, Row, Working } from "./ui";
+
+/** Modell, das ASReview für ELAS h5 nutzt; bei Ollama heißt es so. */
+const DEFAULT_MODEL = "mxbai-embed-large";
 
 /** Was der Test über einen Stand sagt, in einem Satz. */
 function stoppingText(s: Stopping, units: string): string {
@@ -42,49 +45,120 @@ export function RankingGroup({ reviewId, stageId, units, onChange, stamp }: {
   const [view, setView] = useState<RankingView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [method, setMethod] = useState<"classic" | "semantic">("classic");
+  const [model, setModel] = useState(DEFAULT_MODEL);
+  // Berechnen der Bedeutungsvektoren: Stand, solange es läuft; `stop` hält vor der nächsten Portion an.
+  const [embedding, setEmbedding] = useState<{ done: number; total: number } | null>(null);
+  const stop = useRef(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api.ranking(reviewId, stageId).then(setView).catch((e) => setError(errorText(e)));
-  }, [reviewId, stageId, stamp]);
+  }, [reviewId, stageId]);
+  useEffect(load, [load, stamp]);
 
-  const set = useCallback(async (method: "classic" | "off") => {
+  const set = useCallback(async (next: "classic" | "semantic" | "off") => {
     setError("");
     setBusy(true);
     try {
-      setView(await api.setRanking(reviewId, stageId, method, null));
+      setView(await api.setRanking(reviewId, stageId, next, null, next === "semantic" ? model.trim() : null));
       onChange?.();
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
-  }, [reviewId, stageId, onChange]);
+  }, [reviewId, stageId, onChange, model]);
+
+  const embed = useCallback(async () => {
+    setError("");
+    stop.current = false;
+    setEmbedding({ done: view?.vectors?.done ?? 0, total: view?.vectors?.total ?? 0 });
+    try {
+      for (;;) {
+        const step = await api.rankingEmbed(reviewId, stageId);
+        setEmbedding(step);
+        if (step.done >= step.total || stop.current) break;
+      }
+      onChange?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setEmbedding(null);
+      load();
+    }
+  }, [reviewId, stageId, view, onChange, load]);
 
   if (!view) return error ? <Banner kind="error">{error}</Banner> : null;
   const on = view.method !== null;
   if (!on && !view.editable) return null;
+  const semantic = view.method === "semantic";
+  const missing = view.vectors ? view.vectors.total - view.vectors.done : 0;
 
   return (
     <Group
       title={t("Relevanzsortierung")}
       action={view.editable && (
-        <button className="small" onClick={() => set(on ? "off" : "classic")} disabled={busy}>
+        <button className="small" onClick={() => set(on ? "off" : method)} disabled={busy || (!on && method === "semantic" && !model.trim())}>
           {on ? t("Ausschalten") : t("Einschalten")}
         </button>
       )}
       footer={t("Die Sortierung ordnet nur die Liste; ausschließen tut sie nie. Aufhören ist eine Entscheidung der Leitung.")}
-      more={t("Verfahren „klassisch“ wie ASReview (ELAS u4): Aus Titel und Abstract lernt eine lineare SVM nach jeder Entscheidung, welche {units} relevant aussehen, und bietet sie zuerst an. Vor dem ersten Ein- und Ausschluss sortieren die Schlagwörter für den Einschluss. In einer verblindeten Stufe lernt die Sortierung nur aus den eigenen Stimmen. Der Test fürs Aufhören (Callaghan & Müller-Hansen 2020) prüft an den zuletzt gesichteten {units}, wie viele relevante höchstens noch fehlen. Ausschlüsse in Folge sind nur ein Hinweis: Wer nach 50 aufhörte, verfehlte in Studien oft das Ziel. Der Methodentext nennt Verfahren, Werte und Seed.", { units })}
+      more={t("Verfahren „semantisch“ wie ASReview (ELAS h5): Zu den Wörtern kommen Bedeutungsvektoren, sodass auch anders formulierte, aber inhaltlich passende {units} nach vorn rücken; in Simulationen von ASReview bringt das wenig mehr als „klassisch“ und kostet einmal Rechenzeit.", { units }) + " " + t("Verfahren „klassisch“ wie ASReview (ELAS u4): Aus Titel und Abstract lernt eine lineare SVM nach jeder Entscheidung, welche {units} relevant aussehen, und bietet sie zuerst an. Vor dem ersten Ein- und Ausschluss sortieren die Schlagwörter für den Einschluss. In einer verblindeten Stufe lernt die Sortierung nur aus den eigenen Stimmen. Der Test fürs Aufhören (Callaghan & Müller-Hansen 2020) prüft an den zuletzt gesichteten {units}, wie viele relevante höchstens noch fehlen. Ausschlüsse in Folge sind nur ein Hinweis: Wer nach 50 aufhörte, verfehlte in Studien oft das Ziel. Der Methodentext nennt Verfahren, Werte und Seed.", { units })}
     >
       {error && <Banner kind="error">{error}</Banner>}
       <Row>
         <span>
           {on
-            ? t("An seit {date}: Verfahren „klassisch“, Version {version}, Seed {seed}. Beim Screening ist die Liste nach Relevanz sortiert.", {
-              date: view.since ? formatDate(view.since) : "", version: view.version, seed: view.seed,
+            ? t("An seit {date}: Verfahren „{method}“, Version {version}, Seed {seed}. Beim Screening ist die Liste nach Relevanz sortiert.", {
+              date: view.since ? formatDate(view.since) : "", method: semantic ? t("semantisch") : t("klassisch"), version: view.version, seed: view.seed,
             })
             : t("Aus. Die Liste folgt der Reihenfolge der Stufe.")}
         </span>
       </Row>
+      {!on && view.editable && (
+        <Row className="ranking-choice">
+          <label>
+            {t("Verfahren")}
+            <select value={method} onChange={(e) => setMethod(e.target.value as "classic" | "semantic")}>
+              <option value="classic">{t("klassisch (Wörter)")}</option>
+              <option value="semantic" disabled={!view.ai_allowed}>{t("semantisch (Wörter und Bedeutung)")}</option>
+            </select>
+          </label>
+          {method === "semantic" && (
+            <label>
+              {t("Modell für Bedeutungsvektoren")}
+              <input value={model} onChange={(e) => setModel(e.target.value)} spellCheck={false} />
+            </label>
+          )}
+        </Row>
+      )}
+      {!on && view.editable && method === "semantic" && (
+        <Row>
+          <More as="small" more={t("Jede Person berechnet die Vektoren einmal über ihren eigenen KI-Zugang, etwa ein lokales Ollama („ollama pull {model}“). Dabei gehen Titel und Abstract jedes Eintrags an diesen Zugang. Die Vektoren bleiben auf dem Rechner und kommen nie in eine Datei für das Team.", { model: model.trim() || DEFAULT_MODEL })}>
+            {t("Braucht den KI-Zugang aus den Einstellungen. Bis die Vektoren berechnet sind, sortiert die Liste klassisch.")}
+          </More>
+        </Row>
+      )}
+      {semantic && view.vectors && (
+        <Row className="ranking-vectors">
+          {embedding ? (
+            <Working ai done={embedding.done} total={embedding.total} onStop={() => { stop.current = true; }}>
+              {t("Bedeutungsvektoren mit „{model}“ berechnen …", { model: view.model ?? "" })}
+            </Working>
+          ) : (
+            <>
+              <span>
+                {missing === 0
+                  ? t("Bedeutungsvektoren mit „{model}“: alle {total} auf diesem Rechner.", { model: view.model ?? "", total: formatNumber(view.vectors.total) })
+                  : t("Bedeutungsvektoren mit „{model}“: {done} von {total} auf diesem Rechner. Bis alle da sind, sortiert die Liste klassisch.", {
+                    model: view.model ?? "", done: formatNumber(view.vectors.done), total: formatNumber(view.vectors.total),
+                  })}
+              </span>
+              {missing > 0 && view.ai_allowed && <button className="small" onClick={embed}>{t("Berechnen")}</button>}
+            </>
+          )}
+        </Row>
+      )}
       {view.mine && <StoppingRow label={t("Deine Entscheidungen")} s={view.mine} units={units} />}
       {view.stage && <StoppingRow label={t("Entscheidungen der Stufe")} s={view.stage} units={units} />}
       {on && !view.mine && <Row><More more={t("Gezählt wird in der Reihenfolge, in der du entschieden hast.")}>{t("Sobald du entschieden hast, steht hier, wie weit der Test fürs Aufhören ist.")}</More></Row>}

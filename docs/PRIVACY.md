@@ -57,6 +57,7 @@ service sees your internet address. The maker of Lamella takes no part and learn
 |---|---|---|---|
 | AI suggestion in screening | when you ask for a suggestion | title and questions of the review, criteria, terms from the glossary, title and abstract of the record, further publication details on request; your API key | the service whose address you entered |
 | AI suggestion for extraction | when you ask for a suggestion | as above, plus the fields of the form and the text of the full text | the same service |
+| Embeddings for the relevance ranking “semantic” | when you choose “Compute” on a stage's page | title and abstract of every record of the stage, the name of the model; your API key | the same service |
 | Check for retractions and corrections | when the lead starts the check | the DOIs of the records checked | Crossref (`api.crossref.org`) |
 | Reading in a registration | when the lead reads a registration from OSF | the id of the registration | OSF, Center for Open Science (`api.osf.io`) |
 | Timestamps | if a service is entered: on registering, on closing a stage, before a reproduction package, on opening the “Audit trail” area (when a stamp is due) and on request | a hash of the state of the log, nothing else | the timestamping service whose address you entered |

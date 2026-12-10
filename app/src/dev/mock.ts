@@ -322,10 +322,14 @@ const members = [
 const subsetState = new Map<string, { rule: string; seed: number | null; people: string[][]; assigned: boolean[] }>();
 // Relevanzsortierung der Vorschau: an oder aus, mit einem festen Stand des Tests fürs Aufhören.
 let rankingMethod: string | null = null;
+let rankingModel: string | null = null;
+let rankingVectors = 0;
 function rankingView() {
   const done = doneCount();
   return {
     method: rankingMethod, version: rankingMethod ? 1 : 0, seed: rankingMethod ? 4711 : 0, since: rankingMethod ? "2026-12-10T09:00:00Z" : null, editable: true,
+    model: rankingModel, ai_allowed: true,
+    vectors: rankingMethod === "semantic" ? { done: rankingVectors, total: records.length } : null,
     mine: done ? { n_seen: done, n_included: Math.ceil(done / 4), n_total: records.length, p_x10000: 3500, reached: false, recall_at_least: 80, since_last_include: 2 } : null,
     stage: null,
   };
@@ -968,7 +972,14 @@ export function installMock() {
         return "Ok";
       }
       case "subsets_get": return subsetsView(String(a.stageId), records.length);
-      case "ranking_set": rankingMethod = a.method === "off" ? null : String(a.method); return rankingView();
+      case "ranking_set":
+        rankingMethod = a.method === "off" ? null : String(a.method);
+        rankingModel = a.method === "semantic" ? String(a.model) : null;
+        rankingVectors = 0;
+        return rankingView();
+      case "ranking_embed":
+        rankingVectors = Math.min(records.length, rankingVectors + 3);
+        return wait({ done: rankingVectors, total: records.length }, 400);
       case "ranking_get": return rankingView();
       case "subsets_define": {
         const n = Number(a.n);

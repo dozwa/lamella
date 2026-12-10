@@ -57,6 +57,7 @@ jeder Anfrage Ihre Internetadresse. Der Hersteller von Lamella ist nicht beteili
 |---|---|---|---|
 | KI-Vorschlag im Screening | wenn Sie einen Vorschlag anfordern | Titel und Fragestellung des Reviews, Kriterien, Begriffe aus dem Begriffsverzeichnis, Titel und Abstract des Eintrags, auf Wunsch weitere Publikationsangaben; Ihr API-Schlüssel | der Dienst, dessen Adresse Sie eingetragen haben |
 | KI-Vorschlag zur Extraktion | wenn Sie einen Vorschlag anfordern | wie oben, dazu die Felder des Formulars und der Text des Volltexts | derselbe Dienst |
+| Bedeutungsvektoren für die Relevanzsortierung „semantisch“ | wenn Sie auf der Seite einer Stufe „Berechnen“ wählen | Titel und Abstract jedes Eintrags der Stufe, der Name des Modells; Ihr API-Schlüssel | derselbe Dienst |
 | Prüfung auf Rückzüge und Korrekturen | wenn die Leitung die Prüfung startet | die DOIs der geprüften Einträge | Crossref (`api.crossref.org`) |
 | Registrierung einlesen | wenn die Leitung eine Registrierung von OSF einliest | die Kennung der Registrierung | OSF, Center for Open Science (`api.osf.io`) |
 | Zeitstempel | wenn ein Dienst eingetragen ist: beim Registrieren, beim Schließen einer Stufe, vor einem Reproduktionspaket, beim Öffnen des Bereichs „Nachweis“ (wenn ein Stempel aussteht) und auf Knopfdruck | ein Hashwert über den Stand des Logs, sonst nichts | der Zeitstempeldienst, dessen Adresse Sie eingetragen haben |

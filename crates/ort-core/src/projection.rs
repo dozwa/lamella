@@ -317,10 +317,12 @@ pub struct StageState {
 /// Wie die Leitung die Relevanzsortierung einer Stufe eingestellt hat (`ScreeningRankingSet`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct RankingSetting {
-    /// `classic` oder `off`.
+    /// `classic`, `semantic` oder `off`.
     pub method: String,
     pub version: i64,
     pub seed: i64,
+    /// Modell der Bedeutungsvektoren bei `semantic`.
+    pub model: Option<String>,
     pub by: Uuid,
     pub at: String,
 }
@@ -512,6 +514,7 @@ impl StageState {
                     method: e.payload_str("method").unwrap_or("off").to_string(),
                     version: e.payload.get("version").and_then(Value::as_i64).unwrap_or(0),
                     seed: e.payload.get("seed").and_then(Value::as_i64).unwrap_or(0),
+                    model: e.payload_str("model").map(str::to_string),
                     by: e.actor_id,
                     at: e.occurred_at.clone(),
                 }),

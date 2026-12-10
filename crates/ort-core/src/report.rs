@@ -1877,12 +1877,33 @@ fn ranking_text(stages: &[&StageState], units: &str) -> String {
         };
         let seeds: BTreeSet<i64> = on.iter().map(|r| r.seed).collect();
         let seeds = seeds.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+        let mut methods: Vec<(&str, i64, Option<&str>)> = Vec::new();
+        for r in &on {
+            let m = (r.method.as_str(), r.version, r.model.as_deref());
+            if !methods.contains(&m) {
+                methods.push(m);
+            }
+        }
+        let methods: Vec<String> = methods
+            .into_iter()
+            .map(|(method, version, model)| match method {
+                "semantic" => tr!(
+                    "Verfahren „semantisch“ Version {}, wie ASReview ELAS h5: TF-IDF aus Wörtern und Wortpaaren und daneben Bedeutungsvektoren des Modells „{}“ mit Gewicht 0,747, beide L2-normiert, lineare SVM mit quadriertem Hinge-Verlust, C = 0,0129, Gewichtung der Einschlüsse 4,578; die Vektoren berechnete jede Person über ihren eigenen KI-Zugang, bis dahin sortierte die Liste wie im Verfahren „klassisch“",
+                    version,
+                    model.unwrap_or("")
+                ),
+                _ => tr!(
+                    "Verfahren „klassisch“ Version {}, wie ASReview ELAS u4: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,11, Gewichtung der Einschlüsse 9,8",
+                    version
+                ),
+            })
+            .collect();
         out.push_str(&tr!(
-            "\n{}Die {} wurden ab {} nach Relevanz sortiert angeboten (aktives Lernen in Lamella, Verfahren „klassisch“ Version {}, wie ASReview ELAS u4: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,11, Gewichtung der Einschlüsse 9,8; nach jeder Entscheidung neu berechnet; vor dem ersten Ein- und Ausschluss BM25 über die Schlagwörter für den Einschluss samt Synonymen und Unterbegriffen; Seed {}).",
+            "\n{}Die {} wurden ab {} nach Relevanz sortiert angeboten (aktives Lernen in Lamella; {}; nach jeder Entscheidung neu berechnet; vor dem ersten Ein- und Ausschluss BM25 über die Schlagwörter für den Einschluss samt Synonymen und Unterbegriffen; Seed {}).",
             round,
             units,
             local_date(&first.at[..first.at.len().min(10)]),
-            first.version,
+            methods.join(tr!("; später ").as_str()),
             seeds
         ));
         out.push(' ');
