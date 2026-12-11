@@ -3,7 +3,8 @@
 # Aufruf im Ordner app/:  ../scripts/build-release.sh <aarch64-apple-darwin|x86_64-apple-darwin>
 #
 # Signiert und notarisiert wird, wo die Secrets als Umgebungsvariablen gesetzt sind (APPLE_…); ohne sie
-# entsteht dieselbe App unsigniert. Mit einem öffentlichen Schlüssel in tauri.updater.conf.json wird die App
+# entsteht dieselbe App unsigniert. Den Installer für Windows baut scripts/build-release.ps1: Über Git Bash käme
+# das Passwort des Schlüssels für Updates verändert bei Tauri an. Mit einem öffentlichen Schlüssel in tauri.updater.conf.json wird die App
 # mit dem Updater gebaut und braucht dann TAURI_SIGNING_PRIVATE_KEY.
 set -euo pipefail
 

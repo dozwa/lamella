@@ -356,7 +356,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
     exclude: shortcutLabel(shortcuts.exclude || "E"),
     maybe: shortcutLabel(shortcuts.maybe || "M"),
   };
-  const guide = () => void api.openLink("guide").catch(() => {});
+  const guide = () => void api.openLink("guide:Erste-Schritte").catch(() => {});
   // Wer noch kein eigenes Review hat (Beispiele zählen nicht), sieht den Einstieg oben.
   const newcomer = reviews !== null && reviews.length === 0;
   const active = (reviews ?? []).filter((r) => !r.archived);
@@ -367,7 +367,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
       <p>{t("Am schnellsten lernst du Lamella an einem Beispiel kennen: Die App legt Reviews in verschiedenen Ständen an, mit erfundenen Einträgen und Teammitgliedern. Im Screening entscheidest du mit {include} (einschließen), {exclude} (ausschließen) und {maybe} (vielleicht).", keys)}</p>
       <div className="inline-actions">
         <button className={newcomer ? "primary" : ""} onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
-        <button onClick={guide}><Icon name="help" size={13} /> {t("Benutzerhandbuch öffnen")}</button>
+        <button onClick={guide}><Icon name="help" size={13} /> {t("Rundgang im Handbuch")}</button>
       </div>
     </section>
   );

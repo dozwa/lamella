@@ -1,6 +1,6 @@
 name: Signierprobe
 
-# Baut die veröffentlichte App für beide Architekturen genau so wie das Release, mit den Secrets zum Signieren
+# Baut die veröffentlichte App für den Mac und den Installer für Windows genau so wie das Release, mit den Secrets zum Signieren
 # und dem Schlüssel für Updates, macht aber kein Release, kein Tag und kein latest.json: Was entsteht, hängt
 # einige Tage am Lauf, zum Ansehen (Signatur, Notarisierung, Signaturen des Updaters). Nach jeder Änderung an
 # einem Secret laufen lassen, bevor ein Release es herausfindet.
@@ -16,13 +16,17 @@ permissions:
 
 jobs:
   build:
-    name: App (${{ matrix.arch }})
+    name: App (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: aarch64-apple-darwin, arch: aarch64 }
-    runs-on: macos-latest
+          - { os: macos-latest, target: aarch64-apple-darwin, arch: aarch64, name: Mac }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, arch: x64, name: Windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -33,7 +37,16 @@ jobs:
       - name: npm-Pakete
         working-directory: app
         run: npm ci --no-audit --no-fund
+      - name: Installer für Windows bauen, mit Signatur für Updates
+        if: runner.os == 'Windows'
+        working-directory: app
+        shell: pwsh
+        run: ../scripts/build-release.ps1
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: App bauen, signiert wie ein Release
+        if: runner.os == 'macOS'
         working-directory: app
         run: ../scripts/build-release.sh ${{ matrix.target }}
         env:
@@ -46,20 +59,27 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - name: Das Image ebenfalls notarisieren
+        if: runner.os == 'macOS'
         run: scripts/notarise-macos-dmg.sh target/${{ matrix.target }}/release/bundle/dmg
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - name: Dateien sammeln, wie sie im Release hießen
-        run: scripts/collect-release.sh ${{ matrix.target }} ${{ matrix.arch }} "$(python3 scripts/set-version.py --check)" upload
+        run: scripts/collect-release.sh ${{ matrix.target }} ${{ matrix.arch }} "$($(command -v python3 || command -v python) scripts/set-version.py --check)" upload
       - uses: actions/upload-artifact@v4
         with:
           name: signierprobe-${{ matrix.arch }}
           retention-days: 5
           if-no-files-found: error
           path: upload/*
+      - name: Was Windows zum Installer sagt
+        if: runner.os == 'Windows'
+        run: |
+          ls -l upload
+          ls upload/*-setup.exe.sig
       - name: Was macOS zur Signatur sagt
+        if: runner.os == 'macOS'
         env:
           SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_SIGNING_IDENTITY != '' }}
           NOTARISED: ${{ secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}

@@ -59,8 +59,10 @@ Der Merge startet `.github/workflows/release.yml`. Der Workflow erledigt den Res
   `v0.4.0` getaggt.
 - **Die App** Lamella wird für Apple Silicon gebaut (nicht für Intel-Macs: Dort kann im Projekt niemand
   testen), signiert und notarisiert, wenn die Secrets liegen, und in den **Entwurf** eines Release gelegt, mit
-  den Einträgen des Changelogs als Text. Windows gibt es bisher nur als Dev-App aus der CI; Releases für
-  Windows folgen, wenn sie dort jemand geprüft hat.
+  den Einträgen des Changelogs als Text. Daneben entsteht der **Installer für Windows** (x64,
+  `Lamella_<Version>_x64-setup.exe`). Er hat keine Signatur von Microsoft, SmartScreen warnt also beim ersten
+  Start; die Signatur für Updates bekommt er wie die Mac-App, und `latest.json` nennt ihn als
+  `windows-x86_64`.
 - **Auf `dev`:** `main` wird zurückgemergt, und die Version wird `0.4.1-dev`.
 
 **Bevor der Entwurf veröffentlicht wird:** die App aus dem Entwurf laden und starten, und das Handbuch im

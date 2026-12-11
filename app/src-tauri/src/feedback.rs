@@ -18,6 +18,7 @@ const REPOSITORY: &str = "https://github.com/dozwa/lamella";
 const COFFEE: &str = "https://buymeacoffee.com/dzwanzig";
 /// Seiten des Handbuchs im Wiki, mit den Namen, die sie dort tragen. Die Oberfläche nennt eine Seite, nie eine Adresse.
 pub const GUIDE_PAGES: &[&str] = &[
+    "Erste-Schritte",
     "Installieren-und-erster-Start",
     "Ein-Review-einrichten",
     "Suche-Import-und-Dubletten",
@@ -30,6 +31,8 @@ pub const GUIDE_PAGES: &[&str] = &[
     "Nachweis",
     "Datenschutz",
     "Fragen-und-Fehler",
+    "Glossar",
+    "Kennzahlen-verstehen",
 ];
 
 /// Die Adresse hinter einem festen Ziel: `coffee`, `star`, `guide` (Startseite des Handbuchs), `guide:<Seite>`,
