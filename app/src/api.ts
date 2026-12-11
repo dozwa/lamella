@@ -2,10 +2,20 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { seeCall } from "./diagnostics";
 import { formatNumber, formatPercent, t, tn } from "./i18n";
 
-function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
-  return invoke<T>(command, args);
+/** Jeder Befehl geht hier durch; das technische Protokoll notiert Name, Dauer und Ausgang, nie die Daten. */
+async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  const from = performance.now();
+  try {
+    const result = await invoke<T>(command, args);
+    seeCall(command, true, performance.now() - from, "");
+    return result;
+  } catch (e) {
+    seeCall(command, false, performance.now() - from, typeof e === "string" ? e : e instanceof Error ? e.message : "");
+    throw e;
+  }
 }
 
 export function errorText(error: unknown): string {
@@ -2377,6 +2387,11 @@ export const api = {
   supportAnswered: (answer: "coffee" | "feedback" | "star" | "later") => call<void>("support_answered", { answer }),
   /** Ob diese Version Nutzungszahlen senden kann, ob gefragt wurde, die Einwilligungen und was gesendet würde. */
   usageGet: () => call<UsageState>("usage_get"),
+  /** Die letzten Minuten des technischen Protokolls, zum Anhängen an eine Fehlermeldung. */
+  diagnosticsRecent: (minutes: number) => call<string>("diagnostics_recent", { minutes }),
+  diagnosticsClear: () => call<void>("diagnostics_clear"),
+  /** Schreibt die letzten Minuten in eine gewählte Datei. */
+  diagnosticsSave: (path: string, minutes: number) => call<void>("diagnostics_save", { path, minutes }),
   /** Die drei Einwilligungen; ein neues Ja zum Lebenszeichen sendet gleich für diesen Start. */
   usageDecide: (consents: UsageConsents) => call<UsageState>("usage_decide", { consents }),
   /** Meldet einen gezeigten Bereich oder eine Ansicht (`tab:…`, `look:…`); gezählt nur, was auf der Liste steht. */

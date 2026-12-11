@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import { api, errorText, UsageConsents, UsageState } from "./api";
+import { seeView } from "./diagnostics";
 import { t } from "./i18n";
 import { Banner, Modal, Row } from "./ui";
 
@@ -192,13 +193,15 @@ export function seenName(pathname: string, search: string): string | null {
   return null;
 }
 
-/** Meldet jede gezeigte Seite und jeden Bereich eines Reviews; gezählt wird nur, was auf der Liste steht, und gesendet
- * nur mit Einwilligung. */
+/** Meldet jede gezeigte Seite und jeden Bereich eines Reviews: den Nutzungszahlen (gezählt wird nur, was auf der
+ * Liste steht, gesendet nur mit Einwilligung) und dem technischen Protokoll. */
 export function UsageSeen() {
   const location = useLocation();
   const name = seenName(location.pathname, location.search);
   useEffect(() => {
-    if (name) void api.usageSeen(name).catch(() => {});
+    if (!name) return;
+    void api.usageSeen(name).catch(() => {});
+    seeView(name);
   }, [name]);
   return null;
 }

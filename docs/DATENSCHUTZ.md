@@ -27,6 +27,11 @@ eingerichtet haben.
 - **Ihr Schlüssel:** im Schlüsselbund von macOS, unter „open-review-tool“. Mit ihm signiert die App Ihre
   Entscheidungen. Der API-Schlüssel einer KI liegt ebenfalls dort.
 - **Einstellungen** und, falls Sie sie laden, die Verzeichnisse der Thesauri.
+- **Technisches Protokoll** (`diagnostics.log`), solange es eingeschaltet ist (Einstellungen, „Über
+  Lamella“): welche Befehle und Seiten benutzt wurden, wie lange sie dauerten und welche Fehlermeldung kam.
+  Pfade, Dateinamen, Adressen, alles in Anführungszeichen und alles, was wie ein Schlüssel aussieht, nimmt die
+  App heraus, bevor sie schreibt; Titel, Abstracts, Entscheidungen und Namen kommen nicht hinein. Es bleibt auf
+  Ihrem Computer, bis Sie es löschen oder es selbst anhängen.
 - **Volltexte** bleiben, wo Sie sie abgelegt haben: in Ihrem Ordner oder in Zotero. Die App liest sie und
   ändert sie nicht.
 
@@ -47,6 +52,10 @@ Zusammenarbeit läuft über Dateien, die Sie selbst verschicken oder in einen ge
   Kennungen, aber keine Namen und keine Abstracts. Wer weiß, wer im Team war, kann Kennungen unter Umständen
   Personen zuordnen: Die Entscheidungen einer Person sind dann nachlesbar. Klären Sie das im Team, bevor Sie
   ein Paket veröffentlichen.
+
+- **Fehlermeldung mit Protokoll:** Wenn Sie es in „Fehler melden“ ankreuzen, stehen die letzten 30 Minuten
+  des technischen Protokolls im Text der E-Mail oder des Issues (Issues auf GitHub sind öffentlich). Sie sehen
+  es vorher und schicken es selbst ab.
 
 Für das, was Ihr Team austauscht und veröffentlicht, sind Sie und Ihr Team selbst verantwortlich.
 

@@ -8,6 +8,7 @@ import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, Re
 import { ArchivePage } from "./Archive";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
+import { watchWindow } from "./diagnostics";
 import { TermsScreen } from "./Terms";
 import { UsagePrompt, UsageSeen } from "./Usage";
 import { UpdateHint, UpdateWatch } from "./Update";
@@ -583,6 +584,8 @@ function App() {
 
 /** Zeichnet die App. Die Sprache steht beim Laden dieses Moduls schon fest (siehe `main.tsx`). */
 export async function render() {
+  // Fehler der Oberfläche, die niemand fängt, kommen ins technische Protokoll.
+  watchWindow();
   // Der Kern spricht dieselbe Sprache wie die Oberfläche: Fehlermeldungen, Vorlagentexte, Leitlinien.
   await api.setLanguage(language).catch(() => undefined);
   createRoot(document.getElementById("root")!).render(

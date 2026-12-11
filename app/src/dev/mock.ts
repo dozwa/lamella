@@ -880,7 +880,12 @@ export function installMock() {
         return mockUsage();
       }
       case "usage_seen":
+      case "diagnostics_seen":
+      case "diagnostics_clear":
+      case "diagnostics_save":
         return null;
+      case "diagnostics_recent":
+        return "2026-12-11T21:40:02Z start Lamella 0.5.5-dev macos aarch64, language de\n2026-12-11T21:40:05Z view tab:home\n2026-12-11T21:41:17Z call records_import failed 812ms: Die Datei <file> ist kein RIS.";
       case "terms_get":
         return { due: termsMock.due, change: false, version: "2026-12-11" };
       case "terms_agree":

@@ -27,6 +27,11 @@ you start the function yourself or have set up a service for it.
 - **Your key:** in the macOS Keychain, under “open-review-tool”. The app signs your decisions with it. The
   API key of an AI is kept there too.
 - **Settings** and, if you load them, the indexes of the thesauri.
+- **Technical log** (`diagnostics.log`), while it is switched on (Settings, “About Lamella”): which commands
+  and pages were used, how long they took and which error message came. Paths, file names, addresses,
+  everything in quotation marks and everything that looks like a key are taken out before anything is
+  written; titles, abstracts, decisions and names never go in. It stays on your computer until you delete it
+  or attach it yourself.
 - **Full texts** stay where you put them: in your folder or in Zotero. The app reads them and never changes
   them.
 
@@ -46,6 +51,9 @@ Teams work together through files that you send yourself or put into a shared fo
 - **Reproduction package:** meant for publication. It holds every event with pseudonymous ids, but no names
   and no abstracts. Someone who knows who was on the team may be able to link ids to people: that person's
   decisions can then be read. Settle this in the team before you publish a package.
+
+- **Bug report with log:** if you tick it in “Report a bug”, the last 30 minutes of the technical log are in
+  the text of the email or the issue (issues on GitHub are public). You see it first and send it yourself.
 
 You and your team are responsible for what your team exchanges and publishes.
 

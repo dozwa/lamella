@@ -132,6 +132,7 @@ pub async fn settings_get(state: State<'_, AppState>) -> Res<SettingsView> {
 
 #[tauri::command]
 pub async fn settings_set(state: State<'_, AppState>, settings: Settings) -> Res<()> {
+    state.diagnostics.set_on(settings.diagnostics);
     settings.save(&state.data_dir).map_err(err)
 }
 

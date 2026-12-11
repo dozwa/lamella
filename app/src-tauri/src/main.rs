@@ -6,6 +6,7 @@ mod ai;
 mod bridge;
 mod commands;
 mod crossref;
+mod diagnostics;
 mod feedback;
 mod identity;
 mod osf;
@@ -39,6 +40,8 @@ pub struct AppState {
     pub busy: update::Busy,
     /// Was die App in dieser Sitzung zählt; gesendet nur mit Einwilligung (`usage.rs`).
     pub counted: Mutex<usage::Counted>,
+    /// Das technische Protokoll (`diagnostics.rs`); schreibt nur, solange es eingeschaltet ist.
+    pub diagnostics: diagnostics::Diagnostics,
 }
 
 /// Alle Befehle der Oberfläche. Eine Liste für die App und die Entwicklungsbrücke.
@@ -203,6 +206,10 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         usage::usage_get,
         usage::usage_decide,
         usage::usage_seen,
+        diagnostics::diagnostics_seen,
+        diagnostics::diagnostics_recent,
+        diagnostics::diagnostics_clear,
+        diagnostics::diagnostics_save,
         terms::terms_get,
         terms::terms_text,
         terms::terms_agree,
@@ -241,6 +248,18 @@ fn state(data_dir: PathBuf, dev: bool) -> std::io::Result<AppState> {
             None
         })
     };
+    let settings = ort_core::settings::Settings::load(&data_dir);
+    let log = diagnostics::Diagnostics::at(data_dir.join(diagnostics::FILE), settings.diagnostics);
+    log.note_plain(
+        "start",
+        &format!(
+            "Lamella {} {} {}, language {}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            ort_core::i18n::current()
+        ),
+    );
     Ok(AppState {
         data_dir,
         identities,
@@ -249,6 +268,7 @@ fn state(data_dir: PathBuf, dev: bool) -> std::io::Result<AppState> {
         newer: Mutex::new(None),
         busy: Default::default(),
         counted: Default::default(),
+        diagnostics: log,
     })
 }
 

@@ -14,6 +14,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+- **Technisches Protokoll, um Fehler zu finden:** Lamella notiert, welche Befehle und Seiten benutzt wurden,
+  wie lange sie dauerten und was fehlschlug, ohne Titel, Abstracts, Entscheidungen, Namen, Pfade oder
+  Schlüssel. Es bleibt auf deinem Rechner; in „Fehler melden“ kannst du die letzten 30 Minuten ansehen und
+  anhängen oder als Datei speichern. Abschalten und löschen unter Einstellungen, „Über Lamella“.
+- **„Über Lamella“ hat Zeilen für Rückmeldung und Unterstützung:** „Fehler melden …“, „Funktion wünschen …“,
+  „Einen Kaffee spendieren“ und „Stern auf GitHub“.
 - **Beim ersten Start fragt Lamella nach der Zustimmung zu den Nutzungsbedingungen.** Bedingungen und
   Datenschutzerklärung stehen zum Lesen im Fenster; weiter geht es mit einem eigenen Haken und „Zustimmen und
   weiter“, sonst lässt sich Lamella beenden. Ändern sich die Texte mit einer neuen Version, wird noch einmal

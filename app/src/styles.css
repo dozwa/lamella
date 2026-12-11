@@ -1519,3 +1519,9 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .setup-overview .pill { margin-left: 4px; }
 .meta-body { padding: 4px 14px 12px; }
 .meta-body .form-group-title:first-of-type { margin-top: 4px; }
+/* Protokoll im Dialog „Fehler melden“ (Feedback.tsx). */
+.feedback .feedback-log { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; }
+.feedback .feedback-log input { width: auto; flex: none; margin-top: 3px; }
+.feedback .feedback-log span { display: flex; flex-direction: column; gap: 2px; }
+.feedback .feedback-log small { color: var(--soft); }
+.feedback-log-text { width: 100%; resize: vertical; font: 0.8em/1.45 var(--mono); background: var(--desk); }

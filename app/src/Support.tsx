@@ -5,12 +5,15 @@ import React, { useEffect, useState } from "react";
 
 import { api, errorText, LinkTarget } from "./api";
 import { t } from "./i18n";
-import { Banner, Group, Modal, Row } from "./ui";
+import { saveSettings, useSettings } from "./settings";
+import { Banner, Confirmed, Group, Modal, More, Row } from "./ui";
 import { UpdateRow } from "./Update";
 import { usageAsks, UsageRow } from "./Usage";
 
-/** Ereignis, mit dem ein anderer Teil der Oberfläche den Dialog „Fehler melden“ öffnet. */
+/** Ereignis, mit dem ein anderer Teil der Oberfläche den Dialog „Fehler melden“ öffnet; `detail` ist die Art
+ * („bug“ oder „feature“), ohne sie bleibt die zuletzt gewählte. */
 export const OPEN_FEEDBACK = "lamella-feedback";
+const openFeedback = (kind?: "bug" | "feature") => window.dispatchEvent(new CustomEvent(OPEN_FEEDBACK, { detail: kind }));
 
 /** Ob die Frage bei diesem Start schon gestellt wurde: Der Zähler im Kern zählt Starts, nicht Besuche der Übersicht. */
 let counted: Promise<boolean> | null = null;
@@ -34,7 +37,7 @@ export function SupportPrompt() {
     counted = Promise.resolve(false);
     void api.supportAnswered(what).catch(() => {});
     if (what === "coffee" || what === "star") void api.openLink(what).catch(() => {});
-    if (what === "feedback") window.dispatchEvent(new Event(OPEN_FEEDBACK));
+    if (what === "feedback") openFeedback("feature");
   }
 
   return (
@@ -78,7 +81,7 @@ export function AboutGroup() {
     <Group
       title={t("Über Lamella")}
       footer={t("Handbuch, Rechtstexte und Unterstützen öffnen eine Seite im Browser. Die App selbst sendet dabei nichts.")}
-      more={t("Lamella ist freie Software unter der MIT-Lizenz und wird neben der Forschung entwickelt. Fehler und Wünsche gehen über „Fehler melden“ in der Seitenleiste an die Entwicklung.")}
+      more={t("Lamella ist freie Software unter der MIT-Lizenz und wird neben der Forschung entwickelt. Fehler und Wünsche gehen auch über „Fehler melden“ in der Seitenleiste an die Entwicklung.")}
     >
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       <Row>
@@ -92,6 +95,7 @@ export function AboutGroup() {
       </Row>
       <UpdateRow />
       <UsageRow />
+      <DiagnosticsRow />
       <Row>
         <label>
           {t("Datenschutz und Bedingungen")}
@@ -104,14 +108,49 @@ export function AboutGroup() {
       </Row>
       <Row>
         <label>
-          {t("Unterstützen")}
-          <small>{t("Wenn dir Lamella hilft: Ein Kaffee oder ein Stern auf GitHub helfen der Entwicklung.")}</small>
+          {t("Rückmeldung")}
+          <small>{t("Fehler und Wünsche gehen als E-Mail oder Issue an die Entwicklung; das technische Protokoll kannst du anhängen.")}</small>
         </label>
         <span className="inline-actions">
-        <button onClick={() => support("star")}>{t("Stern auf GitHub")}</button>
+        <button onClick={() => openFeedback("bug")}>{t("Fehler melden …")}</button>
+        <button onClick={() => openFeedback("feature")}>{t("Funktion wünschen …")}</button>
+        </span>
+      </Row>
+      <Row>
+        <label>
+          {t("Unterstützen")}
+          <small>{t("Wenn dir Lamella hilft: Ein Kaffee oder ein Stern auf GitHub helfen, dass es weitergeht.")}</small>
+        </label>
+        <span className="inline-actions">
         <button onClick={() => support("coffee")}>{t("Einen Kaffee spendieren")}</button>
+        <button onClick={() => support("star")}>{t("Stern auf GitHub")}</button>
         </span>
       </Row>
     </Group>
+  );
+}
+
+/** Zeile in „Über Lamella“: das technische Protokoll ein- und ausschalten und löschen. */
+function DiagnosticsRow() {
+  const settings = useSettings();
+  const [deleted, setDeleted] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <>
+      {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
+      <Row>
+        <label>
+          {t("Technisches Protokoll führen")}
+          <More as="small" more={t("Es notiert, welche Befehle und Seiten benutzt wurden, wie lange sie dauerten und was fehlschlug, mit der Fehlermeldung. Daraus herausgenommen werden Pfade, Dateinamen, Adressen, alles in Anführungszeichen und alles, was wie ein Schlüssel aussieht. Es liegt als „diagnostics.log“ im Datenordner der App und verlässt den Computer nur, wenn du es selbst einer Fehlermeldung anhängst.")}>
+            {t("Ein Protokoll, um Fehler zu finden. Nie notiert es Titel, Abstracts, Entscheidungen, Namen, Dateinamen, Adressen oder Schlüssel.")}
+          </More>
+        </label>
+        <span className="inline-actions">
+          {deleted && <Confirmed onGone={() => setDeleted(false)}>{t("Gelöscht.")}</Confirmed>}
+          <button onClick={() => api.diagnosticsClear().then(() => setDeleted(true), (e) => setError(errorText(e)))}>{t("Protokoll löschen")}</button>
+          <input type="checkbox" className="switch" aria-label={t("Technisches Protokoll führen")} checked={settings.diagnostics} onChange={(e) => void saveSettings({ diagnostics: e.target.checked })} />
+        </span>
+      </Row>
+    </>
   );
 }
