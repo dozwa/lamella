@@ -2775,12 +2775,14 @@ name = "open-review-tool"
 version = "0.5.4-dev"
 dependencies = [
  "base64 0.22.1",
+ "crypto_box",
  "keyring",
  "ort-core",
  "rustls",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

@@ -865,6 +865,12 @@ export function installMock() {
         return new URLSearchParams(window.location.search).has("support");
       case "support_answered":
         return null;
+      case "usage_get":
+        return mockUsage();
+      case "usage_decide":
+        usage.asked = true;
+        usage.installation = a.agree ? usage.installation || "3f2a9c41d0b84e7aa1c95f60e2d7b813" : "";
+        return mockUsage();
       case "feedback_open":
         console.info("Rückmeldung", a);
         return wait(null, 300);
@@ -1062,6 +1068,20 @@ export function installMock() {
       default: return null;
     }
   });
+}
+
+/** Das Lebenszeichen; die Vorschau bietet es nur mit `?usage` an. */
+const usage = { asked: false, installation: "" };
+function mockUsage() {
+  const offered = new URLSearchParams(window.location.search).has("usage");
+  const installation = usage.installation || "0".repeat(32);
+  return {
+    offered,
+    asked: usage.asked,
+    agreed: usage.installation !== "",
+    installation: usage.installation,
+    message: JSON.stringify({ kind: "start", installation, version: "0.5.4-dev", system: "macos aarch64" }, null, 2),
+  };
 }
 
 function mockUpdate(isNews: boolean) {

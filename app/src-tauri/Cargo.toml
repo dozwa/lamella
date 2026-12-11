@@ -11,6 +11,8 @@ tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 base64 = "0.22.1"
+# Das Lebenszeichen beim Start wird für den Dienst des Herstellers versiegelt (usage.rs), wie Pakete im Kern.
+crypto_box = { version = "0.9.1", features = ["seal"] }
 ort-core = { path = "../../crates/ort-core" }
 serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1.0.128"
@@ -20,8 +22,9 @@ tauri-plugin-updater = "2.14.1"
 # Der Updater lädt mit einem reqwest, das keine eigene Kryptografie mitbringt: hier die, die auch ureq nutzt (ring).
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 semver = "1.0.28"
+sha2 = "0.10.9"
 ureq = { version = "2.12.1", default-features = false, features = ["tls"] }
-uuid = { version = "1.10.0", features = ["serde"] }
+uuid = { version = "1.10.0", features = ["v4", "serde"] }
 
 # Der private Schlüssel liegt im Schlüsselbund des Macs bzw. in der Anmeldeinformationsverwaltung von Windows.
 [target.'cfg(target_os = "macos")'.dependencies]

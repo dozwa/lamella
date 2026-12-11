@@ -13,6 +13,7 @@ mod system;
 mod thesauri;
 mod timestamp;
 mod update;
+mod usage;
 mod zotero;
 
 use std::path::PathBuf;
@@ -196,6 +197,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         update::update_check,
         update::update_skip,
         update::update_install,
+        usage::usage_get,
+        usage::usage_decide,
         commands::highlights,
         commands::highlight_add,
         commands::highlight_update,
@@ -265,6 +268,8 @@ fn main() {
             // Mit eigener Wahl der Sprache steht sie schon vor dem Fenster fest; sonst meldet die Oberfläche die des Systems.
             ort_core::i18n::set_default(&ort_core::settings::Settings::load(&data_dir).language);
             ort_core::embeddings::set_store(data_dir.join("embeddings.sqlite"));
+            // Das Lebenszeichen, nur mit Einwilligung und nur aus einer veröffentlichten Version; im Hintergrund.
+            usage::ping(&data_dir);
             app.manage(state(data_dir, dev)?);
 
             // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,. Unter Windows hat das Fenster

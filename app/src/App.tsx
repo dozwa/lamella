@@ -8,6 +8,7 @@ import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, Re
 import { ArchivePage } from "./Archive";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
+import { UsagePrompt } from "./Usage";
 import { UpdateHint, UpdateWatch } from "./Update";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t, tn } from "./i18n";
@@ -381,6 +382,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
 
   return (
     <div className="home">
+      <UsagePrompt />
       <SupportPrompt />
       <header className="home-head">
         <h1>{t("Hallo {name}", { name: me.name.split(" ")[0] })}</h1>
