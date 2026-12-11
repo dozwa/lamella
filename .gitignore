@@ -10,3 +10,6 @@ __pycache__/
 test.env
 docs/testlauf-*.md
 release-notes.md
+
+# Eigene Berichte und Notizen, nie im Repository
+reports/
