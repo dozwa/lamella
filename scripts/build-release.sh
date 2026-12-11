@@ -27,6 +27,16 @@ if [[ "$target" != *windows* ]] && { [ -z "${APPLE_CERTIFICATE:-}" ] || [ -z "${
 fi
 
 if [[ "$target" == *windows* ]]; then
+  # Git Bash wandelt Werte, die wie Pfade aussehen, beim Start von Windows-Programmen um; das Passwort des
+  # Schlüssels für Updates käme dann verändert bei Tauri an.
+  export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' MSYS2_ENV_CONV_EXCL='*'
+  if [ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]; then
+    if node -e 'process.exit(process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD.length === Number(process.argv[1]) ? 0 : 1)' "${#TAURI_SIGNING_PRIVATE_KEY_PASSWORD}"; then
+      echo "Das Passwort des Schlüssels für Updates kommt unverändert an."
+    else
+      echo "::warning::Das Passwort des Schlüssels für Updates kommt verändert bei Node an."
+    fi
+  fi
   unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
 fi
 
