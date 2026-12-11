@@ -8,6 +8,7 @@ import { useLocation } from "react-router-dom";
 
 import { api, errorText } from "./api";
 import { t } from "./i18n";
+import { WINDOWS } from "./platform";
 import { OPEN_FEEDBACK } from "./Support";
 import { Banner, Icon, Modal, Segmented, Why } from "./ui";
 
@@ -145,7 +146,9 @@ export function FeedbackButton() {
                   ? t("Es öffnet sich ein Entwurf in deinem Mailprogramm; dort kannst du auch ein Bildschirmfoto anhängen.")
                   : t("Es öffnet sich das Formular für ein neues Issue; du brauchst ein Konto bei GitHub. Issues sind öffentlich: Schreib nichts hinein, was im Review vertraulich ist.")}
                 {" "}
-                {t("Angehängt werden die offene Seite ({page}) und die Versionen von App und macOS, sonst nichts aus deinen Reviews.", { page })}
+                {WINDOWS
+                  ? t("Angehängt werden die offene Seite ({page}) und die Versionen von App und Windows, sonst nichts aus deinen Reviews.", { page })
+                  : t("Angehängt werden die offene Seite ({page}) und die Versionen von App und macOS, sonst nichts aus deinen Reviews.", { page })}
               </p>
             </div>
           )}

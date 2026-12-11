@@ -17,7 +17,11 @@ geprüft wird.
   Signatur des Updaters (`Lamella.app.tar.gz.sig`) entstand.
 - **Nicht geprüft:** dass der Workflow nach `main` und `dev` pushen darf, dass die Signatur des Updaters
   zum eingebauten Schlüssel passt, ein Update zwischen zwei veröffentlichten Versionen.
-- **Nur macOS.** Windows und Linux brauchen zuerst die Portierung (Schlüsselbund, Fenster); siehe #6.
+- **Windows:** Der Release-Workflow und die Signierprobe bauen auch den Installer für Windows (x64, NSIS, pro
+  Person installiert). Er ist nicht mit einem Zertifikat von Microsoft signiert (Authenticode); Windows warnt
+  deshalb beim ersten Start („Weitere Informationen“, dann „Trotzdem ausführen“). Die Signatur des Updaters
+  (`Lamella_<Version>_x64-setup.exe.sig`) entsteht mit demselben Schlüssel wie beim Mac. Noch nie gelaufen;
+  vor dem ersten Release mit Windows die Signierprobe laufen lassen. Linux gibt es nicht.
 
 ## Die Secrets
 

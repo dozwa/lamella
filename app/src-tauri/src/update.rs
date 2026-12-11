@@ -442,7 +442,12 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("lamella-latest-json-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("signatures")).unwrap();
-        for name in ["Lamella_0.4.1_aarch64.app.tar.gz", "Lamella_0.4.1_x64.app.tar.gz", "notizen.txt"] {
+        for name in [
+            "Lamella_0.4.1_aarch64.app.tar.gz",
+            "Lamella_0.4.1_x64.app.tar.gz",
+            "Lamella_0.4.1_x64-setup.exe",
+            "notizen.txt",
+        ] {
             std::fs::write(folder.join("signatures").join(format!("{name}.sig")), format!("Signatur von {name}\n"))
                 .unwrap();
         }
@@ -471,8 +476,12 @@ mod tests {
         assert!(!release.changes_format, "dieselben Zahlen wie diese Version");
         assert!(files_are_ours(&release.answer, None), "jede Datei liegt dort, wo das Release sie auf GitHub hat");
         let platforms = release.answer["platforms"].as_object().unwrap();
-        assert_eq!(platforms.keys().map(String::as_str).collect::<Vec<_>>(), ["darwin-aarch64", "darwin-x86_64"]);
+        assert_eq!(
+            platforms.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["darwin-aarch64", "darwin-x86_64", "windows-x86_64"]
+        );
         assert_eq!(platforms["darwin-x86_64"]["signature"], "Signatur von Lamella_0.4.1_x64.app.tar.gz");
+        assert_eq!(platforms["windows-x86_64"]["signature"], "Signatur von Lamella_0.4.1_x64-setup.exe");
         // der Updater liest dieselbe Datei, auch mit dem zusätzlichen Feld `compatibility`
         let remote: tauri_plugin_updater::RemoteRelease =
             serde_json::from_str(&written).expect("der Updater liest latest.json");

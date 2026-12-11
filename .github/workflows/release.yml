@@ -4,9 +4,9 @@ name: Release
 # (per Pull Request, mit Merge-Commit), dann
 #   1. wird aus der Dev-Version die Version (0.4.0-dev → 0.4.0), die Einträge des Changelogs wandern unter
 #      ihre Überschrift, das wird auf `main` committet und als v0.4.0 getaggt;
-#   2. wird die veröffentlichte App („Lamella“, nicht die Dev-App) für Apple Silicon gebaut (Intel-Macs nicht:
-#      niemand kann es dort testen; scripts/build-release.sh kann es noch) und in
-#      den Entwurf eines Release gelegt;
+#   2. wird die veröffentlichte App („Lamella“, nicht die Dev-App) für Apple Silicon (Intel-Macs nicht:
+#      niemand kann es dort testen; scripts/build-release.sh kann es noch) und als Installer für Windows (x64,
+#      ohne Signatur von Microsoft) gebaut und in den Entwurf eines Release gelegt;
 #   3. wird `main` zurück nach `dev` gemergt und `dev` bekommt die nächste Dev-Version (0.4.1-dev).
 # Veröffentlicht wird nichts: Den Entwurf sieht man an und veröffentlicht ihn von Hand. Ein Push nach `main`,
 # dessen Version schon getaggt ist, veröffentlicht nichts.
@@ -55,21 +55,25 @@ jobs:
           gh release create "$TAG" --draft --title "Lamella ${TAG#v}" --notes-file release-notes.md
 
   build:
-    name: App (${{ matrix.arch }})
+    name: App (${{ matrix.name }})
     needs: version
     if: needs.version.outputs.is_new == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: aarch64-apple-darwin, arch: aarch64 }
-    runs-on: macos-latest
+          - { os: macos-latest, target: aarch64-apple-darwin, arch: aarch64, name: Mac }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, arch: x64, name: Windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.version.outputs.tag }}
       - name: Das Tag ist die Version in den Dateien und keine Dev-Version
-        run: python3 scripts/set-version.py --check "${{ needs.version.outputs.tag }}"
+        run: $(command -v python3 || command -v python) scripts/set-version.py --check "${{ needs.version.outputs.tag }}"
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
@@ -93,6 +97,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - name: Das Image ebenfalls notarisieren
+        if: runner.os == 'macOS'
         run: scripts/notarise-macos-dmg.sh target/${{ matrix.target }}/release/bundle/dmg
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}

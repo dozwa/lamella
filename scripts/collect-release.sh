@@ -2,7 +2,10 @@
 # Sammelt, was von einem Build ins Release gehört, unter den Namen, die es dort trägt.
 #   scripts/collect-release.sh <Ziel> <aarch64|x64> <Version> <Ausgabeordner>
 #
-# Das Image heißt schon nach Version und Architektur. Das Archiv der App, das ein Update installiert, heißt bei
+# Windows: der Installer (NSIS) als `Lamella_<Version>_x64-setup.exe`; ein Update lädt und startet ihn selbst,
+# deshalb gehört seine Signatur daneben.
+#
+# Mac: Das Image heißt schon nach Version und Architektur. Das Archiv der App, das ein Update installiert, heißt bei
 # beiden Architekturen gleich und bekommt deshalb Version und Architektur in den Namen; `latest-json.py` liest
 # die Architektur daraus. Signaturen (`.sig`) gibt es nur mit dem Schlüssel für Updates.
 set -euo pipefail
@@ -12,6 +15,17 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 bundle="$root/target/$target/release/bundle"
 mkdir -p "$out"
 shopt -s nullglob
+if [[ "$target" == *windows* ]]; then
+  installers=("$bundle"/nsis/*-setup.exe)
+  if [ ${#installers[@]} -ne 1 ]; then
+    echo "::error::genau einen Installer in $bundle/nsis erwartet, gefunden: ${#installers[@]}"
+    exit 1
+  fi
+  cp "${installers[0]}" "$out/Lamella_${version}_${arch}-setup.exe"
+  if [ -f "${installers[0]}.sig" ]; then cp "${installers[0]}.sig" "$out/Lamella_${version}_${arch}-setup.exe.sig"; fi
+  ls -l "$out"
+  exit 0
+fi
 images=("$bundle"/dmg/*.dmg)
 if [ ${#images[@]} -ne 1 ]; then
   echo "::error::genau ein Image in $bundle/dmg erwartet, gefunden: ${#images[@]}"
