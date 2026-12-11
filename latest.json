@@ -1,7 +1,7 @@
 {
-  "version": "0.5.4",
-  "notes": "- Lamella kann bei jedem Start ein Lebenszeichen an den Entwickler senden, aber nur, wenn du einwilligst: eine\n  Zufallsnummer der Installation, die Version der App und die Art des Systems, verschlüsselt, nichts über dich\n  oder deine Reviews. Gefragt wird einmal auf der Übersicht, ändern lässt es sich unter „Über Lamella“. Was\n  genau gesendet wird, wohin und wie lange es gespeichert bleibt, steht in der Datenschutzerklärung.",
-  "pub_date": "2026-12-11T21:30:07Z",
+  "version": "0.5.5",
+  "notes": "- **Technisches Protokoll, um Fehler zu finden:** Lamella notiert, welche Befehle und Seiten benutzt wurden,\n  wie lange sie dauerten und was fehlschlug, ohne Titel, Abstracts, Entscheidungen, Namen, Pfade oder\n  Schlüssel. Es bleibt auf deinem Rechner; in „Fehler melden“ kannst du die letzten 30 Minuten ansehen und\n  anhängen oder als Datei speichern. Abschalten und löschen unter Einstellungen, „Über Lamella“.\n- **„Über Lamella“ hat Zeilen für Rückmeldung und Unterstützung:** „Fehler melden …“, „Funktion wünschen …“,\n  „Einen Kaffee spendieren“ und „Stern auf GitHub“.\n- **Beim ersten Start fragt Lamella nach der Zustimmung zu den Nutzungsbedingungen.** Bedingungen und\n  Datenschutzerklärung stehen zum Lesen im Fenster; weiter geht es mit einem eigenen Haken und „Zustimmen und\n  weiter“, sonst lässt sich Lamella beenden. Ändern sich die Texte mit einer neuen Version, wird noch einmal\n  gefragt. Die Zustimmung ist keine Einwilligung in Nutzungszahlen (#46).\n- **Nutzungszahlen in drei getrennten Teilen, jeder nur mit deiner Einwilligung:** das Lebenszeichen beim\n  Start wie bisher, dazu beim Schließen die Zahlen der Sitzung (wie lange Lamella offen war, wie viele\n  KI-Anfragen an welche Art von Anbieter und welches Modell, wie viele Reviews geöffnet und wie viele\n  Entscheidungen getroffen wurden) und welche Funktionen wie oft benutzt wurden (unter festen Namen, nie ein\n  Inhalt). Nichts ist vorgewählt; „Zeigen, was gesendet würde“ zeigt die Nachrichten. Wer schon gefragt wurde,\n  wird einmal neu gefragt, mit seiner bisherigen Antwort. Ändern lässt sich jeder Teil unter „Über Lamella“\n  („Nutzungszahlen“); die Datenschutzerklärung beschreibt alle drei (#46).\n\nNoch nichts.",
+  "pub_date": "2026-12-11T22:32:46Z",
   "compatibility": {
     "bundle_format": 2,
     "event_types": 54,
@@ -9,12 +9,12 @@
   },
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjBSZGJGMHVVVm85WkJ3VXhod1h6L2NsWGt5aE9pRHdvVkN3dGhYODZRZDRUTmdrdnM4bVBmZ2dyM05hLzF6OGs3SU5vQ080OFhsM3pxQzdzZjB2RmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI0NTMxCWZpbGU6TGFtZWxsYS5hcHAudGFyLmd6CXZlcnNpb246MC41LjQKbE1EWmhQekswZFp3TTVQQXZBY2Fvak1SUDRrVXV1R0Fpb3Z6MzZOejhXempnU1Y2QmNZZ1dhQ2hxSENDdFdZSlp0UDFYOVRIa0FkSHNuQVg4aktFQ0E9PQo=",
-      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.4/Lamella_0.5.4_aarch64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjlFTmcwZ2xNdzRncGRtSUJ1c3lsVnBQT2N2TzNyNW8wTDN3clZVekZWcXo1Z0I1MlhoSlBSdi9CMDRaZkFkUjFDWTVFRjdPQmVybmNLSnllanNWT0FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI4MTE1CWZpbGU6TGFtZWxsYS5hcHAudGFyLmd6CXZlcnNpb246MC41LjUKbHYvM3dlWlJ5U2toSCt5aTNtTUtHbnRlMHoyZzRCdjdVVFdKOGE0dWg5TkdwT1o0TElLdEpEZzNGOFpSdFBJZjluNWRYaWNmMVArNUpwNDkwdDZlQlE9PQo=",
+      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.5/Lamella_0.5.5_aarch64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjJnQ0dvZ3UyblczYXVFeUg2Q0NWcFJ4QmNEWXRKTUJzZVBHU0tyUXRwb1B4d2xsNVBzc3c3czhseWw4clVjUUh0VlBoQk5iNUNtOHJzMzgwMVkzU0FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI0NDY0CWZpbGU6TGFtZWxsYV8wLjUuNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC41LjQKQXhrdm13VXh3RjVyUUducjJCRHNOMll6TkpTY0hrWUYxU21iQmV3SlRENVpvQTZKVE1oY1B2ODRObUUraXZhNDVJOTFiSVBMWkFkQVowd0w0aXhqQ3c9PQo=",
-      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.4/Lamella_0.5.4_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjRwQ3FhMzJYUlNuaVVta1ZGTTMweUtKNmtNSU42bU4xNjdQMDNNMFZ4T2tpNGtIQXo5TWRDbGhqbndJczlrWTJtUXoxdklYcHlXMVVQbGZnRVExdUFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI4MjgzCWZpbGU6TGFtZWxsYV8wLjUuNV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC41LjUKc3E1eUxmR3I0ZlRWNUtNSWhVcG5ZRmVSSFVtUFNJR0NDVFVJRnJSN3g4UU5rZjduZXBzNlVxdkhaWGNJOUR2ZzIzKzVKMnVsNVVDUUlBekFoTU5qQ1E9PQo=",
+      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.5/Lamella_0.5.5_x64-setup.exe"
     }
   }
 }
