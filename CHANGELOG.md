@@ -14,7 +14,13 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-### Neu
+Noch nichts.
+
+## Versionen
+
+### 0.5.0 (2026-12-11)
+
+#### Neu
 
 - **Relevanzsortierung beim Screening (aktives Lernen):** Die Leitung schaltet sie auf der Seite einer
   Screening-Stufe ein. Die Liste zeigt dann zuerst, was nach den bisherigen Entscheidungen am ehesten
@@ -44,12 +50,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Flussdiagramm als „nicht gesichtet“ statt als offen; der Methodentext nennt Begründung, den Stand des Tests
   und die Einschränkung. Das lässt sich zurücknehmen, solange die Stufe offen ist (#25).
 
-### Geändert
+#### Geändert
 
 - **Nur noch für Apple Silicon (M1 und neuer):** Für Macs mit Intel-Prozessor gibt es keine neuen Versionen
   mehr, weil sie sich im Projekt nicht testen lassen. Wer einen Intel-Mac hat, bleibt bei Version 0.4.1.
 
-### Behoben
+#### Behoben
 
 - **Bericht: „geprüft“ zählte auch offene Einträge.** Solange in einer Ebene Einträge offen sind, sagen
   Flussdiagramm, Methodentext und Tabelle jetzt „48 zugeteilt, 30 entschieden, noch offen: 18“ statt
@@ -132,8 +138,6 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - Leichterer Einstieg: Der erste Start erklärt Identität und Schlüssel in einem Satz, der Rest steht hinter „Mehr“; der Hinweis auf das Schlüsselbund-Passwort kommt erst nach einem Update. Die Startseite hat einen Bereich „Zum Kennenlernen“ mit Beispielen, Benutzerhandbuch und den Tasten fürs Screening, und jedes Review zeigt seinen Stand (erledigte Stationen und was als Nächstes ansteht).
 - Beim Anlegen eines Reviews sagt jeder Typ in Alltagssprache, wann er passt; „Welcher Typ passt?“ schlägt ihn über eine Frage vor. Der Einrichtungsassistent zeigt den Ablauf zuerst als Übersicht mit „Passt so (empfohlen)“ und „Anpassen …“, und nach dem Einlesen der Treffer führt „Erste Stufe öffnen“ direkt zur ersten Stufe.
 - „Als Nächstes“ im Ablauf ist ein Knopf, der zur offenen Runde oder zur Station führt; im Screening ist die eigene Stimme am Entscheidungsknopf gefüllt markiert.
-
-## Versionen
 
 ### 0.4.1 (2026-12-10)
 
