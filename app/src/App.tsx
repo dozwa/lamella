@@ -5,11 +5,12 @@ import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNav
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
+import { ArchivePage } from "./Archive";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
 import { UpdateHint, UpdateWatch } from "./Update";
 import { FormEntryPage, FormStagePage } from "./FormStage";
-import { capital, language, t } from "./i18n";
+import { capital, language, t, tn } from "./i18n";
 import { RestoreForm } from "./IdentityBackup";
 import { NewReviewPage } from "./NewReview";
 import { SetupPage } from "./Setup";
@@ -19,7 +20,7 @@ import { folder, inFolder, useSettings } from "./settings";
 import { shortcutLabel } from "./shortcuts";
 import { SettingsPage } from "./SettingsPage";
 import { StagePage } from "./StagePages";
-import { inFlowOrder, isReviewTab, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext, useRefreshSidebar } from "./shared";
+import { inFlowOrder, isReviewTab, progressText, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext, useRefreshSidebar } from "./shared";
 import { Avatar, Banner, Icon, Modal, More, Working } from "./ui";
 
 /** Aktionen, die von überall erreichbar sind. */
@@ -170,6 +171,9 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
   const [showList, setShowList] = useState(false);
   useEffect(() => setShowList(false), [reviewId]);
   const current = reviewId ? reviews?.find((r) => r.id === reviewId) : undefined;
+  // Archivierte Reviews stehen nicht in der Liste, sondern hinter „Archiv“ an ihrem Ende.
+  const active = (reviews ?? []).filter((r) => !r.archived);
+  const archived = (reviews?.length ?? 0) - active.length;
   const wanted = new URLSearchParams(location.search).get("tab");
   // Auf den Seiten einer Stufe ist die Stufe markiert, kein Bereich.
   const stageId = useMatch("/reviews/:reviewId/:kind/:stageId/*")?.params.stageId;
@@ -191,7 +195,7 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
           </button>
           <div className="nav-title" title={current?.title}>
             <strong>{current?.color && <span className={`tag-dot tag-${current.color}`} />}{current?.title ?? t("Review")}</strong>
-            {current?.role && <small>{ROLE_LABEL[current.role] ?? current.role}</small>}
+            {current?.role && <small>{ROLE_LABEL[current.role] ?? current.role}{current.archived && ` · ${t("archiviert")}`}</small>}
           </div>
           {REVIEW_TABS.map((tab) => (
             <React.Fragment key={tab.value}>
@@ -231,13 +235,20 @@ function Sidebar({ me, reviews, terms, stages, onImport, onNew }: {
             </button>
           </div>
           {reviews?.length === 0 && <p className="nav-empty">{t("Noch keine Reviews")}</p>}
-          {(reviews ?? []).map((r) => (
+          {active.map((r) => (
             <NavLink key={r.id} to={`/reviews/${r.id}`} className="nav-item" title={r.title} onClick={() => setShowList(false)}>
               {r.color ? <span className={`tag-dot tag-${r.color}`} /> : <Icon name="file" />}
               <span className="nav-label">{r.title}</span>
               {r.role && <span className="nav-meta">{ROLE_LABEL[r.role]?.[0]}</span>}
             </NavLink>
           ))}
+          {reviews !== null && (
+            <NavLink to="/archiv" className="nav-item" onClick={() => setShowList(false)}>
+              <Icon name="archive" />
+              <span className="nav-label">{t("Archiv")}</span>
+              {archived > 0 && <span className="nav-meta">{archived}</span>}
+            </NavLink>
+          )}
         </nav>
       )}
       <div className="sidebar-bottom">
@@ -348,6 +359,8 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
   const guide = () => void api.openLink("guide").catch(() => {});
   // Wer noch kein eigenes Review hat (Beispiele zählen nicht), sieht den Einstieg oben.
   const newcomer = reviews !== null && reviews.length === 0;
+  const active = (reviews ?? []).filter((r) => !r.archived);
+  const archived = (reviews?.length ?? 0) - active.length;
   const start = (
     <section className={`home-part${newcomer ? " home-start" : ""}`}>
       <h2>{t("Zum Kennenlernen")}</h2>
@@ -381,27 +394,25 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
         {reviews !== null && reviews.length === 0 && (
           <p className="muted">{t("Noch keines. Lege eines an, lies das Paket einer Leitung ein oder sieh dir zuerst ein Beispiel an.")}</p>
         )}
-        {reviews !== null && reviews.length > 0 && (
+        {active.length > 0 && (
           <ul className="review-list">
-            {reviews.map((r) => (
+            {active.map((r) => (
               <li key={r.id}>
                 <NavLink to={`/reviews/${r.id}`}>
                   <span className={r.color ? `tag-dot tag-${r.color}` : "tag-dot tag-none"} />
                   <span className="review-title">{r.title}</span>
-                  {r.progress && (
-                    <span className="review-progress muted">
-                      {r.progress.setup
-                        ? t("in Einrichtung")
-                        : r.progress.next
-                        ? t("{done} von {total} Stationen · als Nächstes: {next}", { done: r.progress.done, total: r.progress.total, next: r.progress.next })
-                        : t("alle Stationen erledigt")}
-                    </span>
-                  )}
+                  {r.progress && <span className="review-progress muted">{progressText(r)}</span>}
                   {r.role && <span className="muted">{ROLE_LABEL[r.role]}</span>}
                 </NavLink>
               </li>
             ))}
           </ul>
+        )}
+        {archived > 0 && (
+          <p className="muted">
+            {active.length === 0 && t("Alle Reviews liegen im Archiv.")}{" "}
+            <NavLink to="/archiv">{tn("{n} archiviertes Review", "{n} archivierte Reviews", archived)}</NavLink>
+          </p>
         )}
       </section>
 
@@ -519,6 +530,7 @@ function Shell({ me }: { me: Person }) {
             <Routes>
               <Route path="/" element={<Home me={me} reviews={reviews} onImport={actions.importBundle} onIdentity={actions.exportIdentity} />} />
               <Route path="/neu" element={<NewReviewPage />} />
+              <Route path="/archiv" element={<ArchivePage reviews={reviews} />} />
               <Route path="/settings" element={<SettingsPage me={me} onIdentity={actions.exportIdentity} />} />
               <Route path="/reviews/:reviewId" element={<ReviewPage />} />
               <Route path="/reviews/:reviewId/setup" element={<SetupPage />} />

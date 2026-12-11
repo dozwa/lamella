@@ -50,11 +50,13 @@ fn project_settings_stay_on_this_computer() {
         export_dir: Some("/tmp/berichte".into()),
         shared_dir: "/tmp/gemeinsam".into(),
         screening: Some(Screening { show_list: false, ..Screening::default() }),
+        archived: true,
         ..ProjectSettings::default()
     };
     t.owner.set_project_settings(&own).unwrap();
     assert_eq!(t.owner.project_settings().unwrap(), own);
     assert_eq!(t.owner.list_item().unwrap().color, "green");
+    assert!(t.owner.list_item().unwrap().archived, "im Archiv nur auf diesem Rechner");
     assert_eq!(t.owner.events().unwrap().len(), events, "kein Ereignis im Log");
     assert!(t.owner.set_project_settings(&ProjectSettings { color: "neon".into(), ..own.clone() }).is_err());
 
@@ -66,6 +68,7 @@ fn project_settings_stay_on_this_computer() {
     send_package(&t.owner, &t.r1);
     assert_eq!(t.r1.project_settings().unwrap(), ProjectSettings::default());
     assert_eq!(t.r1.list_item().unwrap().color, "");
+    assert!(!t.r1.list_item().unwrap().archived);
 
     // Dauern der KI-Anfragen: je Art und Modell, der Median der letzten, ebenfalls nur auf diesem Rechner.
     assert_eq!(t.owner.ai_expected("extraction", "llama3").unwrap(), None);

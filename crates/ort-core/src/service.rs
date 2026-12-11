@@ -62,6 +62,8 @@ pub struct ReviewListItem {
     pub role: Option<String>,
     /// Kennfarbe aus den Einstellungen des Reviews auf diesem Rechner; leer heißt ohne.
     pub color: String,
+    /// Ob das Review auf diesem Rechner im Archiv liegt.
+    pub archived: bool,
     /// Stand für die Liste der Reviews; fehlt, wenn er sich nicht bestimmen lässt.
     pub progress: Option<ListProgress>,
 }
@@ -1266,11 +1268,13 @@ impl Review {
 
     pub fn list_item(&self) -> Result<ReviewListItem> {
         let state = self.state()?;
+        let project = self.project_settings()?;
         Ok(ReviewListItem {
             id: self.id()?,
             title: state.title.clone(),
             role: state.role_of(&self.me.actor_id).map(str::to_string),
-            color: self.project_settings()?.color,
+            color: project.color,
+            archived: project.archived,
             progress: self.list_progress(&state).ok(),
         })
     }

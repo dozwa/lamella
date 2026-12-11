@@ -491,6 +491,19 @@ export function SettingsPage({ me, onIdentity }: { me: Person; onIdentity: () =>
   );
 }
 
+/** Fragt nach und löscht ein Review von diesem Rechner (in den Papierkorb); `true`, wenn es gelöscht ist. */
+export async function deleteReviewAsked(review: { id: string; title: string; role: string | null }): Promise<boolean> {
+  const lead = review.role && canManage(review.role)
+    ? " " + t("Du leitest dieses Review: Ohne diese Datei kannst du keine Pakete mehr verteilen und keine Rückmeldungen zusammenführen.")
+    : "";
+  const text = t("Die Datei des Reviews „{title}“ kommt in den Papierkorb dieses Rechners. Bei den anderen Mitgliedern ändert sich nichts.", { title: review.title }) + lead;
+  const ok = await ask(text, { title: t("Review löschen?"), kind: "warning", okLabel: t("Löschen"), cancelLabel: t("Abbrechen") });
+  if (!ok) return false;
+  await api.deleteReview(review.id);
+  forgetProjectSettings(review.id);
+  return true;
+}
+
 /** Auswahl der Ausgabesprache eines Reviews: Wert des Programms, Sprache der Oberfläche oder eine feste Sprache. */
 const PROGRAM = "program";
 
@@ -510,16 +523,9 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
     if (renamed) run(() => api.renameReview(review.id, title)).then(refreshSidebar);
   };
   async function remove() {
-    const lead = canManage(review.role)
-      ? " " + t("Du leitest dieses Review: Ohne diese Datei kannst du keine Pakete mehr verteilen und keine Rückmeldungen zusammenführen.")
-      : "";
-    const text = t("Die Datei des Reviews „{title}“ kommt in den Papierkorb dieses Rechners. Bei den anderen Mitgliedern ändert sich nichts.", { title: review.title }) + lead;
-    const ok = await ask(text, { title: t("Review löschen?"), kind: "warning", okLabel: t("Löschen"), cancelLabel: t("Abbrechen") });
-    if (!ok) return;
     setError("");
     try {
-      await api.deleteReview(review.id);
-      forgetProjectSettings(review.id);
+      if (!(await deleteReviewAsked(review))) return;
       refreshSidebar();
       navigate("/");
     } catch (e) {
@@ -687,6 +693,17 @@ export function ProjectSettingsTab({ review, run }: { review: ReviewDetail; run:
           onChange={(same) => change({ screening: same ? null : view.effective.screening })}
         />
         {project.screening && <ScreeningRows value={project.screening} onChange={(screening) => change({ screening })} />}
+      </Group>
+
+      <Group title={t("Archiv")} footer={t("Ein archiviertes Review steht nicht mehr in der Liste der Reviews, sondern unter „Archiv“. Es bleibt vollständig erhalten, lässt sich weiter öffnen und jederzeit wieder aktivieren. Das gilt nur für diesen Rechner.")}>
+        <Setting
+          label={project.archived ? t("Im Archiv") : t("Ins Archiv legen")}
+          hint={project.archived ? t("Wieder aktiviert steht das Review wieder in der Liste der Reviews.") : t("Etwa für ein abgeschlossenes Review, das nicht mehr täglich gebraucht wird.")}
+        >
+          <button className="small" onClick={() => void change({ archived: !project.archived }).then(refreshSidebar)}>
+            {project.archived ? t("Wieder aktivieren") : t("Archivieren")}
+          </button>
+        </Setting>
       </Group>
 
       <Group title={t("Review löschen")} footer={t("Die Datei kommt in den Papierkorb und lässt sich von dort in den Ordner der Reviews zurücklegen, solange der Papierkorb nicht geleert ist. Ein verknüpfter Ordner mit Volltexten bleibt, wo er ist.")}>

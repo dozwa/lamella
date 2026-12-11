@@ -1491,6 +1491,8 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .meta-form input { flex: 1 1 320px; min-width: 0; }
 .home-start { padding: 16px 18px; border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: inset 3px 0 0 var(--accent); }
 .review-list .review-progress { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.review-list .archive-row { display: flex; align-items: center; gap: 8px; }
+.review-list .archive-row > a { flex: 1; min-width: 0; }
 .type-help { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--desk); }
 .type-help p { margin: 0 0 8px; }
 .type-help-answers { display: flex; flex-wrap: wrap; gap: 6px; }

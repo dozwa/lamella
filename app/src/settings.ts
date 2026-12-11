@@ -82,6 +82,8 @@ export interface ProjectSettings {
   shared_dir: string;
   /** Zeitstempel in diesem Review nicht von selbst holen. */
   timestamp_off: boolean;
+  /** Im Archiv statt in der Liste der Reviews; nur auf diesem Rechner. */
+  archived: boolean;
 }
 
 export interface Effective {
