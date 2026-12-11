@@ -14,6 +14,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+Noch nichts.
+
+## Versionen
+
+### 0.5.5 (2026-12-11)
+
 - **Technisches Protokoll, um Fehler zu finden:** Lamella notiert, welche Befehle und Seiten benutzt wurden,
   wie lange sie dauerten und was fehlschlug, ohne Titel, Abstracts, Entscheidungen, Namen, Pfade oder
   Schlüssel. Es bleibt auf deinem Rechner; in „Fehler melden“ kannst du die letzten 30 Minuten ansehen und
@@ -33,8 +39,6 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   („Nutzungszahlen“); die Datenschutzerklärung beschreibt alle drei (#46).
 
 Noch nichts.
-
-## Versionen
 
 ### 0.5.4 (2026-12-11)
 
