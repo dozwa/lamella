@@ -1,11 +1,21 @@
 import { createContext, useContext, useEffect } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 
-import type { ReviewDetail, Stage } from "./api";
+import type { ReviewDetail, ReviewListItem, Stage } from "./api";
 import { capital, t } from "./i18n";
 
 /** Rollen, wie die Oberfläche sie nennt. Im Log stehen die Schlüssel. */
 export const ROLE_LABEL: Record<string, string> = { owner: t("Leitung"), admin: "Admin", reviewer: "Reviewer", viewer: t("Lesend") };
+
+/** Stand eines Reviews in einer Liste (Startseite, Archiv); leer, wenn er sich nicht bestimmen lässt. */
+export function progressText(review: ReviewListItem): string {
+  const p = review.progress;
+  if (!p) return "";
+  if (p.setup) return t("in Einrichtung");
+  return p.next
+    ? t("{done} von {total} Stationen · als Nächstes: {next}", { done: p.done, total: p.total, next: p.next })
+    : t("alle Stationen erledigt");
+}
 
 /** Seitenleiste neu laden, z. B. nach Anlegen oder Einlesen eines Reviews. */
 export const RefreshContext = createContext<() => void>(() => {});

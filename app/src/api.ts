@@ -25,6 +25,8 @@ export interface ReviewListItem {
   role: string | null;
   /** Kennfarbe aus den Einstellungen des Reviews; leer heißt ohne. */
   color: string;
+  /** Liegt auf diesem Rechner im Archiv (Einstellung des Reviews). */
+  archived: boolean;
   /** Stand: erledigte Stationen und die nächste; fehlt, wenn er sich nicht bestimmen lässt. */
   progress?: { done: number; total: number; next: string; setup: boolean } | null;
 }

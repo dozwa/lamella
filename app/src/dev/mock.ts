@@ -39,7 +39,7 @@ function metaView(): MetaView {
     editable: true,
   };
 }
-import { mockColor, mockSettings, readMockSettings } from "./mockSettings";
+import { mockArchived, mockColor, mockSettings, readMockSettings } from "./mockSettings";
 
 // Protokoll, Abweichungen und Checkliste des Berichts
 const mockProtocol: { registration: Record<string, unknown> | null; deviations: Record<string, string>[] } = {
@@ -602,7 +602,7 @@ export function installMock() {
       case "review_rename":
       case "review_delete": return null;
       case "demo_create": return wait(["r1"], 800);
-      case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "" };
+      case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "", archived: false };
       // Einrichtungsassistent: ein Stand, in dem Team und Formulare noch fehlen.
       case "setup_get": return {
         editable: true, template_name: "Scoping Review (JBI)", version: 1,
@@ -683,8 +683,8 @@ export function installMock() {
       case "identity_backup_peek": return me;
       case "identity_restore": identity = me; return identity;
       case "reviews_list": return [
-        { id: "r1", title: "Digitale Interventionen bei Migräne", role: "owner", color: mockColor("r1") },
-        { id: "r2", title: "KI-gestützte Triage in der Notaufnahme", role: "admin", color: mockColor("r2") },
+        { id: "r1", title: "Digitale Interventionen bei Migräne", role: "owner", color: mockColor("r1"), archived: mockArchived("r1") },
+        { id: "r2", title: "KI-gestützte Triage in der Notaufnahme", role: "admin", color: mockColor("r2"), archived: mockArchived("r2") },
       ];
       case "review_detail": return {
         id: a.reviewId, title: a.reviewId === "r2" ? "KI-gestützte Triage in der Notaufnahme" : "Digitale Interventionen bei Migräne",

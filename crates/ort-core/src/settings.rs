@@ -292,6 +292,9 @@ pub struct ProjectSettings {
     pub shared_dir: String,
     /// Zeitstempel in diesem Review nicht von selbst holen ([`crate::timestamp`]).
     pub timestamp_off: bool,
+    /// Archiviert: steht nicht mehr in der Liste der Reviews, sondern im Archiv. Nur auf diesem Rechner,
+    /// am Review selbst ändert sich nichts.
+    pub archived: bool,
 }
 
 /// Was für ein Review gilt: der Wert des Projekts, sonst der des Programms.

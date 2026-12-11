@@ -14,7 +14,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+### Neu
+
+- **Archiv für Reviews:** Ein Review, das nicht mehr täglich gebraucht wird, kommt über „Archivieren“ in seinen
+  Einstellungen ins Archiv. Es verschwindet dann aus der Liste der Reviews und steht unter „Archiv“ am Ende
+  der Liste. Dort lässt es sich öffnen, wieder aktivieren oder löschen. Das Archiv gilt nur für diesen Rechner,
+  bei den anderen Mitgliedern ändert sich nichts.
 
 ## Versionen
 

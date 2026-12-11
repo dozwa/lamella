@@ -40,7 +40,7 @@ import { FormsTab } from "./Forms";
 import { FullTextTab } from "./FullTexts";
 import { GuidanceTab, HelpButton } from "./Guidance";
 import { capital, formatNumber, t, tn, tx } from "./i18n";
-import { folder, inFolder } from "./settings";
+import { folder, inFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { ProjectSettingsTab } from "./SettingsPage";
 import { RegistrationTab } from "./Registration";
 import { RolesPicker, RulesGroup } from "./Rules";
@@ -81,6 +81,7 @@ export function ReviewPage() {
 
   // Ergebnis des letzten Abgleichs mit dem gemeinsamen Ordner, für den Bereich „Austausch“.
   const [shared, setShared] = useState<SyncReport | null>(null);
+  const archived = useProjectSettings(reviewId ?? "")?.project.archived ?? false;
 
   async function load() {
     try {
@@ -155,6 +156,12 @@ export function ReviewPage() {
       <div className="tab-body">
         {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
         {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
+        {archived && (
+          <Banner kind="notice">
+            {t("Dieses Review liegt im Archiv. Es lässt sich weiter bearbeiten; in der Liste der Reviews steht es erst wieder, wenn es aktiviert ist.")}{" "}
+            <button className="small" onClick={() => void saveProjectSettings(review.id, { archived: false }).then(refreshSidebar).catch((e) => setError(errorText(e)))}>{t("Wieder aktivieren")}</button>
+          </Banner>
+        )}
         {tab === "overview" && <OverviewTab review={review} run={run} goTo={setTab} />}
         {tab === "exchange" && <ExchangeTab review={review} run={run} shared={shared} onShared={setShared} />}
         {tab === "members" && <MembersTab review={review} run={run} />}
