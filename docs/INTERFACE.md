@@ -111,5 +111,6 @@ Zahlen und Begriffe:
 | Erfolg eines Schritts | Kommt außer beim Reproduktionspaket (`Done`) und beim Kopieren (`Confirmed`) als `Banner` über dem Inhalt. | bleibt: Die meisten Schritte haben keinen nächsten Schritt, und das Band verschiebt nichts. |
 | Anhalten | Nur die Crossref-Prüfung und das Laden eines Thesaurus lassen sich anhalten; Abgleich, Zeitstempel und Zotero nicht. | offen, sie dauern selten lange |
 | Gesperrte Knöpfe | Kein Grund, wo er sich von selbst ergibt (erstes oder letztes Element, leeres Feld direkt daneben). | bleibt |
-| Frage nach dem Lebenszeichen | Zwei gleich gewichtete Knöpfe („Nein, danke“, „Ja, einverstanden“), kein gefüllter und keine Eingabetaste; Schließen heißt Nein. | bleibt: Eine Einwilligung darf nichts vorwählen. |
+| Frage nach den Nutzungszahlen | Drei Haken, keiner vorgewählt; „In das Angekreuzte einwilligen“ ist gefüllt, aber erst mit einem Haken aktiv, und keine Eingabetaste; Schließen heißt „Nichts senden“. Was ein Haken sendet, steht neben ihm und nicht hinter „Mehr“. | bleibt: Eine Einwilligung darf nichts vorwählen, und was man einwilligt, gehört nicht hinter „Mehr“ (wie QuesKat). |
+| Zustimmung zu den Nutzungsbedingungen | Ein eigener Bildschirm vor allem anderen statt eines Dialogs, mit einem Haken, ohne den „Zustimmen und weiter“ nicht geht; der andere Weg beendet die App. | bleibt: Ohne Zustimmung gibt es nichts zu tun (wie QuesKat). |
 | Registrierung als Markdown, Ampelgrafik | „Original · Übersetzung“ und „Quelle · Eintrag“ behalten den Mittelpunkt: Das sind Ausgaben, kein Fenster. | bleibt |

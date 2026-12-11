@@ -14,6 +14,18 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+- **Beim ersten Start fragt Lamella nach der Zustimmung zu den Nutzungsbedingungen.** Bedingungen und
+  Datenschutzerklärung stehen zum Lesen im Fenster; weiter geht es mit einem eigenen Haken und „Zustimmen und
+  weiter“, sonst lässt sich Lamella beenden. Ändern sich die Texte mit einer neuen Version, wird noch einmal
+  gefragt. Die Zustimmung ist keine Einwilligung in Nutzungszahlen (#46).
+- **Nutzungszahlen in drei getrennten Teilen, jeder nur mit deiner Einwilligung:** das Lebenszeichen beim
+  Start wie bisher, dazu beim Schließen die Zahlen der Sitzung (wie lange Lamella offen war, wie viele
+  KI-Anfragen an welche Art von Anbieter und welches Modell, wie viele Reviews geöffnet und wie viele
+  Entscheidungen getroffen wurden) und welche Funktionen wie oft benutzt wurden (unter festen Namen, nie ein
+  Inhalt). Nichts ist vorgewählt; „Zeigen, was gesendet würde“ zeigt die Nachrichten. Wer schon gefragt wurde,
+  wird einmal neu gefragt, mit seiner bisherigen Antwort. Ändern lässt sich jeder Teil unter „Über Lamella“
+  („Nutzungszahlen“); die Datenschutzerklärung beschreibt alle drei (#46).
+
 Noch nichts.
 
 ## Versionen

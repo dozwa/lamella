@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { api } from "./api";
 import { t } from "./i18n";
 import { useSettings } from "./settings";
 import { hits, shortcutLabel } from "./shortcuts";
@@ -35,6 +36,7 @@ export function useFocusMode(): [boolean, (on: boolean) => void] {
 
   const set = useCallback((next: boolean) => {
     setOn(next);
+    if (next) void api.usageSeen("look:focus").catch(() => undefined);
     if (next) document.documentElement.dataset.focus = "on";
     else delete document.documentElement.dataset.focus;
     (async () => {

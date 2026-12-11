@@ -1776,16 +1776,35 @@ export interface Checklist {
 export type FieldType = "text" | "integer" | "decimal" | "choice" | "multi_choice" | "quote" | "finding";
 
 /** Glaubwürdigkeit eines Befunds nach JBI; im Wert steht der Schlüssel. */
-/** Das Lebenszeichen beim Start (`usage.rs`). */
+/** Die drei Einwilligungen in Nutzungszahlen (`usage.rs`), jede für sich. */
+export interface UsageConsents {
+  /** Lebenszeichen bei jedem Start. */
+  ping: boolean;
+  /** Zahlen jeder Sitzung, beim Schließen. */
+  figures: boolean;
+  /** Welche Funktionen benutzt werden, beim Schließen. */
+  features: boolean;
+}
+
+/** Nutzungszahlen (`usage.rs`). */
 export interface UsageState {
   /** Diese Version kann senden: Es gibt einen Dienst, und die Datenschutzerklärung ist vollständig. */
   offered: boolean;
+  /** Schon gefragt, mit allen drei Teilen. */
   asked: boolean;
-  agreed: boolean;
+  consents: UsageConsents;
   /** Die Nummer der Installation; leer ohne Einwilligung. */
   installation: string;
-  /** Die Nachricht, wie sie gesendet würde, als JSON. */
-  message: string;
+  /** Die drei Nachrichten, wie sie jetzt gesendet würden, als JSON: beim Start, Sitzung bisher, Funktionen bisher. */
+  messages: [string, string, string];
+}
+
+/** Ob den Nutzungsbedingungen zugestimmt werden muss (`terms.rs`). */
+export interface TermsState {
+  due: boolean;
+  /** Einer früheren Fassung wurde zugestimmt; die Texte haben sich geändert. */
+  change: boolean;
+  version: string;
 }
 
 export type Credibility = "unequivocal" | "credible" | "unsupported";
@@ -2356,10 +2375,19 @@ export const api = {
   /** Zählt diesen Start und sagt, ob die App um Unterstützung bitten darf. Einmal je Start. */
   supportDue: () => call<boolean>("support_due"),
   supportAnswered: (answer: "coffee" | "feedback" | "star" | "later") => call<void>("support_answered", { answer }),
-  /** Ob diese Version ein Lebenszeichen senden kann, ob gefragt und eingewilligt wurde, und was gesendet würde. */
+  /** Ob diese Version Nutzungszahlen senden kann, ob gefragt wurde, die Einwilligungen und was gesendet würde. */
   usageGet: () => call<UsageState>("usage_get"),
-  /** Ja oder Nein zum Lebenszeichen beim Start; ein neues Ja sendet gleich für diesen Start. */
-  usageDecide: (agree: boolean) => call<UsageState>("usage_decide", { agree }),
+  /** Die drei Einwilligungen; ein neues Ja zum Lebenszeichen sendet gleich für diesen Start. */
+  usageDecide: (consents: UsageConsents) => call<UsageState>("usage_decide", { consents }),
+  /** Meldet einen gezeigten Bereich oder eine Ansicht (`tab:…`, `look:…`); gezählt nur, was auf der Liste steht. */
+  usageSeen: (name: string) => call<void>("usage_seen", { name }),
+  /** Ob den Nutzungsbedingungen (wieder) zugestimmt werden muss. */
+  termsGet: () => call<TermsState>("terms_get"),
+  /** Nutzungsbedingungen und Datenschutzerklärung als Markdown, in der Sprache der Oberfläche. */
+  termsText: (lang: string) => call<[string, string]>("terms_text", { lang }),
+  termsAgree: () => call<TermsState>("terms_agree"),
+  /** Beendet die App (wer den Bedingungen nicht zustimmt). */
+  appQuit: () => call<void>("app_quit"),
   /** Öffnet die Rückmeldung als Entwurf im Mailprogramm oder als Issue-Formular im Browser; gesendet wird dort. */
   openFeedback: (channel: "email" | "github", kind: "bug" | "feature", title: string, body: string) =>
     call<void>("feedback_open", { channel, kind, title, body }),
