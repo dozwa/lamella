@@ -2,6 +2,14 @@
 
 <img src="docs/img/logo/lamella-logo-horizontal.jpg" alt="Lamella" width="420">
 
+> **In English:** Lamella is an open-source desktop app (macOS and Windows) for scoping reviews (JBI),
+> systematic reviews and related review types. It takes a team from the search through screening, full texts
+> and extraction to the report with flow diagram and reproducibility package. A review needs no server: each
+> person works in their own copy, decisions travel as signed files, and every decision is a signed event in
+> an append-only log. What a person must not see during a blinded stage is not in their file. The interface,
+> templates, guidance and report come in German and English; this README, the changelog and the
+> [user guide in the wiki](https://github.com/dozwa/lamella/wiki) are in German.
+
 Lamella ist ein Open-Source-Werkzeug für Scoping Reviews (JBI), Systematic Reviews und verwandte Review-Typen,
 gebaut als native Mac-App. Es führt ein Team von der Suche über Screening, Volltexte und Extraktion bis zum
 Bericht mit Flussdiagramm und Reproduktionspaket.

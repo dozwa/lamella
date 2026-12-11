@@ -1467,8 +1467,23 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 /* Bitte um Unterstützung: die beiden kleineren Wege stehen im Text, der Kaffee in der Fußzeile. */
 .support-other { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Update: was sich geändert hat, als ruhiger Kasten mit eigenem Rollbalken; der Hinweis in der Seitenleiste. */
-.usage-sent { display: block; margin-top: 6px; }
-.usage-message { display: block; margin-top: 4px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--desk); font: 0.9em/1.45 var(--mono); word-break: break-all; }
+.usage-sent { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.usage-message { width: 100%; resize: vertical; padding: 6px 10px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--desk); font: 0.85em/1.45 var(--mono); }
+.usage-links { display: flex; gap: 18px; }
+.usage-choice { padding: 4px 16px 14px; }
+/* Nutzungsbedingungen beim ersten Start (Terms.tsx): breiter als die Karte der Identität, der Text rollt in sich. */
+.setup-card.terms-card { width: min(640px, calc(100vw - 48px)); text-align: left; }
+.terms-card h1, .terms-card .setup-logo { align-self: center; }
+.terms-card .segmented { align-self: flex-start; }
+.legal-text { max-height: min(42vh, 420px); overflow: auto; padding: 4px 16px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--page); font-size: 0.92em; }
+.legal-text h3 { font-size: 1.15em; margin: 12px 0 6px; }
+.legal-text h4 { font-size: 1em; margin: 14px 0 4px; }
+.legal-text p, .legal-text ul { margin: 6px 0; }
+.legal-table { border-collapse: collapse; font-size: 0.9em; margin: 6px 0; }
+.legal-table th, .legal-table td { text-align: left; vertical-align: top; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--rule); }
+.terms-tick { display: flex; gap: 10px; align-items: flex-start; }
+.terms-tick input { margin-top: 3px; }
+.terms-actions { display: flex; justify-content: space-between; gap: 12px; }
 .update-notes { max-height: 260px; overflow: auto; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--desk); font-size: 0.93em; }
 .update-notes h4 { margin: 10px 0 4px; font-size: 1em; }
 .update-notes h4:first-child { margin-top: 0; }
@@ -1504,3 +1519,9 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .setup-overview .pill { margin-left: 4px; }
 .meta-body { padding: 4px 14px 12px; }
 .meta-body .form-group-title:first-of-type { margin-top: 4px; }
+/* Protokoll im Dialog „Fehler melden“ (Feedback.tsx). */
+.feedback .feedback-log { display: flex; flex-direction: row; gap: 10px; align-items: flex-start; }
+.feedback .feedback-log input { width: auto; flex: none; margin-top: 3px; }
+.feedback .feedback-log span { display: flex; flex-direction: column; gap: 2px; }
+.feedback .feedback-log small { color: var(--soft); }
+.feedback-log-text { width: 100%; resize: vertical; font: 0.8em/1.45 var(--mono); background: var(--desk); }

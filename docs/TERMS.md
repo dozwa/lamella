@@ -1,6 +1,6 @@
 # Lamella terms of use
 
-Draft of 10 December 2026, not yet legally reviewed. The German version (`NUTZUNGSBEDINGUNGEN.md`) is the
+Version of 11 December 2026. The German version (`NUTZUNGSBEDINGUNGEN.md`) is the
 authoritative one.
 
 ## Who offers the app
@@ -66,13 +66,14 @@ from their publishers at your request; they remain their publishers' work and ar
 ## Your data
 
 What the app sends, and to whom, is set out in the privacy statement (`docs/PRIVACY.md`). In short: your
-reviews stay on your computer; the provider receives no data from the app; other services are contacted only
-when you start the function yourself or have set up the service.
+reviews stay on your computer; the provider receives from the app only usage figures, and only if you consent
+to them separately (agreeing to these terms is no such consent); other services are contacted only when you
+start the function yourself or have set up the service.
 
 ## When these terms change
 
-A newer version of the app may bring newer terms. The current version is in the repository at
-`docs/TERMS.md`. You may go on using the version you have under the terms that applied to it.
+A newer version of the app may bring newer terms; it then asks for your agreement again at the next start. The
+current version is in the repository at `docs/TERMS.md`. You may go on using the version you have under the terms that applied to it.
 
 ## Law
 

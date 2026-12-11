@@ -6,9 +6,12 @@
 import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
+import { save } from "@tauri-apps/plugin-dialog";
+
 import { api, errorText } from "./api";
 import { t } from "./i18n";
 import { WINDOWS } from "./platform";
+import { inFolder, useSettings } from "./settings";
 import { OPEN_FEEDBACK } from "./Support";
 import { Banner, Icon, Modal, Segmented, Why } from "./ui";
 
@@ -33,6 +36,25 @@ const QUESTIONS: Record<Kind, { key: string; label: string; hint: string }[]> = 
 const KINDS: { value: Kind; label: string }[] = [{ value: "bug", label: t("Fehler") }, { value: "feature", label: t("Wunsch") }];
 const CHANNELS: { value: Channel; label: string }[] = [{ value: "email", label: t("E-Mail") }, { value: "github", label: "GitHub" }];
 
+/** Wie weit das angehängte Protokoll zurückreicht, und wie viel davon höchstens in den Text passt: Der ganze Text
+ * geht als Adresse an Mailprogramm oder Browser, und die hat eine Grenze (`feedback.rs`). */
+const LOG_MINUTES = 30;
+const LONGEST_BODY = 4000;
+const LONGEST_LOG = 2500;
+
+/** Die neuesten Zeilen, die in `room` Zeichen passen. */
+function fitted(log: string, room: number): string {
+  const lines = log.split("\n");
+  const kept: string[] = [];
+  let used = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (used + lines[i].length + 1 > room) break;
+    kept.unshift(lines[i]);
+    used += lines[i].length + 1;
+  }
+  return kept.join("\n");
+}
+
 const EMPTY = { kind: "bug" as Kind, channel: "email" as Channel, title: "", answers: {} as Record<string, string> };
 
 /** Die offene Seite ohne Kennungen: Sie sagen der Entwicklung nichts und gehören nicht in ein öffentliches Issue. */
@@ -50,10 +72,18 @@ export function FeedbackButton() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const keepsLog = useSettings().diagnostics;
+  // Das Protokoll der letzten Minuten, wenn die Person es anhängen will; sie sieht es vorher.
+  const [log, setLog] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
-  // Die Bitte um Unterstützung auf der Übersicht öffnet diesen Dialog über ein Ereignis.
+  // Die Bitte um Unterstützung und „Über Lamella“ öffnen diesen Dialog über ein Ereignis, auf Wunsch mit der Art.
   useEffect(() => {
-    const onOpen = () => setOpen(true);
+    const onOpen = (event: Event) => {
+      const kind = (event as CustomEvent<Kind | undefined>).detail;
+      if (kind === "bug" || kind === "feature") setDraft((draft) => ({ ...draft, kind }));
+      setOpen(true);
+    };
     window.addEventListener(OPEN_FEEDBACK, onOpen);
     return () => window.removeEventListener(OPEN_FEEDBACK, onOpen);
   }, []);
@@ -63,9 +93,32 @@ export function FeedbackButton() {
   const answer = (key: string) => draft.answers[`${draft.kind}.${key}`] ?? "";
   const ready = draft.title.trim() !== "" && answer(questions[0].key).trim() !== "";
 
+  async function addLog(wanted: boolean) {
+    setLog(null);
+    if (!wanted) return;
+    try {
+      setLog(await api.diagnosticsRecent(LOG_MINUTES));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function saveLog() {
+    setError("");
+    try {
+      const path = await save({ defaultPath: await inFolder("export", "lamella-protokoll.txt"), filters: [{ name: t("Text"), extensions: ["txt"] }] });
+      if (!path) return;
+      await api.diagnosticsSave(path, LOG_MINUTES);
+      setSaved(true);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   function close() {
     setOpen(false);
     setError("");
+    setSaved(false);
     if (sent) {
       setSent(false);
       setDraft({ ...EMPTY, channel: draft.channel });
@@ -77,6 +130,12 @@ export function FeedbackButton() {
       .filter((q) => answer(q.key).trim() !== "")
       .map((q) => `## ${q.label}\n${answer(q.key).trim()}`);
     parts.push(`${t("Seite")}: ${page}`);
+    if (log !== null) {
+      // die Überschrift auf Englisch: Gelesen wird das Protokoll von der Entwicklung
+      const heading = `--- Technical log, last ${LOG_MINUTES} minutes ---`;
+      const room = Math.min(LONGEST_LOG, LONGEST_BODY - parts.join("\n\n").length - heading.length - 8);
+      parts.push(`${heading}\n${fitted(log, room) || "(nothing was recorded)"}`);
+    }
     setBusy(true);
     setError("");
     try {
@@ -140,6 +199,25 @@ export function FeedbackButton() {
                   />
                 </label>
               ))}
+              <label className="feedback-log">
+                <input type="checkbox" checked={log !== null} disabled={!keepsLog} onChange={(e) => void addLog(e.target.checked)} />
+                <span>
+                  {t("Das technische Protokoll der letzten {minutes} Minuten anhängen", { minutes: LOG_MINUTES })}
+                  <small>
+                    {keepsLog
+                      ? t("Es zeigt der Entwicklung, was vor dem Fehler geschah; Pfade, Namen, Titel und Schlüssel stehen nicht darin. Passt es nicht ganz in den Text, kommen die neuesten Zeilen hinein.")
+                      : t("Das technische Protokoll ist ausgeschaltet (Einstellungen, Über Lamella), es gibt also nichts anzuhängen.")}
+                  </small>
+                </span>
+              </label>
+              {log !== null && <textarea className="feedback-log-text" readOnly rows={6} value={log || t("(Nichts notiert.)")} aria-label={t("Technisches Protokoll")} />}
+              {log !== null && (
+                <p className="muted">
+                  {t("Für eine E-Mail mit dem ganzen Protokoll:")}{" "}
+                  <button type="button" className="link" onClick={() => void saveLog()}>{t("Als Datei speichern …")}</button>
+                  {saved && <> {t("Gespeichert. Häng die Datei selbst an.")}</>}
+                </p>
+              )}
               {error && <Banner kind="error">{error}</Banner>}
               <p className="muted">
                 {draft.channel === "email"

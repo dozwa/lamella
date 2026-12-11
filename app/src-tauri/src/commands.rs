@@ -132,6 +132,7 @@ pub async fn settings_get(state: State<'_, AppState>) -> Res<SettingsView> {
 
 #[tauri::command]
 pub async fn settings_set(state: State<'_, AppState>, settings: Settings) -> Res<()> {
+    state.diagnostics.set_on(settings.diagnostics);
     settings.save(&state.data_dir).map_err(err)
 }
 
@@ -384,7 +385,9 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
 
 #[tauri::command]
 pub async fn review_detail(state: State<'_, AppState>, review_id: String) -> Res<ReviewDetail> {
-    open(&state, &review_id)?.detail().map_err(err)
+    let detail = open(&state, &review_id)?.detail().map_err(err)?;
+    state.counted.lock().map_err(err)?.opened(&review_id);
+    Ok(detail)
 }
 
 #[tauri::command]
@@ -944,7 +947,9 @@ pub async fn vote_cast(
 ) -> Res<()> {
     open(&state, &review_id)?
         .cast_vote(&uuid(&stage_id)?, &record_id, &decision, primary_reason.as_deref(), &reasons, &note)
-        .map_err(err)
+        .map_err(err)?;
+    state.counted.lock().map_err(err)?.decided();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1108,6 +1113,7 @@ pub async fn ranking_prior(
             break;
         }
         let (a, k, m) = (access.clone(), key.clone(), request.messages);
+        state.counted.lock().map_err(err)?.request(&access.url, &model);
         match tauri::async_runtime::spawn_blocking(move || ai::complete(&a, k.as_deref(), &m)).await.map_err(err)? {
             Ok(text) => match ort_core::prior::parse(&text) {
                 Some(score) => scores.push((id, score)),
@@ -1144,6 +1150,7 @@ pub async fn ranking_embed(state: State<'_, AppState>, review_id: String, stage_
     let key = state.identities.secret(ai::KEY_NAME)?;
     let _running = state.busy.start();
     let (model, texts) = (job.model.clone(), job.texts.clone());
+    state.counted.lock().map_err(err)?.request(&access.url, &model);
     let vectors = tauri::async_runtime::spawn_blocking(move || ai::embed(&access, key.as_deref(), &model, &texts))
         .await
         .map_err(err)??;
@@ -1316,7 +1323,9 @@ pub async fn consensus_record(
             &[],
             note.as_deref().unwrap_or_default(),
         )
-        .map_err(err)
+        .map_err(err)?;
+    state.counted.lock().map_err(err)?.decided();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1930,6 +1939,7 @@ async fn ai_answer(
     let model = access.model.trim().to_string();
     let started = std::time::Instant::now();
     let _running = state.busy.start();
+    state.counted.lock().map_err(err)?.request(&access.url, &model);
     let answer = tauri::async_runtime::spawn_blocking(move || ai::complete(&access, key.as_deref(), &messages)).await;
     let cancelled = state.cancelled.lock().map_err(err)?.remove(request_id);
     let answer = answer.map_err(err)??;
@@ -2061,6 +2071,7 @@ pub async fn ai_policy_set(state: State<'_, AppState>, review_id: String, allowe
 pub async fn ai_test(state: State<'_, AppState>) -> Res<String> {
     let (access, key) = ai_access(&state)?;
     let messages = vec![ort_core::ai::Message { role: "user".into(), content: tr!("Antworte mit dem Wort OK.") }];
+    state.counted.lock().map_err(err)?.request(&access.url, &access.model);
     let answer = tauri::async_runtime::spawn_blocking(move || ai::complete(&access, key.as_deref(), &messages))
         .await
         .map_err(err)??;

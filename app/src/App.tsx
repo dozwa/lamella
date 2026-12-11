@@ -4,11 +4,13 @@ import { createRoot } from "react-dom/client";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage } from "./api";
+import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage, TermsState } from "./api";
 import { ArchivePage } from "./Archive";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
-import { UsagePrompt } from "./Usage";
+import { watchWindow } from "./diagnostics";
+import { TermsScreen } from "./Terms";
+import { UsagePrompt, UsageSeen } from "./Usage";
 import { UpdateHint, UpdateWatch } from "./Update";
 import { FormEntryPage, FormStagePage } from "./FormStage";
 import { capital, language, t, tn } from "./i18n";
@@ -526,6 +528,7 @@ function Shell({ me }: { me: Person }) {
           <div className="content-drag" data-tauri-drag-region />
           <div className="toast-layer"><div id="toasts" /></div>
           <UpdateWatch atHome={location.pathname === "/"} />
+          <UsageSeen />
           <main>
             {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
             {notice.text && notice.at === here && <Banner kind="notice" onClose={() => setNotice("")}>{notice.text}</Banner>}
@@ -554,8 +557,11 @@ function App() {
   const [me, setMe] = useState<Person | null | undefined>(undefined);
   const [pending, setPending] = useState<Person | null>(null);
   const [error, setError] = useState("");
+  // Die Nutzungsbedingungen kommen vor allem anderen, auch vor der Identität.
+  const [terms, setTerms] = useState<TermsState | null>(null);
 
   useEffect(() => {
+    api.termsGet().then(setTerms).catch(() => setTerms({ due: false, change: false, version: "" }));
     (async () => {
       const found = await api.identity();
       // Gibt es die Identität schon, ist nur ihr Schlüssel noch nicht gelesen.
@@ -565,7 +571,8 @@ function App() {
   }, []);
 
   if (error) return <div className="setup"><Banner kind="error">{error}</Banner></div>;
-  if (me === undefined) return <div className="setup" />;
+  if (me === undefined || terms === null) return <div className="setup" />;
+  if (terms.due) return <TermsScreen change={terms.change} onAgreed={() => setTerms({ ...terms, due: false })} />;
   if (me === null && pending) return <Unlock person={pending} onDone={setMe} />;
   if (me === null) return <Setup onDone={setMe} />;
   return (
@@ -577,6 +584,8 @@ function App() {
 
 /** Zeichnet die App. Die Sprache steht beim Laden dieses Moduls schon fest (siehe `main.tsx`). */
 export async function render() {
+  // Fehler der Oberfläche, die niemand fängt, kommen ins technische Protokoll.
+  watchWindow();
   // Der Kern spricht dieselbe Sprache wie die Oberfläche: Fehlermeldungen, Vorlagentexte, Leitlinien.
   await api.setLanguage(language).catch(() => undefined);
   createRoot(document.getElementById("root")!).render(

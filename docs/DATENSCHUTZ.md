@@ -1,6 +1,6 @@
 # Datenschutzerklärung von Lamella
 
-Entwurf vom 10.12.2026, noch nicht rechtlich geprüft.
+Fassung vom 11.12.2026.
 
 ## Verantwortlich
 
@@ -13,9 +13,10 @@ Kontakt für Fragen und Auskunft: dorianzwanzig@gmail.com
 ## Kurz gesagt
 
 Lamella hat keinen Server und kein Konto. Reviews, Entscheidungen, Volltexte und Ihr Schlüssel liegen auf
-Ihrem Computer. Der Hersteller erhält von der App nur dann etwas, wenn Sie einwilligen: ein Lebenszeichen
-bei jedem Start (siehe „Lebenszeichen beim Start“). Ohne Ihre Einwilligung bekommt er nichts: keine
-Nutzungszahlen, keine Fehlerberichte. Von sich aus fragt die App sonst nur nach Updates (abschaltbar, siehe
+Ihrem Computer. Der Hersteller erhält von der App nur dann etwas, wenn Sie einwilligen, und für jeden der
+drei Teile gesondert: ein Lebenszeichen bei jedem Start, die Zahlen einer Sitzung und welche Funktionen
+benutzt werden (siehe „Nutzungszahlen“). Ohne Ihre Einwilligung bekommt er nichts: keine Nutzungszahlen,
+keine Fehlerberichte. Von sich aus fragt die App sonst nur nach Updates (abschaltbar, siehe
 unten); jeder andere Abruf geschieht erst, wenn Sie die Funktion selbst auslösen oder dafür einen Dienst
 eingerichtet haben.
 
@@ -26,6 +27,11 @@ eingerichtet haben.
 - **Ihr Schlüssel:** im Schlüsselbund von macOS, unter „open-review-tool“. Mit ihm signiert die App Ihre
   Entscheidungen. Der API-Schlüssel einer KI liegt ebenfalls dort.
 - **Einstellungen** und, falls Sie sie laden, die Verzeichnisse der Thesauri.
+- **Technisches Protokoll** (`diagnostics.log`), solange es eingeschaltet ist (Einstellungen, „Über
+  Lamella“): welche Befehle und Seiten benutzt wurden, wie lange sie dauerten und welche Fehlermeldung kam.
+  Pfade, Dateinamen, Adressen, alles in Anführungszeichen und alles, was wie ein Schlüssel aussieht, nimmt die
+  App heraus, bevor sie schreibt; Titel, Abstracts, Entscheidungen und Namen kommen nicht hinein. Es bleibt auf
+  Ihrem Computer, bis Sie es löschen oder es selbst anhängen.
 - **Volltexte** bleiben, wo Sie sie abgelegt haben: in Ihrem Ordner oder in Zotero. Die App liest sie und
   ändert sie nicht.
 
@@ -47,6 +53,10 @@ Zusammenarbeit läuft über Dateien, die Sie selbst verschicken oder in einen ge
   Personen zuordnen: Die Entscheidungen einer Person sind dann nachlesbar. Klären Sie das im Team, bevor Sie
   ein Paket veröffentlichen.
 
+- **Fehlermeldung mit Protokoll:** Wenn Sie es in „Fehler melden“ ankreuzen, stehen die letzten 30 Minuten
+  des technischen Protokolls im Text der E-Mail oder des Issues (Issues auf GitHub sind öffentlich). Sie sehen
+  es vorher und schicken es selbst ab.
+
 Für das, was Ihr Team austauscht und veröffentlicht, sind Sie und Ihr Team selbst verantwortlich.
 
 ## Abrufe bei anderen Diensten
@@ -66,13 +76,15 @@ jeder Anfrage Ihre Internetadresse. Der Hersteller von Lamella ist nicht beteili
 | Thesaurus laden | wenn Sie MeSH oder AGROVOC laden | nichts außer der Anfrage nach der Datei | U.S. National Library of Medicine (`nlmpubs.nlm.nih.gov`) oder FAO (`agrovoc.fao.org`) |
 | Suche nach Updates | bei jedem Start der veröffentlichten App, solange „Beim Start nach Updates suchen“ eingeschaltet ist, und auf Knopfdruck | nichts außer der Anfrage nach einer Datei; keine Version, keine Kennung, nichts über Ihre Reviews | GitHub (`raw.githubusercontent.com`) |
 | Update installieren | wenn Sie im Dialog „Installieren und neu starten“ wählen | nichts außer der Anfrage nach der Datei der neuen Version | GitHub (`github.com` und die Server, von denen GitHub Dateien ausliefert) |
-| Lebenszeichen beim Start | bei jedem Start der veröffentlichten App, nur mit Ihrer Einwilligung | Nummer der Installation, Version der App, Art des Systems (siehe unten), verschlüsselt | der Dienst des Herstellers (`usage-lamella.dorianzwanzig.de`) |
+| Lebenszeichen beim Start | bei jedem Start der veröffentlichten App, nur mit Ihrer Einwilligung | Nummer der Installation, Version der App, Art des Systems (siehe „Nutzungszahlen“), verschlüsselt | der Dienst des Herstellers (`usage-lamella.dorianzwanzig.de`) |
+| Zahlen einer Sitzung | beim Schließen der veröffentlichten App, nur mit Ihrer gesonderten Einwilligung | Dauer, Zahl der KI-Anfragen nach Art des Anbieters und Modell, Zahl der geöffneten Reviews und der Entscheidungen (siehe „Nutzungszahlen“), verschlüsselt | derselbe Dienst |
+| Benutzte Funktionen | beim Schließen der veröffentlichten App, nur mit Ihrer gesonderten Einwilligung | wie oft jede Funktion einer festen Liste benutzt wurde (siehe „Nutzungszahlen“), verschlüsselt | derselbe Dienst |
 | Zotero | wenn Sie Volltexte aus Zotero zuordnen | Anfragen an Zotero auf Ihrem eigenen Computer (`127.0.0.1`) | niemand außerhalb Ihres Computers |
 
 Mit einer KI auf dem eigenen Computer (etwa Ollama oder LM Studio) verlässt auch dabei nichts Ihren
 Computer. Die Leitung kann KI-Vorschläge für ein Review ganz abschalten.
 
-Die Anfragen an Crossref, OSF, den Zeitstempeldienst, die Thesauri, die Suche nach Updates und das Lebenszeichen nennen als Absender nur
+Die Anfragen an Crossref, OSF, den Zeitstempeldienst, die Thesauri, die Suche nach Updates und die Nutzungszahlen nennen als Absender nur
 „open-review-tool“, keinen Namen und keine E-Mail-Adresse.
 
 **Volltexte und KI:** Bei der Extraktion geht der Text eines Volltexts an den KI-Dienst. Prüfen Sie, ob die
@@ -92,23 +104,57 @@ Ein Issue auf GitHub ist öffentlich.
 Bei jedem zehnten Start fragt die App auf der Übersicht, ob Sie die Entwicklung unterstützen möchten. Den
 Zähler dafür führt sie in einer Datei auf Ihrem Computer; gesendet wird er nicht.
 
-## Lebenszeichen beim Start (nur mit Ihrer Einwilligung)
+## Nutzungszahlen (nur mit Ihrer Einwilligung)
 
-Damit der Hersteller sieht, ob und wie viel Lamella genutzt wird, fragt die App einmal auf der Übersicht, ob
-sie bei jedem Start ein Lebenszeichen senden darf. Nichts ist vorgewählt, und ein Nein ändert nichts an dem,
-was die App kann. Solange in dieser Erklärung noch Angaben fehlen (in doppelten eckigen Klammern), fragt die
-App nicht und sendet nichts; eine Entwicklungsversion sendet nie.
+Lamella ist kostenlos. Damit der Hersteller sieht, ob und wie viel die App genutzt wird und welche ihrer
+Funktionen, fragt sie einmal, ob sie Zahlen senden darf: zu jedem der drei Teile unten getrennt, nichts ist
+vorab angekreuzt, und ein Nein ändert nichts an dem, was die App kann. Wer schon gefragt wurde, als es
+weniger Teile gab, wird einmal neu gefragt; seine früheren Antworten stehen dann so da, wie er sie gegeben
+hat. Solange in dieser Erklärung noch Angaben fehlen (in doppelten eckigen Klammern), fragt die App nicht und
+sendet nichts; eine Entwicklungsversion sendet nie.
 
-Mit Ihrer Einwilligung sendet die App einmal bei jedem Start:
+Jede Nachricht trägt eine Zufallszahl, die auf Ihrem Computer erzeugt wurde, als Sie zum ersten Mal
+eingewilligt haben (die Nummer der Installation). Sie ist nicht aus Ihrem Namen, Ihrem Computer oder sonst
+etwas über Sie abgeleitet. Dazu kommen die Version der App und die Art des Systems, etwa „macos aarch64“ oder
+„windows x86_64“, ohne Version und ohne Namen des Rechners.
 
-- eine Zufallszahl, die auf Ihrem Computer erzeugt wurde, als Sie eingewilligt haben (die Nummer der
-  Installation). Sie ist nicht aus Ihrem Namen, Ihrem Computer oder sonst etwas über Sie abgeleitet;
-- die Version der App;
-- die Art des Systems, etwa „macos aarch64“ oder „windows x86_64“, ohne Version und ohne Namen des Rechners.
+### 1. Lebenszeichen beim Start
 
-Nichts sonst: keine Namen, keine E-Mail-Adresse, nichts über Ihre Reviews, Dateien oder Entscheidungen. Genau
-diese Nachricht zeigen die Einstellungen unter „Über Lamella“. Einwilligung und Nummer stehen in der Datei
-`usage.json` im Datenordner der App; sie kommen in kein Review und in kein Paket.
+Einmal bei jedem Start: nur die Nummer der Installation, die Version und die Art des Systems.
+
+### 2. Zahlen einer Sitzung (gesonderte Einwilligung)
+
+Einmal beim Schließen der App; schlägt das fehl, beim nächsten Start:
+
+- wie lange die App geöffnet war, in Minuten;
+- wie viele Anfragen an eine KI gingen, nach Art des Anbieters (etwa „openai“, „anthropic“, „local“ für
+  eine KI auf Ihrem Computer, „other“ für jeden anderen) und Name des Modells. Die Adresse des Anbieters wird
+  nicht gesendet;
+- wie viele verschiedene Reviews geöffnet wurden;
+- wie viele Entscheidungen getroffen wurden (Stimmen und Konsense), als Zahl.
+
+### 3. Welche Funktionen benutzt werden (gesonderte Einwilligung)
+
+Einmal beim Schließen der App; schlägt das fehl, beim nächsten Start: wie oft jede Funktion benutzt wurde,
+während die App geöffnet war, also welche Bereiche eines Reviews und welche Seiten gezeigt wurden (etwa
+„Kriterien“ oder das Screening), ob der Fokusmodus eingeschaltet wurde und wie oft Befehle wie Importieren,
+Abstimmen, Stufe schließen, Exportieren oder ein KI-Vorschlag aufgerufen wurden.
+
+Eine Funktion wird mit dem Namen genannt, den die App ihr gibt (zum Beispiel `tab:criteria`, `look:focus`,
+`did:voteCast`). Die Namen sind eine feste Liste, die in die App eingebaut ist; was nicht auf ihr steht, wird
+nicht gezählt, und kein Name enthält etwas von Ihnen. Nicht gesendet wird, wann eine Funktion benutzt wurde,
+in welcher Reihenfolge, in welchem Review oder mit welchem Inhalt.
+
+### Was nie gesendet wird
+
+Namen, E-Mail-Adressen, Titel, Abstracts, Kriterien, Notizen, Entscheidungen im Einzelnen, Volltexte,
+Dateinamen, Pfade, Kennungen von Reviews, die Adresse Ihres KI-Anbieters, API-Schlüssel, der Name Ihres
+Computers.
+
+Genau die Nachrichten, wie sie gesendet würden, zeigen die Einstellungen unter „Über Lamella“ („Zeigen, was
+gesendet würde“). Einwilligungen, Nummer und Zahlen, die noch auf das Senden warten, stehen in der Datei
+`usage.json` im Datenordner der App; sie kommen in kein Review und in kein Paket. Gezählt wird nur, solange
+die App offen ist, und nur im Arbeitsspeicher.
 
 **Unterwegs verschlüsselt:** Die App verschlüsselt die Nachricht mit einem öffentlichen Schlüssel des
 Herstellers, bevor sie den Computer verlässt (Sealed Box wie in libsodium). Ein Dienst, der die Verbindung
@@ -130,32 +176,24 @@ Herstellers verschlüsselt. Cloudflare verarbeitet diese Angaben im Auftrag des 
 Rechenzentren in den USA und in Europa und für begrenzte Zeit; eine feste Frist nennt Cloudflare dafür nicht.
 Die Übermittlung in die USA stützt sich auf den Angemessenheitsbeschluss der EU-Kommission zum EU-US Data
 Privacy Framework, unter dem Cloudflare zertifiziert ist. Der Hersteller ruft diese Angaben bei Cloudflare
-nicht ab und führt sie mit den Lebenszeichen nicht zusammen. Die Hetzner Online GmbH, bei der der Server
+nicht ab und führt sie mit den Nutzungszahlen nicht zusammen. Die Hetzner Online GmbH, bei der der Server
 steht, protokolliert zu einer Nachricht nichts.
 
-Die Lebenszeichen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Tage lang gespeichert
+Die Nutzungszahlen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Tage lang gespeichert
 und danach gelöscht. Verschlüsselte Sicherungskopien auf demselben Server enthalten sie noch bis zu 14 Tage
 länger; danach sind sie auch dort gelöscht. Sie dienen nur der Entwicklung von Lamella und werden an andere
 als die hier genannten Stellen nicht weitergegeben.
 
-**Abschalten:** in den Einstellungen unter „Über Lamella“, Schalter „Lebenszeichen beim Start“. Von da an
-sendet die App nichts mehr, und die Nummer der Installation wird von Ihrem Computer gelöscht; schalten Sie es
-wieder ein, entsteht eine neue.
-
-## Geplant: freiwillige Nutzungsdaten
-
-Noch nicht eingebaut. Später sollen Sie zusätzlich, gesondert und nur wenn Sie es einschalten, Nutzungsdaten
-teilen können, damit wir die App technisch verbessern können: welche Funktionen wie oft genutzt werden, wie
-lange Vorgänge dauern und welche Fehler auftreten. **Nie die Inhalte:** keine Titel, Abstracts, Kriterien,
-Entscheidungen, Volltexte, Namen oder Kennungen von Reviews. Bevor eine Version der App etwas davon sendet,
-steht in dieser Erklärung genau, welche Angaben gesendet werden, an welchen Server, wie lange sie gespeichert
-werden und wie Sie es abschalten.
+**Abschalten:** in den Einstellungen unter „Über Lamella“, mit je einem Schalter für jeden der drei Teile.
+Von da an sendet die App diesen Teil nicht mehr, und Zahlen dieses Teils, die noch warteten, werden gelöscht.
+Ist keiner der drei mehr eingeschaltet, wird auch die Nummer der Installation von Ihrem Computer gelöscht;
+willigen Sie später wieder ein, entsteht eine neue.
 
 ## Rechtsgrundlage
 
-Das Lebenszeichen beim Start sendet die App nur mit Ihrer Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; für das
-Speichern und Auslesen der Nummer der Installation auf Ihrem Computer § 25 Abs. 1 TDDDG). Sie können sie
-jederzeit widerrufen; was bis dahin gesendet wurde, bleibt davon unberührt. Sonst erhält der Hersteller durch
+Nutzungszahlen sendet die App nur mit Ihrer Einwilligung, für jeden der drei Teile gesondert (Art. 6 Abs. 1
+lit. a DSGVO; für das Speichern und Auslesen der Nummer der Installation und der Zahlen auf Ihrem Computer
+§ 25 Abs. 1 TDDDG). Sie können jede Einwilligung jederzeit widerrufen; was bis dahin gesendet wurde, bleibt davon unberührt. Sonst erhält der Hersteller durch
 die App keine personenbezogenen Daten. Schreiben Sie ihm eine
 E-Mail oder ein Issue, verarbeitet er Ihre Angaben, um zu antworten und den Fehler zu beheben (Art. 6 Abs. 1
 lit. f DSGVO); E-Mails werden gelöscht, wenn das Anliegen erledigt ist. Für die Abrufe bei anderen Diensten
@@ -163,13 +201,15 @@ gelten deren Datenschutzerklärungen und, wo es eine gibt, Ihre Vereinbarung mit
 
 ## Ihre Rechte
 
-Soweit der Hersteller Daten von Ihnen hat (Lebenszeichen, eine E-Mail, ein Issue), haben Sie das Recht auf
+Soweit der Hersteller Daten von Ihnen hat (Nutzungszahlen, eine E-Mail, ein Issue), haben Sie das Recht auf
 Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit, Widerspruch und auf Beschwerde bei einer
-Datenschutzaufsichtsbehörde. Um gesendete Lebenszeichen löschen zu lassen, nennen Sie die Nummer der
+Datenschutzaufsichtsbehörde. Um gesendete Nutzungszahlen löschen zu lassen, nennen Sie die Nummer der
 Installation; die Einstellungen zeigen sie, solange die Einwilligung besteht. Sie werden dann sofort aus der
 Datenbank gelöscht und sind nach spätestens 14 Tagen auch aus den Sicherungskopien verschwunden.
 
 ## Änderungen
 
-Eine neuere Version der App kann eine neuere Erklärung mitbringen, etwa wenn die geplanten freiwilligen
-Nutzungsdaten dazukommen. Die gültige Fassung liegt im Repository unter `docs/DATENSCHUTZ.md`.
+Eine neuere Version der App kann eine neuere Erklärung mitbringen. Ändert sie sich in dem, was sie sagt, fragt
+die App beim nächsten Start noch einmal nach Ihrer Zustimmung zu den Nutzungsbedingungen; zu den
+Nutzungszahlen fragt sie neu, wenn ein Teil dazukommt. Die gültige Fassung liegt im Repository unter
+`docs/DATENSCHUTZ.md`.

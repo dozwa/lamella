@@ -1,6 +1,6 @@
 # Nutzungsbedingungen von Lamella
 
-Entwurf vom 10.12.2026, noch nicht rechtlich geprüft.
+Fassung vom 11.12.2026.
 
 ## Wer die App anbietet
 
@@ -68,13 +68,14 @@ Ihren Wunsch von ihren Herausgebern; sie bleiben deren Werk und stehen unter der
 ## Ihre Daten
 
 Was die App sendet und an wen, steht in der Datenschutzerklärung (`docs/DATENSCHUTZ.md`). Kurz: Ihre Reviews
-bleiben auf Ihrem Computer; der Anbieter erhält von der App keine Daten; andere Dienste werden nur gefragt,
-wenn Sie die Funktion selbst auslösen oder den Dienst eingerichtet haben.
+bleiben auf Ihrem Computer; der Anbieter erhält von der App nur Nutzungszahlen, und nur, wenn Sie gesondert
+darin einwilligen (die Zustimmung zu diesen Bedingungen ist keine solche Einwilligung); andere Dienste werden
+nur gefragt, wenn Sie die Funktion selbst auslösen oder den Dienst eingerichtet haben.
 
 ## Wenn sich diese Bedingungen ändern
 
-Eine neuere Version der App kann neuere Bedingungen mitbringen. Die gültige Fassung liegt im Repository
-unter `docs/NUTZUNGSBEDINGUNGEN.md`. Die Version, die Sie haben, können Sie unter den Bedingungen weiter
+Eine neuere Version der App kann neuere Bedingungen mitbringen; dann bittet sie beim nächsten Start noch einmal
+um Ihre Zustimmung. Die gültige Fassung liegt im Repository unter `docs/NUTZUNGSBEDINGUNGEN.md`. Die Version, die Sie haben, können Sie unter den Bedingungen weiter
 nutzen, die für sie galten.
 
 ## Recht

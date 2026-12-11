@@ -66,6 +66,8 @@ export interface Settings {
   timestamp_url: string;
   /** Beim Start nach einer neueren Version der App sehen. */
   update_check: boolean;
+  /** Ein technisches Protokoll führen (`diagnostics.log`); verlässt den Rechner nur, wenn man es selbst anhängt. */
+  diagnostics: boolean;
 }
 
 /** `null` heißt „wie im Programm“. */
@@ -122,6 +124,7 @@ export const DEFAULTS: Settings = {
   package_dir: "",
   timestamp_url: "",
   update_check: true,
+  diagnostics: true,
 };
 
 let program: Settings = DEFAULTS;

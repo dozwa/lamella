@@ -249,6 +249,9 @@ pub struct Settings {
     pub timestamp_url: String,
     /// Beim Start nachsehen, ob es eine neuere Version der App gibt. Die Prüfung von Hand bleibt immer möglich.
     pub update_check: bool,
+    /// Ein technisches Protokoll führen (`diagnostics.log` im Datenordner), um Fehler zu finden. Es bleibt auf
+    /// diesem Rechner, solange die Person es nicht selbst einer Fehlermeldung anhängt.
+    pub diagnostics: bool,
 }
 
 impl Default for Settings {
@@ -269,6 +272,7 @@ impl Default for Settings {
             package_dir: String::new(),
             timestamp_url: String::new(),
             update_check: true,
+            diagnostics: true,
         }
     }
 }

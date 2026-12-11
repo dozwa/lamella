@@ -3,6 +3,11 @@
 // Wird in der App und im Release-Build nie geladen. Mit `?neu` startet die Vorschau beim Erststart.
 
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+// Die echten Rechtstexte, wie die App sie mitbringt (`terms.rs`).
+import PRIVACY_DE from "../../../docs/DATENSCHUTZ.md?raw";
+import PRIVACY_EN from "../../../docs/PRIVACY.md?raw";
+import TERMS_DE from "../../../docs/NUTZUNGSBEDINGUNGEN.md?raw";
+import TERMS_EN from "../../../docs/TERMS.md?raw";
 
 import { core } from "./core";
 import { formStage, mockForms } from "./mockForms";
@@ -867,10 +872,29 @@ export function installMock() {
         return null;
       case "usage_get":
         return mockUsage();
-      case "usage_decide":
+      case "usage_decide": {
+        const c = a.consents as { ping: boolean; figures: boolean; features: boolean };
         usage.asked = true;
-        usage.installation = a.agree ? usage.installation || "3f2a9c41d0b84e7aa1c95f60e2d7b813" : "";
+        usage.consents = { ...c };
+        usage.installation = c.ping || c.figures || c.features ? usage.installation || "3f2a9c41d0b84e7aa1c95f60e2d7b813" : "";
         return mockUsage();
+      }
+      case "usage_seen":
+      case "diagnostics_seen":
+      case "diagnostics_clear":
+      case "diagnostics_save":
+        return null;
+      case "diagnostics_recent":
+        return "2026-12-11T21:40:02Z start Lamella 0.5.5-dev macos aarch64, language de\n2026-12-11T21:40:05Z view tab:home\n2026-12-11T21:41:17Z call records_import failed 812ms: Die Datei <file> ist kein RIS.";
+      case "terms_get":
+        return { due: termsMock.due, change: false, version: "2026-12-11" };
+      case "terms_agree":
+        termsMock.due = false;
+        return { due: false, change: false, version: "2026-12-11" };
+      case "terms_text":
+        return a.lang === "en" ? [TERMS_EN, PRIVACY_EN] : [TERMS_DE, PRIVACY_DE];
+      case "app_quit":
+        return null;
       case "feedback_open":
         console.info("Rückmeldung", a);
         return wait(null, 300);
@@ -1070,17 +1094,24 @@ export function installMock() {
   });
 }
 
-/** Das Lebenszeichen; die Vorschau bietet es nur mit `?usage` an. */
-const usage = { asked: false, installation: "" };
+/** Nutzungszahlen; die Vorschau bietet sie nur mit `?usage` an. Die Bedingungen fragt sie nur mit `?terms`. */
+const usage = { asked: false, installation: "", consents: { ping: false, figures: false, features: false } };
+const termsMock = { due: new URLSearchParams(window.location.search).has("terms") };
 function mockUsage() {
   const offered = new URLSearchParams(window.location.search).has("usage");
   const installation = usage.installation || "0".repeat(32);
+  const who = { installation, version: "0.5.5-dev", system: "macos aarch64" };
+  const json = (message: object) => JSON.stringify(message, null, 2);
   return {
     offered,
     asked: usage.asked,
-    agreed: usage.installation !== "",
+    consents: usage.consents,
     installation: usage.installation,
-    message: JSON.stringify({ kind: "start", installation, version: "0.5.4-dev", system: "macos aarch64" }, null, 2),
+    messages: [
+      json({ kind: "start", ...who }),
+      json({ kind: "session", ...who, minutes: 12, aiRequests: 3, aiRequestsBy: { local: { "qwen3.8:27b": 3 } }, documents: 1, decisions: 24 }),
+      json({ kind: "features", ...who, used: { "did:voteCast": 24, "tab:criteria": 1, "tab:screening": 2 } }),
+    ],
   };
 }
 

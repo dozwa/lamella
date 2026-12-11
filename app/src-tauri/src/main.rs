@@ -6,10 +6,12 @@ mod ai;
 mod bridge;
 mod commands;
 mod crossref;
+mod diagnostics;
 mod feedback;
 mod identity;
 mod osf;
 mod system;
+mod terms;
 mod thesauri;
 mod timestamp;
 mod update;
@@ -36,6 +38,10 @@ pub struct AppState {
     pub newer: Mutex<Option<update::Release>>,
     /// Was gerade läuft und von einem Neustart abgebrochen würde; solange installiert die App kein Update.
     pub busy: update::Busy,
+    /// Was die App in dieser Sitzung zählt; gesendet nur mit Einwilligung (`usage.rs`).
+    pub counted: Mutex<usage::Counted>,
+    /// Das technische Protokoll (`diagnostics.rs`); schreibt nur, solange es eingeschaltet ist.
+    pub diagnostics: diagnostics::Diagnostics,
 }
 
 /// Alle Befehle der Oberfläche. Eine Liste für die App und die Entwicklungsbrücke.
@@ -199,6 +205,15 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         update::update_install,
         usage::usage_get,
         usage::usage_decide,
+        usage::usage_seen,
+        diagnostics::diagnostics_seen,
+        diagnostics::diagnostics_recent,
+        diagnostics::diagnostics_clear,
+        diagnostics::diagnostics_save,
+        terms::terms_get,
+        terms::terms_text,
+        terms::terms_agree,
+        terms::app_quit,
         commands::highlights,
         commands::highlight_add,
         commands::highlight_update,
@@ -233,6 +248,18 @@ fn state(data_dir: PathBuf, dev: bool) -> std::io::Result<AppState> {
             None
         })
     };
+    let settings = ort_core::settings::Settings::load(&data_dir);
+    let log = diagnostics::Diagnostics::at(data_dir.join(diagnostics::FILE), settings.diagnostics);
+    log.note_plain(
+        "start",
+        &format!(
+            "Lamella {} {} {}, language {}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            ort_core::i18n::current()
+        ),
+    );
     Ok(AppState {
         data_dir,
         identities,
@@ -240,6 +267,8 @@ fn state(data_dir: PathBuf, dev: bool) -> std::io::Result<AppState> {
         cancelled: Default::default(),
         newer: Mutex::new(None),
         busy: Default::default(),
+        counted: Default::default(),
+        diagnostics: log,
     })
 }
 
@@ -268,8 +297,9 @@ fn main() {
             // Mit eigener Wahl der Sprache steht sie schon vor dem Fenster fest; sonst meldet die Oberfläche die des Systems.
             ort_core::i18n::set_default(&ort_core::settings::Settings::load(&data_dir).language);
             ort_core::embeddings::set_store(data_dir.join("embeddings.sqlite"));
-            // Das Lebenszeichen, nur mit Einwilligung und nur aus einer veröffentlichten Version; im Hintergrund.
-            usage::ping(&data_dir);
+            // Das Lebenszeichen und was beim letzten Schließen liegen blieb, nur mit Einwilligung und nur aus einer
+            // veröffentlichten Version; im Hintergrund.
+            usage::at_start(&data_dir);
             app.manage(state(data_dir, dev)?);
 
             // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,. Unter Windows hat das Fenster
@@ -299,7 +329,24 @@ fn main() {
                 let _ = app.emit("update-asked", ());
             }
         })
-        .invoke_handler(handler())
-        .run(tauri::generate_context!())
-        .expect("Lamella konnte nicht starten");
+        .invoke_handler({
+            // Jeder Befehl geht hier durch; steht er auf der Liste der Funktionen, wird er gezählt (`usage::called`).
+            let inner = handler();
+            move |invoke| {
+                usage::called(invoke.message.webview_ref().app_handle(), invoke.message.command());
+                inner(invoke)
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("Lamella konnte nicht starten")
+        .run(|app, event| {
+            // Beim Schließen die Zahlen der Sitzung und die benutzten Funktionen, nur mit ihrer Einwilligung.
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<AppState>() {
+                    if let Ok(counted) = state.counted.lock() {
+                        usage::at_exit(&state.data_dir, &counted);
+                    }
+                }
+            }
+        });
 }

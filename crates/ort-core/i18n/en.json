@@ -2012,5 +2012,7 @@
   "o. J.": "n.d.",
   "\nZeitleiste: Die {} abgeglichenen Quellen stammen aus den Jahren {} bis {}; {} davon wurden als Wendepunkt beschrieben. Die Zeitleiste steht in {}.\n": "\nTimeline: the {} reconciled sources date from {} to {}; {} of them were described as a turning point. The timeline is in {}.\n",
   "\n{}: {} von {} abgeglichenen Quellen; ohne Angabe {}.\n": "\n{}: {} of {} reconciled sources; not stated {}.\n",
-  "zeitleiste.svg": "timeline.svg"
+  "zeitleiste.svg": "timeline.svg",
+  "Das Protokoll ließ sich nicht löschen: {}": "The log could not be deleted: {}",
+  "Die Datei ließ sich nicht schreiben: {}": "The file could not be written: {}"
 }
