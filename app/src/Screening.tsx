@@ -5,7 +5,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom";
 
 import { AiDialog, AiLine, AiState, requestId, suggestionLabel } from "./AiSuggestion";
-import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term, TextHits } from "./api";
+import { api, canManage, canVote, errorText, FullText, ListOrder, MyVote, Progress, Vote, reasonsOf, RecordDetail, RecordFilter, RecordItem, RecordList, StageDetail, Suggestion, term, TextHits, EarlierDecision } from "./api";
+import { syncIfLinked } from "./SharedFolder";
 import { CriteriaView } from "./Criteria";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -42,9 +43,17 @@ const LIST_ORDERS: [ListOrder, string][] = [
   ["year_desc", t("Nach Jahr, neueste zuerst")],
   ["year", t("Nach Jahr, älteste zuerst")],
 ];
-const STATUS_LABEL: Record<string, string> = { disagreement: t("Konflikt"), needs_clarification: t("Zur Klärung"), consensus: t("Konsens") };
+const STATUS_LABEL: Record<string, string> = { disagreement: t("Konflikt"), needs_clarification: t("Nicht entscheidbar"), consensus: t("Konsens") };
 
 /** Je Stufe eine eigene Instanz, damit Filter und Auswahl nicht von einer Stufe in die nächste wandern. */
+/** Wie eine frühere Runde zu ihrer Entscheidung kam (`RecordDetail.earlier`). */
+const EARLIER_TEXT: Record<EarlierDecision["how"], Parameters<typeof tx>[0]> = {
+  consensus: "In „{stage}“: {decision} (Konsens).",
+  lead: "In „{stage}“: {decision} (Entscheidung der Leitung).",
+  votes: "In „{stage}“: {decision} (übereinstimmende Stimmen).",
+  mine: "In „{stage}“ hast du {decision} gestimmt; die Runde kam zu keiner Entscheidung.",
+};
+
 export function ScreeningPage() {
   const { stageId = "" } = useParams();
   return <Screening key={stageId} />;
@@ -61,6 +70,8 @@ function Screening() {
   // Bei „eine Stimme mit Prüfung“: der Ausschluss, den diese Person gerade prüft.
   const [verifying, setVerifying] = useState<Vote | null>(null);
   const [aiScreening, setAiScreening] = useState<RecordDetail["ai_screening"]>([]);
+  // Was zum Eintrag in einer früheren Runde derselben Ebene entschieden wurde, etwa im Pilot.
+  const [earlier, setEarlier] = useState<EarlierDecision[]>([]);
   const [termHits, setTermHits] = useState<TextHits | null>(null);
   const { glossary } = useThesaurus(reviewId);
   const [reading, setReading] = useState<"abstract" | "fulltext" | null>(null);
@@ -72,6 +83,7 @@ function Screening() {
   const [voteCount, setVoteCount] = useState("");
   // Reihenfolge der Liste; „nächster Eintrag“ folgt ihr.
   const [sort, setSort] = useState<ListOrder>("position");
+  const sortChosen = useRef(false);
   // Teilmenge: "" = alle, "mine" = die eigenen, sonst die Nummer. Wer Teilmengen hat, beginnt mit den eigenen.
   const [subset, setSubset] = useState("");
   const subsetChosen = useRef(false);
@@ -120,6 +132,7 @@ function Screening() {
     setFulltext(null);
     setVerifying(null);
     setAiScreening([]);
+    setEarlier([]);
     setTermHits(null);
     setSuggestion(null);
     setAi(null);
@@ -129,6 +142,7 @@ function Screening() {
         setFulltext(found.fulltext);
         setVerifying(found.verifying);
         setAiScreening(found.ai_screening);
+        setEarlier(found.earlier ?? []);
         setTermHits(found.hits);
         setSuggestion(found.my_suggestion);
       }).catch(() => undefined);
@@ -189,13 +203,25 @@ function Screening() {
     let stale = false;
     (async () => {
       try {
-        const [loaded, next] = await Promise.all([api.stage(reviewId, stageId), api.next(reviewId, stageId)]);
+        const loaded = await api.stage(reviewId, stageId);
+        // Hat die Leitung die Relevanzsortierung eingeschaltet, beginnt die Liste damit.
+        const ranked = Boolean(loaded.ranking) && !sortChosen.current;
+        const next = await api.next(reviewId, stageId, ranked ? "relevance" : undefined);
         if (stale) return;
         setDetail(loaded);
+        if (ranked) setSort("relevance");
         setProgress(next.progress);
         show(next.record, null);
         // Wer bei „eine Stimme mit Prüfung“ nur Ausschlüsse prüft, sieht in der Liste zuerst nur diese.
         if (loaded.stage.decision_rule === "single_verified" && canVote(loaded.role) && next.progress.total < loaded.stage.n_records) setDecision("todo");
+        // Mit gemeinsamem Ordner vor dem Abstimmen abgleichen: Hat die Leitung die Stufe inzwischen
+        // geschlossen, soll das hier stehen, bevor weitere Stimmen verloren gehen.
+        const synced = await syncIfLinked(reviewId).catch(() => null);
+        if (stale || !synced?.received.some((r) => r.report.accepted > 0)) return;
+        const [fresh, after] = await Promise.all([api.stage(reviewId, stageId), api.next(reviewId, stageId, ranked ? "relevance" : undefined)]);
+        if (stale) return;
+        setDetail(fresh);
+        setProgress(after.progress);
       } catch (e) {
         if (!stale) setError(errorText(e));
       }
@@ -358,7 +384,7 @@ function Screening() {
       <div className="screening-top">
         <Link to={`/reviews/${reviewId}`} className="back-link"><Icon name="back" size={14} /> {t("Review")}</Link>
         <div className="screening-title">
-          <strong>{stage.name}</strong>
+          <strong title={stage.name}>{stage.name}</strong>
           {stage.blind_active && <Pill tone="violet"><Icon name="lock" size={11} /> {t("verblindet")}</Pill>}
           {stage.closed && <Pill>{t("geschlossen")}</Pill>}
         </div>
@@ -423,7 +449,8 @@ function Screening() {
                 ))}
               </select>
             )}
-            <select value={sort} onChange={(e) => { setSort(e.target.value as ListOrder); setLimit(PAGE); }} aria-label={t("Sortierung")}>
+            <select value={sort} onChange={(e) => { sortChosen.current = true; setSort(e.target.value as ListOrder); setLimit(PAGE); }} aria-label={t("Sortierung")}>
+              {detail?.ranking && <option value="relevance">{t("Nach Relevanz")}</option>}
               {LIST_ORDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
             {locked.size > 0 && <small className="locked-hint"><Icon name="lock" size={11} /> {t("Verblindet: Konflikt, Person und Zahl der Stimmen sind gesperrt.")}</small>}
@@ -499,6 +526,12 @@ function Screening() {
                   })}
                 </p>
               )}
+              {earlier.map((e) => (
+                <p key={e.stage_id} className="my-vote">
+                  <Icon name="flag" size={12} />{" "}
+                  {tx(EARLIER_TEXT[e.how], { stage: e.stage, decision: <strong>{DECISION_LABEL[e.decision] ?? e.decision}</strong> })}
+                </p>
+              ))}
               {aiScreening.map((a, i) => (
                 <p key={i} className="my-vote verify-hint">
                   <Icon name="spark" size={12} />{" "}
@@ -527,7 +560,7 @@ function Screening() {
               </div>
               {fulltext?.status === "unavailable" && <p className="reading-note">{t("Volltext nicht beschaffbar: {reason}", { reason: fulltext.reason ?? "" })}</p>}
               {showFulltext ? (
-                <PdfView load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
+                <PdfView reviewId={reviewId} load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
               ) : (
                 <div className="reading">
                   <RecordView record={record} hits={termHits} glossary={glossary} large showSource={showSource} />
@@ -575,13 +608,13 @@ function Screening() {
                     )}
                   </div>
                   <div className="vote-buttons">
-                    <button className="vote vote-include" disabled={busy} onClick={() => vote("include")}>
+                    <button className={`vote vote-include${myVote?.decision === "include" ? " chosen" : ""}`} aria-pressed={myVote?.decision === "include"} disabled={busy} onClick={() => vote("include")}>
                       <Icon name="check" /> Include {keys.include && <Kbd>{shortcutLabel(keys.include)}</Kbd>}
                     </button>
-                    <button className="vote vote-maybe" disabled={busy} onClick={() => vote("maybe")}>
+                    <button className={`vote vote-maybe${myVote?.decision === "maybe" ? " chosen" : ""}`} aria-pressed={myVote?.decision === "maybe"} disabled={busy} onClick={() => vote("maybe")}>
                       <Icon name="help" /> Maybe {keys.maybe && <Kbd>{shortcutLabel(keys.maybe)}</Kbd>}
                     </button>
-                    <button className="vote vote-exclude" disabled={busy || (required && !primary)} onClick={() => vote("exclude")}>
+                    <button className={`vote vote-exclude${myVote?.decision === "exclude" ? " chosen" : ""}`} aria-pressed={myVote?.decision === "exclude"} disabled={busy || (required && !primary)} onClick={() => vote("exclude")}>
                       <Icon name="x" /> Exclude {keys.exclude && <Kbd>{shortcutLabel(keys.exclude)}</Kbd>}
                     </button>
                   </div>

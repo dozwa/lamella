@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import { Concept, Criteria, Criterion, SchemaElement } from "./api";
 import { t } from "./i18n";
 import { KeywordInput } from "./Thesaurus";
+import { useUnsaved } from "./shared";
 import { Group, Icon } from "./ui";
 
 const KIND_LABEL: Record<string, string> = { include: t("Einschluss"), exclude: t("Ausschluss") };
@@ -85,9 +86,18 @@ export function CriteriaEditor({ criteria, schema, concepts, onPublish }: {
   const [exclude, setExclude] = useState(criteria.exclude_keywords);
   const [changeNote, setChangeNote] = useState("");
   const legacy = criteria.items.some((c) => !CODE_PATTERN.test(c.code));
+  // Vergleich mit dem Stand beim Öffnen: Was davon abweicht, ist noch nicht veröffentlicht.
+  const [initial] = useState(() => JSON.stringify([start, criteria.guidance, criteria.include_keywords, criteria.exclude_keywords]));
+  useUnsaved(JSON.stringify([items, guidance, include, exclude]) !== initial);
 
   const change = (index: number, patch: Partial<Criterion>) => setItems(items.map((c, i) => (i === index ? { ...c, ...patch } : c)));
-  const add = (kind: "include" | "exclude") => setItems([...items, { code: nextCode(items, kind), element: "", kind, text: "", note: "" }]);
+  // Ein neues Kriterium steht hinter dem letzten seiner Art, nicht am Ende der Liste.
+  const add = (kind: "include" | "exclude") => {
+    const fresh = { code: nextCode(items, kind), element: "", kind, text: "", note: "" };
+    const last = items.map((c) => c.kind).lastIndexOf(kind);
+    const at = last >= 0 ? last + 1 : kind === "include" ? 0 : items.length;
+    setItems([...items.slice(0, at), fresh, ...items.slice(at)]);
+  };
   const duplicate = (code: string) => items.filter((c) => c.code === code).length > 1;
 
   async function submit(event: React.FormEvent) {

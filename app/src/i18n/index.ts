@@ -66,8 +66,9 @@ function pattern(key: string, count?: number): string {
   return entry[plural.select(count ?? 0)] ?? entry.other ?? key;
 }
 
+// Das Leerzeichen vor „%“ bricht nicht um, damit die Zahl nicht am Zeilenende allein steht.
 const fill = (text: string, params?: Params) =>
-  params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? String(params[name]) : whole)) : text;
+  (params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? String(params[name]) : whole)) : text).replace(/ %/g, "\u00a0%");
 
 /** Text in der Sprache der Oberfläche. Werte stehen als `{name}` im Text. */
 export function t(key: Key, params?: Params): string {
@@ -129,6 +130,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "";
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+/** Nur die Uhrzeit, etwa `10:42`. */
+export function formatTime(date: Date): string {
+  return new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(date);
 }
 
 /** Zahl mit dem Dezimalzeichen der Sprache. */

@@ -11,7 +11,7 @@ import { t } from "./i18n";
 import { CriteriaTab, ImportsTab, MembersTab, Run } from "./ReviewPage";
 import { AgreementInput, RulesGroup } from "./Rules";
 import { SearchTab } from "./Search";
-import { useRefreshSidebar } from "./shared";
+import { leaveUnsaved, useRefreshSidebar } from "./shared";
 import { SUBSET_RULES } from "./Subsets";
 import { Banner, Group, Icon, PageHeader, Pill, Why } from "./ui";
 
@@ -46,6 +46,7 @@ const CHECK_LABEL: Record<string, string> = {
   all_extracted: t("Alle Quellen bearbeitet"),
   no_open_differences: t("Keine offenen Abweichungen"),
   all_sources_assigned: t("Alle Quellen einer Runde zugeteilt"),
+  no_unreviewed_retractions: t("Über jeden Rückzug entschieden"),
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -68,12 +69,14 @@ function newCheck(check: string): GateCheckSpec {
 const sameGate = (a: GateCheckSpec[], b: GateCheckSpec[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Schritt „Ablauf“: Stationen der Vorlage verwenden oder weglassen, umbenennen, Gates festlegen. */
-function WorkflowStep({ review, setup, run }: { review: ReviewDetail; setup: SetupView; run: Run }) {
+function WorkflowStep({ review, setup, run, onNext }: { review: ReviewDetail; setup: SetupView; run: Run; onNext: () => void }) {
   const fresh = () => setup.stations.map((s) => ({ key: s.key, keep: true, label: s.label, gate: s.gate }));
   // Die Seite baut den Schritt mit jeder neuen Version des Ablaufs neu auf (`key`), so passen die Zeilen
   // immer zu den Stationen.
   const [rows, setRows] = useState<StationChange[]>(fresh);
   const [note, setNote] = useState(SETUP_NOTE);
+  // Zuerst nur die Übersicht: Die Vorlage passt meist, die Stellschrauben kommen erst auf Wunsch.
+  const [adjusting, setAdjusting] = useState(false);
   const manage = review.role === "owner" || review.role === "admin";
   const station = (key: string) => setup.stations.find((s) => s.key === key) as SetupStation;
   const update = (key: string, change: Partial<StationChange>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -88,6 +91,30 @@ function WorkflowStep({ review, setup, run }: { review: ReviewDetail; setup: Set
   }
   function setCheck(row: StationChange, spec: GateCheckSpec) {
     update(row.key, { gate: row.gate.map((g) => (g.check === spec.check ? spec : g)) });
+  }
+
+  if (!adjusting) {
+    return (
+      <Group
+        title={t("Ablauf: {template}", { template: setup.template_name })}
+        footer={t("So läuft das Review nach der Vorlage. Ein Gate hält die folgenden Stationen zurück, bis seine Prüfungen erfüllt sind.")}
+      >
+        <ol className="setup-overview">
+          {setup.stations.map((s) => (
+            <li key={s.key}>
+              <strong>{s.label}</strong> <Pill>{KIND_LABEL[s.kind] ?? s.kind}</Pill>
+              {s.gate.length > 0 && (
+                <small className="muted"> {t("Gate: {checks}", { checks: s.gate.map((g) => CHECK_LABEL[g.check] ?? g.check).join(", ") })}</small>
+              )}
+            </li>
+          ))}
+        </ol>
+        <div className="inline-actions">
+          <button type="button" className="primary" onClick={onNext}>{t("Passt so (empfohlen)")}</button>
+          {manage && <button type="button" onClick={() => setAdjusting(true)}>{t("Anpassen …")}</button>}
+        </div>
+      </Group>
+    );
   }
 
   return (
@@ -258,7 +285,8 @@ export function SetupPage() {
   const [notice, setNotice] = useState("");
   const wanted = Number(params.get("step") ?? 0);
   const step = Number.isInteger(wanted) && wanted >= 0 && wanted < STEPS.length ? wanted : 0;
-  const goTo = (next: number) => {
+  const goTo = async (next: number) => {
+    if (!(await leaveUnsaved())) return;
     setNotice("");
     setParams(next === 0 ? {} : { step: String(next) });
   };
@@ -293,6 +321,8 @@ export function SetupPage() {
   // Nach dem Start bleibt nur die Übersicht; Änderungen laufen dann über die Bereiche.
   const current = setup.editable ? STEPS[step].key : "overview";
   const stepState = (key: StepKey) => setup.steps.find((s) => s.key === key);
+  // Die erste Station, in der Einträge bewertet werden: Dort beginnt die Arbeit.
+  const firstStation = setup.stations.find((s) => s.kind === "screening");
 
   return (
     <div className="wizard setup-wizard">
@@ -319,13 +349,20 @@ export function SetupPage() {
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
 
-      {current === "workflow" && <WorkflowStep key={setup.version} review={review} setup={setup} run={run} />}
+      {current === "workflow" && <WorkflowStep key={setup.version} review={review} setup={setup} run={run} onNext={() => goTo(step + 1)} />}
       {current === "rules" && <RulesGroup review={review} onSaved={(text) => { setNotice(text); load(); }} />}
       {current === "team" && <MembersTab review={review} run={run} />}
       {current === "criteria" && <CriteriaTab review={review} run={run} />}
       {current === "subsets" && <SubsetsStep review={review} setup={setup} run={run} />}
       {current === "search" && (
         <>
+          {review.n_records > 0 && firstStation && (
+            <div className="setup-banner">
+              <Icon name="play" size={14} />
+              <span>{t("Die Treffer sind eingelesen. Wenn Kriterien und Team stehen, kann es mit „{station}“ losgehen.", { station: firstStation.label })}</span>
+              <Link to={`/reviews/${review.id}?open=${firstStation.key}`} className="link-button">{t("Erste Stufe öffnen")}</Link>
+            </div>
+          )}
           <SearchTab review={review} run={run} />
           <ImportsTab review={review} run={run} wantedOrigin="" />
         </>

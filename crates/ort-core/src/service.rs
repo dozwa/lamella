@@ -62,6 +62,19 @@ pub struct ReviewListItem {
     pub role: Option<String>,
     /// Kennfarbe aus den Einstellungen des Reviews auf diesem Rechner; leer heißt ohne.
     pub color: String,
+    /// Stand für die Liste der Reviews; fehlt, wenn er sich nicht bestimmen lässt.
+    pub progress: Option<ListProgress>,
+}
+
+/// Wie weit ein Review ist, kurz: erledigte Stationen und was als Nächstes ansteht.
+#[derive(Clone, Debug, Serialize)]
+pub struct ListProgress {
+    pub done: usize,
+    pub total: usize,
+    /// Bezeichnung der nächsten Station (angezeigte Sprache); leer, wenn alles erledigt ist.
+    pub next: String,
+    /// Ob noch keine Stufe geöffnet ist (das Review ist in Einrichtung).
+    pub setup: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -168,6 +181,15 @@ pub struct ImportSource {
     /// Ohne Angabe die neueste Version der Suche.
     #[serde(default)]
     pub search_version: Option<i64>,
+}
+
+/// Eine frühere Runde, aus der die Person Stimmen übernehmen kann (`Review::carry_sources`).
+#[derive(Clone, Debug, Serialize)]
+pub struct CarrySource {
+    pub stage_id: Uuid,
+    pub name: String,
+    /// Eigene Stimmen dort zu Einträgen dieser Runde, die hier noch keine eigene Stimme haben.
+    pub n_votes: usize,
 }
 
 /// Ergebnis einer Übernahme von Entscheidungen aus einer Datei (`Review::import_votes`).
@@ -327,6 +349,8 @@ pub struct Progress {
 #[derive(Clone, Debug, Serialize)]
 pub struct StageDetail {
     pub stage: StageView,
+    /// Verfahren der Relevanzsortierung, wenn die Leitung sie eingeschaltet hat.
+    pub ranking: Option<String>,
     pub role: String,
     pub progress: Progress,
     /// Kriterien, mit denen die Stufe geöffnet wurde.
@@ -363,7 +387,8 @@ pub struct RecordFilter {
     /// dem Begriffsverzeichnis. Ein Wort, das kein Schlagwort ist, wird als Text gesucht.
     pub keyword: Option<String>,
     pub query: Option<String>,
-    /// Reihenfolge der Liste (`subsets::ORDERS`); ohne Angabe die der Stufe.
+    /// Reihenfolge der Liste (`subsets::ORDERS` oder `relevance`, wenn die Leitung die Relevanzsortierung
+    /// eingeschaltet hat); ohne Angabe die der Stufe.
     pub sort: Option<String>,
     /// Nur diese Teilmenge.
     pub subset: Option<usize>,
@@ -434,6 +459,20 @@ pub struct RecordDetail {
     pub ai_screening: Vec<AiScreeningResult>,
     /// Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract.
     pub hits: TextHits,
+    /// Entscheidungen zu diesem Eintrag in früheren Runden derselben Ebene, etwa im Pilot. Nur aus Runden,
+    /// die nicht mehr verblindet sind.
+    pub earlier: Vec<EarlierDecision>,
+}
+
+/// Eine Entscheidung aus einer früheren Runde (`RecordDetail.earlier`).
+#[derive(Clone, Debug, Serialize)]
+pub struct EarlierDecision {
+    pub stage_id: Uuid,
+    pub stage: String,
+    pub decision: String,
+    /// `consensus`, `lead`, `votes` (übereinstimmende Stimmen) oder `mine` (nur die eigene Stimme, die
+    /// Runde kam zu keiner Entscheidung).
+    pub how: String,
 }
 
 /// Ergebnis eines KI-Screenings außerhalb der App zu einem Eintrag.
@@ -625,6 +664,16 @@ pub struct Summary {
     pub reviewers: Option<Vec<ReviewerCount>>,
     pub decisions: Option<Decisions>,
     pub agreement: Option<AgreementView>,
+    /// Die Maßzahl, an der das Gate der Station hängt; die Seite zeigt sie zuerst.
+    pub gate: Option<GateMetric>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct GateMetric {
+    /// `percent`, `alpha`, `cohen`, `fleiss` oder `pabak`.
+    pub metric: String,
+    /// Die Anforderung in Worten, etwa „Cohens Kappa mindestens 0,80“.
+    pub requirement: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -686,6 +735,9 @@ pub struct OpenStage {
     /// Formular-Stufe nur für Quellen dieser Quellenarten, etwa ein Instrument je Studiendesign.
     #[serde(default)]
     pub source_types: Vec<String>,
+    /// Wer abstimmt; leer = alle, die abstimmen dürfen. Etwa ohne die Leitung, die als dritte Person klärt.
+    #[serde(default)]
+    pub voters: Vec<Uuid>,
 }
 
 /// Änderungen an den Regeln einer offenen Runde; was fehlt, bleibt. `maybe_as` leer = eigene Kategorie,
@@ -726,6 +778,7 @@ impl Default for OpenStage {
             ai_second_vote: None,
             roles: None,
             source_types: Vec::new(),
+            voters: Vec::new(),
         }
     }
 }
@@ -1057,6 +1110,7 @@ impl Review {
             ai_second_vote: Some(d.rules.ai_second_vote.value),
             roles: None,
             source_types: Vec::new(),
+            voters: Vec::new(),
         })
     }
 
@@ -1217,6 +1271,23 @@ impl Review {
             title: state.title.clone(),
             role: state.role_of(&self.me.actor_id).map(str::to_string),
             color: self.project_settings()?.color,
+            progress: self.list_progress(&state).ok(),
+        })
+    }
+
+    /// Stand für die Liste: Wie im Reiter „Ablauf“ ist die nächste Station die erste verfügbare, nicht
+    /// erledigte und nicht gesperrte, die blockiert oder in der gearbeitet wird.
+    fn list_progress(&self, state: &ReviewState) -> Result<ListProgress> {
+        let stations = self.stations()?;
+        let counted: Vec<_> = stations.iter().filter(|s| s.available).collect();
+        let next = counted.iter().find(|s| {
+            s.state != "done" && s.state != "locked" && (s.blocking || s.kind == "screening" || s.kind == "form")
+        });
+        Ok(ListProgress {
+            done: counted.iter().filter(|s| s.state == "done").count(),
+            total: counted.len(),
+            next: next.map(|s| s.label.clone()).unwrap_or_default(),
+            setup: state.stage_ids.is_empty(),
         })
     }
 
@@ -1268,6 +1339,17 @@ impl Review {
             let owners = state.members.values().filter(|m| m.role == "owner").count();
             if current.role == "owner" && role != "owner" && owners == 1 {
                 return Err(invalid(tr!("Ein Review braucht mindestens eine Leitung.")));
+            }
+            if current.role == role {
+                // Nichts zu protokollieren; ein neuer Name aus der Identitätsdatei gilt trotzdem.
+                if !person.name.trim().is_empty() {
+                    self.store.set_person(&person.actor_id, person.name.trim())?;
+                }
+                let name = self.store.person_name(&person.actor_id)?.unwrap_or_default();
+                return Err(conflict(tr!(
+                    "{} ist schon Mitglied mit dieser Rolle. Eine andere Rolle wählst du in der Liste der Mitglieder.",
+                    name
+                )));
             }
         }
         let tx = self.store.conn().unchecked_transaction()?;
@@ -1495,7 +1577,11 @@ impl Review {
                 let search_id = p.get("search_id").and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
                 ImportEvent {
                     batch_id: Uuid::parse_str(&text("batch_id")).ok(),
-                    source: text("source"),
+                    // Ohne genannte Quelle steht der Dateiname im Bericht, nicht „ohne Angabe“.
+                    source: match text("source") {
+                        s if s.trim().is_empty() => text("filename"),
+                        s => s,
+                    },
                     origin: text("origin"),
                     search: search_id.zip(number("search_version")),
                     n_records: number("n_records").unwrap_or(0),
@@ -2157,19 +2243,33 @@ impl Review {
         let mut carried: BTreeSet<Uuid> = BTreeSet::new();
         if workflow.published() && !station.free_rounds && !sample_scope {
             for round in &view.rounds {
-                // Nur im Screening; eine Formular-Stufe entscheidet nicht über Stimmen.
-                let decided: BTreeSet<String> = match round.closed && !is_form {
-                    true => self
+                // Ein anderes Formular (etwa ein zweites Bewertungsinstrument) bearbeitet dieselben Quellen neu.
+                let round_form = stages.iter().find(|s| s.config.id == round.stage_id).and_then(|s| s.config.form_id);
+                if is_form && round_form != form.as_ref().map(|f| f.id) {
+                    continue;
+                }
+                // Abgeschlossen ist im Screening, was entschieden ist, im Formular, was abgeglichen ist.
+                let decided: BTreeSet<String> = match (round.closed, is_form) {
+                    (false, _) => BTreeSet::new(),
+                    (true, false) => self
                         .stage_state(&round.stage_id)?
                         .final_decisions()
                         .into_iter()
                         .filter(|(_, d)| d.decision.is_some())
                         .map(|(id, _)| id)
                         .collect(),
-                    false => BTreeSet::new(),
+                    (true, true) => {
+                        let parts = self.form_parts(&round.stage_id, &ROLES)?;
+                        self.store
+                            .assignments(Some(&round.stage_id))?
+                            .into_iter()
+                            .map(|a| a.record_id.to_string())
+                            .filter(|id| parts.compare(id).status == "done")
+                            .collect()
+                    }
                 };
                 for a in self.store.assignments(Some(&round.stage_id))? {
-                    match !round.closed || is_form || decided.contains(&a.record_id.to_string()) {
+                    match !round.closed || decided.contains(&a.record_id.to_string()) {
                         true => {
                             earlier.insert(a.record_id);
                         }
@@ -2222,6 +2322,21 @@ impl Review {
         });
         if let Some(roles) = self.checked_roles(&state, params.roles.as_ref(), &decision_rule)? {
             payload["roles"] = json!(roles);
+        }
+        if !params.voters.is_empty() {
+            let voters: BTreeSet<Uuid> = params.voters.iter().copied().collect();
+            if voters.iter().any(|a| !state.role_of(a).is_some_and(|r| WRITE_ROLES.contains(&r))) {
+                return Err(invalid(tr!("Abstimmen können nur Mitglieder, die abstimmen dürfen.")));
+            }
+            let needed = if decision_rule == "single_verified" { 2 } else { params.min_reviewers.max(1) as usize };
+            if voters.len() < needed {
+                return Err(invalid(tr!(
+                    "Die Runde braucht {} Stimmen je Eintrag; ausgewählt sind zu wenige Personen ({}).",
+                    needed,
+                    voters.len()
+                )));
+            }
+            payload["voters"] = json!(voters);
         }
         let n_carried = ids.iter().filter(|id| Uuid::parse_str(id).is_ok_and(|id| carried.contains(&id))).count();
         if n_carried > 0 {
@@ -2773,8 +2888,10 @@ impl Review {
         if stage.config.form_id.is_some() || from.config.form_id.is_some() {
             return Err(invalid(tr!("Diese Stufe arbeitet mit einem Formular, nicht mit Stimmen.")));
         }
-        if stage.config.station != from.config.station || from.config.round >= stage.config.round {
-            return Err(invalid(tr!("Stimmen lassen sich nur aus einer früheren Runde derselben Station übernehmen.")));
+        if !self.may_carry(&stage, &from)? {
+            return Err(invalid(tr!(
+                "Stimmen lassen sich nur aus einer früheren Runde derselben Station oder aus einem Pilot derselben Ebene übernehmen."
+            )));
         }
         if from.blind_active() && !from.closed {
             return Err(invalid(tr!("Die frühere Runde ist noch verblindet.")));
@@ -2821,6 +2938,55 @@ impl Review {
             }
         }
         Ok(report)
+    }
+
+    /// Woraus eine Runde Stimmen übernehmen darf: aus einer früheren Runde derselben Station oder aus einer
+    /// früher geöffneten Stichprobe (Pilot) einer anderen Station, die auf derselben Ebene prüft (beide mit
+    /// oder beide ohne Volltext).
+    fn may_carry(&self, stage: &StageState, from: &StageState) -> Result<bool> {
+        if stage.config.station.is_some() && stage.config.station == from.config.station {
+            return Ok(from.config.round < stage.config.round);
+        }
+        if !from.is_sample() || stage.is_sample() || from.config.opened_at > stage.config.opened_at {
+            return Ok(false);
+        }
+        let workflow = self.workflow()?;
+        let fulltext = |s: &StageState| workflow.station_of(s).map(|s| s.requires_fulltext);
+        Ok(fulltext(stage) == fulltext(from))
+    }
+
+    /// Frühere Runden, aus denen die Person in dieser Runde Stimmen übernehmen kann, mit der Zahl ihrer
+    /// eigenen Stimmen zu Einträgen dieser Runde, die hier noch fehlen.
+    pub fn carry_sources(&self, stage_id: &Uuid) -> Result<Vec<CarrySource>> {
+        let stage = self.stage_state(stage_id)?;
+        if stage.config.form_id.is_some() || stage.closed {
+            return Ok(Vec::new());
+        }
+        let assigned: BTreeSet<String> =
+            self.store.assignments(Some(stage_id))?.into_iter().map(|a| a.record_id.to_string()).collect();
+        let mine = self.my_votes(&stage);
+        let mut out = Vec::new();
+        for from in self.stage_states(&self.state()?)? {
+            let other = from.config.id;
+            if other == *stage_id {
+                continue;
+            }
+            if from.config.form_id.is_some()
+                || (from.blind_active() && !from.closed)
+                || !self.may_carry(&stage, &from)?
+            {
+                continue;
+            }
+            let n = from
+                .votes
+                .keys()
+                .filter(|(r, a)| *a == self.me.actor_id && assigned.contains(r) && !mine.contains_key(r))
+                .count();
+            if n > 0 {
+                out.push(CarrySource { stage_id: other, name: from.config.name.clone(), n_votes: n });
+            }
+        }
+        Ok(out)
     }
 
     pub fn flag_undecidable(&self, stage_id: &Uuid, record_id: &str, note: &str) -> Result<()> {
@@ -2914,7 +3080,7 @@ impl Review {
     /// Person noch gebraucht wird; bei `unanimous` sind das alle Einträge der Stufe.
     fn progress(&self, stage: &StageState) -> Result<Progress> {
         let done = self.my_votes(stage).len();
-        if stage.config.decision_rule == "unanimous" && stage.subsets.is_none() {
+        if stage.config.decision_rule == "unanimous" && stage.subsets.is_none() && stage.config.voters.is_empty() {
             return Ok(Progress { done, total: stage.config.n_records.max(0) as usize });
         }
         let open = self
@@ -2935,6 +3101,7 @@ impl Review {
         Ok(StageDetail {
             progress: self.progress(&stage)?,
             stage: stage_view(&stage),
+            ranking: stage.ranking.last().filter(|r| r.method != "off").map(|r| r.method.clone()),
             role,
             newer_criteria: Criteria::from_payload(state.criteria.as_ref()).version > criteria.version,
             criteria,
@@ -3256,12 +3423,24 @@ impl Review {
         let stage = self.stage_state(stage_id)?;
         let me = self.me.actor_id;
         let mut keys = self.store.stage_keys(stage_id)?;
-        subsets::sort(&mut keys, order);
+        match order {
+            "relevance" => {
+                let places = self.relevance(stage_id, &stage)?;
+                keys.sort_by_key(|k| places.get(&k.id).copied().unwrap_or(usize::MAX));
+            }
+            _ => subsets::sort(&mut keys, order),
+        }
         let next = keys.into_iter().find(|r| stage.wants_vote_from(&r.id.to_string(), &me));
         Ok(NextRecord {
             record: next.map(|r| self.record_item(&r.id.to_string())).transpose()?,
             progress: self.progress(&stage)?,
         })
+    }
+
+    /// Rang der Einträge nach der Relevanzsortierung; ein Fehler, wenn sie für die Stufe aus ist.
+    fn relevance(&self, stage_id: &Uuid, stage: &StageState) -> Result<std::collections::HashMap<Uuid, usize>> {
+        self.ranking_places(stage_id, stage)?
+            .ok_or_else(|| invalid(tr!("Die Relevanzsortierung ist für diese Stufe ausgeschaltet.")))
     }
 
     /// Einträge der Stufe für die Liste der Screening-Seite. Solange die Stufe verblindet ist, sind
@@ -3309,11 +3488,17 @@ impl Review {
         let query = filter.query.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_lowercase);
         let limit = filter.limit.unwrap_or(LIST_LIMIT);
         let order = filter.sort.as_deref().filter(|o| !o.is_empty()).unwrap_or("position");
-        if !subsets::ORDERS.contains(&order) {
+        if !subsets::ORDERS.contains(&order) && order != "relevance" {
             return Err(invalid(tr!("Unbekannte Reihenfolge der Liste.")));
         }
         let mut rows = self.store.stage_records(stage_id)?;
-        if order != "position" {
+        if order == "relevance" {
+            // Was noch meine Stimme braucht, zuerst, jeweils nach Relevanz.
+            let places = self.relevance(stage_id, &stage)?;
+            rows.sort_by_key(|r| {
+                (!stage.wants_vote_from(&r.id.to_string(), &me), places.get(&r.id).copied().unwrap_or(usize::MAX))
+            });
+        } else if order != "position" {
             rows.sort_by_cached_key(|r| subsets::sort_key(order, &key_of(r)));
         }
         let split = stage.subsets.as_ref();
@@ -3420,8 +3605,32 @@ impl Review {
                 .collect(),
             false => Vec::new(),
         };
+        let mut earlier = Vec::new();
+        for from in self.stage_states(&state)? {
+            if from.config.id == *stage_id
+                || from.config.form_id.is_some()
+                || from.blind_active()
+                || !self.may_carry(&stage, &from)?
+            {
+                continue;
+            }
+            let decided = from.final_decisions().remove(&record).and_then(|f| f.decision);
+            let (decision, how) = match (decided, from.consensus.get(&record), from.votes.get(&(record.clone(), me))) {
+                (Some(d), Some(c), _) => (d, if c.method == "lead" { "lead" } else { "consensus" }),
+                (Some(d), None, _) => (d, "votes"),
+                (None, _, Some(v)) => (v.decision.clone(), "mine"),
+                (None, _, None) => continue,
+            };
+            earlier.push(EarlierDecision {
+                stage_id: from.config.id,
+                stage: from.config.name.clone(),
+                decision,
+                how: how.into(),
+            });
+        }
         let item = self.record_item(&record)?;
         Ok(RecordDetail {
+            earlier,
             hits: self.matcher(Some(&stage), true)?.record(&item.title, &item.abstract_text),
             record: item,
             my_vote,
@@ -3436,6 +3645,29 @@ impl Review {
 
     /// Records mit Widerspruch oder Markierung, samt Einzelvoten. Erst nach dem Entblinden.
     pub fn conflicts(&self, stage_id: &Uuid) -> Result<Vec<Conflict>> {
+        self.conflicts_where(stage_id, &|_, _, decision| {
+            matches!(decision.status, "disagreement" | "needs_clarification")
+        })
+    }
+
+    /// Ausschlüsse, bei denen sich alle einig sind, aber verschiedene Hauptgründe nennen. Sie halten nichts
+    /// auf: Ohne Klärung gilt der erste Grund in der Reihenfolge der Kriterien. Wer klärt, legt den Grund
+    /// mit einem Konsens fest. Status `reasons`.
+    pub fn reason_differences(&self, stage_id: &Uuid) -> Result<Vec<Conflict>> {
+        let mut out = self.conflicts_where(stage_id, &|stage, record, decision| {
+            decision.decision.as_deref() == Some("exclude") && stage.reasons_differ(record)
+        })?;
+        for c in &mut out {
+            c.status = "reasons".into();
+        }
+        Ok(out)
+    }
+
+    fn conflicts_where(
+        &self,
+        stage_id: &Uuid,
+        wanted: &dyn Fn(&StageState, &str, &FinalDecision) -> bool,
+    ) -> Result<Vec<Conflict>> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &ROLES)?;
         let stage = self.stage_state(stage_id)?;
@@ -3445,7 +3677,7 @@ impl Review {
         let matcher = self.matcher(Some(&stage), true)?;
         let mut out = Vec::new();
         for (record, decision) in stage.final_decisions() {
-            if !matches!(decision.status, "disagreement" | "needs_clarification") {
+            if !wanted(&stage, &record, &decision) {
                 continue;
             }
             let mut votes = Vec::new();
@@ -3479,6 +3711,13 @@ impl Review {
             reviewers: None,
             decisions: None,
             agreement: None,
+            gate: self.workflow()?.station_of(&stage).and_then(|station| {
+                station
+                    .gate
+                    .iter()
+                    .find(|g| g.check == "agreement_min")
+                    .map(|g| GateMetric { metric: g.metric().to_string(), requirement: g.requirement() })
+            }),
         };
         if MANAGE_ROLES.contains(&role) || !stage.blind_active() {
             let mut counts: BTreeMap<Uuid, usize> = BTreeMap::new();

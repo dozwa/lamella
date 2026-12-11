@@ -134,10 +134,14 @@ pub struct Evidence {
     /// Ein Feld des Formulars nennt, wie es ausgewertet wird.
     pub analysis_planned: bool,
     pub n_charted: i64,
+    /// Eingeschlossene Quellen; `n_charted` darunter heißt: erst ein Teil ist extrahiert.
+    pub n_sources: i64,
     pub has_choice_fields: bool,
     /// Eine Bewertungsstation hat eine Stufe; Urteile abgeglichen.
     pub appraisal_started: bool,
     pub n_appraised: i64,
+    /// Abgeglichene Bewertungen, deren Gesamturteil zum Ausschluss rät; die Quellen bleiben eingeschlossen.
+    pub n_advised_exclusions: i64,
     /// Limitationen und Abweichungen im Methodentext.
     pub n_limitations: i64,
     /// Ein Formular nennt je Review seine Primärstudien (Umbrella Review).
@@ -146,6 +150,18 @@ pub struct Evidence {
     pub overlap_ready: bool,
     /// Abgeglichene Befunde mit Belegzitat (qualitative Evidenzsynthese).
     pub n_findings: i64,
+}
+
+/// Stand eines Punkts, dessen Material aus der Extraktion kommt: liegt erst vor, wenn alle eingeschlossenen
+/// Quellen extrahiert und abgeglichen sind, sonst fehlt noch der Rest.
+fn charted(have: &Evidence, sources: &str, found: String, missing: String) -> (&'static str, String) {
+    match have.n_charted {
+        0 => ("open", missing),
+        n if n < have.n_sources => {
+            ("open", tr!("Erst {} von {} {} sind extrahiert und abgeglichen. {}", n, have.n_sources, sources, found))
+        }
+        _ => ("ready", found),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -379,14 +395,17 @@ pub fn checklist(workflow: &Workflow, have: &Evidence) -> Option<Checklist> {
                     tr!("Flussdiagramm und ausgeschlossene Volltexte mit Grund."),
                     tr!("Entsteht mit der ersten Stufe der Auswahl."),
                 ),
-                15 | 17 => state(
-                    have.n_charted > 0,
+                15 | 17 => charted(
+                    have,
+                    &sources,
                     tr!("Tabelle der eingeschlossenen {}.", sources),
                     tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
                 ),
-                18 if have.has_choice_fields && have.n_charted > 0 => (
-                    "ready",
+                18 if have.has_choice_fields && have.n_charted > 0 => charted(
+                    have,
+                    &sources,
                     tr!("Häufigkeiten je Auswahlfeld stehen in der Formular-Stufe. Den Text schreibt ihr selbst."),
+                    String::new(),
                 ),
                 20 if have.n_limitations > 0 => (
                     "ready",
@@ -456,8 +475,9 @@ fn prisma_2020(workflow: &Workflow, have: &Evidence) -> Checklist {
                     tr!("Flussdiagramm nach PRISMA 2020 und ausgeschlossene Volltexte mit Grund."),
                     tr!("Entsteht mit der ersten Stufe der Auswahl."),
                 ),
-                17 | 19 => state(
-                    have.n_charted > 0,
+                17 | 19 => charted(
+                    have,
+                    &sources,
                     tr!("Tabelle der eingeschlossenen {}; Einträge wiederholbarer Abschnitte in tabelle-gruppen.csv.", sources),
                     tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
                 ),
@@ -540,8 +560,9 @@ fn prior(workflow: &Workflow, have: &Evidence) -> Checklist {
                     tr!("Flussdiagramm und ausgeschlossene Volltexte mit Grund."),
                     tr!("Entsteht mit der ersten Stufe der Auswahl."),
                 ),
-                16 => state(
-                    have.n_charted > 0,
+                16 => charted(
+                    have,
+                    &sources,
                     tr!("Tabelle der eingeschlossenen {}.", sources),
                     tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
                 ),
@@ -611,8 +632,9 @@ fn entreq(workflow: &Workflow, have: &Evidence) -> Checklist {
                     tr!("Methodentext, Abschnitte zur Auswahl, mit Zahl der Personen und Regeln."),
                     tr!("Entsteht mit der ersten Stufe der Auswahl."),
                 ),
-                8 => state(
-                    have.n_charted > 0,
+                8 => charted(
+                    have,
+                    &sources,
                     tr!("Tabelle der eingeschlossenen {}.", sources),
                     tr!("Entsteht, sobald {} extrahiert und abgeglichen sind.", sources),
                 ),
@@ -626,6 +648,11 @@ fn entreq(workflow: &Workflow, have: &Evidence) -> Checklist {
                     tr!("Instrumente und Vorgehen der Bewertung stehen im Methodentext."),
                     tr!("Entsteht mit der ersten Runde der Bewertung."),
                 ),
+                13 if have.n_advised_exclusions > 0 => own(tr!(
+                    "Bei {} {} riet das Gesamturteil zum Ausschluss; sie blieben eingeschlossen. Schreibt, wie ihr mit ihnen umgegangen seid.",
+                    have.n_advised_exclusions,
+                    sources
+                )),
                 13 => state(
                     have.n_appraised > 0,
                     tr!("Die Urteile je Quelle und Domäne stehen in bewertung.csv. Ob die Bewertung über den Einschluss entschied, schreibt ihr selbst."),
@@ -690,6 +717,9 @@ impl Review {
         if registry.trim().is_empty() {
             return Err(invalid(tr!("Wo ist das Protokoll registriert oder abgelegt? Die Angabe fehlt.")));
         }
+        if let Some(problem) = crate::registration::identifier_problem(registry, identifier) {
+            return Err(invalid(problem));
+        }
         self.append(
             "ProtocolRegistered",
             None::<Uuid>,
@@ -726,5 +756,20 @@ mod tests {
         assert_eq!(numbers, (1..=27).collect::<Vec<_>>());
         let numbers: Vec<i64> = ENTREQ_ITEMS.iter().map(|(n, _, _)| *n).collect();
         assert_eq!(numbers, (1..=21).collect::<Vec<_>>());
+    }
+
+    /// Erst ein Teil extrahiert: der Punkt fehlt noch und sagt, wie viele.
+    #[test]
+    fn a_partly_charted_review_is_not_ready() {
+        let mut have = Evidence { n_charted: 3, n_sources: 10, ..Default::default() };
+        let (status, text) = charted(&have, "Quellen", "Tabelle.".into(), "fehlt".into());
+        assert_eq!(
+            (status, text.as_str()),
+            ("open", "Erst 3 von 10 Quellen sind extrahiert und abgeglichen. Tabelle.")
+        );
+        have.n_charted = 10;
+        assert_eq!(charted(&have, "Quellen", "Tabelle.".into(), String::new()).0, "ready");
+        have.n_charted = 0;
+        assert_eq!(charted(&have, "Quellen", String::new(), "fehlt".into()), ("open", "fehlt".to_string()));
     }
 }

@@ -2,6 +2,7 @@
 // Darunter die Vermerke über Dubletten, die schon vor dem Import in einer anderen Anwendung entfernt wurden.
 
 import React, { useEffect, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 
 import { api, canManage, DuplicateList, DuplicatePair, errorText, ExternalDuplicates, PairDecision, RecordItem, ReviewDetail } from "./api";
 import { formatNumber, t, tn } from "./i18n";
@@ -108,6 +109,9 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
   const manage = canManage(review.role);
   const [list, setList] = useState<DuplicateList | null>(null);
   const [error, setError] = useState("");
+  // Nach einer Entscheidung rückt das nächste Paar an dieselbe Stelle; kurz gesperrte Knöpfe fangen einen
+  // zweiten Klick ab, der sonst schon das neue Paar entschiede.
+  const [cooling, setCooling] = useState(false);
 
   useEffect(() => {
     api.duplicates(review.id).then(setList).catch((e) => setError(errorText(e)));
@@ -118,7 +122,19 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
   const external = review.n_records > 0 || list.external.length > 0 ? <External review={review} entries={list.external} run={run} /> : null;
   if (list.total === 0 && list.n_exact + list.n_resolved + list.n_distinct === 0) return external;
 
-  const resolve = (pairs: PairDecision[], done: string) => run(async () => void (await api.resolveDuplicates(review.id, pairs)), done);
+  const resolve = async (pairs: PairDecision[], done: string) => {
+    setCooling(true);
+    await run(async () => void (await api.resolveDuplicates(review.id, pairs)), done);
+    setTimeout(() => setCooling(false), 700);
+  };
+  async function confirmSame() {
+    const shown = same.slice(0, 5).map((p) => `• ${p.a.title}`).join("\n");
+    const more = same.length > 5 ? "\n" + t("… und {n} weitere", { n: same.length - 5 }) : "";
+    const ok = await ask(t("{n} Paare mit gleichem Titel werden als Dubletten entschieden; je Paar bleibt der vorgeschlagene Eintrag.", { n: same.length }) + "\n\n" + shown + more, {
+      title: t("Alle bestätigen?"), kind: "warning", okLabel: t("Bestätigen"), cancelLabel: t("Abbrechen"),
+    });
+    if (ok) await resolve(same.map((p) => duplicate(p, p.keep)), t("{n} Paare als Dubletten entschieden.", { n: same.length }));
+  }
   const duplicate = (p: DuplicatePair, keep: string): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "duplicate", keep });
   const distinct = (p: DuplicatePair): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "distinct" });
   const same = list.pairs.filter((p) => p.similarity === 100);
@@ -139,29 +155,35 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
           : t("{counts}. Keine offenen Paare.", { counts })
       }
       action={manage && same.length > 1 && (
-        <button className="small" onClick={() => resolve(same.map((p) => duplicate(p, p.keep)), t("{n} Paare als Dubletten entschieden.", { n: same.length }))}>
+        <button className="small" disabled={cooling} onClick={confirmSame}>
           {t("Alle {n} mit gleichem Titel bestätigen", { n: same.length })}
         </button>
       )}
     >
-      {list.pairs.map((p) => (
-        <div className="dup-pair" key={`${p.a.id}-${p.b.id}`}>
-          <div className="dup-head">
-            <Pill tone={p.similarity === 100 ? "green" : "yellow"}>{p.similarity === 100 ? t("gleicher Titel") : t("Titel zu {percent} % gleich", { percent: p.similarity })}</Pill>
-          </div>
-          <div className="dup-sides">
-            <Side record={p.a} source={p.a_source} other={p.b} kept={p.keep === p.a.id} />
-            <Side record={p.b} source={p.b_source} other={p.a} kept={p.keep === p.b.id} />
-          </div>
-          {manage && (
-            <div className="dup-actions">
-              <button className="small" onClick={() => resolve([duplicate(p, p.a.id)], t("Als Dublette entschieden."))}><Icon name="check" size={13} /> {t("Dublette, linken behalten")}</button>
-              <button className="small" onClick={() => resolve([duplicate(p, p.b.id)], t("Als Dublette entschieden."))}><Icon name="check" size={13} /> {t("Dublette, rechten behalten")}</button>
-              <button className="small" onClick={() => resolve([distinct(p)], t("Als verschieden entschieden."))}><Icon name="x" size={13} /> {t("Keine Dublette")}</button>
+      {list.pairs.map((p) => {
+        // Der vorgeschlagene Eintrag steht immer links.
+        const flip = p.keep === p.b.id;
+        const [left, right] = flip ? [p.b, p.a] : [p.a, p.b];
+        const [leftSource, rightSource] = flip ? [p.b_source, p.a_source] : [p.a_source, p.b_source];
+        return (
+          <div className="dup-pair" key={`${p.a.id}-${p.b.id}`}>
+            <div className="dup-head">
+              <Pill tone={p.similarity === 100 ? "green" : "yellow"}>{p.similarity === 100 ? t("gleicher Titel") : t("Titel zu {percent} % gleich", { percent: p.similarity })}</Pill>
             </div>
-          )}
-        </div>
-      ))}
+            <div className="dup-sides">
+              <Side record={left} source={leftSource} other={right} kept />
+              <Side record={right} source={rightSource} other={left} kept={false} />
+            </div>
+            {manage && (
+              <div className="dup-actions">
+                <button className="small primary" disabled={cooling} onClick={() => resolve([duplicate(p, left.id)], t("Als Dublette entschieden."))}><Icon name="check" size={13} /> {t("Vorschlag übernehmen")}</button>
+                <button className="small" disabled={cooling} onClick={() => resolve([duplicate(p, right.id)], t("Als Dublette entschieden."))}>{t("Dublette, rechten behalten")}</button>
+                <button className="small" disabled={cooling} onClick={() => resolve([distinct(p)], t("Als verschieden entschieden."))}><Icon name="x" size={13} /> {t("Keine Dublette")}</button>
+              </div>
+            )}
+          </div>
+        );
+      })}
       {list.total > list.pairs.length && (
         <p className="muted dup-more">{t("Gezeigt sind die ersten {shown} von {total} Paaren; nach dem Entscheiden rücken weitere nach.", { shown: list.pairs.length, total: list.total })}</p>
       )}

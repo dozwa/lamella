@@ -112,6 +112,99 @@ pub struct RegistrationDraft {
     pub registration: Option<Registration>,
     /// Ob diese Person die Texte ändern darf.
     pub can_edit: bool,
+    /// Dieselben Texte nach den Feldern von PROSPERO geordnet.
+    pub prospero: Vec<ProsperoField>,
+}
+
+/// Ein Pflichtfeld von PROSPERO und die Felder des OSF-Formulars, deren Texte hineingehören.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProsperoField {
+    pub label: String,
+    /// Schlüssel der OSF-Felder, aus denen der Text stammt.
+    pub keys: Vec<String>,
+    /// Die Texte dieser Felder, bei mehreren mit ihrer Bezeichnung davor; leer, wenn keins einen hat.
+    pub text: String,
+}
+
+/// Pflichtfelder von PROSPERO in eigenen Worten (Stand des Formulars 2024) und woher ihr Text kommt.
+/// Die Reihenfolge folgt dem Formular von PROSPERO.
+fn prospero_map() -> Vec<(String, &'static [&'static str])> {
+    vec![
+        (tr!("Titel des Reviews"), &["title"]),
+        (tr!("Fragestellung"), &["primary_questions", "secondary_questions"]),
+        (
+            tr!("Suche: Quellen, Zeitraum, Einschränkungen"),
+            &["databases", "interfaces", "grey_literature", "other_search"],
+        ),
+        (tr!("Suchstrategie"), &["query_strings"]),
+        (tr!("Erkrankung oder Bereich"), &["background"]),
+        (tr!("Population, Intervention, Vergleich, Studientypen"), &["criteria", "exclusion_criteria"]),
+        (tr!("Hauptendpunkte"), &["dependent_variables"]),
+        (tr!("Weitere Endpunkte und Variablen"), &["independent_variables", "additional_variables"]),
+        (
+            tr!("Auswahl der Studien und Extraktion"),
+            &["screening_stages", "screening_reconciliation", "entities", "extraction_stages"],
+        ),
+        (tr!("Bewertung des Verzerrungsrisikos"), &["quality_assessment"]),
+        (tr!("Strategie der Synthese"), &["synthesis_plan"]),
+        (tr!("Untergruppen und Sensitivität"), &["sensitivity"]),
+        (tr!("Art des Reviews"), &["review_type"]),
+        (tr!("Geplanter Beginn und Abschluss"), &["start_date", "end_date"]),
+        (tr!("Stand bei der Registrierung"), &["current_stage"]),
+        (tr!("Team und Aufgaben"), &["contributors", "tasks_roles"]),
+        (tr!("Finanzierung"), &["funding"]),
+        (tr!("Interessenkonflikte"), &["conflicts"]),
+    ]
+}
+
+/// Die Texte des Entwurfs nach den Feldern von PROSPERO.
+pub fn prospero(items: &[DraftItem]) -> Vec<ProsperoField> {
+    prospero_map()
+        .into_iter()
+        .map(|(label, keys)| {
+            let filled: Vec<&DraftItem> = keys
+                .iter()
+                .filter_map(|k| items.iter().find(|i| i.item.key == *k))
+                .filter(|i| !i.text().trim().is_empty())
+                .collect();
+            let text = match filled.as_slice() {
+                [one] => one.text().trim().to_string(),
+                many => many
+                    .iter()
+                    .map(|i| format!("{}:\n{}", i.item.label, i.text().trim()))
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+            };
+            ProsperoField { label, keys: keys.iter().map(|k| k.to_string()).collect(), text }
+        })
+        .collect()
+}
+
+/// Ob eine Kennung zum Register passt: PROSPERO vergibt „CRD“ und 11 Ziffern, OSF eine Kennung aus fünf
+/// Zeichen (auch als Adresse osf.io/… oder DOI 10.17605/OSF.IO/…). Andere Register prüft die App nicht.
+pub fn identifier_problem(registry: &str, identifier: &str) -> Option<String> {
+    let id = identifier.trim();
+    if id.is_empty() {
+        return None;
+    }
+    let registry = registry.to_lowercase();
+    if registry.contains("prospero") {
+        let ok = id.len() == 14 && id.starts_with("CRD") && id[3..].chars().all(|c| c.is_ascii_digit());
+        return (!ok).then(|| tr!("Eine PROSPERO-Kennung ist „CRD“ mit 11 Ziffern, etwa CRD42024123456."));
+    }
+    if registry.contains("osf") {
+        let lower = id.to_lowercase();
+        let tail = lower
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_start_matches("doi.org/")
+            .trim_start_matches("10.17605/")
+            .trim_start_matches("osf.io/")
+            .trim_end_matches('/');
+        let ok = tail.len() == 5 && tail.chars().all(|c| c.is_ascii_alphanumeric());
+        return (!ok).then(|| tr!("Eine OSF-Kennung hat fünf Zeichen, etwa osf.io/abc12 oder 10.17605/OSF.IO/ABC12."));
+    }
+    None
 }
 
 /// Eigene Texte je Feld aus den `ProtocolDrafted`-Ereignissen; der letzte Eintrag gilt.
@@ -366,6 +459,7 @@ impl Review {
             })
             .collect();
         let count = |status: &str| items.iter().filter(|i| i.status == status).count() as i64;
+        let by_prospero = prospero(&items);
         Ok(RegistrationDraft {
             form: form.key,
             name: form.name,
@@ -380,6 +474,7 @@ impl Review {
             updated_at,
             registration: self.protocol()?.registration,
             can_edit,
+            prospero: by_prospero,
         })
     }
 
@@ -472,6 +567,16 @@ impl Review {
                     }
                     _ => out.push_str(&tr!("*Noch offen.*\n")),
                 }
+            }
+        }
+        out.push_str(&tr!(
+            "\n## Für PROSPERO\n\nDieselben Texte nach den Pflichtfeldern von PROSPERO; die Felder des Formulars dort können anders heißen.\n"
+        ));
+        for field in &draft.prospero {
+            out.push_str(&format!("\n### {}\n\n", field.label));
+            match field.text.is_empty() {
+                true => out.push_str(&tr!("*Noch offen.*\n")),
+                false => out.push_str(&format!("{}\n", field.text)),
             }
         }
         Ok(out)
@@ -864,5 +969,24 @@ mod tests {
         assert_eq!(label("de"), "Titel");
         assert_eq!(label("en"), "Title");
         assert_eq!(osf_form().items[0].label, "Titel");
+    }
+
+    #[test]
+    fn identifiers_fit_their_registry() {
+        assert_eq!(identifier_problem("PROSPERO", "CRD42024123456"), None);
+        assert!(identifier_problem("prospero", "CRD4202412345").is_some());
+        assert!(identifier_problem("PROSPERO", "42024123456").is_some());
+        for ok in [
+            "osf.io/abc12",
+            "https://osf.io/abc12/",
+            "10.17605/OSF.IO/ABC12",
+            "https://doi.org/10.17605/OSF.IO/ABC12",
+            "abc12",
+        ] {
+            assert_eq!(identifier_problem("OSF", ok), None, "{ok}");
+        }
+        assert!(identifier_problem("OSF Registries", "osf.io/beispiel").is_some());
+        assert_eq!(identifier_problem("Eigene Website", "irgendwas"), None);
+        assert_eq!(identifier_problem("PROSPERO", ""), None);
     }
 }

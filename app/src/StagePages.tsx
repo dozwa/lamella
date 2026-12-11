@@ -2,19 +2,22 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, Conflict, CONFLICT_LABEL, errorText, Estimate, gateText, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits } from "./api";
+import { AgreementMetric, api, canManage, canVote, Conflict, CONFLICT_LABEL, counted, errorText, Estimate, gateText, METRIC_LABEL, reasonsOf, RecordItem, RULE_LABEL, safeFileName, StageDetail, Subsets, Summary, term, TextHits, CarrySource } from "./api";
+import { distribute, syncIfLinked } from "./SharedFolder";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
-import { formatNumber, formatPercent, t } from "./i18n";
+import { formatNumber, formatPercent, t, tn } from "./i18n";
 import { inFolder } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
 import { Glossary, TermText, useThesaurus } from "./Thesaurus";
 import { RuleChangeDialog, RuleChangesGroup } from "./Rules";
+import { RankingGroup } from "./Ranking";
 import { AiScreeningDialog, AiScreeningGroup, ExtendDialog, ExtensionsGroup, VoteImportDialog } from "./TakeOver";
 import { Avatar, Banner, DECISION_PARTS, DecisionBar, Empty, Group, Icon, PageHeader, Pill, Row, Stat } from "./ui";
 
-export const DECISION_LABEL: Record<string, string> = { include: "Include", exclude: "Exclude", maybe: "Maybe" };
+export { DECISION_LABEL } from "./shared";
+import { DECISION_LABEL } from "./shared";
 
 /** Ein Eintrag. Ohne `showSource` bleiben Autoren und Zeitschrift ausgeblendet, damit sie das Urteil nicht färben. */
 export function RecordView({ record, hits, glossary, large = false, showSource = true }: {
@@ -47,6 +50,9 @@ export function RecordView({ record, hits, glossary, large = false, showSource =
 
 // ---------------------------------------------------------------- Auswertung
 
+/** Unter so vielen doppelt bewerteten Einträgen sagt eine Übereinstimmung wenig; die Seite nennt dann keine Zahl. */
+const MIN_CASES = 10;
+
 function fmt(value: number | null | undefined, digits = 2): string {
   return value === null || value === undefined ? "–" : formatNumber(value, digits);
 }
@@ -72,6 +78,9 @@ export function StagePage() {
   // Geschlossen, aber das Gate ist nicht erfüllt: kein Erfolg und kein Fehler.
   const [warning, setWarning] = useState("");
   const [taking, setTaking] = useState(false);
+  // Frühere Runden (etwa der Pilot) mit eigenen Stimmen zu Einträgen dieser Runde; der Dialog wählt sie vor.
+  const [carry, setCarry] = useState<CarrySource[]>([]);
+  const [takeFrom, setTakeFrom] = useState<string | undefined>(undefined);
   const [screening, setScreening] = useState(false);
   const [extending, setExtending] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -79,15 +88,21 @@ export function StagePage() {
   const [consensusReason, setConsensusReason] = useState<Record<string, string>>({});
   // Auf dieser Seite geklärte Einträge bleiben bis zum Verlassen an ihrem Platz stehen: Nichts rückt nach,
   // und ein Konsens lässt sich noch ändern. `changing` zeigt die Knöpfe wieder.
+  // Ausschlüsse mit verschiedenen Hauptgründen: kein Konflikt, aber der Grund lässt sich festlegen.
+  const [differing, setDiffering] = useState<Conflict[]>([]);
+  // Notiz zum Konsens je Eintrag.
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [cards, setCards] = useState<{ conflict: Conflict; resolved: { decision: string; reason: string | null } | null; changing: boolean }[]>([]);
 
   const load = useCallback(async () => {
     try {
       const d = await api.stage(reviewId, stageId);
       setDetail(d);
+      setCarry(canVote(d.role) && !d.stage.closed ? await api.carrySources(reviewId, stageId).catch(() => []) : []);
       setSummary(await api.summary(reviewId, stageId));
       const open = d.stage.blind_active ? [] : await api.conflicts(reviewId, stageId);
       setConflicts(open);
+      setDiffering(d.stage.blind_active ? [] : await api.reasonDifferences(reviewId, stageId).catch(() => []));
       setCards((before) => [
         ...before.flatMap((card) => {
           const still = open.find((c) => c.record.id === card.conflict.record.id);
@@ -107,20 +122,31 @@ export function StagePage() {
   }, [load]);
 
   /** Hält den Konsens fest und lässt die Karte als geklärt stehen. */
-  function resolve(conflict: Conflict, decision: string, reason: string | null) {
+  async function resolve(conflict: Conflict, decision: string, reason: string | null) {
     const id = conflict.record.id;
+    // Wer selbst abgestimmt hat und gegen die Mehrheit der Stimmen entscheidet, soll das bewusst tun.
+    const mine = detail?.members.find((m) => m.is_me)?.name;
+    const counted = (v: string) => (v === "maybe" && detail?.stage.maybe_as ? detail.stage.maybe_as : v);
+    const same = conflict.votes.filter((v) => counted(v.decision) === decision).length;
+    if (mine && conflict.votes.some((v) => v.name === mine) && same * 2 < conflict.votes.length) {
+      const ok = await ask(t("Die Mehrheit der Stimmen sagt etwas anderes, und du hast selbst abgestimmt. Trotzdem so festhalten?"), {
+        title: t("Gegen die Mehrheit entscheiden?"), kind: "warning", okLabel: t("Festhalten"), cancelLabel: t("Abbrechen"),
+      });
+      if (!ok) return;
+    }
     return run(async () => {
-      await api.consensus(reviewId, stageId, id, decision, reason);
+      await api.consensus(reviewId, stageId, id, decision, reason, false, notes[id] ?? "");
       setCards((before) => before.map((card) => (card.conflict.record.id === id ? { conflict, resolved: { decision, reason }, changing: false } : card)));
     }, t("Konsens gespeichert."));
   }
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  /** `done` ist die Meldung danach; ohne sie meldet die Aktion selbst, wenn sie Text liefert. */
+  async function run(action: () => Promise<unknown>, done?: string) {
     setError("");
     setNotice("");
     try {
-      await action();
-      setNotice(done);
+      const said = await action();
+      setNotice(done ?? (typeof said === "string" ? said : ""));
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -139,7 +165,10 @@ export function StagePage() {
     const ok = await ask(t("Danach sehen alle, die ein neues Paket bekommen, die Stimmen der anderen. Das lässt sich nicht zurücknehmen."), {
       title: t("Stufe entblinden?"), kind: "warning", okLabel: t("Entblinden"), cancelLabel: t("Abbrechen"),
     });
-    if (ok) await run(() => api.unblind(reviewId, stageId), t("Stufe entblindet. Schick den Mitgliedern ein neues Paket."));
+    if (ok) await run(async () => {
+      await api.unblind(reviewId, stageId);
+      return distribute(reviewId, t("Stufe entblindet."), detail?.members.length);
+    });
   }
 
   async function closeStage() {
@@ -169,8 +198,12 @@ export function StagePage() {
     }
     const undecided = (summary?.decisions?.pending ?? 0) + (summary?.decisions?.needs_clarification ?? 0);
     if (undecided > 0) {
+      // Hat die Leitung die Sichtung beendet, gehen ungesichtete Einträge nicht weiter, sondern zählen als „nicht gesichtet“.
+      const stopped = await api.ranking(reviewId, stageId).then((r) => r.stop).catch(() => null);
       text += "\n\n";
-      text += t("{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.", { n: undecided, records });
+      text += stopped
+        ? t("{n} {records} sind nicht entschieden. Die Sichtung ist beendet: Was ohne jede Stimme ist, zählt im Bericht als „nicht gesichtet“.", { n: undecided, records })
+        : t("{n} {records} sind noch nicht entschieden, etwa weil eine zweite Stimme fehlt. Sie gehen in die nächste Runde dieser Station.", { n: undecided, records });
     }
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
     if (!ok) return;
@@ -178,6 +211,8 @@ export function StagePage() {
     setNotice("");
     try {
       const closed = await api.close(reviewId, stageId);
+      // Wer noch abstimmt, soll vom Schließen erfahren, bevor weitere Stimmen verloren gehen.
+      void syncIfLinked(reviewId).catch(() => null);
       refreshSidebar();
       if (!closed.gate) setNotice(t("Stufe geschlossen, Snapshot erstellt."));
       else if (closed.gate.passed) setNotice(t("Stufe geschlossen, Snapshot erstellt. Gate erfüllt: {gate}.", { gate: gateText(closed.gate) }));
@@ -205,7 +240,7 @@ export function StagePage() {
         subtitle={
           <>
             <Pill>{stageState(stage)}</Pill>
-            <span>{formatNumber(stage.n_records)} {records}</span>
+            <span>{counted(detail.terms, stage.n_records, "records")}</span>
             <span>{RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
             {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Stimmen", { n: stage.min_reviewers })}</span>}
             {stage.verify && <span>{stage.verify.scope === "sample"
@@ -224,7 +259,7 @@ export function StagePage() {
         {!stage.blind_active && <button onClick={() => exportFile("csv")} title={t("Entscheidung und Stimmen je Eintrag als Tabelle")}><Icon name="csv" size={14} /> CSV</button>}
         {!stage.blind_active && <button onClick={() => exportFile("json")} title={t("Wie die CSV, dazu Gründe, Notizen und Klärung")}><Icon name="csv" size={14} /> JSON</button>}
         {canVote(role) && !stage.closed && (
-          <button onClick={() => setTaking(true)} title={t("Eigene Entscheidungen aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
+          <button onClick={() => { setTakeFrom(undefined); setTaking(true); }} title={t("Eigene Entscheidungen aus einer früheren Runde oder aus einer Datei eines anderen Programms übernehmen")}><Icon name="upload" size={14} /> {t("Übernehmen")}</button>
         )}
         {manage && !stage.closed && !stage.form_id && (
           <button onClick={() => setChanging(true)} title={t("Regeln dieser Runde mit Begründung ändern")}><Icon name="gear" size={14} /> {t("Regeln ändern")}</button>
@@ -244,10 +279,21 @@ export function StagePage() {
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
       {warning && <Banner kind="warning" onClose={() => setWarning("")}>{warning}</Banner>}
+      {carry.length > 0 && !taking && (
+        <Banner kind="notice">
+          {carry.map((c) => (
+            <div key={c.stage_id} className="inline-actions">
+              <span>{tn("In „{name}“ hast du {n} dieser {records} schon bewertet.", "In „{name}“ hast du {n} dieser {records} schon bewertet.", c.n_votes, { name: c.name, records })}</span>
+              <button className="small" onClick={() => { setTakeFrom(c.stage_id); setTaking(true); }}>{t("Stimmen übernehmen")}</button>
+            </div>
+          ))}
+        </Banner>
+      )}
       {taking && (
         <VoteImportDialog
           reviewId={reviewId}
           stageId={stageId}
+          from={takeFrom}
           records={records}
           onClose={() => setTaking(false)}
           onDone={async (text) => {
@@ -301,13 +347,34 @@ export function StagePage() {
       <div className="stats">
         <Stat
           label={t("Dein Fortschritt")}
-          value={`${summary.progress.done} / ${summary.progress.total}`}
+          value={summary.progress.total === 0 ? "–" : `${summary.progress.done} / ${summary.progress.total}`}
           detail={withoutSubset
             ? t("Du hast noch keine Teilmenge. Übernimm unten eine.")
+            : summary.progress.total === 0
+            ? t("Gerade ist nichts für dich offen.")
             : t("{percent} % bewertet", { percent: Math.round((summary.progress.done / Math.max(summary.progress.total, 1)) * 100) })}
         />
-        {a && <Stat label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />}
-        {a && <Stat label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />}
+        {a && a.percent.n_items > 0 && a.percent.n_items < MIN_CASES && (
+          <Stat label={t("Übereinstimmung")} value="–" detail={t("zu wenige Fälle: {n} von mindestens {min} doppelt bewerteten {records}", { n: a.percent.n_items, min: MIN_CASES, records })} />
+        )}
+        {a && a.percent.n_items >= MIN_CASES && ((a) => {
+          // Die Maßzahl des Gates steht zuerst; Prozent und Alpha folgen, wenn sie nicht selbst das Gate sind.
+          const metric = (summary.gate?.metric ?? "percent") as AgreementMetric;
+          const weakest = (pick: (p: (typeof a.cohen_pairs)[number]) => number | null) => {
+            const values = a.cohen_pairs.map(pick).filter((v): v is number => v !== null);
+            return values.length ? Math.min(...values) : null;
+          };
+          const percent = <Stat key="percent" label={t("Übereinstimmung")} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />;
+          const alpha = <Stat key="alpha" label={t("Krippendorffs Alpha")} value={fmt(a.krippendorff.alpha)} detail={ci(a.alpha_ci)} />;
+          const gate = summary.gate;
+          const first = !gate ? null
+            : metric === "percent" ? <Stat key="gate" label={METRIC_LABEL.percent} value={a.percent.percent_agreement == null ? "–" : formatPercent(a.percent.percent_agreement * 100, 1)} detail={`${t("Gate: {requirement}", { requirement: gate.requirement })}; ${ci(a.percent_ci, true)}, ${a.percent.n_items} ${records}`} />
+            : metric === "alpha" ? <Stat key="gate" label={METRIC_LABEL.alpha} value={fmt(a.krippendorff.alpha)} detail={`${t("Gate: {requirement}", { requirement: gate.requirement })}; ${ci(a.alpha_ci)}`} />
+            : metric === "cohen" ? <Stat key="gate" label={METRIC_LABEL.cohen} value={fmt(weakest((p) => p.kappa))} detail={t("Gate: {requirement}; schwächstes Paar", { requirement: gate.requirement })} />
+            : metric === "pabak" ? <Stat key="gate" label={METRIC_LABEL.pabak} value={fmt(weakest((p) => p.pabak))} detail={t("Gate: {requirement}; schwächstes Paar", { requirement: gate.requirement })} />
+            : <Stat key="gate" label={METRIC_LABEL[metric]} value="–" detail={t("Gate: {requirement}; berechnet beim Schließen", { requirement: gate.requirement })} />;
+          return [first, metric !== "percent" || !gate ? percent : null, metric !== "alpha" || !gate ? alpha : null];
+        })(a)}
         {!a && <Stat label={t("Konflikte")} value={<Icon name="lock" size={20} />} detail={t("sichtbar nach dem Entblinden")} />}
       </div>
 
@@ -352,7 +419,9 @@ export function StagePage() {
         onRestore={(entry) => run(() => api.restoreAiScreening(reviewId, stageId, entry), t("KI-Screening wiederhergestellt."))}
       />
 
-      <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} onView={setSubsets} stamp={summary} />
+      <RankingGroup reviewId={reviewId} stageId={stageId} units={records} onChange={load} stamp={summary} />
+
+      {detail.members.filter((m) => canVote(m.role)).length > 1 && <SubsetsGroup reviewId={reviewId} stageId={stageId} units={records} verified={stage.decision_rule === "single_verified"} onChange={load} onView={setSubsets} stamp={summary} />}
 
       {summary.reviewers && (
         <Group title={t("Team")} footer={stage.blind_active ? t("Verblindet: Hier steht nur, wie viele Stimmen eingegangen sind. Neue Stimmen kommen über Rückmeldungen herein.") : undefined}>
@@ -370,7 +439,7 @@ export function StagePage() {
         </Group>
       )}
 
-      {a && a.cohen_pairs.length > 0 && (
+      {a && a.cohen_pairs.length > 0 && a.percent.n_items >= MIN_CASES && (
         <Group title={t("Paare")} footer={t("Kappa allein kann bei seltenen Einschlüssen täuschen (Kappa-Paradox); deshalb stehen Prozent und PABAK daneben. Intervalle: Perzentil-Bootstrap über die Einträge.")}>
           <table className="table">
             <thead><tr><th>{t("Paar")}</th><th className="num">{records}</th><th className="num">{t("Übereinstimmung")}</th><th className="num">Kappa</th><th className="num">PABAK</th></tr></thead>
@@ -422,6 +491,7 @@ export function StagePage() {
               {canVote(role) && !stage.closed && (!resolved || changing) && (
                 <div className="conflict-actions">
                   <span className="muted">{t("Konsens")}</span>
+                  <input className="conflict-note" value={notes[c.record.id] ?? ""} onChange={(e) => setNotes({ ...notes, [c.record.id]: e.target.value })} placeholder={t("Notiz (optional)")} aria-label={t("Notiz zum Konsens")} />
                   <button className="vote-include small" onClick={() => resolve(c, "include", null)}><Icon name="check" size={14} /> Include</button>
                   {stage.reason_required && (
                     <select value={consensusReason[c.record.id] ?? ""} onChange={(e) => setConsensusReason({ ...consensusReason, [c.record.id]: e.target.value })} aria-label={t("Hauptgrund für den Ausschluss")}>
@@ -440,6 +510,38 @@ export function StagePage() {
               )}
             </div>
           ))}
+          {differing.length > 0 && (
+            <>
+              <h2 className="section-title">{t("Gründe uneinig")} <span className="count">{differing.length}</span></h2>
+              <p className="muted">{t("Alle schließen aus, nennen aber verschiedene Hauptgründe. Das hält nichts auf: Ohne Festlegung gilt der erste Grund in der Reihenfolge der Kriterien, und der Methodentext nennt die Zahl.")}</p>
+              {differing.map((c) => (
+                <div className="conflict" key={c.record.id}>
+                  <RecordView record={c.record} hits={c.hits} glossary={glossary} />
+                  <div className="votes">
+                    {c.votes.map((v) => (
+                      <div className="vote-chip" key={v.name}>
+                        <Avatar name={v.name} size={22} />
+                        <span><strong>{v.name}</strong> {v.primary_reason && t("Hauptgrund {reason}", { reason: v.primary_reason })}</span>
+                      </div>
+                    ))}
+                  </div>
+                  {canVote(role) && !stage.closed && (
+                    <div className="conflict-actions">
+                      <select value={consensusReason[c.record.id] ?? ""} onChange={(e) => setConsensusReason({ ...consensusReason, [c.record.id]: e.target.value })} aria-label={t("Hauptgrund für den Ausschluss")}>
+                        <option value="">{t("Hauptgrund …")}</option>
+                        {reasonsOf(criteria).map((r) => <option key={r.code} value={r.code}>{r.code} {r.text}</option>)}
+                      </select>
+                      <input className="conflict-note" value={notes[c.record.id] ?? ""} onChange={(e) => setNotes({ ...notes, [c.record.id]: e.target.value })} placeholder={t("Notiz (optional)")} aria-label={t("Notiz zum Konsens")} />
+                      <button className="small" disabled={!consensusReason[c.record.id]} onClick={() => run(
+                        () => api.consensus(reviewId, stageId, c.record.id, "exclude", consensusReason[c.record.id], false, notes[c.record.id] ?? ""),
+                        t("Grund festgelegt."),
+                      )}>{t("Grund festlegen")}</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
         </>
       )}
     </>

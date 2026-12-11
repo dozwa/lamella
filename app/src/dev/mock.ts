@@ -8,6 +8,37 @@ import { core } from "./core";
 import { formStage, mockForms } from "./mockForms";
 import { mockGuidance } from "./mockGuidance";
 import { mockReport } from "./mockReport";
+import type { FindingRow, MetaAggregation, MetaView } from "../api";
+
+// Meta-Aggregation: zwölf Befunde aus drei Studien, Kategorien und Synthesen wie im Kern verknüpft.
+const mockFindings: FindingRow[] = Array.from({ length: 12 }, (_, i) => ({
+  record_id: `rec-${i % 3}`, source: ["Meyer 2019", "Okafor 2021", "Lindqvist 2022"][i % 3], authors: "", year: 2019 + (i % 3), title: "",
+  entry: `Befund ${i + 1}`, field: "Befunde",
+  finding: ["Tagesstruktur gibt Halt", "Verlust sozialer Kontakte", "Angst vor Kontrollverlust", "Rituale stiften Sicherheit"][i % 4],
+  illustration: "„…“", page: 3 + i, credibility: i === 11 ? "unsupported" : i % 2 ? "credible" : "unequivocal", reference: `rec-${i % 3}/finding/befund ${i + 1}`,
+}));
+let mockMeta: MetaAggregation = { categories: [], syntheses: [] };
+function metaView(): MetaView {
+  const count = (rows: FindingRow[]) => ({
+    by_level: [0, 1, 2].map((k) => rows.filter((r) => r.credibility === ["unequivocal", "credible", "unsupported"][k]).length) as [number, number, number],
+    unrated: rows.filter((r) => !r.credibility).length,
+  });
+  const categories = mockMeta.categories.map((c) => {
+    const findings = mockFindings.filter((f) => c.findings.includes(f.reference));
+    return { id: c.id, label: c.label, findings, credibility: count(findings) };
+  });
+  const placed = new Set(mockMeta.categories.flatMap((c) => c.findings));
+  return {
+    categories,
+    syntheses: mockMeta.syntheses.map((s) => {
+      const rows = categories.filter((c) => s.categories.includes(c.id)).flatMap((c) => c.findings);
+      return { ...s, n_findings: rows.length, credibility: count(rows) };
+    }),
+    unassigned: mockFindings.filter((f) => !placed.has(f.reference)),
+    missing: [],
+    editable: true,
+  };
+}
 import { mockColor, mockSettings, readMockSettings } from "./mockSettings";
 
 // Protokoll, Abweichungen und Checkliste des Berichts
@@ -320,6 +351,26 @@ const members = [
 ];
 // Aufteilung der Stufen in Teilmengen, je Stufe: Regel, Seed und die Personen je Teil.
 const subsetState = new Map<string, { rule: string; seed: number | null; people: string[][]; assigned: boolean[] }>();
+// Relevanzsortierung der Vorschau: an oder aus, mit einem festen Stand des Tests fürs Aufhören.
+let rankingMethod: string | null = null;
+let rankingModel: string | null = null;
+let rankingVectors = 0;
+let rankingScored = 0;
+/** Beendete Sichtung der Vorschau; wie `ScreeningStop` im Kern. */
+let rankingStop: Record<string, unknown> | null = null;
+function rankingView() {
+  const done = doneCount();
+  return {
+    method: rankingMethod, version: rankingMethod ? 1 : 0, seed: rankingMethod ? 4711 : 0, since: rankingMethod ? "2026-12-10T09:00:00Z" : null, editable: true,
+    model: rankingModel, ai_allowed: true,
+    vectors: rankingMethod === "semantic" ? { done: rankingVectors, total: records.length } : null,
+    scored: rankingMethod === "prior" ? { done: rankingScored, total: records.length } : null,
+    mine: done ? { n_seen: done, n_included: Math.ceil(done / 4), n_total: records.length, p_x10000: 3500, reached: false, recall_at_least: 80, since_last_include: 2 } : null,
+    stage: null,
+    stop: rankingStop,
+  };
+}
+
 function subsetsView(stageId: string, total: number) {
   const split = subsetState.get(stageId);
   const n = split?.people.length ?? 0;
@@ -682,7 +733,7 @@ export function installMock() {
         const s = stageOf(a.stageId);
         const old = s.criteria_version === "1";
         return {
-          stage: s, role: "owner", progress: { done: doneCount(), total: records.length },
+          stage: s, ranking: rankingMethod, role: "owner", progress: { done: doneCount(), total: records.length },
           criteria: old ? { ...criteria, version: 1, previous_version: null } : criteria, newer_criteria: old,
           criteria_schema: criteriaSchema, members, terms, ai_allowed: aiAllowed, ai_screenings: [], ai_withdrawn: [], extensions: [],
         };
@@ -906,6 +957,8 @@ export function installMock() {
       case "report": return a.reviewId === "r2"
         ? { ...reportExtras(false), ...mockReport, flow: { ...mockReport.flow, sources: [], identified: 0, exact_duplicates: 0, resolved_duplicates: 0, external_duplicates: 0, external: [], unique: 0, levels: [], included: null }, svg: "", methods: "# Methoden: Auswahl der Quellen\n\nDas Review lief ohne feste Vorlage.", search_appendix: "# Suchanhang\n\nEs ist keine Suche festgehalten.\n", n_excluded_rows: 0 }
         : { ...mockReport, ...reportExtras(true) };
+      case "meta_aggregation_get": return metaView();
+      case "meta_aggregation_set": mockMeta = a.meta as MetaAggregation; return metaView();
       case "report_export": return null;
       case "report_export_png": return null;
       case "publication_preview": return { n_records: 312, n_events: 1840, n_people: 3, n_quotes: 14, n_notes: 9, blind_stages: [], registration: mockProtocol.registration, owner_key: "3f9a 1c0e 77b2 4d05 a8e1 90cc 5b3d 2f64" };
@@ -957,6 +1010,22 @@ export function installMock() {
         return "Ok";
       }
       case "subsets_get": return subsetsView(String(a.stageId), records.length);
+      case "ranking_set":
+        rankingMethod = a.method === "off" ? null : String(a.method);
+        rankingModel = a.method === "semantic" ? String(a.model) : null;
+        rankingVectors = 0;
+        rankingScored = 0;
+        return rankingView();
+      case "ranking_prior":
+        rankingScored = Math.min(records.length, rankingScored + 2);
+        return wait({ done: rankingScored, total: records.length, failed: [] }, 600);
+      case "ranking_embed":
+        rankingVectors = Math.min(records.length, rankingVectors + 3);
+        return wait({ done: rankingVectors, total: records.length }, 400);
+      case "ranking_get": return rankingView();
+      case "ranking_stop":
+        rankingStop = a.stop ? { reason: String(a.reason), n_seen: doneCount(), n_total: records.length, n_included: Math.ceil(doneCount() / 4), recall_at_least: 80, by: me.actor_id, at: new Date().toISOString() } : null;
+        return rankingView();
       case "subsets_define": {
         const n = Number(a.n);
         if (n === 0) subsetState.delete(String(a.stageId));

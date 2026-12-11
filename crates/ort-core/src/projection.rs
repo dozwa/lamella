@@ -160,6 +160,9 @@ pub struct StageConfig {
     pub ai_second_vote: bool,
     /// Bei `single_verified`: wer die erste Stimme gibt und wer prüft. Ohne Angabe jede Person beides.
     pub roles: Option<Roles>,
+    /// Wer in dieser Runde abstimmt; leer heißt: alle, die abstimmen dürfen. Anderen wird nichts vorgelegt,
+    /// ihre Stimmen gelten aber, wenn sie trotzdem abstimmen.
+    pub voters: Vec<Uuid>,
     /// Jeder Ausschluss braucht genau einen Hauptgrund aus den Kriterien der Stufe.
     pub reason_required: bool,
     /// Formular einer Formular-Stufe; Screening-Stufen haben keines.
@@ -310,6 +313,50 @@ pub struct StageState {
     /// Erweiterungen der Prüfmenge bei `single_verified`, je Vermerk (`extension`). Jeder Eintrag
     /// darin braucht eine zweite Stimme, gleich wie die erste entschied.
     pub extensions: BTreeMap<Uuid, Extension>,
+    /// Einstellungen der Relevanzsortierung in der Reihenfolge des Logs; die letzte gilt.
+    pub ranking: Vec<RankingSetting>,
+    /// Bewertung durch die KI je Eintrag für die Relevanzsortierung (`AiPriorRecorded`); die letzte gilt.
+    pub prior: BTreeMap<String, i64>,
+    /// Woher die Bewertungen stammen: je Ereignis Modell, Prüfsumme des Prompts, Zahl und Zeit.
+    pub prior_runs: Vec<PriorRun>,
+    /// Die Leitung hat die Sichtung beendet, bevor alle Einträge gesichtet waren (`ScreeningStopped`);
+    /// das letzte Ereignis gilt.
+    pub stop: Option<ScreeningStop>,
+}
+
+/// Ein beendetes Sichten: wer, wann, warum und wie weit der Test fürs Aufhören zu dem Zeitpunkt war.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ScreeningStop {
+    pub reason: String,
+    pub n_seen: i64,
+    pub n_total: i64,
+    pub n_included: i64,
+    /// Höchster Recall in Prozent, der mit 95 % Konfidenz erreicht war; `None`, wenn nicht einmal 50 %.
+    pub recall_at_least: Option<i64>,
+    pub by: Uuid,
+    pub at: String,
+}
+
+/// Ein Ereignis `AiPriorRecorded`, ohne die Bewertungen.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PriorRun {
+    pub model: String,
+    pub prompt_sha256: String,
+    pub n: usize,
+    pub at: String,
+}
+
+/// Wie die Leitung die Relevanzsortierung einer Stufe eingestellt hat (`ScreeningRankingSet`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RankingSetting {
+    /// `classic`, `semantic` oder `off`.
+    pub method: String,
+    pub version: i64,
+    pub seed: i64,
+    /// Modell der Bedeutungsvektoren bei `semantic`.
+    pub model: Option<String>,
+    pub by: Uuid,
+    pub at: String,
 }
 
 /// Eine Erweiterung der Prüfmenge, wie die Leitung sie festgelegt hat. Die Einträge stehen im
@@ -412,6 +459,11 @@ impl StageState {
             carried: i("carried").unwrap_or(0),
             ai_second_vote: p.get("ai_second_vote").and_then(Value::as_bool).unwrap_or(true),
             roles: p.get("roles").and_then(|v| serde_json::from_value(v.clone()).ok()),
+            voters: p
+                .get("voters")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).filter_map(|s| Uuid::parse_str(s).ok()).collect())
+                .unwrap_or_default(),
             reason_required: p.get("reason_required").and_then(Value::as_bool).unwrap_or(false),
             form_id: s("form_id").and_then(|id| Uuid::parse_str(&id).ok()),
             form_version: i("form_version"),
@@ -435,6 +487,10 @@ impl StageState {
             ai_withdrawn: BTreeMap::new(),
             rule_changes: Vec::new(),
             extensions: BTreeMap::new(),
+            ranking: Vec::new(),
+            prior: BTreeMap::new(),
+            prior_runs: Vec::new(),
+            stop: None,
         };
         for e in events {
             let record = e.payload_str("record_id").map(str::to_string);
@@ -494,6 +550,43 @@ impl StageState {
                         at: e.occurred_at.clone(),
                     });
                 }
+                ("AiPriorRecorded", _) => {
+                    let scores = e.payload.get("scores").and_then(Value::as_object);
+                    for (record, score) in scores.into_iter().flatten() {
+                        if let Some(s) = score.as_i64() {
+                            state.prior.insert(record.clone(), s);
+                        }
+                    }
+                    state.prior_runs.push(PriorRun {
+                        model: e.payload_str("model").unwrap_or_default().to_string(),
+                        prompt_sha256: e.payload_str("prompt_sha256").unwrap_or_default().to_string(),
+                        n: scores.map_or(0, |s| s.len()),
+                        at: e.occurred_at.clone(),
+                    });
+                }
+                ("ScreeningStopped", _) => {
+                    let int = |key: &str| e.payload.get(key).and_then(Value::as_i64);
+                    state.stop = match e.payload.get("stopped").and_then(Value::as_bool) {
+                        Some(true) => Some(ScreeningStop {
+                            reason: e.payload_str("reason").unwrap_or_default().to_string(),
+                            n_seen: int("n_seen").unwrap_or(0),
+                            n_total: int("n_total").unwrap_or(0),
+                            n_included: int("n_included").unwrap_or(0),
+                            recall_at_least: int("recall_at_least"),
+                            by: e.actor_id,
+                            at: e.occurred_at.clone(),
+                        }),
+                        _ => None,
+                    };
+                }
+                ("ScreeningRankingSet", _) => state.ranking.push(RankingSetting {
+                    method: e.payload_str("method").unwrap_or("off").to_string(),
+                    version: e.payload.get("version").and_then(Value::as_i64).unwrap_or(0),
+                    seed: e.payload.get("seed").and_then(Value::as_i64).unwrap_or(0),
+                    model: e.payload_str("model").map(str::to_string),
+                    by: e.actor_id,
+                    at: e.occurred_at.clone(),
+                }),
                 ("VerificationExtended", _) => {
                     let Some(id) = e.payload_str("extension").and_then(|v| Uuid::parse_str(v).ok()) else { continue };
                     let records: BTreeSet<String> = string_list(e.payload.get("records")).into_iter().collect();
@@ -622,6 +715,21 @@ impl StageState {
 
     /// Hauptgrund eines Ausschlusses: der Grund der Klärung, sonst der gemeinsame Grund der Stimmen.
     /// Nennen die Stimmen verschiedene Gründe, gilt der, der in `order` (Reihenfolge der Kriterien) zuerst steht.
+    /// Nannten die ausschließenden Stimmen ohne Klärung verschiedene Hauptgründe? Dann entscheidet in
+    /// `exclusion_reason` die Reihenfolge der Kriterien, und der Methodentext nennt die Zahl.
+    pub fn reasons_differ(&self, record: &str) -> bool {
+        if self.consensus.contains_key(record) {
+            return false;
+        }
+        let named: BTreeSet<&str> = self
+            .votes
+            .range((record.to_string(), Uuid::nil())..=(record.to_string(), Uuid::max()))
+            .filter(|(_, vote)| vote.decision == "exclude")
+            .filter_map(|(_, vote)| vote.primary_reason.as_deref())
+            .collect();
+        named.len() > 1
+    }
+
     pub fn exclusion_reason(&self, record: &str, order: &[String]) -> String {
         if let Some(consensus) = self.consensus.get(record) {
             return consensus.primary_reason.clone().unwrap_or_default();
@@ -754,18 +862,23 @@ impl StageState {
     /// Ob der Eintrag der Person vorgelegt wird: immer, solange die Stufe nicht geteilt ist, sonst nur
     /// in ihren Teilmengen.
     pub fn responsible(&self, record_id: &str, actor: &Uuid) -> bool {
-        self.subsets.as_ref().is_none_or(|s| s.responsible(record_id, actor))
+        (self.config.voters.is_empty() || self.config.voters.contains(actor))
+            && self.subsets.as_ref().is_none_or(|s| s.responsible(record_id, actor))
     }
 
     /// Ob die Person zu diesem Eintrag noch abstimmen soll. Grundlage sind die Stimmen, die auf
     /// diesem Rechner vorliegen; in einer verblindeten Stufe sind das nur die eigenen. In einer
     /// geteilten Stufe nur zu Einträgen ihrer Teilmengen.
     pub fn wants_vote_from(&self, record_id: &str, actor: &Uuid) -> bool {
-        if !self.responsible(record_id, actor) {
-            return false;
-        }
         let votes: Vec<(&Uuid, &VoteInfo)> =
             self.votes.iter().filter(|((r, _), _)| r == record_id).map(|((_, a), v)| (a, v)).collect();
+        // Bei „eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme; prüfen kann jede
+        // Person, die abstimmt, auch aus einer anderen Teilmenge.
+        let checking = self.config.decision_rule == "single_verified" && !votes.is_empty();
+        let voter = self.config.voters.is_empty() || self.config.voters.contains(actor);
+        if !voter || (!checking && !self.responsible(record_id, actor)) {
+            return false;
+        }
         if votes.iter().any(|(a, _)| *a == actor) {
             return false;
         }

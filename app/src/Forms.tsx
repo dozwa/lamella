@@ -1,9 +1,11 @@
 // Formular: Felder für das Extrahieren ansehen, bearbeiten, veröffentlichen und bestätigen.
 // Versionen, Begründungen und die Regel „ein Feld behält seinen Typ“ prüft der Kern.
 
+import { ask } from "@tauri-apps/plugin-dialog";
 import React, { useEffect, useState } from "react";
 
 import { api, canManage, errorText, FIELD_TYPE_LABEL, FieldType, Form, FormField, FormStarter, FormsView, ReviewDetail } from "./api";
+import { distribute } from "./SharedFolder";
 import { formatDate, t, tn } from "./i18n";
 import { Banner, Empty, Group, Icon, Pill, Row, Why } from "./ui";
 
@@ -36,7 +38,9 @@ function keyFrom(label: string, taken: string[]): string {
 
 const toDraft = (field: FormField, fixed: boolean): Draft => ({ ...field, fixed, optionsText: (field.options ?? []).join("\n") });
 
-function FormEditor({ name: startName, fields: startFields, form, purpose, onCancel, onSave }: {
+function FormEditor({ name: startName, fields: startFields, form, purpose, overlapOffered, onCancel, onSave }: {
+  /** Die Überschneidungsmatrix gehört zu Umbrella Reviews (und zur freien Vorlage). */
+  overlapOffered: boolean;
   name: string;
   fields: Draft[];
   form: Form | null;
@@ -92,6 +96,10 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
           <input id="form-name" value={name} onChange={(e) => setName(e.target.value)} required />
         </Row>
       </Group>
+      {/* Vorhandene Abschnitte zur Auswahl: Ein Tippfehler legte sonst still einen neuen an. */}
+      <datalist id="form-sections">
+        {[...new Set(fields.map((f) => f.group.trim()).filter(Boolean))].map((g) => <option key={g} value={g} />)}
+      </datalist>
       {fields.map((f, i) => (
         <fieldset className="field-draft" key={i}>
           <legend>{t("Feld {n}", { n: i + 1 })}{f.fixed && <small>, {t("Schlüssel {key}", { key: f.key })}</small>}</legend>
@@ -108,7 +116,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
             </label>
             <label>
               {t("Abschnitt")}
-              <input value={f.group} onChange={(e) => change(i, { group: e.target.value })} placeholder={t("z. B. Methodik")} />
+              <input value={f.group} onChange={(e) => change(i, { group: e.target.value })} placeholder={t("z. B. Methodik")} list="form-sections" />
             </label>
             <label className="check">
               <input type="checkbox" checked={f.required} onChange={(e) => change(i, { required: e.target.checked })} /> {t("Pflichtfeld")}
@@ -120,12 +128,14 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
                   checked={Boolean(f.repeat)}
                   disabled={wasRepeat(f.group)}
                   onChange={(e) => setRepeat(f.group, e.target.checked)}
-                />{" "}
-                {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
-                {f.repeat && <small>, {t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+                />
+                <span>
+                  {t("Abschnitt „{group}“ wiederholbar", { group: f.group.trim() })}
+                  {f.repeat && <small className="check-note">{t("Dieses Feld ist die Bezeichnung des Eintrags: Text und Pflicht.")}</small>}
+                </span>
               </label>
             )}
-            {f.repeat && firstOf(i) && (
+            {f.repeat && firstOf(i) && (overlapOffered || f.overlap) && (
               <label className="check wide" title={t("Für Umbrella Reviews: Aus den Bezeichnungen entstehen Zitationsmatrix und CCA im Bericht. Höchstens ein Abschnitt je Formular.")}>
                 <input
                   type="checkbox"
@@ -137,7 +147,7 @@ function FormEditor({ name: startName, fields: startFields, form, purpose, onCan
             )}
             <label className="wide">
               {t("Hinweis zum Ausfüllen")}
-              <input value={f.description} onChange={(e) => change(i, { description: e.target.value })} />
+              <textarea rows={2} value={f.description} onChange={(e) => change(i, { description: e.target.value })} />
             </label>
             <label className="wide">
               {t("Auswertung")}
@@ -297,18 +307,28 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
   if (!view) return error ? <Banner kind="error">{error}</Banner> : null;
   const appraisal = review.workflow.stations.some((s) => s.form === "appraisal");
+  // Ohne Formular-Station (etwa im freien Ablauf) könnte niemand mit einem Formular arbeiten.
+  if (view.forms.length === 0 && !review.workflow.stations.some((s) => s.kind === "form")) {
+    return (
+      <Empty icon="list" title={t("Dieser Ablauf hat keine Formular-Station")}>
+        <p>{t("Formulare für Extraktion und Bewertung gehören zu Stationen der Vorlage. Der freie Ablauf kennt nur das Screening; wer extrahieren will, legt ein Review mit einer anderen Vorlage an, etwa „State-of-the-Art-Review“ oder „JBI Scoping Review“.")}</p>
+      </Empty>
+    );
+  }
   const start = (s: FormStarter) => setEditing({ form: null, name: s.name, purpose: s.purpose, fields: s.fields.map((f) => toDraft(f, false)) });
 
   if (editing) {
     return (
       <FormEditor
         {...editing}
+        overlapOffered={["umbrella_review", "free"].includes(review.workflow.template_key)}
         onCancel={() => setEditing(null)}
         onSave={(data) =>
           run(async () => {
             await api.publishForm(review.id, data);
             setEditing(null);
-          }, t("Formular veröffentlicht. Schick den Mitgliedern unter „Austausch“ ein neues Paket."))
+            return distribute(review.id, t("Formular veröffentlicht."), review.members.length);
+          })
         }
       />
     );
@@ -356,7 +376,15 @@ export function FormsTab({ review, run }: { review: ReviewDetail; run: Run }) {
             const current = latest(form);
             setEditing({ form, name: current.name, purpose: form.purpose, fields: current.fields.map((f) => toDraft(f, true)) });
           }}
-          onConfirm={() => run(() => api.confirmForm(review.id, form.id), t("Formular bestätigt."))}
+          onConfirm={async () => {
+            // Ohne erprobende Stichprobe ist die Bestätigung eine Abweichung vom üblichen Weg; der
+            // Methodentext nennt sie als Einschränkung. Das soll vorher klar sein.
+            const piloted = review.stages.some((s) => s.form_id === form.id && (s.scope === "sample" || s.scope === "list"));
+            if (!piloted && !(await ask(t("Für dieses Formular gab es noch keinen Pilot an einer Stichprobe. Nach der Bestätigung beginnt die Extraktion; der Methodentext nennt den fehlenden Pilot als Einschränkung. Trotzdem bestätigen?"), {
+              title: t("Formular ohne Pilot bestätigen?"), kind: "warning", okLabel: t("Bestätigen"), cancelLabel: t("Abbrechen"),
+            }))) return;
+            await run(() => api.confirmForm(review.id, form.id), t("Formular bestätigt."));
+          }}
         />
       ))}
     </>

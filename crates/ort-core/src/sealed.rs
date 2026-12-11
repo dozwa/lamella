@@ -120,9 +120,31 @@ pub fn unseal(text: &str, me: &Identity) -> Result<Bundle> {
 
 /// Liest ein Paket oder eine Rückmeldung aus einer Datei, versiegelt oder nicht.
 pub fn read_file(path: &Path, me: &Identity) -> Result<Bundle> {
+    read_file_named(path, me, &|_, _| None)
+}
+
+/// Wie `read_file`; ist die Datei für jemand anderen, nennt die Meldung die Person (`name_of` mit Review und
+/// Person, soweit dieser Rechner sie kennt) und den Namen, den die eigene Datei im gemeinsamen Ordner trägt.
+pub fn read_file_named(path: &Path, me: &Identity, name_of: &dyn Fn(&Uuid, &Uuid) -> Option<String>) -> Result<Bundle> {
     let text = std::fs::read_to_string(path).map_err(Error::Io)?;
-    match is_sealed(&text) {
-        true => unseal(&text, me),
-        false => Bundle::from_json(&text),
+    if !is_sealed(&text) {
+        return Bundle::from_json(&text);
     }
+    let outer = envelope(&text)?;
+    if outer.recipient != me.actor_id {
+        let own = crate::shared::FileName {
+            review_id: outer.review_id,
+            sender: outer.sender,
+            recipient: me.actor_id,
+            kind: outer.kind,
+        };
+        let recipient = name_of(&outer.review_id, &outer.recipient)
+            .unwrap_or_else(|| tr!("eine andere Person (Kennung {})", &outer.recipient.to_string()[..8]));
+        return Err(forbidden(tr!(
+            "Diese Datei ist für {} bestimmt, nicht für dich. Deine Datei trägt im gemeinsamen Ordner den Namen „{}“. Fehlt sie, hat die Leitung dich noch nicht aufgenommen oder noch nicht abgeglichen.",
+            recipient,
+            own.text()
+        )));
+    }
+    unseal(&text, me)
 }

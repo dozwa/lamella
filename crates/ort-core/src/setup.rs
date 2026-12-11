@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::error::{conflict, invalid, Result};
 use crate::service::{require, Review, MANAGE_ROLES, ROLES, WRITE_ROLES};
 use crate::tr;
-use crate::workflow::{allowed_checks, GateCheck, StationChange, SubsetPlan};
+use crate::workflow::{GateCheck, StationChange, SubsetPlan};
 
 /// Eine Station, wie der Assistent sie zeigt.
 #[derive(Clone, Debug, Serialize)]
@@ -75,7 +75,7 @@ impl Review {
                 has_stages: used.contains(logged.key.as_str()),
                 sample: logged.input.as_ref().is_some_and(|i| i.scope == "sample"),
                 gate: logged.gate.clone(),
-                allowed_checks: allowed_checks(&logged.kind).iter().map(|c| c.to_string()).collect(),
+                allowed_checks: workflow.template.offered_checks(&logged.kind),
                 subsets: logged.subsets.clone(),
             })
             .collect();
@@ -106,7 +106,13 @@ impl Review {
             .unwrap_or(1)
             .max(1);
         let writers = state.members.values().filter(|m| WRITE_ROLES.contains(&m.role.as_str())).count() as i64;
-        step("team", writers >= needed, false, tr!("{} von {} Personen mit Stimme", writers, needed));
+        let team = match (writers, needed) {
+            (1, 1) => tr!("1 Person mit Stimme"),
+            (w, 1) => tr!("{} Personen mit Stimme", w),
+            (1, n) => tr!("1 Person mit Stimme, mindestens {} nötig", n),
+            (w, n) => tr!("{} Personen mit Stimme, mindestens {} nötig", w, n),
+        };
+        step("team", writers >= needed, false, team);
         step(
             "criteria",
             state.criteria.is_some(),
@@ -128,7 +134,15 @@ impl Review {
         );
         let searches = self.searches()?.len();
         let records = self.active_records()?.len();
-        step("search", searches > 0 && records > 0, false, tr!("{} Suchen, {} Einträge", searches, records));
+        let searched = match searches {
+            1 => tr!("1 Suche"),
+            n => tr!("{} Suchen", n),
+        };
+        let read = match records {
+            1 => tr!("1 Eintrag"),
+            n => tr!("{} Einträge", n),
+        };
+        step("search", searches > 0 && records > 0, false, format!("{searched}, {read}"));
         let purposes: BTreeSet<&str> = workflow
             .template
             .stations

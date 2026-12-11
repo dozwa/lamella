@@ -19,6 +19,7 @@ use ort_core::matching::RecordMatch;
 use ort_core::projection::SuggestionInfo;
 use ort_core::protocol::Protocol;
 use ort_core::publication;
+use ort_core::ranking::RankingView;
 use ort_core::registration::{OsfImport, RegistrationDraft};
 use ort_core::report::Report;
 use ort_core::retractions::RetractionsView;
@@ -176,8 +177,7 @@ pub async fn storage_reveal(state: State<'_, AppState>, review_id: Option<String
         Some(id) => review_path(&state, &uuid(&id)?),
         None => state.data_dir.join("reviews"),
     };
-    std::process::Command::new("open").arg("-R").arg(path).spawn().map_err(err)?;
-    Ok(())
+    crate::system::reveal(&path).map_err(err)
 }
 
 // ---------------------------------------------------------------- Identität
@@ -328,7 +328,7 @@ pub async fn review_rename(state: State<'_, AppState>, review_id: String, title:
     open(&state, &review_id)?.rename(&title).map_err(err)
 }
 
-/// Wohin gelöschte Reviews kommen: in den Papierkorb des Macs. Mit `ORT_DATA_DIR` (Entwicklung, Tests)
+/// Wohin gelöschte Reviews kommen: in den Papierkorb des Macs (Windows: `system::to_trash`). Mit `ORT_DATA_DIR` (Entwicklung, Tests)
 /// bleibt der eigene Papierkorb unberührt, sie liegen dann im Datenordner unter `papierkorb`.
 fn trash_dir(state: &AppState) -> Res<PathBuf> {
     if std::env::var_os("ORT_DATA_DIR").is_some() {
@@ -359,13 +359,22 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     let path = review_path(&state, &id);
     // Öffnen und Schließen prüft, dass es ein Review dieser Person ist, und räumt das Journal auf.
     drop(open(&state, &review_id)?);
+    let files = state.data_dir.join("beispiele").join(id.to_string());
+    // Windows: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
+    #[cfg(windows)]
+    if std::env::var_os("ORT_DATA_DIR").is_none() {
+        crate::system::to_trash(&path)?;
+        if files.exists() {
+            crate::system::to_trash(&files)?;
+        }
+        return Ok(());
+    }
     let trash = trash_dir(&state)?;
     std::fs::create_dir_all(&trash).map_err(err)?;
     std::fs::rename(&path, free_name(&trash, &id.to_string(), "ortreview")).map_err(err)?;
     for suffix in ["-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
     }
-    let files = state.data_dir.join("beispiele").join(id.to_string());
     if files.exists() {
         let stem = format!("{} {id}", tr!("Volltexte"));
         std::fs::rename(&files, free_name(&trash, &stem, "")).map_err(err)?;
@@ -798,8 +807,7 @@ pub async fn fulltext_open_external(state: State<'_, AppState>, review_id: Strin
         (_, Some(path)) => path,
         _ => return Err(tr!("Die Datei ist nicht zu finden.")),
     };
-    std::process::Command::new("open").arg(path).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(path).map_err(err)
 }
 
 #[tauri::command]
@@ -1015,6 +1023,136 @@ pub async fn ai_screening_withdraw(
     open(&state, &review_id)?.withdraw_ai_screening(&uuid(&stage_id)?, &uuid(&entry)?).map_err(err)
 }
 
+/// Relevanzsortierung einer Stufe und der Test fürs Aufhören.
+#[tauri::command]
+pub async fn ranking_get(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<RankingView> {
+    open(&state, &review_id)?.ranking_view(&uuid(&stage_id)?).map_err(err)
+}
+
+/// Schaltet die Relevanzsortierung ein (`classic`) oder aus (`off`); nur die Leitung.
+#[tauri::command]
+pub async fn ranking_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    method: String,
+    seed: Option<i64>,
+    model: Option<String>,
+) -> Res<RankingView> {
+    let review = open(&state, &review_id)?;
+    let stage = uuid(&stage_id)?;
+    review.set_ranking(&stage, &method, seed, model.as_deref()).map_err(err)?;
+    review.ranking_view(&stage).map_err(err)
+}
+
+/// Beendet die Sichtung einer Screening-Stufe vor dem letzten Eintrag (`stop`) oder nimmt das zurück;
+/// nur die Leitung.
+#[tauri::command]
+pub async fn ranking_stop(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    stop: bool,
+    reason: String,
+) -> Res<RankingView> {
+    let review = open(&state, &review_id)?;
+    let stage = uuid(&stage_id)?;
+    review.stop_screening(&stage, stop, &reason).map_err(err)?;
+    review.ranking_view(&stage).map_err(err)
+}
+
+/// Fortschritt beim Berechnen der Bedeutungsvektoren einer Stufe.
+#[derive(Serialize)]
+pub struct VectorProgress {
+    pub done: usize,
+    pub total: usize,
+}
+
+/// Fortschritt beim Bewerten durch die KI; `failed` sind Einträge, deren Antwort keine Zahl war.
+#[derive(Serialize)]
+pub struct PriorProgress {
+    pub done: usize,
+    pub total: usize,
+    pub failed: Vec<String>,
+}
+
+/// Lässt die KI die nächste Portion Einträge einer Stufe bewerten und vermerkt die Bewertungen im Log
+/// (Leitung). Die Oberfläche ruft das, bis nichts mehr fehlt; `skip` sind Einträge, deren Antwort sich
+/// schon nicht lesen ließ. `ai_cancel` mit `request_id` hält vor der nächsten Anfrage an; was bis dahin
+/// bewertet ist, wird vermerkt.
+#[tauri::command]
+pub async fn ranking_prior(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    request_id: String,
+    skip: Vec<String>,
+) -> Res<PriorProgress> {
+    let stage = uuid(&stage_id)?;
+    let job = {
+        let review = open(&state, &review_id)?;
+        let own = settings::resolve(&Settings::load(&state.data_dir), &review.project_settings().map_err(err)?);
+        review.prior_job(&stage, own.ai_publication, &skip).map_err(err)?
+    };
+    let mut failed = Vec::new();
+    if job.requests.is_empty() {
+        return Ok(PriorProgress { done: job.total - job.missing, total: job.total, failed });
+    }
+    let (access, key) = ai_access(&state)?;
+    let model = access.model.trim().to_string();
+    let _running = state.busy.start();
+    let mut scores = Vec::new();
+    let mut problem = None;
+    for (id, request) in job.requests {
+        if state.cancelled.lock().map_err(err)?.remove(&request_id) {
+            break;
+        }
+        let (a, k, m) = (access.clone(), key.clone(), request.messages);
+        match tauri::async_runtime::spawn_blocking(move || ai::complete(&a, k.as_deref(), &m)).await.map_err(err)? {
+            Ok(text) => match ort_core::prior::parse(&text) {
+                Some(score) => scores.push((id, score)),
+                None => failed.push(id),
+            },
+            Err(e) => {
+                problem = Some(e);
+                break;
+            }
+        }
+    }
+    if !scores.is_empty() {
+        open(&state, &review_id)?.record_prior(&stage, &model, &job.prompt_sha256, &scores).map_err(err)?;
+    }
+    if let Some(p) = problem {
+        return Err(p);
+    }
+    Ok(PriorProgress { done: job.total - job.missing + scores.len(), total: job.total, failed })
+}
+
+/// Holt die Bedeutungsvektoren für die nächste Portion der Texte einer Stufe über den eingestellten
+/// KI-Zugang und legt sie auf diesem Rechner ab. Die Oberfläche ruft das, bis nichts mehr fehlt; Anhalten
+/// heißt, nicht weiter zu rufen.
+#[tauri::command]
+pub async fn ranking_embed(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<VectorProgress> {
+    let job = open(&state, &review_id)?.ranking_vector_job(&uuid(&stage_id)?).map_err(err)?;
+    if job.texts.is_empty() {
+        return Ok(VectorProgress { done: job.total, total: job.total });
+    }
+    let access = Settings::load(&state.data_dir).ai;
+    if !access.enabled || access.url.trim().is_empty() {
+        return Err(tr!("Die KI ist nicht eingerichtet. Trage in den Einstellungen die Adresse ein."));
+    }
+    let key = state.identities.secret(ai::KEY_NAME)?;
+    let _running = state.busy.start();
+    let (model, texts) = (job.model.clone(), job.texts.clone());
+    let vectors = tauri::async_runtime::spawn_blocking(move || ai::embed(&access, key.as_deref(), &model, &texts))
+        .await
+        .map_err(err)??;
+    let items: Vec<(String, Vec<f32>)> = job.texts.iter().map(|t| ort_core::embeddings::key(t)).zip(vectors).collect();
+    ort_core::embeddings::put(&job.model, &items).map_err(err)?;
+    let left = job.missing - items.len().min(job.missing);
+    Ok(VectorProgress { done: job.total - left.min(job.total), total: job.total })
+}
+
 /// Erweitert die Prüfmenge einer Stufe; ohne `apply` nur die Vorschau.
 #[tauri::command]
 pub async fn verification_extend(
@@ -1099,6 +1237,38 @@ pub async fn votes_carry(
     open(&state, &review_id)?.carry_votes(&uuid(&stage_id)?, &uuid(&from_stage)?, apply).map_err(err)
 }
 
+/// Pilotrunden mit demselben Formular, aus denen sich abgeglichene Werte übernehmen lassen.
+#[tauri::command]
+pub async fn form_carry_sources(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<Vec<ort_core::forms::FormCarrySource>> {
+    open(&state, &review_id)?.form_carry_sources(&uuid(&stage_id)?).map_err(err)
+}
+
+/// Übernimmt die abgeglichenen Werte eines Pilots als eigene Werte; ohne `apply` nur die Vorschau.
+#[tauri::command]
+pub async fn form_values_carry(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+    from_stage: String,
+    apply: bool,
+) -> Res<ort_core::forms::FormCarry> {
+    open(&state, &review_id)?.carry_form_values(&uuid(&stage_id)?, &uuid(&from_stage)?, apply).map_err(err)
+}
+
+/// Frühere Runden (auch der Pilot), aus denen die Person eigene Stimmen in diese Runde übernehmen kann.
+#[tauri::command]
+pub async fn votes_carry_sources(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<Vec<ort_core::service::CarrySource>> {
+    open(&state, &review_id)?.carry_sources(&uuid(&stage_id)?).map_err(err)
+}
+
 /// Ändert die Regeln einer offenen Runde mit Begründung.
 #[tauri::command]
 pub async fn stage_rules_change(
@@ -1177,6 +1347,16 @@ pub async fn stage_conflicts(state: State<'_, AppState>, review_id: String, stag
     open(&state, &review_id)?.conflicts(&uuid(&stage_id)?).map_err(err)
 }
 
+/// Ausschlüsse mit verschiedenen Hauptgründen; halten nichts auf.
+#[tauri::command]
+pub async fn stage_reason_differences(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<Vec<Conflict>> {
+    open(&state, &review_id)?.reason_differences(&uuid(&stage_id)?).map_err(err)
+}
+
 #[tauri::command]
 pub async fn stage_summary(state: State<'_, AppState>, review_id: String, stage_id: String) -> Res<Summary> {
     open(&state, &review_id)?.summary(&uuid(&stage_id)?).map_err(err)
@@ -1239,6 +1419,25 @@ pub async fn source_type_set(
 pub async fn report(state: State<'_, AppState>, review_id: String, lang: Option<String>) -> Res<Report> {
     let review = open(&state, &review_id)?;
     in_language(lang.as_deref(), || review.report())?.map_err(err)
+}
+
+/// Meta-Aggregation nach JBI: Kategorien und synthetisierte Befunde über den abgeglichenen Befunden.
+#[tauri::command]
+pub async fn meta_aggregation_get(
+    state: State<'_, AppState>,
+    review_id: String,
+) -> Res<Option<ort_core::synthesis::MetaView>> {
+    open(&state, &review_id)?.meta_aggregation().map_err(err)
+}
+
+/// Hält den ganzen Stand der Meta-Aggregation fest (nur Leitung).
+#[tauri::command]
+pub async fn meta_aggregation_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    meta: ort_core::synthesis::MetaAggregation,
+) -> Res<ort_core::synthesis::MetaView> {
+    open(&state, &review_id)?.set_meta_aggregation(&meta).map_err(err)
 }
 
 /// Hält die Registrierung des Protokolls fest; ein weiterer Eintrag berichtigt die Angaben.
@@ -1545,7 +1744,13 @@ pub struct BundleImported {
 #[tauri::command]
 pub async fn bundle_import(state: State<'_, AppState>, path: String) -> Res<BundleImported> {
     let me = me(&state)?;
-    let bundle = sealed::read_file(Path::new(&path), &me).map_err(err)?;
+    // Für wen eine fremde Datei ist, weiß nur das Review auf diesem Rechner, falls es schon da ist.
+    let name_of = |review: &Uuid, actor: &Uuid| {
+        let path = review_path(&state, review);
+        let review = path.exists().then(|| Review::open(&path, me.clone()).ok()).flatten()?;
+        review.store().person_name(actor).ok().flatten()
+    };
+    let bundle = sealed::read_file_named(Path::new(&path), &me, &name_of).map_err(err)?;
     let target = review_path(&state, &bundle.review_id);
     let (created, review, report) = if target.exists() {
         let review = Review::open(&target, me).map_err(err)?;
@@ -1563,6 +1768,12 @@ pub async fn bundle_import(state: State<'_, AppState>, path: String) -> Res<Bund
 #[tauri::command]
 pub async fn shared_status(state: State<'_, AppState>, review_id: String) -> Res<SharedStatus> {
     open(&state, &review_id)?.shared_status().map_err(err)
+}
+
+/// Die Hinweise früherer Abgleiche (Abweisungen, zu spät angekommene Arbeit) sind gesehen.
+#[tauri::command]
+pub async fn shared_notes_ack(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    open(&state, &review_id)?.acknowledge_shared_notes().map_err(err)
 }
 
 /// Verknüpft den gemeinsamen Ordner; ohne Pfad wird die Verknüpfung gelöst. Im Ordner ändert das nichts.
@@ -1599,8 +1810,7 @@ pub async fn open_url(url: String) -> Res<()> {
     if !url.starts_with("https://") {
         return Err(tr!("Nur https-Links werden geöffnet."));
     }
-    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(&url).map_err(err)
 }
 
 /// Öffnet eine Rückmeldung an die Entwicklung als Entwurf im Mailprogramm (`email`) oder als ausgefülltes
@@ -1608,8 +1818,7 @@ pub async fn open_url(url: String) -> Res<()> {
 #[tauri::command]
 pub async fn feedback_open(channel: String, kind: String, title: String, body: String) -> Res<()> {
     let url = crate::feedback::link(&channel, &kind, &title, &body, &crate::feedback::system())?;
-    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(&url).map_err(err)
 }
 
 /// Öffnet ein festes Ziel im Browser: Handbuch (`guide`, `guide:<Seite>`), Datenschutzerklärung (`privacy`),
@@ -1618,8 +1827,7 @@ pub async fn feedback_open(channel: String, kind: String, title: String, body: S
 pub async fn link_open(which: String) -> Res<()> {
     let url =
         crate::feedback::target(&which, i18n::current()).ok_or_else(|| tr!("Dieses Ziel kennt die App nicht."))?;
-    std::process::Command::new("open").arg(&url).spawn().map_err(err)?;
-    Ok(())
+    crate::system::open(&url).map_err(err)
 }
 
 /// Version der App, für „Über Lamella“.

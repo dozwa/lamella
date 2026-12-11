@@ -187,13 +187,28 @@ fn pilot_below_75_percent_locks_title_abstract_and_a_new_round_opens_it() {
     assert_eq!((view.state, view.rounds.len()), ("done", 2));
     assert_eq!(view.rounds[0].gate.as_ref().map(|g| g.passed), Some(false), "Runden bleiben nebeneinander sichtbar");
     assert_eq!(states(&t.owner)["title_abstract"], "open");
-    t.owner.open_stage(&ta).unwrap();
+    let main = t.owner.open_stage(&ta).unwrap();
 
     // Das Ergebnis des Gates kommt mit dem Paket bei allen an.
     send_package(&t.owner, &t.r1);
     assert_eq!(states(&t.r1)["pilot_title_abstract"], "done");
     assert_eq!(states(&t.r1)["title_abstract"], "running");
     assert!(t.r1.verify_chain().unwrap().ok);
+
+    // Die Hauptrunde zeigt, was im Pilot entschieden wurde, und die eigenen Pilotstimmen lassen sich übernehmen.
+    let sources = t.r1.carry_sources(&main.id).unwrap();
+    let from_second = sources.iter().find(|s| s.stage_id == second.id).expect("Runde 2 des Pilots ist eine Quelle");
+    assert_eq!(from_second.n_votes, 4);
+    let pilot_records = order(&t, &second.id);
+    let agreed = &pilot_records[0];
+    let detail = t.r1.stage_record(&main.id, agreed).unwrap();
+    let earlier = detail.earlier.iter().find(|e| e.stage_id == second.id).unwrap();
+    assert_eq!((earlier.decision.as_str(), earlier.how.as_str()), ("include", "votes"));
+    let report = t.r1.carry_votes(&main.id, &second.id, true).unwrap();
+    assert_eq!(report.cast, 4);
+    assert!(t.r1.carry_sources(&main.id).unwrap().iter().all(|s| s.stage_id != second.id), "nichts mehr offen");
+    // Umgekehrt nicht: Ein Pilot übernimmt nichts aus der späteren Hauptrunde.
+    assert!(matches!(t.r1.carry_votes(&second.id, &main.id, false), Err(Error::Invalid(_) | Error::Conflict(_))));
 }
 
 /// Die Leitung stellt das Gate des Piloten auf Cohens Kappa um: 75 % Übereinstimmung reichen dann
@@ -223,9 +238,16 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
     assert!(matches!(set(&t.owner, "pilot_title_abstract", gate("cohen", 0, None)), Err(Error::Invalid(_))));
     set(&t.owner, "pilot_title_abstract", gate("cohen", 80, None)).unwrap();
     assert_eq!(station(&t.owner, "pilot_title_abstract").checks[0].label, "Cohens Kappa mindestens 0,80");
+    // Der Text der Vorlage nennt 75 %; dahinter steht, was jetzt gilt.
+    let text = station(&t.owner, "pilot_title_abstract").description;
+    assert!(text.ends_with("Inzwischen gilt: Gate: Cohens Kappa mindestens 0,80."), "{text}");
+    assert!(!station(&t.owner, "title_abstract").description.contains("Inzwischen"), "unverändert");
 
     // 3 von 4 gleich wären 75 %, Kappa ist aber nur 0,50.
     let pilot = open(&t, "pilot_title_abstract", |_| {});
+    // Die Stufenseite zeigt die Maßzahl des Gates zuerst.
+    let shown = t.owner.summary(&pilot.id).unwrap().gate.unwrap();
+    assert_eq!((shown.metric.as_str(), shown.requirement.as_str()), ("cohen", "Cohens Kappa mindestens 0,80"));
     vote_all(
         &t,
         &pilot.id,
@@ -244,6 +266,7 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
 
     // Runde 2 mit Alpha und unterer Grenze: gleich gewertet, das Ergebnis lässt sich nachrechnen.
     set(&t.owner, "pilot_title_abstract", gate("alpha", 60, Some("lower"))).unwrap();
+    assert!(station(&t.owner, "pilot_title_abstract").description.contains("kleine Stichprobe"));
     let second = open(&t, "pilot_title_abstract", |_| {});
     let plan = ["include", "exclude", "include", "include"];
     vote_all(&t, &second.id, &plan, &plan);
@@ -264,6 +287,12 @@ fn pilot_gate_can_require_kappa_or_the_lower_bound_of_alpha() {
     // Der Methodentext nennt die verlangte Maßzahl; das Ergebnis kommt mit dem Paket bei allen an.
     let methods = t.owner.report().unwrap().methods;
     assert!(methods.contains("Krippendorffs Alpha mindestens 0,60 (untere Grenze des 95-%-Intervalls)"), "{methods}");
+    assert!(
+        methods.contains(
+            "Erreicht: untere Grenze des 95-%-Intervalls 1,00 (Krippendorffs Alpha 1,00); das Gate war erfüllt."
+        ),
+        "{methods}"
+    );
     send_package(&t.owner, &t.r1);
     assert_eq!(states(&t.r1)["title_abstract"], "open");
     assert!(t.r1.verify_chain().unwrap().ok);
@@ -284,7 +313,7 @@ fn setup_adjusts_the_workflow_and_plans_subsets_before_the_start() {
     let steps = done(&setup);
     assert!(steps["workflow"] && steps["rules"] && steps["subsets"]);
     assert!(!steps["team"] && !steps["criteria"] && !steps["search"] && !steps["forms"], "{steps:?}");
-    assert_eq!(setup.steps.iter().find(|s| s.key == "team").unwrap().detail, "1 von 2 Personen mit Stimme");
+    assert_eq!(setup.steps.iter().find(|s| s.key == "team").unwrap().detail, "1 Person mit Stimme, mindestens 2 nötig");
 
     let t = jbi_team_with_protocol();
     let steps = done(&t.owner.setup().unwrap());
@@ -1336,6 +1365,21 @@ fn fulltext_exclusion_needs_exactly_one_primary_reason() {
     t.owner.record_consensus(&stage.id, first, "exclude", "", Some("E2"), &[], "").unwrap();
     assert_eq!(last_payload(&t.owner, "ConsensusRecorded")["primary_reason"], "E2");
     assert_eq!(t.owner.final_decisions(&stage.id).unwrap()[first].decision.as_deref(), Some("exclude"));
+
+    // Zwei Ausschlüsse mit verschiedenen Hauptgründen und ohne Klärung: der Methodentext nennt die Zahl.
+    t.r1.cast_vote(&stage.id, second, "exclude", Some("E1"), &[], "").unwrap();
+    t.r2.cast_vote(&stage.id, second, "exclude", Some("E2"), &[], "").unwrap();
+    for reviewer in [&t.r1, &t.r2] {
+        send_return(reviewer, &t.owner);
+    }
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("Das betraf 1 Ausschluss."), "{methods}");
+    // Das ist kein Konflikt, steht aber zur Klärung bereit; mit einem Konsens ist der Grund festgelegt.
+    assert!(t.owner.conflicts(&stage.id).unwrap().iter().all(|c| c.record.id.to_string() != *second));
+    let differing = t.owner.reason_differences(&stage.id).unwrap();
+    assert_eq!((differing.len(), differing[0].status.as_str()), (1, "reasons"));
+    t.owner.record_consensus(&stage.id, second, "exclude", "", Some("E2"), &[], "Grund besprochen").unwrap();
+    assert!(t.owner.reason_differences(&stage.id).unwrap().is_empty());
 }
 
 #[test]
@@ -2122,6 +2166,23 @@ fn chart(review: &Review, stage: &Uuid, record: &str, country: &str, design: &st
 }
 
 #[test]
+fn an_empty_charting_pilot_is_not_reported_as_a_pilot() {
+    let t = team_before_charting();
+    let form = t.owner.publish_form(&charting_form(json!({}))).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let view = t.owner.form_stage(&pilot.id).unwrap();
+    assert_eq!((view.sources_ready, view.counts.is_none()), (0, true), "verblindet: nur wie viele fertig sind");
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    t.owner.confirm_form(&form.id).unwrap();
+    t.owner.close_stage(&pilot.id).unwrap();
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(!methods.contains("erprobt und im Team abgestimmt"), "{methods}");
+    for part in ["erfasst wurde dabei nichts", "ohne Erprobung", "nicht an einer Stichprobe erprobt"] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+}
+
+#[test]
 fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     let t = team_before_charting();
     // Ohne Formular keine Stufe; nur die Leitung veröffentlicht eines.
@@ -2225,13 +2286,28 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
     t.owner.confirm_form(&form.id).unwrap();
     assert!(matches!(t.owner.confirm_form(&form.id), Err(Error::Conflict(_))));
     assert_eq!((states(&t.owner)["charting_pilot"], states(&t.owner)["charting"]), ("done", "open"));
-    send_package(&t.owner, &t.r1);
+    assert!(send_package(&t.owner, &t.r1).late.is_empty(), "wer rechtzeitig war, hört nichts");
     assert!(matches!(t.r1.record_form_value(&pilot.id, a, "country", &json!("CZ")), Err(Error::Conflict(_))));
 
     // Charting: alle vier Quellen, auch die aus dem Pilot.
     let charting = open(&t, "charting", |_| {});
     assert_eq!((charting.n_records, charting.round), (4, 1));
     let records = sources_of(&t.r1, &charting.id);
+    // Die abgeglichenen Pilotwerte lassen sich als eigene Werte übernehmen: drei Quellen, der Wert „RCT“ der
+    // geklärten Abweichung eingeschlossen. Fertig meldet die Person selbst.
+    let offered = t.r1.form_carry_sources(&charting.id).unwrap();
+    assert_eq!((offered.len(), offered[0].stage_id, offered[0].preview.n_sources), (1, pilot.id, 3));
+    let carried = t.r1.carry_form_values(&charting.id, &pilot.id, true).unwrap();
+    assert_eq!((carried.n_sources, carried.skipped), (3, 0));
+    let entry = t.r1.form_entry(&charting.id, b).unwrap();
+    assert!(entry.completed.is_none());
+    assert_eq!(entry.values.get("design"), Some(&json!("RCT")));
+    assert!(t.r1.form_carry_sources(&charting.id).unwrap().is_empty(), "zweimal übernehmen ändert nichts");
+    assert!(matches!(
+        t.r1.carry_form_values(&pilot.id, &charting.id, false),
+        Err(Error::Invalid(_) | Error::Conflict(_))
+    ));
+    t.r2.carry_form_values(&charting.id, &pilot.id, true).unwrap();
     for reviewer in [&t.r1, &t.r2] {
         for record in &records {
             chart(reviewer, &charting.id, record, "Polen", "RCT");
@@ -2287,11 +2363,11 @@ fn charting_runs_blind_and_differences_show_only_after_unblinding() {
         design.counts.iter().map(|x| (x.option.as_str(), x.n)).collect::<Vec<_>>(),
         [("Kohorte", 0), ("RCT", 4)]
     );
-    assert_eq!(frequencies[1].n_empty, 4, "Themen hat niemand gewählt");
+    assert_eq!(frequencies[1].n_empty, 3, "Themen stehen nur bei der Quelle, deren Pilotwerte übernommen wurden");
     let table = t.owner.form_file(&charting.id, "table").unwrap();
     assert_eq!(table.filename, "extraktion-tabelle.csv");
     assert!(table.content.lines().next().unwrap().ends_with("status,Land,Design,Stichprobe,Themen,Setting"));
-    assert_eq!(table.content.lines().filter(|l| l.contains(",done,Polen,RCT,,,Hausarztpraxis")).count(), 4);
+    assert_eq!(table.content.lines().filter(|l| l.contains(",done,Polen,RCT,,,Hausarztpraxis")).count(), 3);
     assert!(t.owner.form_file(&charting.id, "frequencies").unwrap().content.contains("design,Design,RCT,4"));
     // Dasselbe als JSON: Werte unter dem Schlüssel des Feldes, mit ihrem Typ.
     let file = t.owner.form_file(&charting.id, "json").unwrap();
@@ -2556,6 +2632,34 @@ fn entries_of_repeatable_sections_match_by_their_label() {
 }
 
 #[test]
+fn differently_named_entries_are_offered_as_pairs() {
+    let t = team_before_charting();
+    t.owner.publish_form(&arms_form()).unwrap();
+    let pilot = open(&t, "charting_pilot", |_| {});
+    let a = &sources_of(&t.r1, &pilot.id)[0];
+    // Derselbe Arm, verschieden benannt; dazu ein Arm, den beide gleich nennen.
+    for (reviewer, label) in [(&t.r1, "Kraft- und Balancetraining"), (&t.r2, "Balancetraining mit Kraft")] {
+        arm(reviewer, &pilot.id, a, 1, "Kontrolle", 38, "");
+        arm(reviewer, &pilot.id, a, 2, label, 40, "");
+        reviewer.record_form_value(&pilot.id, a, "country", &json!("Polen")).unwrap();
+        reviewer.complete_form_entry(&pilot.id, a, None).unwrap();
+        send_return(reviewer, &t.owner);
+    }
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    let compared = t.owner.form_entry(&pilot.id, a).unwrap().compared.unwrap();
+    assert_eq!(compared.similar.len(), 1, "{:?}", compared.similar);
+    let pair = &compared.similar[0];
+    assert_eq!((pair.section.as_str(), pair.score >= 50), ("arm", true));
+    assert_eq!(
+        BTreeSet::from([pair.a.as_str(), pair.b.as_str()]),
+        BTreeSet::from(["Kraft- und Balancetraining", "Balancetraining mit Kraft"])
+    );
+    // Ist einer der beiden verworfen, ist das Paar erledigt.
+    t.owner.record_form_consensus_at(&pilot.id, a, "arm", Some(&pair.b), &Value::Null, "derselbe Arm").unwrap();
+    assert!(t.owner.form_entry(&pilot.id, a).unwrap().compared.unwrap().similar.is_empty());
+}
+
+#[test]
 fn ai_extraction_fills_repeatable_sections_per_entry() {
     let t = team_before_charting();
     t.owner.publish_form(&arms_form()).unwrap();
@@ -2705,9 +2809,21 @@ fn appraisal_runs_per_study_design_and_the_report_draws_it() {
         "{methods}"
     );
     assert!(methods.contains("- D1 Störfaktoren: Schwerwiegendes Risiko 2"), "{methods}");
-    assert!(methods.contains("bewertete nur eine Person jede Studie"));
+    assert!(methods.contains("bewertete nur eine Person alle Studien"));
     assert!(!methods.contains("Signalfrage"), "die Signalfragen stehen nur im Original");
+    // Beide Instrumente mit ihren Domänen, nicht nur das der letzten Runde.
+    for part in ["Beurteilt wurden mit „RoB 2", "Beurteilt wurden mit „ROBINS-I"] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
     assert!(report.checklist.is_none(), "der Rapid Review nennt keine Checkliste");
+
+    // Ein weiteres Instrument für dieselben Quellen: die Runde bekommt sie alle, nicht „nichts Neues“.
+    let general = t.owner.publish_form(&serde_json::to_value(instrument("general")).unwrap()).unwrap();
+    let third = open(&t, "appraisal", |p| {
+        p.form_id = Some(general.id);
+        p.source_types = Vec::new();
+    });
+    assert_eq!(third.n_records, 4);
 }
 
 #[test]
@@ -2729,6 +2845,15 @@ fn update_runs_as_further_rounds_and_the_report_names_protocol_and_deviations() 
     assert!(matches!(t.r1.register_protocol("2026-01-10", "OSF", "osf.io/abc12", ""), Err(Error::Forbidden(_))));
     assert!(matches!(t.owner.register_protocol("10.01.2026", "OSF", "", ""), Err(Error::Invalid(_))));
     assert!(matches!(t.owner.register_protocol("2026-01-10", " ", "", ""), Err(Error::Invalid(_))));
+    // Die Kennung muss zum Register passen; andere Register prüft die App nicht.
+    let err = t.owner.register_protocol("2026-01-10", "PROSPERO", "CRD4202", "").unwrap_err();
+    assert!(err.to_string().contains("CRD"), "{err}");
+    assert!(matches!(t.owner.register_protocol("2026-01-10", "OSF", "osf.io/abc", ""), Err(Error::Invalid(_))));
+    // PROSPERO: dieselben Texte nach seinen Pflichtfeldern, der Titel aus dem OSF-Feld.
+    let draft = t.owner.registration_draft().unwrap();
+    let title = draft.items.iter().find(|i| i.item.key == "title").unwrap().text().to_string();
+    assert_eq!(draft.prospero[0].text, title);
+    assert!(t.owner.registration_markdown().unwrap().contains("## Für PROSPERO"));
     let registered = t.owner.register_protocol("2026-01-10", "OSF", "osf.io/abc12", "").unwrap();
     let first = registered.registration.unwrap();
     assert_eq!((first.registry.as_str(), first.corrected), ("OSF", false));
@@ -2980,6 +3105,7 @@ fn single_extraction_is_checked_by_a_second_person() {
     chart(&t.r1, &stage.id, record, "Polen", "RCT");
     send_return(&t.r1, &t.owner);
     assert_eq!(t.owner.form_stage(&stage.id).unwrap().counts.unwrap().extracted, 1);
+    assert_eq!(t.owner.form_stage(&stage.id).unwrap().sources_ready, 1, "eine Person genügt bei single_verified");
 
     // Die zweite Person sieht die Werte, trägt nichts Eigenes ein und korrigiert über geklärte Werte.
     send_package(&t.owner, &t.r2);
@@ -3004,6 +3130,16 @@ fn single_extraction_is_checked_by_a_second_person() {
     assert!(methods.contains("1 Feld wurde bei der Prüfung berichtigt."), "{methods}");
     assert!(!methods.contains("in der Klärung festgelegt"), "{methods}");
     assert!(methods.contains("- Design (Kohorte, RCT). Auswertung: Häufigkeit."), "{methods}");
+
+    // Zu früh geschlossen ist keine Sackgasse: die nächste Runde bekommt die drei offenen Quellen.
+    let next = open(&t, "charting", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.blind = false;
+    });
+    assert_eq!((next.round, next.n_records), (2, 3));
+    assert!(!sources_of(&t.owner, &next.id).contains(record));
+    let methods = t.owner.report().unwrap().methods;
+    assert!(methods.contains("3 davon blieben in einer früheren Runde ohne Abgleich"), "{methods}");
 }
 
 #[test]
@@ -3042,6 +3178,8 @@ fn form_events_are_checked_when_a_file_is_read() {
     // geschlossene Stufe
     let late = person("spät");
     t.owner.set_member(&late.public(), "reviewer").unwrap();
+    let again = t.owner.set_member(&late.public(), "reviewer").unwrap_err().to_string();
+    assert!(again.contains("spät ist schon Mitglied"), "{again}");
     let pkg = wire(&ort_core::exchange::export_package(&t.owner, &late.actor_id).unwrap());
     let late = ort_core::exchange::create_from_package(&t.dir.path().join("late.sqlite"), late, &pkg).unwrap().0;
     late.record_form_value(&pilot.id, &record, "country", &json!("Polen")).unwrap();
@@ -3050,6 +3188,10 @@ fn form_events_are_checked_when_a_file_is_read() {
     let report = send_return(&late, &t.owner);
     assert!(report.rejected[0].contains("bereits geschlossen"), "{:?}", report.rejected);
     assert!(t.owner.verify_chain().unwrap().ok);
+    // Das Mitglied erfährt es mit dem nächsten Paket: ein Eintrag, dessen Wert nicht mehr zählt.
+    let back = send_package(&t.owner, &late);
+    assert_eq!(back.late.len(), 1, "{:?}", back.late);
+    assert_eq!((back.late[0].stage_id, back.late[0].n_records), (pilot.id, 1));
 }
 
 /// Derselbe Ablauf für jede Vorlage: Stationen der Reihe nach, bis alle abgeschlossen sind, die die
@@ -3168,6 +3310,17 @@ fn walk_end(template: &str, t: Team) -> Team {
     assert_eq!(report.problems, Vec::<String>::new(), "{template}");
     assert!(report.flow.complete, "{template}: {:?}", report.flow.levels);
     assert_eq!(report.flow.included, Some(4), "{template}");
+    // Der Methodentext nennt je Ebene dieselben Zahlen wie das Flussdiagramm.
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for level in &report.flow.levels {
+        let line = format!(
+            "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
+            level.assessed, level.included, level.excluded
+        );
+        assert!(methods.contains(&line), "{template}, {}: {line} fehlt in:\n{methods}", level.label);
+    }
+    let identified = format!("Übernommen aus 1 Quelle: {} {}", report.flow.identified, report.flow.records_term);
+    assert!(methods.contains(&identified), "{template}: {identified} fehlt in:\n{methods}");
     for member in [&t.r1, &t.r2, &t.viewer] {
         send_package(&t.owner, member);
         assert_eq!(states(member), states(&t.owner), "alle sehen denselben Stand");
@@ -3315,6 +3468,47 @@ fn same_walk_runs_with_the_qualitative_template() {
     // Die Tabelle der Quellen zeigt den Befund als Text mit Kürzel.
     let table = t.owner.report_file("table").unwrap().content;
     assert!(table.contains("(S. 2) [C]"), "{table}");
+    // Meta-Aggregation: drei Befunde in eine Kategorie, diese in einen synthetisierten Befund.
+    use ort_core::synthesis::{Category, MetaAggregation, Synthesized};
+    let meta = t.owner.meta_aggregation().unwrap().expect("Befunde vorhanden");
+    assert_eq!((meta.unassigned.len(), meta.categories.len(), meta.editable), (4, 0, true));
+    assert!(matches!(t.owner.report_file("meta_aggregation"), Err(Error::Invalid(_))));
+    let refs: Vec<String> = meta.unassigned.iter().map(|f| f.reference.clone()).collect();
+    let category = Uuid::new_v4();
+    let set = MetaAggregation {
+        categories: vec![Category { id: category, label: "Halt im Alltag".into(), findings: refs[..3].to_vec() }],
+        syntheses: vec![Synthesized {
+            id: Uuid::new_v4(),
+            statement: "Struktur gibt Sicherheit".into(),
+            categories: vec![category],
+        }],
+    };
+    let view = t.owner.set_meta_aggregation(&set).unwrap();
+    assert_eq!((view.categories[0].findings.len(), view.unassigned.len()), (3, 1));
+    assert_eq!((view.syntheses[0].n_findings, view.syntheses[0].credibility.by_level), (3, [0, 3, 0]));
+    let n = t.owner.verify_chain().unwrap();
+    assert!(n.ok);
+    // Ein unveränderter Stand schreibt nichts; ein Befund in zwei Kategorien und Unbekanntes werden abgelehnt.
+    let count = || t.owner.events().unwrap().len();
+    let before = count();
+    t.owner.set_meta_aggregation(&set).unwrap();
+    assert_eq!(count(), before);
+    let mut twice = set.clone();
+    twice.categories.push(Category { id: Uuid::new_v4(), label: "Zweite".into(), findings: refs[..1].to_vec() });
+    assert!(matches!(t.owner.set_meta_aggregation(&twice), Err(Error::Invalid(_))));
+    let mut unknown = set.clone();
+    unknown.categories[0].findings.push("gibt-es-nicht".into());
+    assert!(matches!(t.owner.set_meta_aggregation(&unknown), Err(Error::Invalid(_))));
+    assert!(matches!(t.r1.set_meta_aggregation(&set), Err(Error::Forbidden(_))));
+    let csv = t.owner.report_file("meta_aggregation").unwrap().content;
+    assert_eq!(csv.lines().count(), 4, "{csv}");
+    assert!(csv.lines().nth(1).unwrap().starts_with("Struktur gibt Sicherheit,Halt im Alltag,"), "{csv}");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    let part = "(Befunde in Kategorien: 3, Kategorien: 1, synthetisierte Befunde: 1, Befunde ohne Kategorie: 1)";
+    assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    // Was die Leitung festhält, kommt beim Team an.
+    send_package(&t.owner, &t.r1);
+    assert_eq!(t.r1.meta_aggregation().unwrap().unwrap().categories.len(), 1);
     let checklist = report.checklist.unwrap();
     assert_eq!((checklist.name.as_str(), checklist.items.len()), ("ENTREQ", 21));
     assert_eq!((checklist.items[19].number, checklist.items[19].status), (20, "ready"));
@@ -3403,7 +3597,7 @@ fn rapid_review_runs_with_the_same_parts_and_names_its_shortcuts() {
     }
     assert!(!limitations.contains("- In „Pilot und doppelte Bewertung“"));
     assert!(limitations.contains("einzelne passende Studien können dadurch fehlen"));
-    assert!(limitations.contains("extrahierte nur eine Person jede Studie"));
+    assert!(limitations.contains("extrahierte nur eine Person alle Studien"));
     assert_eq!((report.flow.sources_term.as_str(), report.table.n_charted), ("Studien", 4));
     assert!(report.checklist.is_none(), "PRISMA-ScR passt nicht; eine eigene Checkliste gibt es noch nicht");
 }
@@ -3431,6 +3625,59 @@ fn state_of_the_art_review_blocks_nothing_and_one_vote_is_enough() {
     let report = t.owner.report().unwrap();
     assert_eq!((report.table.n_charted, report.checklist.is_none()), (4, true));
     assert!(report.methods.contains("Auswertungsformular"));
+
+    // Was das Formular als Auswertung nennt, zeigt der Bericht: Zeitleiste mit Wendepunkt und die Verteilung.
+    let t = walk_to("state_of_the_art", Some("analysis"));
+    let forms = t.owner.forms().unwrap();
+    let starter = forms.starters.iter().find(|s| s.purpose == "charting").unwrap();
+    t.owner.publish_form(&serde_json::to_value(starter).unwrap()).unwrap();
+    let stage = open(&t, "analysis", |_| {});
+    let view = t.owner.form_stage(&stage.id).unwrap();
+    for reviewer in [&t.r1, &t.r2] {
+        send_package(&t.owner, reviewer);
+        for (i, row) in view.rows.iter().enumerate() {
+            let record = row.record_id.to_string();
+            if reviewer.form_entry(&stage.id, &record).unwrap().mode != "extract" {
+                reviewer.complete_form_entry(&stage.id, &record, None).unwrap();
+                continue;
+            }
+            let set =
+                |field: &str, value: Value| reviewer.record_form_value(&stage.id, &record, field, &value).unwrap();
+            set("period", json!("im Zeitraum"));
+            set("contribution", json!("x"));
+            if i == 0 {
+                set("turning_point", json!("Erste Studie mit Längsschnitt"));
+                set("stance", json!("widerspricht ihr"));
+            }
+            reviewer.complete_form_entry(&stage.id, &record, Some(60)).unwrap();
+        }
+        send_return(reviewer, &t.owner);
+    }
+    if t.owner.list_stages().unwrap().iter().any(|s| s.id == stage.id && s.blind_active) {
+        t.owner.unblind_stage(&stage.id).unwrap();
+    }
+    let report = t.owner.report().unwrap();
+    let timeline = report.timeline.expect("Zeitleiste");
+    assert_eq!(
+        (timeline.points.len(), timeline.category_label.as_str(), timeline.turning_label.as_str()),
+        (4, "Einordnung", "Wendepunkt")
+    );
+    let years: Vec<Option<i64>> = timeline.points.iter().map(|p| p.year).collect();
+    assert!(years.windows(2).all(|w| w[0].is_none() == w[1].is_none() && w[0] <= w[1] || w[1].is_none()), "{years:?}");
+    assert_eq!(timeline.points.iter().filter(|p| !p.turning.is_empty()).count(), 1);
+    let svg = report.timeline_svg.expect("Zeitleiste als SVG");
+    assert!(svg.contains("Erste Studie mit Längsschnitt") && svg.contains("font-weight=\"bold\""), "{svg}");
+    assert_eq!(t.owner.report_file("timeline").unwrap().content, svg);
+    assert_eq!(report.distributions.len(), 1);
+    let stance = &report.distributions[0];
+    assert_eq!((stance.label.as_str(), stance.n_sources, stance.n_empty), ("Verhältnis zur eigenen Deutung", 4, 3));
+    assert_eq!(stance.counts[1], ("widerspricht ihr".to_string(), 1));
+    for part in [
+        "1 davon wurden als Wendepunkt beschrieben",
+        "Verhältnis zur eigenen Deutung: „stützt sie“ 0, „widerspricht ihr“ 1, „weder noch“ 0 von 4 abgeglichenen Quellen; ohne Angabe 3.",
+    ] {
+        assert!(report.methods.contains(part), "{part} fehlt in:\n{}", report.methods);
+    }
 }
 
 /// Die Sprache gehört der Person, nicht dem Review: Im Log steht die Vorlage immer in der deutschen
@@ -4051,6 +4298,16 @@ fn subsets_split_a_stage_and_each_person_gets_only_their_part() {
     let methods = t.owner.report_file("methods").unwrap().content;
     assert!(methods.contains("zufällig in 2 gleich große Teilmengen geteilt"), "{methods}");
     assert!(methods.contains("Seed 7") && methods.contains("bearbeiteten 2 Personen"), "{methods}");
+    // Beide stehen in beiden Teilmengen: der Text sagt das statt „nur ihre Teilmengen“.
+    assert!(methods.contains("jede war allen Teilmengen zugeordnet"), "{methods}");
+    t.owner
+        .assign_subsets(
+            &stage,
+            &[SubsetAssignment { subset: 1, actors: vec![r1] }, SubsetAssignment { subset: 2, actors: vec![r2] }],
+        )
+        .unwrap();
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("nur die Einträge ihrer Teilmengen angeboten"), "{methods}");
 
     // Aufheben: Alles wird wieder allen vorgelegt. Nach dem Schließen ändert sich nichts mehr.
     assert_eq!(t.owner.define_subsets(&stage, "title", 0, None).unwrap().subsets.len(), 0);
@@ -4392,4 +4649,332 @@ fn retractions_are_checked_and_decided_before_the_report() {
     assert!(t.owner.report().unwrap().methods.contains("2-mal gegen Crossref abgeglichen"));
     assert_eq!(t.owner.report().unwrap().problems, Vec::<String>::new());
     assert!(t.owner.verify_chain().unwrap().ok);
+}
+
+#[test]
+fn relevance_ranking_only_orders_learns_blind_from_own_votes_and_is_reported() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let by_relevance = RecordFilter { sort: Some("relevance".into()), ..RecordFilter::default() };
+
+    // Aus, solange die Leitung sie nicht einschaltet; nur die Leitung darf das.
+    assert!(matches!(t.owner.stage_records(&stage, &by_relevance), Err(Error::Invalid(_))));
+    assert_eq!(t.owner.ranking_view(&stage).unwrap().method, None);
+    send_package(&t.owner, &t.r1);
+    assert!(matches!(t.r1.set_ranking(&stage, "classic", Some(7), None), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.set_ranking(&stage, "neu", None, None), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "classic", Some(7), None).unwrap();
+    let n_events = t.owner.events().unwrap().len();
+    t.owner.set_ranking(&stage, "classic", Some(7), None).unwrap();
+    assert_eq!(t.owner.events().unwrap().len(), n_events, "unverändert schreibt nichts");
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!((view.method.as_deref(), view.version, view.seed, view.editable), (Some("classic"), 2, 7, true));
+
+    // Vor der ersten Entscheidung sortieren die Schlagwörter; die Liste enthält weiter alle Einträge.
+    let all = order_of(&t.owner, &stage);
+    let ranked: Vec<String> =
+        t.owner.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect();
+    assert_eq!(ranked.len(), all.len());
+    let mut sorted = ranked.clone();
+    sorted.sort();
+    let mut expected = all.clone();
+    expected.sort();
+    assert_eq!(sorted, expected);
+    let next = t.owner.next_record_in(&stage, "relevance").unwrap().record.unwrap();
+    assert_eq!(next.id.to_string(), ranked[0]);
+
+    // Lernen: nach einem Ein- und einem Ausschluss rechnet die SVM, immer gleich.
+    vote(&t.owner, &stage, &ranked[0], "include");
+    vote(&t.owner, &stage, &ranked[1], "exclude");
+    let again = |r: &Review| -> Vec<String> {
+        r.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect()
+    };
+    let mine = again(&t.owner);
+    assert_eq!(again(&t.owner), mine);
+    assert!(!mine[..2].contains(&ranked[0]), "Entschiedenes steht hinten: {mine:?}");
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!(view.mine.as_ref().map(|s| (s.n_seen, s.n_included)), Some((2, 1)));
+    assert!(view.stage.is_none(), "verblindet: kein Test über die Stimmen aller");
+
+    // Verblindet lernt die Leitung nicht aus den Stimmen anderer, die bei ihr eingehen.
+    send_package(&t.owner, &t.r1);
+    vote(&t.r1, &stage, &all[2], "include");
+    vote(&t.r1, &stage, &all[3], "exclude");
+    send_return(&t.r1, &t.owner);
+    assert_eq!(again(&t.owner), mine);
+
+    // Ausschließen tut die Sortierung nie, und der Methodentext nennt sie.
+    assert_eq!(t.owner.my_stage_votes(&stage).unwrap().len(), 2, "keine Stimme dazugekommen");
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "nach Relevanz sortiert",
+        "ELAS u5",
+        "Seed 7",
+        "nur aus deren eigenen Stimmen",
+        "ausgeschlossen hat sie nichts",
+    ] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+
+    // Ausschalten: danach wieder ein Fehler beim Sortieren.
+    t.owner.set_ranking(&stage, "off", None, None).unwrap();
+    assert!(matches!(t.owner.stage_records(&stage, &by_relevance), Err(Error::Invalid(_))));
+    assert!(t.owner.report_file("methods").unwrap().content.contains("war sie ausgeschaltet"));
+}
+
+#[test]
+fn stopping_early_is_recorded_reported_and_can_be_withdrawn() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t
+        .open_stage(|o| {
+            o.blind = false;
+            o.min_reviewers = 1;
+        })
+        .id;
+    let all = order_of(&t.owner, &stage);
+    assert!(all.len() >= 4, "{all:?}");
+    vote(&t.owner, &stage, &all[0], "include");
+    vote(&t.owner, &stage, &all[1], "exclude");
+    let level = |r: &Review| r.report().unwrap().flow.levels[0].clone();
+    assert_eq!((level(&t.owner).open, level(&t.owner).unscreened), (all.len() as i64 - 2, 0));
+
+    // Nur die Leitung, nur mit Begründung.
+    send_package(&t.owner, &t.r1);
+    assert!(matches!(t.r1.stop_screening(&stage, true, "genug"), Err(Error::Forbidden(_))));
+    assert!(matches!(t.owner.stop_screening(&stage, true, "  "), Err(Error::Invalid(_))));
+    t.owner.stop_screening(&stage, true, "Stopptest erreicht").unwrap();
+    let stop = t.owner.ranking_view(&stage).unwrap().stop.expect("festgehalten");
+    assert_eq!((stop.n_seen, stop.n_included, stop.n_total), (2, 1, all.len() as i64));
+
+    // Ohne jede Stimme: nicht gesichtet statt offen; der Bericht geht auf und sagt es.
+    let l = level(&t.owner);
+    assert_eq!((l.open, l.unscreened, l.included, l.excluded), (0, all.len() as i64 - 2, 1, 1));
+    let report = t.owner.report().unwrap();
+    assert_eq!(report.problems, Vec::<String>::new());
+    assert!(report.svg.contains("nicht gesichtet (Sichtung beendet)"), "{}", report.svg);
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in [
+        "beendete die Sichtung",
+        "Stopptest erreicht",
+        "nicht gesichtet:",
+        "endete die Sichtung vor dem letzten Eintrag",
+    ] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+
+    // Was danach noch entschieden wird, zählt als entschieden; das Ereignis geht durch den Austausch.
+    vote(&t.owner, &stage, &all[2], "exclude");
+    assert_eq!(level(&t.owner).unscreened, all.len() as i64 - 3);
+    send_package(&t.owner, &t.r1);
+    assert_eq!(level(&t.r1).unscreened, all.len() as i64 - 3);
+
+    // Zurücknehmen: wieder offen.
+    t.owner.stop_screening(&stage, false, "").unwrap();
+    assert_eq!((level(&t.owner).open, level(&t.owner).unscreened), (all.len() as i64 - 3, 0));
+    assert!(t.owner.ranking_view(&stage).unwrap().stop.is_none());
+}
+
+#[test]
+fn semantic_ranking_needs_vectors_on_this_computer_and_falls_back_until_then() {
+    let dir = std::env::temp_dir().join(format!("ort-embeddings-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    ort_core::embeddings::set_store(dir.join("embeddings.sqlite"));
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let by_relevance = RecordFilter { sort: Some("relevance".into()), ..RecordFilter::default() };
+    let order = |r: &Review| -> Vec<String> {
+        r.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect()
+    };
+
+    // Ohne Modell geht es nicht; mit Modell steht es im Log, die Vektoren nie.
+    assert!(matches!(t.owner.set_ranking(&stage, "semantic", Some(3), None), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "semantic", Some(3), Some("test-embed")).unwrap();
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!((view.method.as_deref(), view.model.as_deref()), (Some("semantic"), Some("test-embed")));
+    let total = view.vectors.as_ref().unwrap().total;
+    assert_eq!(view.vectors.as_ref().map(|v| v.done), Some(0));
+
+    // Ohne Vektoren sortiert die Liste wie „klassisch“.
+    let all = order_of(&t.owner, &stage);
+    vote(&t.owner, &stage, &all[0], "include");
+    vote(&t.owner, &stage, &all[1], "exclude");
+    let classic = order(&t.owner);
+    assert_eq!(classic.len(), all.len());
+
+    // Die App holt die Vektoren in Portionen; hier stehen erfundene an ihrer Stelle.
+    loop {
+        let job = t.owner.ranking_vector_job(&stage).unwrap();
+        if job.texts.is_empty() {
+            assert_eq!(job.missing, 0);
+            break;
+        }
+        assert_eq!(job.model, "test-embed");
+        let items: Vec<(String, Vec<f32>)> = job
+            .texts
+            .iter()
+            .map(|text| {
+                let h = sha256_hex(text.as_bytes());
+                let v = h.bytes().take(8).map(|b| f32::from(b) / 255.0).collect();
+                (ort_core::embeddings::key(text), v)
+            })
+            .collect();
+        ort_core::embeddings::put("test-embed", &items).unwrap();
+    }
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!(view.vectors.as_ref().map(|v| (v.done, v.total)), Some((total, total)));
+    let semantic = order(&t.owner);
+    assert_eq!(semantic.len(), all.len());
+    assert_eq!(order(&t.owner), semantic, "gleicher Stand, gleiche Reihenfolge");
+    let set = t.owner.events().unwrap().into_iter().rfind(|e| e.event_type == "ScreeningRankingSet").unwrap();
+    assert_eq!(set.payload, json!({"method": "semantic", "version": 1, "seed": 3, "model": "test-embed"}));
+
+    // Der Methodentext nennt Verfahren und Modell.
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in ["ELAS h5", "„test-embed“", "eigenen KI-Zugang", "Seed 3"] {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+
+    // Schaltet die Leitung KI-Funktionen aus, holt niemand mehr Vektoren.
+    t.owner.set_ai_policy(false).unwrap();
+    assert!(matches!(t.owner.ranking_vector_job(&stage), Err(Error::Conflict(_))));
+    assert!(matches!(t.owner.set_ranking(&stage, "semantic", Some(4), Some("test-embed")), Err(Error::Conflict(_))));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn ai_prior_scores_are_logged_once_and_order_the_list_for_everyone() {
+    let t = Team::new();
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let stage = t.open_stage(|_| {}).id;
+    let by_relevance = RecordFilter { sort: Some("relevance".into()), ..RecordFilter::default() };
+    let order = |r: &Review| -> Vec<String> {
+        r.stage_records(&stage, &by_relevance).unwrap().items.iter().map(|i| i.id.to_string()).collect()
+    };
+    // Ohne eingeschaltetes Verfahren gibt es nichts zu bewerten.
+    assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Invalid(_))));
+    t.owner.set_ranking(&stage, "prior", Some(5), None).unwrap();
+    assert_eq!(t.owner.ranking_view(&stage).unwrap().version, 2);
+
+    // Die App holt Portionen; der Prompt nennt Kriterien und Skala, im Log stehen nur Zahlen.
+    let all = order_of(&t.owner, &stage);
+    let job = t.owner.prior_job(&stage, false, &[]).unwrap();
+    assert_eq!((job.missing, job.total), (all.len(), all.len()));
+    assert!(job.requests.len() <= ort_core::prior::PORTION);
+    let prompt = job.requests[0].1.prompt();
+    assert!(prompt.contains("19 (sicher relevant)") && prompt.contains("## Kriterien"), "{prompt}");
+    // Erfunden: Die KI hält den letzten Eintrag der Stufe für den relevantesten.
+    let wanted = all.last().unwrap().clone();
+    let skip = vec![all[0].clone()];
+    let mut seen = 0;
+    loop {
+        let job = t.owner.prior_job(&stage, false, &skip).unwrap();
+        if job.requests.is_empty() {
+            assert_eq!(job.missing, 1, "der übersprungene fehlt noch");
+            break;
+        }
+        let scores: Vec<(String, i64)> =
+            job.requests.iter().map(|(id, _)| (id.clone(), if *id == wanted { 19 } else { 2 })).collect();
+        seen += scores.len();
+        t.owner.record_prior(&stage, "test-llm", &job.prompt_sha256, &scores).unwrap();
+    }
+    assert_eq!(seen, all.len() - 1);
+    let view = t.owner.ranking_view(&stage).unwrap();
+    assert_eq!(view.scored.as_ref().map(|s| (s.done, s.total)), Some((all.len() - 1, all.len())));
+    assert_eq!(order(&t.owner)[0], wanted, "vor dem ersten Einschluss ordnet die Bewertung");
+
+    // Andere bekommen die Bewertungen mit dem Paket; bewerten lassen darf nur die Leitung.
+    send_package(&t.owner, &t.r1);
+    assert_eq!(order(&t.r1)[0], wanted);
+    assert!(matches!(t.r1.prior_job(&stage, false, &[]), Err(Error::Forbidden(_))));
+    assert!(matches!(t.r1.record_prior(&stage, "x", "y", &[(wanted.clone(), 3)]), Err(Error::Forbidden(_))));
+    assert!(matches!(
+        t.owner.record_prior(&stage, "x", "y", &[(Uuid::new_v4().to_string(), 3)]),
+        Err(Error::Invalid(_))
+    ));
+
+    // Nach Entscheidungen lernt die SVM weiter; der Methodentext nennt Verfahren, Modell und Zahl.
+    vote(&t.owner, &stage, &wanted, "include");
+    vote(&t.owner, &stage, &all[1], "exclude");
+    assert_eq!(order(&t.owner).len(), all.len());
+    let methods = t.owner.report_file("methods").unwrap().content;
+    for part in
+        ["KI-Vorwissen", "test-llm", &format!("{} von {} Einträgen", all.len() - 1, all.len()), "nie als Stimme"]
+    {
+        assert!(methods.contains(part), "{part} fehlt in:\n{methods}");
+    }
+    t.owner.set_ai_policy(false).unwrap();
+    assert!(matches!(t.owner.prior_job(&stage, false, &[]), Err(Error::Conflict(_))));
+}
+
+#[test]
+fn an_import_without_source_is_named_by_its_file() {
+    let t = Team::new();
+    t.owner.import_file("weitere.ris", common::RIS, " ").unwrap();
+    let names: Vec<String> = t.owner.import_summary().unwrap().sources.iter().map(|s| s.source.clone()).collect();
+    assert_eq!(names, ["Test", "weitere.ris"]);
+    let methods = t.owner.report_file("methods").unwrap().content;
+    assert!(methods.contains("(Test, weitere.ris)"), "{methods}");
+    assert!(methods.contains("Die Suche ist in der App nicht festgehalten"), "{methods}");
+    assert!(!methods.contains("Suchanhang"), "{methods}");
+}
+
+/// Die Leitung klärt als dritte Person und stimmt selbst nicht ab: Sie nimmt sich beim Öffnen aus. Dann
+/// bekommt sie nichts vorgelegt und steht nicht mit offenen Einträgen im Team; ihre Stimme gälte trotzdem.
+#[test]
+fn the_lead_can_leave_voting_to_others() {
+    let t = jbi_team_with_protocol();
+    let voters = vec![t.r1.me().actor_id, t.r2.me().actor_id];
+    let too_few =
+        OpenStage { voters: vec![t.r1.me().actor_id], ..t.owner.stage_defaults("pilot_title_abstract").unwrap() };
+    assert!(t.owner.open_stage(&too_few).unwrap_err().to_string().contains("zu wenige Personen (1)"));
+    let viewer = OpenStage { voters: vec![t.viewer.me().actor_id, t.r1.me().actor_id], ..too_few.clone() };
+    assert!(matches!(t.owner.open_stage(&viewer), Err(Error::Invalid(_))));
+    let pilot = open(&t, "pilot_title_abstract", |p| {
+        p.voters = voters.clone();
+        p.conflict_rule = Some("third_person".into());
+    });
+    assert!(t.owner.next_record(&pilot.id).unwrap().record.is_none(), "der Leitung wird nichts vorgelegt");
+    let progress = t.owner.next_record(&pilot.id).unwrap().progress;
+    assert_eq!((progress.done, progress.total), (0, 0));
+    assert!(t.r1.next_record(&pilot.id).unwrap().record.is_some());
+    vote_all(&t, &pilot.id, &["include"; 4], &["include"; 4]);
+    t.owner.unblind_stage(&pilot.id).unwrap();
+    let team = t.owner.summary(&pilot.id).unwrap().reviewers.unwrap();
+    assert_eq!(team.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["r1", "r2"]);
+}
+
+/// Bei „eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme: reihum je eine Person,
+/// und den Ausschluss aus der einen Teilmenge prüft die Person der anderen.
+#[test]
+fn subsets_split_the_first_vote_when_a_second_person_verifies() {
+    let t = Team::new();
+    let stage = t
+        .open_stage(|p| {
+            p.decision_rule = Some("single_verified".into());
+            p.blind = false;
+        })
+        .id;
+    t.owner.define_subsets(&stage, "position", 2, None).unwrap();
+    let view = t.owner.distribute_subsets(&stage, &[t.r1.me().actor_id, t.r2.me().actor_id]).unwrap();
+    assert!(view.subsets.iter().all(|s| s.members.len() == 1), "eine Person je Teilmenge");
+    send_package(&t.owner, &t.r1);
+    send_package(&t.owner, &t.r2);
+    let total = t.r1.next_record(&stage).unwrap().progress.total;
+    assert!(total < order_of(&t.owner, &stage).len(), "r1 bekommt nur die eigene Teilmenge");
+    let record = t.r1.next_record(&stage).unwrap().record.unwrap().id.to_string();
+    vote(&t.r1, &stage, &record, "exclude");
+    send_return(&t.r1, &t.owner);
+    send_package(&t.owner, &t.r2);
+    let offered: Vec<String> =
+        t.r2.stage_records(&stage, &RecordFilter::default())
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.wants_my_vote)
+            .map(|i| i.id.to_string())
+            .collect();
+    assert!(offered.contains(&record), "den Ausschluss aus der anderen Teilmenge prüft r2");
 }

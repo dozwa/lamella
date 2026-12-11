@@ -25,6 +25,8 @@ export interface ReviewListItem {
   role: string | null;
   /** Kennfarbe aus den Einstellungen des Reviews; leer heißt ohne. */
   color: string;
+  /** Stand: erledigte Stationen und die nächste; fehlt, wenn er sich nicht bestimmen lässt. */
+  progress?: { done: number; total: number; next: string; setup: boolean } | null;
 }
 
 /** Ein Kriterium. Das Kürzel eines Ausschlusskriteriums ist zugleich der Ausschlussgrund. */
@@ -547,6 +549,8 @@ export interface RegistrationDraft {
   updated_at: string | null;
   registration: Registration | null;
   can_edit: boolean;
+  /** Dieselben Texte nach den Pflichtfeldern von PROSPERO. */
+  prospero: { label: string; keys: string[]; text: string }[];
 }
 
 /** Eine bestehende Registrierung bei OSF, auf die Felder des Formulars verteilt. */
@@ -723,6 +727,8 @@ export interface Progress {
 
 export interface StageDetail {
   stage: Stage;
+  /** Verfahren der Relevanzsortierung, wenn die Leitung sie eingeschaltet hat. */
+  ranking: string | null;
   role: string;
   progress: Progress;
   /** Kriterien, mit denen die Stufe geöffnet wurde. */
@@ -841,7 +847,55 @@ export interface RecordFilter {
   limit?: number | null;
 }
 
-export type ListOrder = "position" | "title" | "author" | "year" | "year_desc";
+export type ListOrder = "position" | "title" | "author" | "year" | "year_desc" | "relevance";
+
+/** Was der Test fürs Aufhören (Callaghan & Müller-Hansen 2020) über einen Stand sagt. */
+export interface Stopping {
+  n_seen: number;
+  n_included: number;
+  n_total: number;
+  /** p-Wert für „Recall unter 95 %“ in Zehntausendsteln; null ohne Einschluss. */
+  p_x10000: number | null;
+  /** Mit 95 % Konfidenz sind mindestens 95 % der relevanten Einträge gefunden. */
+  reached: boolean;
+  /** Höchster Recall in Prozent, der mit 95 % Konfidenz erreicht ist. */
+  recall_at_least: number | null;
+  since_last_include: number;
+}
+
+/** Relevanzsortierung einer Stufe. */
+export interface RankingView {
+  method: string | null;
+  version: number;
+  seed: number;
+  since: string | null;
+  editable: boolean;
+  /** Modell der Bedeutungsvektoren bei `semantic`. */
+  model: string | null;
+  /** Bei `semantic`: wie viele Texte der Stufe auf diesem Rechner einen Vektor haben. */
+  vectors: { done: number; total: number } | null;
+  /** Bei `prior`: wie viele Einträge eine Bewertung durch die KI haben. */
+  scored: { done: number; total: number } | null;
+  /** Ob die Leitung KI-Funktionen erlaubt. */
+  ai_allowed: boolean;
+  /** Test über die eigenen Entscheidungen. */
+  mine: Stopping | null;
+  /** Test über die Entscheidungen der Stufe; erst nach dem Entblinden. */
+  stage: Stopping | null;
+  /** Ob und wie die Leitung die Sichtung beendet hat. */
+  stop: ScreeningStop | null;
+}
+
+/** Ein beendetes Sichten: Begründung und Stand des Tests fürs Aufhören zu dem Zeitpunkt. */
+export interface ScreeningStop {
+  reason: string;
+  n_seen: number;
+  n_total: number;
+  n_included: number;
+  recall_at_least: number | null;
+  by: string;
+  at: string;
+}
 
 export type SubsetRule = "random" | "title" | "author" | "year" | "position";
 
@@ -924,6 +978,37 @@ export interface RecordDetail {
   ai_screening: { model: string; prompt: string; decision: string }[];
   /** Schlagwörter und Begriffe des Verzeichnisses in Titel und Abstract. */
   hits: TextHits;
+  /** Entscheidungen in früheren Runden derselben Ebene, etwa im Pilot; nur aus entblindeten Runden. */
+  earlier: EarlierDecision[];
+}
+
+export interface EarlierDecision {
+  stage_id: string;
+  stage: string;
+  decision: string;
+  how: "consensus" | "lead" | "votes" | "mine";
+}
+
+/** Übernahme abgeglichener Pilotwerte in eine Formular-Runde. */
+export interface FormCarry {
+  applied: boolean;
+  n_sources: number;
+  n_values: number;
+  /** Quellen mit schon eigenen Werten oder solche, die die Person nur prüft. */
+  skipped: number;
+}
+
+export interface FormCarrySource {
+  stage_id: string;
+  name: string;
+  preview: FormCarry;
+}
+
+/** Eine frühere Runde, aus der sich eigene Stimmen übernehmen lassen. */
+export interface CarrySource {
+  stage_id: string;
+  name: string;
+  n_votes: number;
 }
 
 /** Ein KI-Vorschlag zu einem Eintrag, wie er im Log steht. Er ist keine Stimme. */
@@ -1137,6 +1222,8 @@ export interface Summary {
     alpha_ci: Estimate;
     cohen_pairs: CohenPair[];
   } | null;
+  /** Die Maßzahl, an der das Gate der Station hängt. */
+  gate: { metric: string; requirement: string } | null;
 }
 
 export interface Snapshot {
@@ -1160,6 +1247,8 @@ export interface MergeReport {
   /** Ereignisse hinter einer Abweisung in derselben Kette; nicht geprüft und nicht übernommen. */
   skipped: number;
   records_added: number;
+  /** Nur beim Einlesen eines Pakets: eigene Arbeit, die nach dem Schließen ankam und nicht zählt. */
+  late: LateWork[];
 }
 
 export interface BundleImported {
@@ -1257,6 +1346,21 @@ export interface SharedStatus {
   folder: string;
   reachable: boolean;
   last_sync: string;
+  /** Hinweise früherer Abgleiche, bis sie gesehen sind. */
+  notes: SyncNote[];
+}
+
+export interface SyncNote {
+  name: string;
+  text: string;
+  at: string;
+}
+
+/** Eigene Arbeit in einer Stufe, die geschlossen war, bevor sie bei der Leitung ankam. */
+export interface LateWork {
+  stage_id: string;
+  stage: string;
+  n_records: number;
 }
 
 export interface StageParams {
@@ -1283,6 +1387,8 @@ export interface StageParams {
   carry_ai?: boolean;
   ai_second_vote?: boolean | null;
   roles?: Roles | null;
+  /** Wer abstimmt; leer = alle, die abstimmen dürfen. */
+  voters?: string[];
   /** Formular-Stufe nur für Quellen dieser Quellenarten. */
   source_types?: string[];
 }
@@ -1301,6 +1407,16 @@ export const CONFLICT_LABEL: Record<string, string> = {
 /** Begriff aus der Vorlage, z. B. „Einträge“ oder „Quellen“. */
 export function term(terms: Record<string, string> | undefined, key: string, fallback: string): string {
   return terms?.[key] || fallback;
+}
+
+/**
+ * Zahl mit dem Begriff der Vorlage in Einzahl oder Mehrzahl: „1 Eintrag“, „12 Einträge“. `plural` ist der
+ * Schlüssel der Mehrzahl (`records`, `sources`); die Einzahl steht unter demselben Schlüssel ohne „s“.
+ */
+export function counted(terms: Record<string, string> | undefined, n: number, plural: "records" | "sources"): string {
+  const one = plural === "records" ? term(terms, "record", t("Eintrag")) : term(terms, "source", t("Quelle"));
+  const many = plural === "records" ? term(terms, "records", t("Einträge")) : term(terms, "sources", t("Quellen"));
+  return `${formatNumber(n)}\u00a0${n === 1 ? one : many}`;
 }
 
 /** Ergebnis eines Gates in einem Satz je Prüfung; `appraisal` für eine Bewertungsstation. */
@@ -1365,6 +1481,8 @@ export interface FlowLevel {
   excluded: number;
   open: number;
   blinded: number;
+  /** Ohne Stimme, weil die Leitung die Sichtung beendet hat; weder offen noch entschieden. */
+  unscreened: number;
   reasons: ReasonCount[];
   fulltext: boolean;
   /** Von den Geprüften und Eingeschlossenen: Einträge aus Zitationssuche und anderen Wegen. */
@@ -1457,6 +1575,16 @@ export interface Report {
   overlap_svg: string | null;
   /** Befunde mit Glaubwürdigkeit (qualitative Evidenzsynthese). */
   findings: FindingCounts | null;
+  /** Zeitleiste, wenn ein Feld sie als Auswertung nennt. */
+  timeline: {
+    category_label: string;
+    options: string[];
+    turning_label: string;
+    points: { record_id: string; source: string; year: number | null; category: string; turning: string }[];
+  } | null;
+  timeline_svg: string | null;
+  /** Verteilungen der Auswahlfelder mit der Auswertung „Häufigkeit“. */
+  distributions: { field: string; label: string; counts: [string, number][]; n_sources: number; n_empty: number }[];
 }
 
 export interface Overlap {
@@ -1469,6 +1597,43 @@ export interface Overlap {
   /** CCA nach Pieper et al. (2014), 0–1. */
   cca: number | null;
   pairs: { a: number; b: number; shared: number; union: number; cca: number | null }[];
+  /** Ähnlich geschriebene Primärstudien: vermutlich dieselbe, in der Matrix noch getrennt. */
+  similar: [string, string][];
+}
+
+export interface FindingRow {
+  record_id: string;
+  source: string;
+  authors: string;
+  year: number | null;
+  title: string;
+  entry: string;
+  field: string;
+  finding: string;
+  illustration: string;
+  page: number | null;
+  /** `unequivocal`, `credible`, `unsupported` oder leer. */
+  credibility: string;
+  reference: string;
+}
+
+export interface CredibilityCount {
+  by_level: [number, number, number];
+  unrated: number;
+}
+
+/** Was die Leitung festhält: Kategorien aus Befunden, synthetisierte Befunde aus Kategorien. */
+export interface MetaAggregation {
+  categories: { id: string; label: string; findings: string[] }[];
+  syntheses: { id: string; statement: string; categories: string[] }[];
+}
+
+export interface MetaView {
+  categories: { id: string; label: string; findings: FindingRow[]; credibility: CredibilityCount }[];
+  syntheses: { id: string; statement: string; categories: string[]; n_findings: number; credibility: CredibilityCount }[];
+  unassigned: FindingRow[];
+  missing: string[];
+  editable: boolean;
 }
 
 export interface FindingCounts {
@@ -1757,6 +1922,8 @@ export interface FormStageView {
   mine_done: number;
   todo: number;
   counts: Record<EntryStatus, number> | null;
+  /** Quellen, die so viele Personen fertig gemeldet haben, wie die Stufe verlangt; auch verblindet. */
+  sources_ready: number;
   times: { source_type: string; n: number; seconds: number }[];
   members: Member[];
   source_types: SchemaElement[];
@@ -1770,6 +1937,8 @@ export interface FormCompared {
   extractors: string[];
   /** Bezeichnungen, die eine Person im selben Abschnitt doppelt vergeben hat. */
   duplicates: string[];
+  /** Ähnlich benannte Einträge aus verschiedenen Händen: vermutlich derselbe Eintrag. */
+  similar: { section: string; a: string; b: string; score: number }[];
 }
 
 export interface FormEntryView {
@@ -1826,7 +1995,7 @@ export function showValue(value: FormValue | undefined): string {
 
 export type ReportFileKind =
   | "diagram" | "excluded" | "included" | "sources" | "search" | "methods" | "table" | "deviations" | "checklist" | "groups"
-  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "retractions";
+  | "appraisal" | "appraisal_traffic" | "appraisal_domains" | "ai_evaluation" | "sensitivity" | "overlap" | "overlap_matrix" | "findings" | "meta_aggregation" | "timeline" | "retractions";
 
 export interface Demo {
   key: string;
@@ -1944,6 +2113,8 @@ export const api = {
   setSourceType: (reviewId: string, records: string[], sourceType: string) =>
     call<number>("source_type_set", { reviewId, records, sourceType }),
   report: (reviewId: string, lang?: string) => call<Report>("report", { reviewId, lang }),
+  metaAggregation: (reviewId: string) => call<MetaView | null>("meta_aggregation_get", { reviewId }),
+  setMetaAggregation: (reviewId: string, meta: MetaAggregation) => call<MetaView>("meta_aggregation_set", { reviewId, meta }),
   registerProtocol: (reviewId: string, registeredOn: string, registry: string, identifier: string, note: string) =>
     call<Protocol>("protocol_register", { reviewId, registeredOn, registry, identifier, note }),
   /** Sprache des Kerns: Fehlermeldungen, Vorlagentexte, Bericht, Leitlinien. */
@@ -1975,6 +2146,10 @@ export const api = {
   fulltextUnavailable: (reviewId: string, recordId: string, reason: string) =>
     call<void>("fulltext_unavailable", { reviewId, recordId, reason }),
   resetFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_reset", { reviewId, recordId }),
+  formCarrySources: (reviewId: string, stageId: string) => call<FormCarrySource[]>("form_carry_sources", { reviewId, stageId }),
+  carryFormValues: (reviewId: string, stageId: string, fromStage: string, apply: boolean) =>
+    call<FormCarry>("form_values_carry", { reviewId, stageId, fromStage, apply }),
+  carrySources: (reviewId: string, stageId: string) => call<CarrySource[]>("votes_carry_sources", { reviewId, stageId }),
   carryVotes: (reviewId: string, stageId: string, fromStage: string, apply: boolean) =>
     call<VoteImport>("votes_carry", { reviewId, stageId, fromStage, apply }),
   importVotes: (reviewId: string, stageId: string, path: string, only: string | null, apply: boolean) =>
@@ -1985,6 +2160,18 @@ export const api = {
     call<void>("ai_screening_restore", { reviewId, stageId, entry }),
   withdrawAiScreening: (reviewId: string, stageId: string, entry: string) =>
     call<void>("ai_screening_withdraw", { reviewId, stageId, entry }),
+  ranking: (reviewId: string, stageId: string) => call<RankingView>("ranking_get", { reviewId, stageId }),
+  setRanking: (reviewId: string, stageId: string, method: "classic" | "semantic" | "prior" | "off", seed: number | null, model: string | null) =>
+    call<RankingView>("ranking_set", { reviewId, stageId, method, seed, model }),
+  /** Beendet die Sichtung vor dem letzten Eintrag (`stop`) oder nimmt das zurück; nur die Leitung. */
+  stopScreening: (reviewId: string, stageId: string, stop: boolean, reason: string) =>
+    call<RankingView>("ranking_stop", { reviewId, stageId, stop, reason }),
+  /** Lässt die nächste Portion Einträge von der KI bewerten (Leitung); `skip` sind schon unlesbare. */
+  rankingPrior: (reviewId: string, stageId: string, requestId: string, skip: string[]) =>
+    call<{ done: number; total: number; failed: string[] }>("ranking_prior", { reviewId, stageId, requestId, skip }),
+  /** Berechnet die nächste Portion Bedeutungsvektoren; rufen, bis `done` gleich `total` ist. */
+  rankingEmbed: (reviewId: string, stageId: string) =>
+    call<{ done: number; total: number }>("ranking_embed", { reviewId, stageId }),
   extendVerification: (reviewId: string, stageId: string, spec: ExtendSpec, apply: boolean) =>
     call<ExtensionPreview>("verification_extend", { reviewId, stageId, spec, apply }),
   withdrawExtension: (reviewId: string, stageId: string, extension: string) =>
@@ -2075,6 +2262,8 @@ export const api = {
   overrideGate: (reviewId: string, station: string, reason: string) =>
     call<void>("gate_override", { reviewId, station, reason }),
   conflicts: (reviewId: string, stageId: string) => call<Conflict[]>("stage_conflicts", { reviewId, stageId }),
+  /** Ausschlüsse mit verschiedenen Hauptgründen; halten das Schließen nicht auf. */
+  reasonDifferences: (reviewId: string, stageId: string) => call<Conflict[]>("stage_reason_differences", { reviewId, stageId }),
   summary: (reviewId: string, stageId: string) => call<Summary>("stage_summary", { reviewId, stageId }),
   exportStage: (reviewId: string, stageId: string, format: "csv" | "json", path: string) =>
     call<void>("stage_export", { reviewId, stageId, format, path }),
@@ -2134,6 +2323,7 @@ export const api = {
   reviewRetraction: (reviewId: string, recordId: string, noticeDoi: string, decision: string, note: string) =>
     call<void>("retraction_review", { reviewId, recordId, noticeDoi, decision, note }),
   sharedStatus: (reviewId: string) => call<SharedStatus>("shared_status", { reviewId }),
+  acknowledgeSharedNotes: (reviewId: string) => call<void>("shared_notes_ack", { reviewId }),
   setSharedFolder: (reviewId: string, path: string | null) => call<void>("shared_folder_set", { reviewId, path }),
   /** Liest Neues aus dem gemeinsamen Ordner ein und legt den eigenen Stand dort ab. */
   sharedSync: (reviewId: string) => call<SyncReport>("shared_sync", { reviewId }),
@@ -2176,7 +2366,10 @@ export function importSummary(result: BundleImported): string {
   if (r.rejected.length) parts.push(t("{n} abgewiesen", { n: r.rejected.length }));
   if (r.skipped) parts.push(t("{n} nicht übernommen", { n: r.skipped }));
   const details = parts.join(", ");
-  return result.created
+  const summary = result.created
     ? t("Review angelegt: {title} ({details}).", { title: result.title, details })
     : t("Eingelesen: {title} ({details}).", { title: result.title, details });
+  // Eigene Arbeit, die die Leitung nach dem Schließen nicht mehr annehmen kann, soll niemand übersehen.
+  const late = (r.late ?? []).map((l) => tn("In „{stage}“ kam deine Arbeit an {n} Eintrag erst nach dem Schließen der Stufe an und zählt nicht.", "In „{stage}“ kam deine Arbeit an {n} Einträgen erst nach dem Schließen der Stufe an und zählt nicht.", l.n_records, { stage: l.stage }));
+  return [summary, ...late].join(" ");
 }

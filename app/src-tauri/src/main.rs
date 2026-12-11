@@ -9,6 +9,7 @@ mod crossref;
 mod feedback;
 mod identity;
 mod osf;
+mod system;
 mod thesauri;
 mod timestamp;
 mod update;
@@ -17,7 +18,9 @@ mod zotero;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+#[cfg(target_os = "macos")]
 use ort_core::tr;
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem};
 use tauri::{Emitter, Manager};
 
@@ -99,10 +102,18 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::records_match,
         commands::votes_import,
         commands::votes_carry,
+        commands::votes_carry_sources,
+        commands::form_carry_sources,
+        commands::form_values_carry,
         commands::ai_screening_import,
         commands::ai_screening_withdraw,
         commands::ai_screening_restore,
         commands::verification_extend,
+        commands::ranking_get,
+        commands::ranking_set,
+        commands::ranking_stop,
+        commands::ranking_embed,
+        commands::ranking_prior,
         commands::verification_withdraw,
         commands::rules_get,
         commands::rules_set,
@@ -134,6 +145,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::stage_gate,
         commands::gate_override,
         commands::stage_conflicts,
+        commands::stage_reason_differences,
         commands::stage_summary,
         commands::stage_export,
         commands::sources,
@@ -141,6 +153,8 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::study_dissolve,
         commands::source_type_set,
         commands::report,
+        commands::meta_aggregation_get,
+        commands::meta_aggregation_set,
         commands::report_export,
         commands::report_export_png,
         commands::publication_preview,
@@ -167,6 +181,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::return_export,
         commands::bundle_import,
         commands::shared_status,
+        commands::shared_notes_ack,
         commands::shared_folder_set,
         commands::shared_sync,
         commands::chain_verify,
@@ -249,19 +264,27 @@ fn main() {
             };
             // Mit eigener Wahl der Sprache steht sie schon vor dem Fenster fest; sonst meldet die Oberfläche die des Systems.
             ort_core::i18n::set_default(&ort_core::settings::Settings::load(&data_dir).language);
+            ort_core::embeddings::set_store(data_dir.join("embeddings.sqlite"));
             app.manage(state(data_dir, dev)?);
 
-            // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,.
-            let menu = Menu::default(app.handle())?;
-            if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
-                let label = tr!("Einstellungen …");
-                first.insert(&MenuItem::with_id(app, commands::SETTINGS_MENU, label, true, Some("CmdOrCtrl+,"))?, 1)?;
-                if update::asks(app.handle()) {
-                    let label = tr!("Nach Updates suchen …");
-                    first.insert(&MenuItem::with_id(app, update::MENU, label, true, None::<&str>)?, 1)?;
+            // „Einstellungen …“ steht wie in jeder Mac-App im Menü der App, mit ⌘,. Unter Windows hat das Fenster
+            // keine Menüleiste: Einstellungen und Updates erreicht man über die Seitenleiste.
+            #[cfg(target_os = "macos")]
+            {
+                let menu = Menu::default(app.handle())?;
+                if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+                    let label = tr!("Einstellungen …");
+                    first.insert(
+                        &MenuItem::with_id(app, commands::SETTINGS_MENU, label, true, Some("CmdOrCtrl+,"))?,
+                        1,
+                    )?;
+                    if update::asks(app.handle()) {
+                        let label = tr!("Nach Updates suchen …");
+                        first.insert(&MenuItem::with_id(app, update::MENU, label, true, None::<&str>)?, 1)?;
+                    }
                 }
+                app.set_menu(menu)?;
             }
-            app.set_menu(menu)?;
             Ok(())
         })
         .on_menu_event(|app, event| {

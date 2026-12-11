@@ -121,11 +121,12 @@ impl Subsets {
     }
 }
 
-/// Wie viele Personen ein Teil braucht: so viele, wie die Stufe Stimmen je Eintrag verlangt.
+/// Wie viele Personen ein Teil braucht: so viele, wie die Stufe Stimmen je Eintrag verlangt. Bei „eine
+/// Stimme, zweite Person prüft“ gilt der Teil nur für die erste Stimme: eine Person.
 pub fn capacity(config: &StageConfig) -> usize {
     let min = config.min_reviewers.max(1) as usize;
     match config.decision_rule.as_str() {
-        "single_verified" => 2,
+        "single_verified" => 1,
         "liberal" => min.max(2),
         _ => min,
     }

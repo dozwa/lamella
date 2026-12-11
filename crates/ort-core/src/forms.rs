@@ -408,8 +408,10 @@ pub fn show(value: &Value) -> String {
         Value::Object(parts) => {
             let text = |k: &str| parts.get(k).and_then(Value::as_str).unwrap_or_default();
             let mut out = text("finding").to_string();
-            if !text("illustration").is_empty() {
-                out.push_str(&format!(" „{}“", text("illustration")));
+            // Ein Zitat, das schon Anführungszeichen trägt, bekommt keine zweiten.
+            let quote = text("illustration").trim().trim_matches(|c| "\"'„“”‚‘’«»".contains(c)).trim();
+            if !quote.is_empty() {
+                out.push_str(&format!(" „{quote}“"));
             }
             if let Some(page) = parts.get("page").and_then(Value::as_i64) {
                 out.push_str(&tr!(" (S. {})", page));
@@ -614,6 +616,25 @@ pub struct FormState {
     pub extractions: BTreeMap<(String, Uuid), ExtractionInfo>,
 }
 
+/// Ergebnis einer Übernahme abgeglichener Pilotwerte (`Review::carry_form_values`).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct FormCarry {
+    pub applied: bool,
+    /// Quellen, deren Werte übernommen werden.
+    pub n_sources: usize,
+    pub n_values: usize,
+    /// Quellen, zu denen es hier schon eigene Werte gibt oder die die Person nur prüft.
+    pub skipped: usize,
+}
+
+/// Ein Pilot, aus dem sich Werte übernehmen lassen.
+#[derive(Clone, Debug, Serialize)]
+pub struct FormCarrySource {
+    pub stage_id: Uuid,
+    pub name: String,
+    pub preview: FormCarry,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Given {
     pub actor_id: Uuid,
@@ -649,7 +670,52 @@ pub struct Compared {
     pub extractors: Vec<Uuid>,
     /// Bezeichnungen, die eine Person in einem wiederholbaren Abschnitt doppelt vergeben hat.
     pub duplicates: Vec<String>,
+    /// Einträge, die nur ein Teil der Personen angelegt hat und deren Bezeichnungen sich ähneln:
+    /// vermutlich derselbe Befund oder dieselbe Primärstudie, verschieden benannt.
+    pub similar: Vec<SimilarPair>,
 }
+
+/// Zwei ähnliche Einträge eines wiederholbaren Abschnitts aus verschiedenen Händen.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SimilarPair {
+    /// Abschnitt (Schlüssel seines ersten Feldes).
+    pub section: String,
+    pub a: String,
+    pub b: String,
+    /// Ähnlichkeit der Bezeichnungen in Prozent.
+    pub score: u32,
+}
+
+/// Ähnlichkeit zweier Bezeichnungen in Prozent: Anteil gemeinsamer Wörter (ab drei Zeichen, Vergleichsform,
+/// grober Stamm) an allen; stecken die Wörter der einen ganz in der anderen, mindestens 80.
+pub fn label_similarity(a: &str, b: &str) -> u32 {
+    let (ka, kb) = (instance_key(a), instance_key(b));
+    if ka.is_empty() || kb.is_empty() {
+        return 0;
+    }
+    if ka == kb {
+        return 100;
+    }
+    let words = |k: &str| -> BTreeSet<String> {
+        // Wortstamm grob: die ersten sechs Zeichen, damit „schrumpfender“ und „schrumpft“ zusammenfallen.
+        k.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 3)
+            .map(|w| w.chars().take(6).collect())
+            .collect()
+    };
+    let (wa, wb) = (words(&ka), words(&kb));
+    let union = wa.union(&wb).count();
+    let jaccard = (wa.intersection(&wb).count() * 100).checked_div(union).unwrap_or(0) as u32;
+    let contained = !wa.is_empty() && !wb.is_empty() && (wa.is_subset(&wb) || wb.is_subset(&wa));
+    if contained {
+        jaccard.max(80)
+    } else {
+        jaccard
+    }
+}
+
+/// Ab dieser Ähnlichkeit schlägt der Abgleich zwei Einträge als mögliches Paar vor.
+pub const SIMILAR_MIN: u32 = 50;
 
 impl FormState {
     /// Baut den Zustand aus den Ereignissen einer Stufe.
@@ -817,7 +883,42 @@ impl FormState {
         } else {
             "done"
         };
-        Compared { status, cells, n_completed: done.len(), extractors, duplicates }
+        let mut similar = Vec::new();
+        if extractors.len() >= 2 {
+            for section in sections(fields) {
+                // Nur Einträge, die nicht alle angelegt haben und die noch nicht geklärt sind.
+                let givers = |key: &str| -> BTreeSet<Uuid> {
+                    extractors
+                        .iter()
+                        .filter(|a| self.instances_of(record, a, &section).iter().any(|(_, l)| instance_key(l) == key))
+                        .copied()
+                        .collect()
+                };
+                let open: Vec<(&String, &String, BTreeSet<Uuid>)> = groups[section.id]
+                    .iter()
+                    .filter(|(key, _, dropped)| {
+                        !dropped && !self.consensus.contains_key(&(record.to_string(), format!("{}@{key}", section.id)))
+                    })
+                    .map(|(key, label, _)| (key, label, givers(key)))
+                    .filter(|(_, _, by)| !by.is_empty() && by.len() < extractors.len())
+                    .collect();
+                for (i, (_, a, by_a)) in open.iter().enumerate() {
+                    for (_, b, by_b) in &open[i + 1..] {
+                        let score = label_similarity(a, b);
+                        if by_a.is_disjoint(by_b) && score >= SIMILAR_MIN {
+                            similar.push(SimilarPair {
+                                section: section.id.to_string(),
+                                a: (*a).clone(),
+                                b: (*b).clone(),
+                                score,
+                            });
+                        }
+                    }
+                }
+            }
+            similar.sort_by_key(|x| std::cmp::Reverse(x.score));
+        }
+        Compared { status, cells, n_completed: done.len(), extractors, duplicates, similar }
     }
 
     /// Ein Feld im Abgleich: Werte der Extrahierenden, geklärter Wert unter `place`. Bei der Bezeichnung
@@ -1043,6 +1144,9 @@ pub struct FormStageView {
     pub todo: usize,
     /// Fehlt, solange die Stufe verblindet ist.
     pub counts: Option<FormCounts>,
+    /// Quellen, die so viele Personen fertig gemeldet haben, wie die Stufe verlangt. Verrät keine Werte
+    /// und steht deshalb auch in einer verblindeten Stufe da (wie der Fortschritt im Screening).
+    pub sources_ready: usize,
     pub times: Vec<TimeRow>,
     pub members: Vec<MemberView>,
     pub source_types: Vec<SchemaElement>,
@@ -1542,7 +1646,19 @@ impl Review {
             }
         };
         let blind = parts.stage.blind_active();
+        let needed = match parts.stage.config.decision_rule.as_str() {
+            "single_verified" => 1,
+            _ => parts.stage.config.min_reviewers.max(1) as usize,
+        };
+        let sources_ready = self
+            .store
+            .assignments(Some(stage_id))?
+            .iter()
+            .map(|a| a.record_id.to_string())
+            .filter(|id| parts.values.completed.iter().filter(|((r, _), c)| r == id && !c.verify).count() >= needed)
+            .count();
         Ok(FormStageView {
+            sources_ready,
             mine_done: rows.iter().filter(|r| r.mine == "completed").count(),
             todo: rows.iter().filter(|r| r.mine == "todo").count(),
             counts: (!blind).then_some(counts),
@@ -1757,6 +1873,98 @@ impl Review {
         }
         self.append("FormValueRecorded", Some(*stage_id), payload)?;
         Ok(true)
+    }
+
+    /// Übernimmt die abgeglichenen Werte des Pilots (einer Stichprobe mit demselben Formular) als eigene Werte
+    /// in diese Runde, für jede Quelle, die hier noch keinen eigenen Wert hat. Es ist ein Vorschlag: Fertig
+    /// meldet die Person selbst, und wer prüft, prüft wie sonst. Ohne `apply` wird nur gezählt.
+    pub fn carry_form_values(&self, stage_id: &Uuid, from_stage: &Uuid, apply: bool) -> Result<FormCarry> {
+        let target = self.form_parts(stage_id, &WRITE_ROLES)?;
+        let from = self.form_parts(from_stage, &ROLES)?;
+        if target.stage.closed {
+            return Err(conflict(tr!("Die Stufe ist geschlossen.")));
+        }
+        if from.stage.config.form_id != target.stage.config.form_id
+            || !from.stage.is_sample()
+            || target.stage.is_sample()
+            || from.stage.blind_active()
+            || from.stage.config.opened_at > target.stage.config.opened_at
+        {
+            return Err(invalid(tr!(
+                "Werte lassen sich nur aus einem entblindeten Pilot mit demselben Formular übernehmen."
+            )));
+        }
+        let fields = target.fields().to_vec();
+        let me = self.me.actor_id;
+        let mut out = FormCarry { applied: apply, ..FormCarry::default() };
+        for a in self.store.assignments(Some(stage_id))? {
+            let record = a.record_id.to_string();
+            let compared = from.compare_with(&record, &fields);
+            if compared.status != "done" {
+                continue;
+            }
+            if target.values.values.contains_key(&(record.clone(), me)) || target.verifies(&record, &me) {
+                out.skipped += 1;
+                continue;
+            }
+            let cell = |key: &str| compared.cells.iter().find(|c| c.field == key);
+            let mut writes: Vec<(String, i64, Value)> = Vec::new();
+            for f in fields.iter().filter(|f| !f.repeat) {
+                if let Some(c) = cell(&f.key).filter(|c| !c.value.is_null()) {
+                    writes.push((f.key.clone(), 0, c.value.clone()));
+                }
+            }
+            // Wiederholbare Abschnitte: je geklärtem Eintrag eine eigene Nummer, die Bezeichnung verbindet die Felder.
+            for section in sections(&fields) {
+                let Some(label) = section.fields.first().and_then(|f| cell(&f.key)) else { continue };
+                let entries: Vec<&Cell> = label.instances.iter().filter(|i| !i.value.is_null()).collect();
+                for (n, entry) in entries.iter().enumerate() {
+                    for f in &section.fields {
+                        let value = cell(&f.key)
+                            .and_then(|c| c.instances.iter().find(|i| i.instance == entry.instance))
+                            .map(|i| i.value.clone())
+                            .unwrap_or(Value::Null);
+                        if !value.is_null() {
+                            writes.push((f.key.clone(), n as i64 + 1, value));
+                        }
+                    }
+                }
+            }
+            if writes.is_empty() {
+                continue;
+            }
+            out.n_sources += 1;
+            out.n_values += writes.len();
+            if apply {
+                for (field, index, value) in writes {
+                    self.record_form_value_at(stage_id, &record, &field, index, &value, None)?;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Pilotrunden, aus denen sich in diese Formular-Runde abgeglichene Werte übernehmen lassen, mit der
+    /// Vorschau je Pilot.
+    pub fn form_carry_sources(&self, stage_id: &Uuid) -> Result<Vec<FormCarrySource>> {
+        let target = self.form_parts(stage_id, &ROLES)?;
+        if target.stage.closed || target.stage.is_sample() || !WRITE_ROLES.contains(&target.role.as_str()) {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for from in self.stage_states(&self.state()?)? {
+            let c = &from.config;
+            if c.id == *stage_id || c.form_id != target.stage.config.form_id || !from.is_sample() || from.blind_active()
+            {
+                continue;
+            }
+            if let Ok(preview) = self.carry_form_values(stage_id, &c.id, false) {
+                if preview.n_sources > 0 {
+                    out.push(FormCarrySource { stage_id: c.id, name: c.name.clone(), preview });
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Meldet eine Quelle als fertig. Dafür müssen alle Pflichtfelder der geltenden Version gefüllt
@@ -2217,6 +2425,15 @@ mod tests {
     }
 
     #[test]
+    fn similar_labels_are_found_despite_other_wording() {
+        assert_eq!(label_similarity("Smith 2019", "Smith et al. 2019"), 100);
+        assert!(label_similarity("Schrumpfender Freundeskreis", "Freundeskreis schrumpft") >= SIMILAR_MIN);
+        assert!(label_similarity("Verlust der Tagesstruktur", "Tagesstruktur geht verloren") < 100);
+        assert!(label_similarity("Pflege braucht Zeit", "Einsamkeit im Alter") < SIMILAR_MIN);
+        assert_eq!(label_similarity("", "x"), 0);
+    }
+
+    #[test]
     fn findings_carry_text_illustration_page_and_credibility() {
         let finding = field("finding", "finding", false);
         let ok = |v: Value| check_value(&finding, &v).is_ok();
@@ -2236,6 +2453,7 @@ mod tests {
             show(&json!({"finding": "B", "illustration": "z", "page": 2, "credibility": "unsupported"})),
             "B „z“ (S. 2) [NS]"
         );
+        assert_eq!(show(&json!({"finding": "B", "illustration": "\"The bus…\""})), "B „The bus…“");
         // Primärstudien markiert nur die Bezeichnung eines wiederholbaren Abschnitts, höchstens einmal.
         let label = |key: &str, group: &str| Field {
             repeat: true,

@@ -182,6 +182,20 @@ impl GateCheck {
     }
 }
 
+/// Die Auswahlregel in wenigen Worten, für Stationstexte.
+pub fn rule_text(rules: &Rules) -> String {
+    let n = rules.min_reviewers.value;
+    match rules.decision_rule.value.as_str() {
+        "single_verified" => match rules.verify.value.percent.filter(|_| rules.verify.value.scope == "sample") {
+            Some(p) => tr!("eine Stimme je Eintrag, eine zweite Person prüft {} % der Ausschlüsse", p),
+            None => tr!("eine Stimme je Eintrag, eine zweite Person prüft alle Ausschlüsse"),
+        },
+        "liberal" => tr!("{} Stimmen je Eintrag, ein Einschluss genügt", n),
+        "unanimous" if n <= 1 => tr!("eine Stimme je Eintrag"),
+        _ => tr!("{} Stimmen je Eintrag, Abweichungen werden geklärt", n),
+    }
+}
+
 /// Name einer Maßzahl der Übereinstimmung.
 pub fn metric_name(metric: &str) -> String {
     match metric {
@@ -279,6 +293,29 @@ pub fn allowed_checks(kind: &str) -> &'static [&'static str] {
         "screening" => &SCREENING_CHECKS,
         "form" => &FORM_CHECKS,
         _ => &[],
+    }
+}
+
+/// Was eine Prüfung in der Vorlage voraussetzt: ein Werkzeug oder eine Station mit Volltext. Prüfungen ohne
+/// Eintrag gehen in jeder Vorlage.
+fn check_needs(check: &str) -> Option<&'static str> {
+    match check {
+        "citation_search_documented" => Some("citation"),
+        "source_types_set" => Some("bundling"),
+        "no_unreviewed_retractions" => Some("retractions"),
+        "all_fulltext_status" => Some("fulltext"),
+        _ => None,
+    }
+}
+
+impl Template {
+    /// Die Prüfungen, die eine Station dieser Art in dieser Vorlage bekommen kann. Eine Prüfung, deren
+    /// Werkzeug die Vorlage nicht hat, würde nie erfüllt oder nie gebraucht und wird nicht angeboten.
+    pub fn offered_checks(&self, kind: &str) -> Vec<String> {
+        let has = |need: &str| {
+            self.stations.iter().any(|s| s.tool.as_deref() == Some(need) || (need == "fulltext" && s.requires_fulltext))
+        };
+        allowed_checks(kind).iter().filter(|check| check_needs(check).is_none_or(has)).map(|c| c.to_string()).collect()
     }
 }
 
@@ -966,6 +1003,36 @@ impl Workflow {
     }
 
     /// Station einer Stufe; ohne Angabe oder mit unbekanntem Schlüssel die erste Screening-Station.
+    /// Beschreibung einer Station. Der Text der Vorlage nennt deren Schwelle und Regel; hat die Leitung
+    /// sie geändert, steht dahinter, was jetzt gilt, damit der Text nicht etwas anderes behauptet.
+    fn described(&self, station: &Station) -> String {
+        let text = shown(&station.description).to_string();
+        let Some(original) = builtin_template(&self.template.key) else { return text };
+        let Some(before) = original.station(&station.key) else { return text };
+        let agreement = |s: &Station| s.gate.iter().find(|g| g.check == "agreement_min").cloned();
+        let mut now = Vec::new();
+        if let Some(gate) = agreement(station).filter(|g| agreement(before).as_ref() != Some(g)) {
+            now.push(tr!("Gate: {}", gate.requirement()));
+        }
+        let (was, is) = (original.rules_for(before), self.template.rules_for(station));
+        let verify = |r: &Rules| (r.decision_rule.value == "single_verified").then(|| r.verify.value.clone());
+        if was.decision_rule.value != is.decision_rule.value
+            || was.min_reviewers.value != is.min_reviewers.value
+            || verify(&was) != verify(&is)
+        {
+            now.push(rule_text(&is));
+        }
+        let mut text = match now.is_empty() {
+            true => text,
+            false => format!("{} {}", text, tr!("Inzwischen gilt: {}.", now.join("; "))),
+        };
+        if agreement(station).is_some_and(|g| g.bound.as_deref() == Some("lower")) {
+            text.push(' ');
+            text.push_str(&tr!("Die untere Grenze des Intervalls erreicht eine kleine Stichprobe nur bei fast vollständiger Übereinstimmung."));
+        }
+        text
+    }
+
     pub fn station_of(&self, stage: &StageState) -> Option<&Station> {
         stage
             .config
@@ -1023,7 +1090,7 @@ impl Workflow {
                 tr!("{} ohne Runde", facts.unassigned_records),
             ),
             "source_types_set" => (
-                tr!("Jede eingeschlossene {} hat eine Quellenart", self.template.term("source")),
+                tr!("Alle eingeschlossenen {} haben eine Quellenart", self.template.term("sources")),
                 facts.n_sources > 0 && facts.sources_without_type == 0,
                 tr!("{} von {} ohne Quellenart", facts.sources_without_type, facts.n_sources),
             ),
@@ -1209,7 +1276,7 @@ impl Workflow {
                 key: station.key.clone(),
                 kind: station.kind.clone(),
                 label: shown(&station.label).to_string(),
-                description: shown(&station.description).to_string(),
+                description: self.described(station),
                 tool: station.tool.clone(),
                 state,
                 available,
@@ -1317,6 +1384,32 @@ mod tests {
     }
 
     /// Jeder Text der mitgelieferten Vorlagen steht in jedem Katalog; Begriffe unter ihrem Vorsatz.
+    #[test]
+    fn every_check_has_a_label_in_the_ui() {
+        // Die Oberfläche beschriftet Prüfungen in `CHECK_LABEL` (Setup.tsx); fehlt einer, stünde der Schlüssel roh da.
+        let ui = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/src/Setup.tsx")).unwrap();
+        let table = ui.split("const CHECK_LABEL").nth(1).unwrap().split("};").next().unwrap();
+        for kind in STATION_KINDS {
+            for check in allowed_checks(kind) {
+                assert!(table.contains(&format!("{check}:")), "Beschriftung fehlt: {check}");
+            }
+        }
+    }
+
+    #[test]
+    fn checks_are_offered_only_where_the_template_can_use_them() {
+        let rapid = builtin_template("rapid_review").unwrap();
+        let offered = rapid.offered_checks("setup");
+        assert!(!offered.contains(&"citation_search_documented".to_string()), "{offered:?}");
+        assert!(offered.contains(&"no_unreviewed_retractions".to_string()), "{offered:?}");
+        let free = builtin_template("free").unwrap();
+        let offered = free.offered_checks("setup");
+        assert!(!offered.contains(&"no_unreviewed_retractions".to_string()), "{offered:?}");
+        assert!(offered.contains(&"criteria_published".to_string()));
+        let jbi = builtin_template("jbi_scoping").unwrap();
+        assert_eq!(jbi.offered_checks("setup").len(), allowed_checks("setup").len());
+    }
+
     #[test]
     fn template_texts_are_translated() {
         let mut missing = Vec::new();

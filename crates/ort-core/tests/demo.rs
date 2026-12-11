@@ -199,6 +199,8 @@ fn finished_example_has_a_complete_report() {
         "overlap",
         "overlap_matrix",
         "findings",
+        "meta_aggregation",
+        "timeline",
     ];
     for (file, _) in REPORT_FILES.iter().filter(|(file, _)| !absent.contains(file)) {
         assert!(!m.review.report_file(file).unwrap().content.is_empty(), "{file}");

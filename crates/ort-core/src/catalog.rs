@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 50] = [
+pub static CATALOG: [Spec; 54] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -181,6 +181,33 @@ pub static CATALOG: [Spec; 50] = [
         writer: Writer::Manage,
         stage: StageRule::Open,
         check: verification_extended,
+    },
+    Spec {
+        name: "ScreeningRankingSet",
+        label: "Relevanzsortierung eingestellt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: screening_ranking_set,
+    },
+    Spec {
+        name: "ScreeningStopped",
+        label: "Sichtung beendet",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: screening_stopped,
+    },
+    Spec {
+        name: "AiPriorRecorded",
+        label: "KI-Bewertung für die Relevanzsortierung",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::Open,
+        check: ai_prior_recorded,
     },
     Spec {
         name: "AiScreeningRecorded",
@@ -370,6 +397,15 @@ pub static CATALOG: [Spec; 50] = [
         writer: Writer::Manage,
         stage: StageRule::None,
         check: external_duplicates_recorded,
+    },
+    Spec {
+        name: "MetaAggregationSet",
+        label: "Meta-Aggregation festgehalten",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: meta_aggregation_set,
     },
     Spec {
         name: "RetractionCheckRecorded",
@@ -843,6 +879,32 @@ fn external_duplicates_recorded(p: &Value) -> Check {
     Ok(())
 }
 
+/// Kategorien und synthetisierte Befunde der Meta-Aggregation; der ganze Stand in einem Ereignis.
+fn meta_aggregation_set(p: &Value) -> Check {
+    use crate::synthesis::{MetaAggregation, MAX_CATEGORIES, MAX_CATEGORY_FINDINGS, MAX_SYNTHESES};
+    let meta: MetaAggregation =
+        serde_json::from_value(p.clone()).map_err(|_| tr!("Die Meta-Aggregation hat nicht die erwartete Form."))?;
+    if meta.categories.len() > MAX_CATEGORIES || meta.syntheses.len() > MAX_SYNTHESES {
+        return Err(tr!("Höchstens {} Kategorien und {} synthetisierte Befunde.", MAX_CATEGORIES, MAX_SYNTHESES));
+    }
+    for c in &meta.categories {
+        if c.label.chars().count() > MAX_LABEL || c.findings.len() > MAX_CATEGORY_FINDINGS {
+            return Err(tr!("Eine Kategorie ist zu groß."));
+        }
+        if c.findings.iter().any(|f| f.is_empty() || f.chars().count() > 400) {
+            return Err(tr!("Eine Kategorie nennt einen Befund ohne gültige Referenz."));
+        }
+    }
+    if meta.syntheses.iter().any(|s| s.statement.chars().count() > MAX_EVIDENCE || s.categories.len() > MAX_CATEGORIES)
+    {
+        return Err(tr!("Ein synthetisierter Befund ist zu lang."));
+    }
+    meta.check()
+}
+
+/// Höchstzahl der Personen, die eine Runde als Abstimmende nennt.
+pub const MAX_VOTERS: usize = 200;
+
 fn uuid_list(p: &Value, key: &str, max: usize) -> Check {
     let items = p.get(key).and_then(Value::as_array).ok_or_else(|| tr!("Feld „{}“ ist keine Liste.", key))?;
     if items.len() > max {
@@ -1129,6 +1191,7 @@ fn stage_instance_opened(p: &Value) -> Check {
     optional(p, "source_types", text_list)?;
     optional(p, "list_origin", is_text)?;
     optional(p, "carried", |p, key| integer(p, key, 1))?;
+    optional(p, "voters", |p, key| uuid_list(p, key, MAX_VOTERS))?;
     optional(p, "ai_second_vote", |p, key| match p[key].is_boolean() {
         true => Ok(()),
         false => Err(tr!("Feld „{}“ ist kein Wahrheitswert.", key)),
@@ -1327,6 +1390,66 @@ fn verification_extended(p: &Value) -> Check {
     optional(p, "seed", |p, key| integer(p, key, 0))?;
     optional(p, "origin", is_text)?;
     optional(p, "note", is_text)
+}
+
+/// Relevanzsortierung einer Screening-Stufe: Verfahren (`ranking::METHODS`), seine Version und der Seed;
+/// `off` schaltet sie aus. Werte des Modells stehen nie im Log.
+fn screening_ranking_set(p: &Value) -> Check {
+    one_of(p, "method", &crate::ranking::METHODS)?;
+    let method = p.get("method").and_then(Value::as_str);
+    if method != Some("off") {
+        integer(p, "version", 1)?;
+    }
+    if method == Some("semantic") {
+        let model = p.get("model").and_then(Value::as_str).map(str::trim).unwrap_or("");
+        if model.is_empty() || model.chars().count() > crate::ranking::MAX_MODEL {
+            return Err(tr!("Für die Sortierung mit Bedeutungsvektoren fehlt das Modell."));
+        }
+    } else if p.get("model").is_some() {
+        return Err(tr!("Ein Modell gibt es nur bei der Sortierung mit Bedeutungsvektoren."));
+    }
+    optional(p, "seed", |p, key| integer(p, key, 0))
+}
+
+/// Die Leitung beendet die Sichtung einer Screening-Stufe, bevor alle Einträge gesichtet sind
+/// (`stopped`), oder nimmt das zurück. Beim Beenden: Begründung und der Stand des Tests fürs Aufhören
+/// in ganzen Zahlen (gesichtet, gesamt, eingeschlossen, Recall mit 95 % Konfidenz in Prozent).
+fn screening_stopped(p: &Value) -> Check {
+    match p.get("stopped").and_then(Value::as_bool) {
+        None => Err(tr!("Feld „stopped“ fehlt.")),
+        Some(false) => Ok(()),
+        Some(true) => {
+            filled(p, "reason")?;
+            short(p, "reason", MAX_RATIONALE)?;
+            integer(p, "n_seen", 0)?;
+            integer(p, "n_total", 0)?;
+            integer(p, "n_included", 0)?;
+            optional(p, "recall_at_least", |p, key| integer(p, key, 0))
+        }
+    }
+}
+
+/// Bewertungen durch die KI für die Relevanzsortierung: Modell, Skala, Prüfsumme des Prompts ohne den
+/// Eintrag und je Eintrag eine ganze Zahl von 0 bis zur Skala.
+fn ai_prior_recorded(p: &Value) -> Check {
+    filled(p, "model")?;
+    filled(p, "prompt_sha256")?;
+    if p.get("scale").and_then(Value::as_i64) != Some(crate::prior::SCALE) {
+        return Err(tr!("Feld „scale“ muss {} sein.", crate::prior::SCALE));
+    }
+    let scores = p.get("scores").and_then(Value::as_object).ok_or_else(|| tr!("Feld „scores“ fehlt."))?;
+    if scores.is_empty() || scores.len() > crate::prior::MAX_SCORES {
+        return Err(tr!("Feld „scores“ muss 1 bis {} Einträge haben.", crate::prior::MAX_SCORES));
+    }
+    for (record, score) in scores {
+        if Uuid::parse_str(record).is_err() {
+            return Err(tr!("Feld „scores“: „{}“ ist keine ID eines Eintrags.", record));
+        }
+        if !score.as_i64().is_some_and(|s| (0..=crate::prior::SCALE).contains(&s)) {
+            return Err(tr!("Feld „scores“: Bewertung muss eine ganze Zahl von 0 bis {} sein.", crate::prior::SCALE));
+        }
+    }
+    Ok(())
 }
 
 /// Regeln, nach denen mehrere Läufe eines KI-Screenings einen Eintrag einschließen.

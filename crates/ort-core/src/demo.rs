@@ -1072,7 +1072,7 @@ fn fill(owner: &Review, topic: &Topic, stop: Stop, lang: Lang, files: &Path, tea
     }
     if stop >= Stop::Extraction {
         let note = lang.t("Erfundene Registrierung des Beispiels", "Invented registration of this example");
-        owner.register_protocol("2026-11-04", "OSF", "osf.io/beispiel", note)?;
+        owner.register_protocol("2026-11-04", "OSF", "osf.io/x7k2m", note)?;
     }
     std::fs::create_dir_all(team_dir)?;
     let members = people

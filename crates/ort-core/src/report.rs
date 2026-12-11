@@ -31,7 +31,7 @@ use crate::workflow::{Station, Workflow};
 
 /// Dateien, die der Bericht ausgibt: Schlüssel und vorgeschlagener Dateiname. Der Name wird bei der
 /// Ausgabe in die geltende Sprache übersetzt.
-pub const REPORT_FILES: [(&str, &str); 20] = [
+pub const REPORT_FILES: [(&str, &str); 22] = [
     ("diagram", "flussdiagramm.svg"),
     ("excluded", "ausgeschlossene-volltexte.csv"),
     ("included", "eingeschlossen.ris"),
@@ -51,6 +51,8 @@ pub const REPORT_FILES: [(&str, &str); 20] = [
     ("overlap", "ueberschneidung.csv"),
     ("overlap_matrix", "ueberschneidung.svg"),
     ("findings", "befunde.csv"),
+    ("meta_aggregation", "meta-aggregation.csv"),
+    ("timeline", "zeitleiste.svg"),
     ("retractions", "rueckzuege.csv"),
 ];
 
@@ -94,6 +96,9 @@ pub struct Level {
     pub open: i64,
     /// Davon in einer noch verblindeten Stufe.
     pub blinded: i64,
+    /// Zugeteilt, aber nie gesichtet, weil die Leitung die Sichtung beendet hat (`ScreeningStopped`).
+    /// Weder offen noch entschieden.
+    pub unscreened: i64,
     /// Gründe der Ausgeschlossenen in der Reihenfolge der Kriterien; die Summe ist `excluded`.
     pub reasons: Vec<ReasonCount>,
     /// Volltext-Ebene: Das Diagramm nennt die Gründe, der Export listet die Ausschlüsse.
@@ -198,7 +203,11 @@ impl Flow {
                 None => level.not_assigned,
             };
             expect(tr!("Verbleib des Eingangs von „{}“", name), level.assessed + aside, level.input);
-            expect(tr!("Entscheidungen in „{}“", name), level.included + level.excluded + level.open, level.assessed);
+            expect(
+                tr!("Entscheidungen in „{}“", name),
+                level.included + level.excluded + level.open + level.unscreened,
+                level.assessed,
+            );
             expect(tr!("Gründe in „{}“", name), level.reasons.iter().map(|r| r.n).sum(), level.excluded);
             for (what, part, whole) in [
                 (
@@ -263,6 +272,11 @@ pub struct Report {
     pub overlap_svg: Option<String>,
     /// Befunde mit Glaubwürdigkeit (qualitative Evidenzsynthese); fehlt ohne Feld vom Typ Befund.
     pub findings: Option<crate::synthesis::FindingCounts>,
+    /// Zeitleiste der Quellen, wenn ein Feld sie als Auswertung nennt (State of the Art).
+    pub timeline: Option<crate::synthesis::Timeline>,
+    pub timeline_svg: Option<String>,
+    /// Verteilungen der Auswahlfelder, deren Auswertung eine Häufigkeit nennt.
+    pub distributions: Vec<crate::synthesis::Distribution>,
 }
 
 /// Umfang der Tabelle der eingeschlossenen Quellen.
@@ -288,6 +302,8 @@ enum Outcome {
     Include,
     Exclude(String),
     Open,
+    /// Ohne jede Stimme in einer Stufe, deren Sichtung die Leitung beendet hat.
+    Unscreened,
     Blind,
 }
 
@@ -587,6 +603,7 @@ impl Review {
                         _ if blind => Outcome::Blind,
                         Some("include") => Outcome::Include,
                         Some("exclude") => Outcome::Exclude(stage.exclusion_reason(&id, &order)),
+                        _ if stage.stop.is_some() && !stage.votes.keys().any(|(r, _)| *r == id) => Outcome::Unscreened,
                         _ => Outcome::Open,
                     };
                     latest.insert(assignment.record_id, outcome);
@@ -638,6 +655,7 @@ impl Review {
                 excluded: 0,
                 open: 0,
                 blinded: 0,
+                unscreened: 0,
                 reasons: Vec::new(),
                 fulltext: is_fulltext,
                 other_assessed: latest.keys().filter(|id| other.contains(id)).count() as i64,
@@ -669,6 +687,7 @@ impl Review {
                         }
                     }
                     Outcome::Open => level.open += 1,
+                    Outcome::Unscreened => level.unscreened += 1,
                     Outcome::Blind => {
                         level.open += 1;
                         level.blinded += 1;
@@ -775,6 +794,8 @@ impl Review {
         let view = self.main_form_view(&charting);
         let overlap = view.as_ref().and_then(crate::synthesis::overlap);
         let findings = view.as_ref().and_then(crate::synthesis::findings);
+        let timeline = view.as_ref().and_then(crate::synthesis::timeline);
+        let distributions = view.as_ref().map(crate::synthesis::distributions).unwrap_or_default();
         Ok(Report {
             problems: data.flow.check(),
             svg: diagram_svg(&data.flow),
@@ -792,7 +813,58 @@ impl Review {
             overlap_svg: overlap.as_ref().filter(|o| o.reviews.len() >= 2).map(|o| o.svg()),
             overlap,
             findings: findings.as_deref().map(crate::synthesis::finding_counts),
+            timeline_svg: timeline.as_ref().filter(|t| !t.points.is_empty()).map(|t| t.svg()),
+            timeline,
+            distributions,
         })
+    }
+
+    /// Der zuletzt festgehaltene Stand der Meta-Aggregation; leer, solange es keinen gibt.
+    fn meta_state(&self) -> Result<crate::synthesis::MetaAggregation> {
+        let mut events = self.store.events_of_types(&["MetaAggregationSet"])?;
+        events.sort_by(|a, b| crate::projection::order_key(a).cmp(&crate::projection::order_key(b)));
+        Ok(events.last().and_then(|e| serde_json::from_value(e.payload.clone()).ok()).unwrap_or_default())
+    }
+
+    /// Abgeglichene Befunde der Haupt-Formular-Station; `None` ohne Feld vom Typ `finding`.
+    fn finding_rows(&self, data: &Data) -> Option<Vec<crate::synthesis::FindingRow>> {
+        self.main_form_view(&self.charting(data)).as_ref().and_then(crate::synthesis::findings)
+    }
+
+    /// Meta-Aggregation nach JBI: Kategorien und synthetisierte Befunde über den abgeglichenen Befunden.
+    /// `None`, wenn das Formular keine Befunde kennt.
+    pub fn meta_aggregation(&self) -> Result<Option<crate::synthesis::MetaView>> {
+        let data = self.report_data()?;
+        let role = self.state()?.role_of(&self.me.actor_id).unwrap_or_default().to_string();
+        let editable = crate::service::MANAGE_ROLES.contains(&role.as_str());
+        let Some(rows) = self.finding_rows(&data) else { return Ok(None) };
+        Ok(Some(crate::synthesis::meta_view(&self.meta_state()?, &rows, editable)))
+    }
+
+    /// Hält den ganzen Stand der Meta-Aggregation fest (nur die Leitung). Jeder genannte Befund muss
+    /// abgeglichen vorliegen; ein unveränderter Stand schreibt nichts.
+    pub fn set_meta_aggregation(&self, meta: &crate::synthesis::MetaAggregation) -> Result<crate::synthesis::MetaView> {
+        require(&self.state()?, &self.me.actor_id, &crate::service::MANAGE_ROLES)?;
+        meta.check().map_err(invalid)?;
+        let data = self.report_data()?;
+        let rows = self.finding_rows(&data).ok_or_else(|| invalid(tr!("Das Formular kennt keine Befunde.")))?;
+        let known: BTreeSet<&str> = rows.iter().map(|r| r.reference.as_str()).collect();
+        let before = self.meta_state()?;
+        // Referenzen, die schon festgehalten waren, dürfen bleiben, auch wenn ihr Befund inzwischen fehlt.
+        let kept: BTreeSet<&str> =
+            before.categories.iter().flat_map(|c| c.findings.iter().map(String::as_str)).collect();
+        if meta
+            .categories
+            .iter()
+            .flat_map(|c| &c.findings)
+            .any(|f| !known.contains(f.as_str()) && !kept.contains(f.as_str()))
+        {
+            return Err(invalid(tr!("Ein Befund ist unbekannt oder noch nicht abgeglichen.")));
+        }
+        if *meta != before {
+            self.append("MetaAggregationSet", None, serde_json::to_value(meta).expect("Meta-Aggregation als JSON"))?;
+        }
+        Ok(crate::synthesis::meta_view(meta, &rows, true))
     }
 
     /// Ansicht der Formular-Station, aus der Tabelle, Überschneidung und Befunde stammen, über alle Runden;
@@ -887,8 +959,10 @@ impl Review {
                 .flat_map(|b| &b.rows)
                 .filter(|r| r.status == "done")
                 .count() as i64,
+            n_advised_exclusions: crate::appraisal::advised_exclusions(&self.appraisal_blocks(data)?).len() as i64,
             analysis_planned: fields().any(|f| !f.analysis.trim().is_empty()),
             n_charted: table.n_charted,
+            n_sources: table.n_sources,
             has_choice_fields: fields().any(|f| matches!(f.kind.as_str(), "choice" | "multi_choice")),
             n_limitations,
             overlap_planned: fields().any(|f| f.overlap),
@@ -977,6 +1051,21 @@ impl Review {
                     .filter(|r| !r.is_empty())
                     .ok_or_else(|| invalid(tr!("Es gibt noch keine abgeglichenen Befunde.")))?;
                 crate::synthesis::findings_csv(&rows)
+            }
+            "timeline" => {
+                let charting = self.charting(&data);
+                let timeline = self.main_form_view(&charting).as_ref().and_then(crate::synthesis::timeline);
+                timeline
+                    .filter(|t| !t.points.is_empty())
+                    .ok_or_else(|| invalid(tr!("Es gibt noch keine Zeitleiste: Dafür braucht es abgeglichene Quellen und ein Feld mit der Auswertung „Zeitleiste“.")))?
+                    .svg()
+            }
+            "meta_aggregation" => {
+                let view = self
+                    .meta_aggregation()?
+                    .filter(|v| !v.categories.is_empty())
+                    .ok_or_else(|| invalid(tr!("Es gibt noch keine Kategorien der Meta-Aggregation.")))?;
+                crate::synthesis::meta_csv(&view)
             }
             "retractions" => {
                 let view = self.retractions()?;
@@ -1262,14 +1351,28 @@ impl Review {
             ));
         }
         out.push_str(&tr!(
-            "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. Suchstrings, Datum und Grenzen je Quelle stehen im Suchanhang.\n",
+            "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ",
             flow.exact_duplicates,
             flow.resolved_duplicates,
             count(flow.unique, &flow.record_term, records)
         ));
-        for search in self.searches()? {
+        let searches = self.searches()?;
+        out.push_str(&match searches.is_empty() {
+            false => tr!("Suchstrings, Datum und Grenzen je Quelle stehen im Suchanhang.\n"),
+            true => tr!(
+                "Die Suche ist in der App nicht festgehalten; die Quellen sind die Namen der importierten Dateien.\n"
+            ),
+        });
+        for search in searches {
             let (Some(first), Some(last)) = (search.versions.first(), search.versions.last()) else { continue };
-            if search.versions.len() > 1 {
+            if search.versions.len() > 1 && first.version.searched_on == last.version.searched_on {
+                out.push_str(&tr!(
+                    "\nDie Suche in {} wurde am {} geändert oder wiederholt (Version {}).\n",
+                    last.version.source,
+                    local_date(&last.version.searched_on),
+                    last.version.version
+                ));
+            } else if search.versions.len() > 1 {
                 out.push_str(&tr!(
                     "\nDie Suche in {} wurde nach dem {} geändert oder wiederholt, zuletzt am {} (Version {}).\n",
                     last.version.source,
@@ -1306,6 +1409,7 @@ impl Review {
                     }
                 }
                 out.push_str(&subsets_text(&group, records));
+                out.push_str(&ranking_text(&group, records));
             }
         }
 
@@ -1313,12 +1417,40 @@ impl Review {
             out.push_str(&format!("\n## {}\n\n", i18n::text(&chart.station.label)));
             out.push_str(&charting_text(data, chart, &mut limitations));
             if is_appraisal(chart.station) && !is_sample(chart.station) {
-                out.push_str(&appraisal_results(&self.appraisal_blocks(data)?, &flow.sources_term));
+                let blocks = self.appraisal_blocks(data)?;
+                out.push_str(&appraisal_results(&blocks, &flow.sources_term));
+                // Ein Gesamturteil „Ausschließen“ schließt in Lamella nichts aus; das muss der Text sagen.
+                let advised = crate::appraisal::advised_exclusions(&blocks);
+                if !advised.is_empty() {
+                    out.push_str(&tr!(
+                        "\nBei {} {} lautete das Gesamturteil „Ausschließen“. Die Bewertung entschied hier nicht über den Einschluss: Diese {} blieben eingeschlossen und gingen in Extraktion und Synthese ein.\n",
+                        advised.len(),
+                        flow.sources_term,
+                        flow.sources_term
+                    ));
+                    limitations.push(tr!(
+                        "- {} {} mit dem Gesamturteil „Ausschließen“ blieben eingeschlossen; wie mit ihnen umgegangen wurde, steht nicht im Ablauf.\n",
+                        advised.len(),
+                        flow.sources_term
+                    ));
+                }
             }
             let stages: Vec<&StageState> = chart.stages.iter().map(|(stage, _)| *stage).collect();
             out.push_str(&subsets_text(&stages, &flow.sources_term));
             if main_charting(charting).is_some_and(|m| m.station.key == chart.station.key) {
                 out.push_str(&synthesis_text(self.main_form_view(charting).as_ref(), &flow.sources_term));
+                let view = self.main_form_view(charting);
+                if let Some(view) = view.as_ref() {
+                    let timeline = crate::synthesis::timeline(view);
+                    out.push_str(&crate::synthesis::timeline_text(
+                        timeline.as_ref(),
+                        &crate::synthesis::distributions(view),
+                    ));
+                }
+                if let Some(rows) = view.as_ref().and_then(crate::synthesis::findings) {
+                    let meta = crate::synthesis::meta_view(&self.meta_state()?, &rows, false);
+                    out.push_str(&crate::synthesis::meta_text(&meta));
+                }
             }
         }
 
@@ -1349,8 +1481,8 @@ impl Review {
         if let Some(n) = flow.included {
             out.push_str(&tr!("\n## Ergebnis\n\n"));
             out.push_str(&match (n, flow.complete) {
-                (1, true) => tr!("1 Eintrag wurde eingeschlossen.\n"),
-                (1, false) => tr!("1 Eintrag wurde eingeschlossen (vorläufig).\n"),
+                (1, true) => tr!("{} wurde eingeschlossen.\n", count(1, &flow.record_term, records)),
+                (1, false) => tr!("{} wurde eingeschlossen (vorläufig).\n", count(1, &flow.record_term, records)),
                 (_, true) => tr!("{} {} wurden eingeschlossen.\n", n, records),
                 (_, false) => tr!("{} {} wurden eingeschlossen (vorläufig).\n", n, records),
             });
@@ -1396,6 +1528,8 @@ impl Review {
         if pilot {
             let listed = stages.iter().all(|s| s.config.scope.as_deref() == Some("list"));
             out.push_str(&match (stages.len(), listed) {
+                // Im freien Ablauf steht nirgends fest, dass die Stichprobe vor der Auswahl lief.
+                (1, false) if station.free_rounds => tr!("Das Team bewertete in 1 Runde eine Zufallsstichprobe. "),
                 (1, false) => tr!("Vor der Auswahl bewertete das Team in 1 Runde eine Zufallsstichprobe. "),
                 (n, false) => tr!("Vor der Auswahl bewertete das Team in {} Runden eine Zufallsstichprobe. ", n),
                 (1, true) => tr!(
@@ -1409,7 +1543,17 @@ impl Review {
                     "Für den Übergang waren mindestens {} Übereinstimmung verlangt. ",
                     percent(g.percent.unwrap_or(100))
                 )),
-                Some(g) => out.push_str(&tr!("Für den Übergang war verlangt: {}. ", g.requirement())),
+                Some(g) => {
+                    out.push_str(&tr!("Für den Übergang war verlangt: {}. ", g.requirement()));
+                    // Der erreichte Wert der verlangten Maßzahl; die Prozentwerte unten nennen ihn nicht.
+                    let reached = stages.iter().rev().find_map(|s| {
+                        let result = data.workflow.gates.get(&s.config.id)?;
+                        result.checks.iter().find(|c| c.check == "agreement_min").map(|c| (result.passed, c.clone()))
+                    });
+                    if let Some((passed, c)) = reached {
+                        out.push_str(&gate_reached_text(&c, passed));
+                    }
+                }
                 None => {}
             }
         }
@@ -1511,6 +1655,21 @@ impl Review {
             out.push_str(&tr!(
                 "Jeder Ausschluss trägt genau einen Hauptgrund aus den Ausschlusskriterien. Nannten die Stimmen verschiedene Gründe und gab es keine Klärung, zählt der Grund, der in den Kriterien zuerst steht. "
             ));
+            let differ: usize = stages
+                .iter()
+                .filter(|s| !s.blind_active())
+                .map(|s| {
+                    s.final_decisions()
+                        .iter()
+                        .filter(|(id, d)| d.decision.as_deref() == Some("exclude") && s.reasons_differ(id))
+                        .count()
+                })
+                .sum();
+            out.push_str(&match differ {
+                0 => String::new(),
+                1 => tr!("Das betraf 1 Ausschluss. "),
+                n => tr!("Das betraf {} Ausschlüsse. ", n),
+            });
         }
         if let Some(roles) = config.roles.as_ref().filter(|_| config.decision_rule == "single_verified") {
             out.push_str(&tr!(
@@ -1598,16 +1757,39 @@ impl Review {
                 }
                 out.push_str(". ");
             }
-            out.push_str(&tr!(
-                "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
-                level.assessed,
-                level.included,
-                level.excluded
-            ));
-            if level.open > 0 {
-                out.push_str(&tr!(", noch offen: {}", level.open));
+            // Offene Einträge sind zugeteilt, aber nicht entschieden; „geprüft“ hieße hier zu viel.
+            if level.open + level.unscreened > 0 {
+                out.push_str(&tr!(
+                    "Zugeteilt: {}, davon entschieden: {} (eingeschlossen: {}, ausgeschlossen: {})",
+                    level.assessed,
+                    level.included + level.excluded,
+                    level.included,
+                    level.excluded
+                ));
+                if level.open > 0 {
+                    out.push_str(&tr!(", noch offen: {}", level.open));
+                }
+                if level.unscreened > 0 {
+                    out.push_str(&tr!(", nicht gesichtet: {}", level.unscreened));
+                }
+            } else {
+                out.push_str(&tr!(
+                    "Geprüft: {}, eingeschlossen: {}, ausgeschlossen: {}",
+                    level.assessed,
+                    level.included,
+                    level.excluded
+                ));
             }
             out.push_str(".\n");
+            if level.unscreened > 0 {
+                out.push_str(&stop_text(stages, records));
+                limitations.push(tr!(
+                    "- In „{}“ endete die Sichtung vor dem letzten Eintrag; {} blieben ungesichtet. Passende {} können darunter sein; wie viele, schätzt der Test fürs Aufhören.\n",
+                    label,
+                    count(level.unscreened, &data.flow.record_term, records),
+                    records
+                ));
+            }
             if level.fulltext && level.excluded > 0 {
                 out.push_str(&tr!("\nAusschlussgründe:\n\n"));
                 for reason in &level.reasons {
@@ -1617,6 +1799,59 @@ impl Review {
         }
         out
     }
+}
+
+/// Zehntausendstel als Dezimalzahl mit zwei Stellen: 8000 → „0,80“.
+fn x10000(v: i64) -> String {
+    let v = (v as f64 / 100.0).round() as i64;
+    let sign = if v < 0 { "-" } else { "" };
+    format!("{sign}{},{:02}", v.abs() / 100, v.abs() % 100)
+}
+
+/// Was eine Runde bei der verlangten Maßzahl erreichte, in einem Satz.
+fn gate_reached_text(c: &crate::workflow::CheckResult, passed: bool) -> String {
+    let Some(metric) = c.metric.as_deref().filter(|m| *m != "percent") else { return String::new() };
+    let name = crate::workflow::metric_name(metric);
+    let value = match (c.bound.as_deref(), c.ci_low_x10000, c.value_x10000) {
+        (Some("lower"), Some(low), Some(v)) => {
+            tr!("untere Grenze des 95-%-Intervalls {} ({} {})", x10000(low), name, x10000(v))
+        }
+        (_, _, Some(v)) => format!("{name} {}", x10000(v)),
+        _ => return tr!("Die Maßzahl ließ sich nicht bestimmen; das Gate war nicht erfüllt. "),
+    };
+    match passed {
+        true => tr!("Erreicht: {}; das Gate war erfüllt. ", value),
+        false => tr!("Erreicht: {}; das Gate war nicht erfüllt. ", value),
+    }
+}
+
+/// Das beendete Sichten einer Ebene: wann, warum und wie weit der Test fürs Aufhören war.
+fn stop_text(stages: &[&StageState], records: &str) -> String {
+    let mut out = String::new();
+    for stage in stages {
+        let Some(stop) = &stage.stop else { continue };
+        out.push('\n');
+        out.push_str(&tr!(
+            "Die Leitung beendete die Sichtung am {}, bevor alle {} gesichtet waren: {} von {} entschieden, davon {} eingeschlossen. Begründung: „{}“. ",
+            local_date(&stop.at[..stop.at.len().min(10)]),
+            records,
+            stop.n_seen,
+            stop.n_total,
+            stop.n_included,
+            stop.reason
+        ));
+        out.push_str(&match stop.recall_at_least {
+            Some(r) => tr!(
+                "Nach dem Test fürs Aufhören (Callaghan und Müller-Hansen 2020, Ziel 95 %, α = 5 %) waren zu diesem Zeitpunkt mit 95 % Konfidenz mindestens {} % der relevanten Einträge gefunden.",
+                r
+            ),
+            None => tr!(
+                "Der Test fürs Aufhören (Callaghan und Müller-Hansen 2020) konnte zu diesem Zeitpunkt nicht einmal 50 % der relevanten Einträge mit 95 % Konfidenz bestätigen."
+            ),
+        });
+        out.push('\n');
+    }
+    out
 }
 
 /// Name einer Regel im Methodentext.
@@ -1852,13 +2087,106 @@ fn subsets_text(stages: &[&StageState], units: &str) -> String {
         let who = match people.len() {
             0 => tr!("Die Teilmengen sind noch niemandem zugeordnet."),
             1 => tr!("Die Teilmengen bearbeitete 1 Person."),
-            n => tr!("Die Teilmengen bearbeiteten {} Personen; jede sah nur ihre Teilmengen.", n),
+            // „Nur ihre Teilmengen“ trifft nur zu, wenn niemand in allen steht.
+            n if people.iter().all(|p| (1..=split.n).all(|k| split.members(k).contains(p))) => {
+                tr!("Die Teilmengen bearbeiteten {} Personen; jede war allen Teilmengen zugeordnet.", n)
+            }
+            n => tr!(
+                "Die Teilmengen bearbeiteten {} Personen; jeder wurden nur die Einträge ihrer Teilmengen angeboten.",
+                n
+            ),
         };
         out.push_str(&match stages.len() {
             1 => tr!("\nDie {} wurden {}. {}\n", units, how, who),
             // Alle Stufen der Gruppe gehören zu einer Station; die Runde unterscheidet sie in jeder Sprache.
             _ => tr!("\nRunde {}: Die {} wurden {}. {}\n", stage.config.round, units, how, who),
         });
+    }
+    out
+}
+
+/// Absatz zur Relevanzsortierung einer Screening-Station: Verfahren mit seinen Werten, Seed, woraus gelernt
+/// wurde und dass sie nichts ausschloss. Ohne eingeschaltete Sortierung steht nichts da.
+fn ranking_text(stages: &[&StageState], units: &str) -> String {
+    let mut out = String::new();
+    for stage in stages {
+        let on: Vec<&crate::projection::RankingSetting> = stage.ranking.iter().filter(|r| r.method != "off").collect();
+        let Some(first) = on.first() else { continue };
+        let round = match stages.len() {
+            1 => String::new(),
+            _ => tr!("Runde {}: ", stage.config.round),
+        };
+        let seeds: BTreeSet<i64> = on.iter().map(|r| r.seed).collect();
+        let seeds = seeds.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+        let mut methods: Vec<(&str, i64, Option<&str>)> = Vec::new();
+        for r in &on {
+            let m = (r.method.as_str(), r.version, r.model.as_deref());
+            if !methods.contains(&m) {
+                methods.push(m);
+            }
+        }
+        let methods: Vec<String> = methods
+            .into_iter()
+            .map(|(method, version, model)| match method {
+                "semantic" => tr!(
+                    "Verfahren „semantisch“ Version {}, wie ASReview ELAS h5: TF-IDF aus Wörtern und Wortpaaren und daneben Bedeutungsvektoren des Modells „{}“ mit Gewicht 0,747, beide L2-normiert, lineare SVM mit quadriertem Hinge-Verlust, C = 0,0129, Gewichtung der Einschlüsse 4,578; die Vektoren berechnete jede Person über ihren eigenen KI-Zugang, bis dahin sortierte die Liste wie im Verfahren „klassisch“ Version 2",
+                    version,
+                    model.unwrap_or("")
+                ),
+                "prior" if version >= 2 => tr!("Verfahren „KI-Vorwissen“ Version {}: wie „klassisch“ Version 2, dazu bewertete eine KI jeden Eintrag einmal nach Titel, Abstract und Kriterien auf einer Skala von 0 bis 19; bis zum ersten Einschluss ordnete diese Bewertung die Liste, bis zum ersten Ausschluss galten die am niedrigsten bewerteten Einträge als vorläufige Ausschlüsse, danach war sie eine weitere Spalte der SVM mit Gewicht 0,5, solange sie die bisherigen Entscheidungen mit einer AUC von mindestens 0,70 trennte und es mindestens zwei Ein- und zwei Ausschlüsse gab, sonst lernte die Sortierung nur aus den Entscheidungen", version),
+                "prior" => tr!(
+                    "Verfahren „KI-Vorwissen“ Version {}: wie „klassisch“ Version 2, dazu bewertete eine KI jeden Eintrag einmal nach Titel, Abstract und Kriterien auf einer Skala von 0 bis 19; bis zum ersten Einschluss ordnete diese Bewertung die Liste, bis zum ersten Ausschluss galten die am niedrigsten bewerteten Einträge als vorläufige Ausschlüsse, danach lernte die Sortierung nur aus den Entscheidungen",
+                    version
+                ),
+                _ if version == 1 => tr!(
+                    "Verfahren „klassisch“ Version {}, wie ASReview ELAS u4: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,11, Gewichtung der Einschlüsse 9,8",
+                    version
+                ),
+                _ => tr!(
+                    "Verfahren „klassisch“ Version {}, wie ASReview ELAS u5: TF-IDF aus Wörtern und Wortpaaren, lineare SVM mit quadriertem Hinge-Verlust, C = 0,024, Gewichtung der Einschlüsse 9,242",
+                    version
+                ),
+            })
+            .collect();
+        out.push_str(&tr!(
+            "\n{}Die {} wurden ab {} nach Relevanz sortiert angeboten (aktives Lernen in Lamella; {}; nach jeder Entscheidung neu berechnet; vor dem ersten Ein- und Ausschluss BM25 über die Schlagwörter für den Einschluss samt Synonymen und Unterbegriffen; Seed {}).",
+            round,
+            units,
+            local_date(&first.at[..first.at.len().min(10)]),
+            methods.join(tr!("; später ").as_str()),
+            seeds
+        ));
+        out.push(' ');
+        out.push_str(&match stage.config.blind {
+            true => tr!(
+                "Solange die Runde verblindet war, lernte die Sortierung jeder Person nur aus deren eigenen Stimmen."
+            ),
+            false => tr!("Die Sortierung lernte aus den eigenen Stimmen und den Entscheidungen der Runde."),
+        });
+        if !stage.prior_runs.is_empty() {
+            let mut models: Vec<&str> = Vec::new();
+            for run in &stage.prior_runs {
+                if !models.contains(&run.model.as_str()) {
+                    models.push(run.model.as_str());
+                }
+            }
+            let prompts: BTreeSet<&str> = stage.prior_runs.iter().map(|r| r.prompt_sha256.as_str()).collect();
+            out.push(' ');
+            out.push_str(&tr!(
+                "Bewertet hat die KI {} von {} Einträgen (Modell {}, Prüfsumme des Prompts ohne den Eintrag {}). Die Bewertungen stehen im Log; sie zählten nie als Stimme.",
+                stage.prior.len(),
+                stage.config.n_records,
+                models.join(", "),
+                prompts.into_iter().map(|p| &p[..p.len().min(12)]).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if let Some(off) = stage.ranking.iter().rfind(|r| r.method == "off").filter(|r| r.at > first.at) {
+            out.push(' ');
+            out.push_str(&tr!("Ab {} war sie ausgeschaltet.", local_date(&off.at[..off.at.len().min(10)])));
+        }
+        out.push(' ');
+        out.push_str(&tr!("Sie bestimmte nur die Reihenfolge; ausgeschlossen hat sie nichts."));
+        out.push('\n');
     }
     out
 }
@@ -2042,21 +2370,44 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     let Some((_, summary)) = chart.stages.last() else { return String::new() };
     let mut out = String::new();
     if is_sample(chart.station) {
-        out.push_str(&match chart.stages.len() {
-            1 => tr!(
+        // Nur Runden, in denen jemand Werte erfasst hat, zählen als Erprobung; „im Team“ erst ab zwei Personen.
+        let ran = chart.stages.iter().filter(|(_, s)| s.n_people.unwrap_or(0) > 0).count();
+        let team = chart.stages.iter().any(|(_, s)| s.n_people.unwrap_or(0) >= 2);
+        out.push_str(&match (ran, team) {
+            (0, _) => tr!(
+                "Für das Formular „{}“ war eine Erprobung an einer Stichprobe vorgesehen; erfasst wurde dabei nichts. ",
+                summary.form_name
+            ),
+            (1, true) => tr!(
                 "Das Formular „{}“ wurde in 1 Runde an einer Zufallsstichprobe je Quellenart erprobt und im Team abgestimmt. ",
                 summary.form_name
             ),
-            n => tr!(
+            (n, true) => tr!(
                 "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart erprobt und im Team abgestimmt. ",
                 summary.form_name,
                 n
             ),
+            (1, false) => tr!(
+                "Das Formular „{}“ wurde in 1 Runde an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ",
+                summary.form_name
+            ),
+            (n, false) => tr!(
+                "Das Formular „{}“ wurde in {} Runden an einer Zufallsstichprobe je Quellenart von einer Person erprobt. ",
+                summary.form_name,
+                n
+            ),
         });
-        out.push_str(&match summary.confirmed {
-            true => tr!("Danach bestätigte die Leitung das Formular. "),
-            false => tr!("Das Formular ist noch nicht bestätigt. "),
+        out.push_str(&match (summary.confirmed, ran) {
+            (true, 0) => tr!("Die Leitung bestätigte das Formular ohne Erprobung. "),
+            (true, _) => tr!("Danach bestätigte die Leitung das Formular. "),
+            (false, _) => tr!("Das Formular ist noch nicht bestätigt. "),
         });
+        if ran == 0 {
+            limitations.push(tr!(
+                "- Das Formular „{}“ wurde vor der Extraktion nicht an einer Stichprobe erprobt.\n",
+                summary.form_name
+            ));
+        }
     } else if is_appraisal(chart.station) {
         // Je Runde ein Formular, oft je Studiendesign ein anderes Instrument.
         let used: Vec<String> = chart
@@ -2101,58 +2452,58 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     for rule in rules {
         match rule {
             ("single_verified", _, _) if appraisal => {
-                out.push_str(&tr!("Eine Person bewertete jede {}; eine zweite prüfte die Urteile und berichtigte sie. ", source));
+                out.push_str(&tr!("Eine Person bewertete alle {}; eine zweite prüfte die Urteile und berichtigte sie. ", sources));
                 limitations.push(tr!(
-                    "- In „{}“ bewertete nur eine Person jede {}; eine zweite prüfte die Urteile. Das weicht von zwei unabhängigen Bewertungen ab.\n",
+                    "- In „{}“ bewertete nur eine Person alle {}; eine zweite prüfte die Urteile. Das weicht von zwei unabhängigen Bewertungen ab.\n",
                     label,
-                    source
+                    sources
                 ));
             }
             (_, 1, _) if appraisal => {
-                out.push_str(&tr!("Jede {} wurde von einer Person bewertet. ", source));
-                limitations.push(tr!("- In „{}“ bewertete nur eine Person jede {}, ohne Prüfung durch eine zweite.\n", label, source));
+                out.push_str(&tr!("Die {} wurden je von einer Person bewertet. ", sources));
+                limitations.push(tr!("- In „{}“ bewertete nur eine Person alle {}, ohne Prüfung durch eine zweite.\n", label, sources));
             }
             (_, n, true) if appraisal => out.push_str(&tr!(
-                "Jede {} wurde von mindestens {} Personen unabhängig bewertet; die Urteile der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Domäne geklärt. ",
-                source,
+                "Die {} wurden je von mindestens {} Personen unabhängig bewertet; die Urteile der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Domäne geklärt. ",
+                sources,
                 n
             )),
             (_, n, false) if appraisal => {
                 out.push_str(&tr!(
-                    "Jede {} wurde von mindestens {} Personen bewertet; die Urteile waren gegenseitig sichtbar. Abweichungen wurden je Domäne geklärt. ",
-                    source,
+                    "Die {} wurden je von mindestens {} Personen bewertet; die Urteile waren gegenseitig sichtbar. Abweichungen wurden je Domäne geklärt. ",
+                    sources,
                     n
                 ));
                 limitations.push(tr!("- In „{}“ waren die Urteile nicht verblindet.\n", label));
             }
             ("single_verified", _, _) => {
                 out.push_str(&tr!(
-                    "Eine Person extrahierte jede {}; eine zweite prüfte die Angaben und berichtigte sie. ",
-                    source
+                    "Eine Person extrahierte alle {}; eine zweite prüfte die Angaben und berichtigte sie. ",
+                    sources
                 ));
                 limitations.push(tr!(
-                    "- In „{}“ extrahierte nur eine Person jede {}; eine zweite prüfte die Angaben. Das weicht von zwei unabhängigen Extraktionen ab.\n",
+                    "- In „{}“ extrahierte nur eine Person alle {}; eine zweite prüfte die Angaben. Das weicht von zwei unabhängigen Extraktionen ab.\n",
                     label,
-                    source
+                    sources
                 ));
             }
             (_, 1, _) => {
-                out.push_str(&tr!("Jede {} wurde von einer Person extrahiert. ", source));
+                out.push_str(&tr!("Die {} wurden je von einer Person extrahiert. ", sources));
                 limitations.push(tr!(
-                    "- In „{}“ extrahierte nur eine Person jede {}, ohne Prüfung durch eine zweite.\n",
+                    "- In „{}“ extrahierte nur eine Person alle {}, ohne Prüfung durch eine zweite.\n",
                     label,
-                    source
+                    sources
                 ));
             }
             (_, n, true) => out.push_str(&tr!(
-                "Jede {} wurde von mindestens {} Personen unabhängig extrahiert; die Angaben der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Feld geklärt. ",
-                source,
+                "Die {} wurden je von mindestens {} Personen unabhängig extrahiert; die Angaben der anderen waren bis zum Entblinden nicht sichtbar. Abweichungen wurden je Feld geklärt. ",
+                sources,
                 n
             )),
             (_, n, false) => {
                 out.push_str(&tr!(
-                    "Jede {} wurde von mindestens {} Personen extrahiert; die Angaben waren gegenseitig sichtbar. Abweichungen wurden je Feld geklärt. ",
-                    source,
+                    "Die {} wurden je von mindestens {} Personen extrahiert; die Angaben waren gegenseitig sichtbar. Abweichungen wurden je Feld geklärt. ",
+                    sources,
                     n
                 ));
                 limitations.push(tr!("- In „{}“ waren die Angaben nicht verblindet.\n", label));
@@ -2162,10 +2513,21 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
     out.push('\n');
     out.push_str(&extraction_ai_text(data, &label, chart, limitations));
     if !is_sample(chart.station) && appraisal {
-        // Die Domänen ohne Wortlaut der Signalfragen; die Stufen in der Reihenfolge des Formulars.
-        let judged: Vec<&Field> = summary.fields.iter().filter(|f| !f.judgement.is_empty()).collect();
-        if !judged.is_empty() {
-            out.push_str(&tr!("\nBeurteilt wurden:\n\n"));
+        // Die Domänen ohne Wortlaut der Signalfragen; die Stufen in der Reihenfolge des Formulars. Mehrere
+        // Instrumente (je Runde eines) stehen jedes für sich, sonst fehlten die Domänen aller außer dem letzten.
+        let mut forms: Vec<(&str, i64, Vec<&Field>)> = Vec::new();
+        for (_, s) in &chart.stages {
+            let judged: Vec<&Field> = s.fields.iter().filter(|f| !f.judgement.is_empty()).collect();
+            if !judged.is_empty() && !forms.iter().any(|(n, v, _)| *n == s.form_name && *v == s.form_version) {
+                forms.push((s.form_name.as_str(), s.form_version, judged));
+            }
+        }
+        let several = forms.len() > 1;
+        for (name, _, judged) in forms {
+            out.push_str(&match several {
+                true => tr!("\nBeurteilt wurden mit „{}“:\n\n", name),
+                false => tr!("\nBeurteilt wurden:\n\n"),
+            });
             for field in judged {
                 out.push_str(&format!("- {} ({})\n", field.label, field.options.join(", ")));
             }
@@ -2213,6 +2575,12 @@ fn charting_text(data: &Data, chart: &ChartStation, limitations: &mut Vec<String
             }
         }
         out.push_str(". ");
+        if stage.config.carried > 0 {
+            out.push_str(&tr!(
+                "{} davon blieben in einer früheren Runde ohne Abgleich und wurden hier weiter bearbeitet. ",
+                stage.config.carried
+            ));
+        }
         if s.n_resolved > 0 && stage.config.decision_rule == "single_verified" {
             out.push_str(&match s.n_resolved {
                 1 => tr!("1 Feld wurde bei der Prüfung berichtigt. "),
@@ -2344,7 +2712,10 @@ fn count(n: i64, one: &str, many: &str) -> String {
 
 /// Zahl mit dem Dezimalzeichen der geltenden Sprache: deutsch Komma, sonst Punkt.
 fn decimal(value: f64, digits: usize) -> String {
-    let text = format!("{value:.digits$}");
+    // Halbe kaufmännisch aufrunden wie die Oberfläche (0,125 → 0,13); `format!` rundet zur geraden Ziffer.
+    let scale = 10f64.powi(digits as i32);
+    let rounded = (value * scale + value.signum() * 1e-9).round() / scale;
+    let text = format!("{rounded:.digits$}");
     match i18n::current() == i18n::SOURCE {
         true => text.replace('.', ","),
         false => text,
@@ -2642,9 +3013,12 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
             };
             out.push((TextBox::new(sought), Side::Out(missing)));
         }
-        let head = match reports {
-            true => tr!("{}: {} Berichte auf Eignung geprüft", level.label, level.assessed),
-            false => tr!("{}: {} geprüft", level.label, level.assessed),
+        let decided = level.included + level.excluded;
+        let head = match (reports, level.open + level.unscreened > 0) {
+            (true, false) => tr!("{}: {} Berichte auf Eignung geprüft", level.label, level.assessed),
+            (false, false) => tr!("{}: {} geprüft", level.label, level.assessed),
+            (true, true) => tr!("{}: {} Berichte zugeteilt, {} geprüft", level.label, level.assessed, decided),
+            (false, true) => tr!("{}: {} zugeteilt, {} entschieden", level.label, level.assessed, decided),
         };
         let main = TextBox::new(head)
             .line_if(level.rounds > 1, tr!("in {} Runden", level.rounds))
@@ -2654,6 +3028,7 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
                 tr!("beschafft, noch nicht zugeteilt: {}", level.retrieval.as_ref().map_or(0, |r| r.waiting)),
             )
             .line_if(level.open > 0, tr!("noch offen: {}", level.open))
+            .line_if(level.unscreened > 0, tr!("nicht gesichtet (Sichtung beendet): {}", level.unscreened))
             .line_if(level.blinded > 0, tr!("davon in verblindeter Stufe: {}", level.blinded))
             .line_if(branch, tr!("aus anderen Quellen: {}", level.other_assessed))
             .line_if(level.ai_added > 0, tr!("eingeschlossen über das KI-Screening: {}", level.ai_added));
@@ -2782,6 +3157,7 @@ mod tests {
             excluded,
             open: assessed - included - excluded,
             blinded: 0,
+            unscreened: 0,
             reasons: vec![ReasonCount { code: "E1".into(), text: "Falsche <Population> & mehr".into(), n: excluded }],
             fulltext: true,
             other_assessed: 0,
@@ -2864,6 +3240,27 @@ mod tests {
     }
 
     #[test]
+    fn decimals_round_half_up_like_the_interface() {
+        i18n::with("de", || {
+            assert_eq!(decimal(0.125, 2), "0,13");
+            assert_eq!(decimal(-0.125, 2), "-0,13");
+        });
+    }
+
+    #[test]
+    fn open_records_are_assigned_but_not_called_assessed() {
+        // 100 zugeteilt, 30 + 40 entschieden, 30 offen: „100 geprüft“ wäre falsch.
+        let mut f = flow();
+        f.levels[0] = level("ta", None, 100, 100, 30, 40);
+        f.complete = false;
+        assert_eq!(f.check(), Vec::<String>::new());
+        let svg = diagram_svg(&f);
+        assert!(svg.contains("ta: 100 zugeteilt, 70 entschieden"), "{svg}");
+        assert!(svg.contains("noch offen: 30"), "{svg}");
+        assert!(!svg.contains("ta: 100 geprüft"), "{svg}");
+    }
+
+    #[test]
     fn long_lines_wrap_at_spaces() {
         assert_eq!(wrap("eins zwei drei", 9), ["eins zwei", "drei"]);
         assert_eq!(wrap("Donaudampfschifffahrt ab", 5), ["Donaudampfschifffahrt", "ab"]);
@@ -2900,7 +3297,7 @@ mod tests {
 
     #[test]
     fn helpers_format_german_text() {
-        assert_eq!(decimal(91.25, 1), "91,2");
+        assert_eq!(decimal(91.25, 1), "91,3");
         assert_eq!(
             (grouped(1340), grouped(999), grouped(-5210)),
             ("1.340".to_string(), "999".to_string(), "-5.210".to_string())

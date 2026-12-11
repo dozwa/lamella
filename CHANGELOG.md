@@ -14,7 +14,124 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+### Neu
+
+- **Relevanzsortierung beim Screening (aktives Lernen):** Die Leitung schaltet sie auf der Seite einer
+  Screening-Stufe ein. Die Liste zeigt dann zuerst, was nach den bisherigen Entscheidungen am ehesten
+  relevant ist, nach dem Standardmodell von ASReview (TF-IDF und lineare SVM, neu nach jeder Entscheidung).
+  Sie schließt nichts aus, lernt in verblindeten Stufen nur aus den eigenen Stimmen und steht mit Seed im
+  Methodentext. Dazu zeigt die Stufe, wie viele relevante Einträge mit 95 % Konfidenz mindestens gefunden sind.
+  Die Reihenfolge stimmt in Simulationen Eintrag für Eintrag mit ASReview überein.
+- **Relevanzsortierung „semantisch“:** Zu den Wörtern kommen Bedeutungsvektoren (wie ASReview ELAS h5), damit
+  auch anders formulierte passende Einträge nach vorn rücken. Jede Person berechnet die Vektoren einmal über
+  ihren KI-Zugang, etwa ein lokales Ollama mit `mxbai-embed-large`; sie bleiben auf dem Rechner.
+- **Relevanzsortierung „KI-Vorwissen“:** Die Leitung lässt jeden Eintrag einmal von ihrer KI nach den Kriterien
+  bewerten (0 bis 19). Bis zum ersten Einschluss ordnet diese Bewertung die Liste, danach lernt die Sortierung
+  nur aus den Entscheidungen. Die Bewertungen stehen im Log, zählen nie als Stimme und gelten für alle.
+- „KI-Vorwissen“ Version 2: Nach dem ersten Einschluss zählt die Bewertung durch die KI weiter mit, solange
+  sie zu den bisherigen Entscheidungen passt. Lokal bewertete `qwen3.5:4b` in Simulationen am besten und
+  schnellsten.
+- „Klassisch“ rechnet in neu eingeschalteten Stufen mit den Werten des neuen ASReview-Standards (ELAS u5); in
+  Simulationen fand es damit früher, was relevant ist.
+- **Ausgewählter Text im Volltext lässt sich sofort weiterverwenden:** Neben Farbe und „Kommentieren“
+  stehen „Kopieren“ und „In Feld übernehmen“, mit einer Auswahl aller Textfelder des Formulars. Bisher ging
+  das erst, nachdem die Stelle markiert war. Übernommener Text wird zugleich markiert, damit der Wert auf
+  seine Stelle verweist.
+- **Die Eingabe einer Quelle sagt, dass sie gespeichert ist:** Jedes Feld wird beim Verlassen gespeichert;
+  die Seite nennt jetzt die Uhrzeit und erklärt, dass „Fertig melden“ nur Vollständigkeit meldet.
+- **Sichtung beenden nach dem Test fürs Aufhören:** Ist die Relevanzsortierung an, kann die Leitung auf der
+  Seite der Stufe festhalten, dass die Sichtung endet, mit Begründung. Was danach ohne Stimme bleibt, zählt im
+  Flussdiagramm als „nicht gesichtet“ statt als offen; der Methodentext nennt Begründung, den Stand des Tests
+  und die Einschränkung. Das lässt sich zurücknehmen, solange die Stufe offen ist (#25).
+
+### Geändert
+
+- **Nur noch für Apple Silicon (M1 und neuer):** Für Macs mit Intel-Prozessor gibt es keine neuen Versionen
+  mehr, weil sie sich im Projekt nicht testen lassen. Wer einen Intel-Mac hat, bleibt bei Version 0.4.1.
+
+### Behoben
+
+- **Bericht: „geprüft“ zählte auch offene Einträge.** Solange in einer Ebene Einträge offen sind, sagen
+  Flussdiagramm, Methodentext und Tabelle jetzt „48 zugeteilt, 30 entschieden, noch offen: 18“ statt
+  „48 geprüft“ (#25).
+- **Methodentext: Formular-Pilot und Bewertungsinstrumente.** Ein Extraktions-Pilot, in dem nichts erfasst
+  wurde, gilt nicht mehr als „erprobt und im Team abgestimmt“; der Text sagt dann, dass das Formular ohne
+  Erprobung bestätigt wurde, und nennt das als Einschränkung. Laufen mehrere Bewertungsinstrumente (etwa RoB 2
+  und ROBINS-I), listet er die Domänen jedes Instruments, nicht nur die des letzten (#25).
+- **Gesamturteil „Ausschließen“ wird nicht mehr verschwiegen:** Rät das Gesamturteil der JBI-Checkliste zum
+  Ausschluss, sagt der Methodentext, dass die Studie trotzdem eingeschlossen blieb, und nennt es als
+  Einschränkung; ENTREQ-Punkt 13 fordert dazu einen eigenen Satz (#25).
+- **Methodentext nennt den erreichten Wert des Gates:** Verlangt der Pilot etwa PABAK oder Kappa, steht neben der
+  Schwelle jetzt auch der erreichte Wert und ob das Gate erfüllt war. Im freien Ablauf behauptet der Text nicht
+  mehr, die Stichprobe sei „vor der Auswahl“ bewertet worden (#25).
+- **Checkliste: „liegt vor“ erst, wenn alle Quellen extrahiert sind.** Ist erst ein Teil der eingeschlossenen
+  Quellen extrahiert und abgeglichen, bleiben die Punkte zur Tabelle offen und nennen, wie viele es schon sind (#25).
+- **Methodentext: verschiedene Hauptgründe und Importe ohne Quelle.** Er nennt, bei wie vielen Ausschlüssen die
+  Stimmen verschiedene Hauptgründe nannten und deshalb die Reihenfolge der Kriterien entschied. Ein Import ohne
+  Quellenangabe heißt in Diagramm und Text nach seiner Datei statt „ohne Angabe“, und ohne festgehaltene Suche
+  verweist der Text nicht mehr auf einen Suchanhang (#25).
+- **Methodentext: kleinere Ungenauigkeiten.** Stehen alle Personen in allen Teilmengen, sagt der Text das statt
+  „jede sah nur ihre Teilmengen“. Eine Suche, die am selben Tag geändert wurde, heißt nicht mehr „geändert nach
+  dem 10.12., zuletzt am 10.12.“. Der Schlusssatz nutzt den Begriff der Vorlage auch bei einem einzigen Eintrag.
+  Kennzahlen runden wie die Oberfläche (Alpha 0,125 → 0,13 auf beiden Seiten) (#25).
+- **Keine Sackgasse mehr nach zu früh geschlossener Extraktion oder Bewertung:** Eine weitere Runde der Station
+  bekommt auch die Quellen, die eine geschlossene Runde nicht abgeglichen hat; der Methodentext nennt sie. Ein
+  zweites Instrument (etwa ROBIS neben AMSTAR 2) lässt sich für dieselben Quellen als eigene Runde öffnen (#26).
+- **Abweichungen in wiederholbaren Abschnitten** lassen sich jetzt auch von Personen klären, die selbst extrahiert
+  haben: Unter den eigenen Einträgen steht der Abgleich des Abschnitts mit den Knöpfen zum Festlegen (#26).
+- Beim Öffnen einer Formular-Runde steht „Alle eingeschlossenen …“ oben; die Stichprobe heißt „Erprobung:
+  Stichprobe je Quellenart“ (#26).
+- **Volltext-Ordner direkt im Leser verknüpfen:** Fehlt auf diesem Rechner der Ordner, zeigt der PDF-Leser im
+  Screening, in der Extraktion und im Volltext-Reiter einen Knopf „Ordner wählen“ und sagt, dass jede Person ihren
+  eigenen Ordner verknüpft (#26).
+- Fehlt einer Formular-Station das Formular, sagt das der Dialog zum Öffnen der Runde gleich und führt mit
+  „Formular anlegen“ zum Reiter. Im freien Ablauf, der keine Formular-Station hat, bietet der Reiter „Formular“
+  kein leeres Formular mehr an, sondern erklärt, welche Vorlagen extrahieren (#26).
+- **Zitationssuche → Auswahl:** Meldet eine Station neue Einträge ohne Runde, führt „Folgerunde in
+  „Titel/Abstract“ öffnen“ direkt zum Dialog. Dort heißt der Umfang einer Folgerunde „Neue und unentschiedene
+  Einträge“ statt „Alle Einträge ohne Dubletten“, weil nur diese zugeteilt werden (#26).
+- Entblinden einer Extraktion oder Bewertung fragt nach, wenn erst ein Teil der Quellen von genug Personen fertig
+  gemeldet ist, und nennt die Zahl (#26).
+- **Keine verlorenen Eingaben:** Wer im Einrichtungsassistenten mit ungespeicherten Kriterien auf „Weiter“
+  klickt, wird gefragt. Ein gescheiterter Import erscheint als Fehler statt mit grünem Häkchen. Nach dem Anlegen
+  einer weiteren Suche ist sie im Import vorgewählt. Enter in einer Suchzeile springt zum nächsten Feld, statt
+  die ganze Suche zu speichern. Beim Erweitern der Prüfmenge verwirft eine Änderung am Anlass die Vorschau nicht
+  mehr. Bei vollem Datenträger sagt die Meldung das und dass nichts gespeichert wurde (#30).
+- **Dubletten ohne Fehlklicks:** Der vorgeschlagene Eintrag steht immer links, „Vorschlag übernehmen“ ist der
+  Hauptknopf, und nach einer Entscheidung sind die Knöpfe kurz gesperrt, damit ein zweiter Klick nicht das
+  nachrückende Paar entscheidet. „Alle mit gleichem Titel bestätigen“ zeigt vorher, was entschieden wird (#30).
+- „Übersteuern …“ steht in einer Station abgesetzt rechts und erscheint nicht neben dem Formular einer neuen
+  Runde; beide Formulare sind nie gleichzeitig offen (#30).
+- Austausch: Kommt eine Stimme oder ein Formularwert erst nach dem Schließen der Stufe bei der Leitung an, erfährt das Mitglied es mit dem nächsten Paket („… zählt nicht“). Abweisungen und solche Hinweise bleiben im Bereich „Austausch“ stehen, bis jemand „Gesehen“ wählt, und erscheinen danach nicht bei jedem Abgleich neu.
+- Mit gemeinsamem Ordner gleicht die App nach dem Öffnen einer Runde, dem Entblinden, dem Schließen, neuen Regeln und einem neuen Formular gleich ab und beim Öffnen der Screening-Seite vor dem Abstimmen. Der Hinweis „Schick den Mitgliedern ein neues Paket“ erscheint nur noch, wenn kein Ordner verknüpft ist und es weitere Mitglieder gibt.
+- Klarere Meldungen: Eine Datei für jemand anderen nennt, für wen sie ist und wie die eigene Datei im Ordner heißt; wer eine Person erneut mit derselben Rolle aufnimmt, erfährt, dass sie schon Mitglied ist.
+- Pilot und Hauptrunde: Die eigenen Pilotstimmen lassen sich in die Hauptrunde übernehmen (Hinweis auf der Stufenseite, „Übernehmen“ bietet den Pilot an), und die Screening-Seite zeigt über dem Eintrag, wie er im Pilot entschieden wurde. Abgeglichene Werte des Extraktionspilots lassen sich als eigene Werte in die Extraktion übernehmen und dort prüfen.
+- Die Pilotgröße ist nicht mehr mit „alle“ vorbelegt: Wäre die Stichprobe der Vorlage schon alles, schlägt die App etwa ein Fünftel vor und nennt die Gesamtzahl daneben. Ein Formular ohne Pilot zu bestätigen, fragt vorher nach.
+- Regeln, wie sie wirken: Die Regeltabelle zeigt, was eine Station selbst festlegt (etwa den Hauptgrund beim Volltext), und lässt Prüfmenge und KI-Zweitstimme weg, wo die Auswahlregel sie nicht nutzt. Hat die Leitung Schwelle oder Regel einer Station geändert, sagt der Stationstext dahinter, was jetzt gilt; bei der unteren Intervallgrenze steht ein Hinweis zur kleinen Stichprobe.
+- Beim Öffnen einer Runde lässt sich wählen, wer abstimmt. Klärt eine dritte Person, ist die Leitung zunächst nicht ausgewählt; wer nicht abstimmt, bekommt nichts vorgelegt und steht nicht mit offenen Einträgen im Team.
+- Bei „Eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme (eine Person je Teilmenge); prüfen kann jede Person, auch Einträge aus anderen Teilmengen.
+- Allein arbeiten: Ohne weitere Abstimmende sind die Regeln eingeklappt, Übereinstimmung, Alpha und Teilmengen ausgeblendet, der Stopptest steht einmal da, und Formular-Stufen mit einer Person heißen „eine Person“ statt „doppelt“.
+- Klärung: Ausschlüsse mit verschiedenen Hauptgründen stehen als „Gründe uneinig“ zur Festlegung bereit, ohne das Schließen aufzuhalten. Der Konsens hat ein Notizfeld, und wer mit eigener Stimme gegen die Mehrheit entscheidet, wird gefragt.
+- Kleine Fenster: Das Hilfe-Panel bricht seinen Text um, die Regeltabelle passt in die Seite, „Zweite Stimme für“ steht unter ihrer Beschriftung, und im Screening werden Liste und Kriterien schmaler, damit Text und PDF Platz behalten. Lange Rundennamen werden in der Kopfzeile gekürzt (ganz im Tooltip) und stehen in der Seitenleiste auf zwei Zeilen.
+- Eine neue Seite, ein anderer Bereich oder Assistentenschritt beginnt oben statt an der Scrollposition der vorigen Seite. Das Formular für das Peer Review der Suche rückt beim Öffnen ins Bild.
+- Prozentangaben brechen nicht mehr zwischen Zahl und „%“ um.
+- Überschneidungsmatrix: Das Dreieck der CCA je Paar hat die Spaltennummern oben, keine leere letzte Spalte mehr und eine Legende, die nicht abgeschnitten wird.
+- Formulareditor: Der Hinweis zum Ausfüllen ist mehrzeilig, vorhandene Abschnitte stehen zur Auswahl, der Hinweis zum wiederholbaren Abschnitt steht in eigener Zeile, und „Die Einträge sind Primärstudien“ gibt es nur noch bei Umbrella Reviews und der freien Vorlage.
+- Keine Rohschlüssel mehr: Die Prüfung „Über jeden Rückzug entschieden“ ist beschriftet, und der Assistent bietet nur Prüfungen an, deren Werkzeug die Vorlage hat (keine Zitationssuche im Rapid Review, keine Rückzüge ohne Rückzugsstation). In der Prüfmenge steht „erste Stimme: Exclude“ statt des Rohwerts.
+- Zahlen stimmen: „1 Eintrag“, „1 Suche“, „2 Personen mit Stimme“ (mit „mindestens n nötig“, wo mehr gebraucht werden).
+- Ein Begriff je Sache: „Konflikt“ statt „Widerspruch“, markierte Einträge heißen „Nicht entscheidbar“, „Maybe“ auch beim Übernehmen. Methodentext und Hinweise sprechen von „allen Studien“ statt „jede Review“, Formular-Stufen von „eintragen“ statt „extrahieren“, damit es auch bei Bewertungen passt.
+- Bewertung: Überschrift und Grafiken heißen „Kritische Bewertung“ bzw. „Bewertung je Domäne“ statt „Verzerrungsrisiko“ (AMSTAR 2 und JBI messen kein Verzerrungsrisiko). „Nicht zutreffend“ hat in der Ampel ein eigenes Zeichen (–).
+- Neue Kriterien stehen hinter dem letzten Kriterium ihrer Art. Zitate in Befunden bekommen keine doppelten Anführungszeichen mehr.
+- Kennzahlen nur, wo sie tragen: Unter 10 doppelt bewerteten Einträgen zeigt die Stufenseite „zu wenige Fälle“ statt einer großen Übereinstimmung, Alpha und Paartabelle. Die Maßzahl, an der das Gate hängt (etwa Cohens Kappa), steht zuerst, mit der Anforderung daneben. „Dein Fortschritt“ zeigt nicht mehr „0 / 0“, wenn gerade nichts zu tun ist.
+- Der Test fürs Aufhören erscheint erst ab 20 Einträgen und nur, solange noch Einträge ungesichtet sind.
+- Registrierung für PROSPERO: Im Schritt „Einreichen“ stehen dieselben Texte nach den Pflichtfeldern von PROSPERO geordnet, je Feld zum Kopieren; die Markdown-Datei hat dafür einen eigenen Abschnitt.
+- Beim Festhalten der Registrierung fragt die App, wenn noch Felder ohne Text sind, und prüft die Kennung: PROSPERO „CRD“ mit 11 Ziffern, OSF fünf Zeichen (auch als Adresse oder DOI).
+- Beim Abgleich wiederholbarer Abschnitte (etwa Befunde oder Primärstudien) schlägt Lamella Einträge, die zwei Personen verschieden benannt haben, als mögliches Paar vor; „Zusammenführen“ übernimmt übereinstimmende Werte und nennt die, die noch festzulegen sind. Der Bericht weist auf ähnlich geschriebene Primärstudien in der Überschneidungsmatrix hin.
+- Meta-Aggregation nach JBI im Bericht: Die Leitung fasst abgeglichene Befunde zu Kategorien und diese zu synthetisierten Befunden zusammen, jeweils mit der Glaubwürdigkeit (U/C/NS) der enthaltenen Befunde. Der Methodentext nennt das Ergebnis, die Datei `meta-aggregation.csv` enthält die Zuordnung.
+- Der Bericht zeigt, was ein Formular als Auswertung nennt: eine Zeitleiste der Quellen nach Jahr mit hervorgehobenen Wendepunkten (SVG und PNG, `zeitleiste.svg`) und die Häufigkeit je Kategorie bei Auswahlfeldern, beides auch im Methodentext. Das betrifft vor allem die Vorlage „State of the Art“.
+- Leichterer Einstieg: Der erste Start erklärt Identität und Schlüssel in einem Satz, der Rest steht hinter „Mehr“; der Hinweis auf das Schlüsselbund-Passwort kommt erst nach einem Update. Die Startseite hat einen Bereich „Zum Kennenlernen“ mit Beispielen, Benutzerhandbuch und den Tasten fürs Screening, und jedes Review zeigt seinen Stand (erledigte Stationen und was als Nächstes ansteht).
+- Beim Anlegen eines Reviews sagt jeder Typ in Alltagssprache, wann er passt; „Welcher Typ passt?“ schlägt ihn über eine Frage vor. Der Einrichtungsassistent zeigt den Ablauf zuerst als Übersicht mit „Passt so (empfohlen)“ und „Anpassen …“, und nach dem Einlesen der Treffer führt „Erste Stufe öffnen“ direkt zur ersten Stufe.
+- „Als Nächstes“ im Ablauf ist ein Knopf, der zur offenen Runde oder zur Station führt; im Screening ist die eigene Stimme am Entscheidungsknopf gefüllt markiert.
 
 ## Versionen
 

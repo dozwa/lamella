@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
 import {
@@ -31,6 +31,7 @@ import {
   StationCheck,
   SyncReport,
   term,
+  counted,
 } from "./api";
 import { CriteriaEditor, CriteriaView } from "./Criteria";
 import { ThesaurusTab, useThesaurus } from "./Thesaurus";
@@ -46,7 +47,7 @@ import { RolesPicker, RulesGroup } from "./Rules";
 import { ReportTab } from "./Report";
 import { SourcesTab } from "./Sources";
 import { searchName, SearchTab } from "./Search";
-import { SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
+import { distribute, SharedFolderGroup, syncIfLinked, syncSummary } from "./SharedFolder";
 import { TimestampsGroup } from "./Timestamps";
 import { SUBSET_RULES } from "./Subsets";
 import { inFlowOrder, isReviewTab, REVIEW_TABS, ReviewTab, ROLE_LABEL, useRefreshSidebar, useShareTerms } from "./shared";
@@ -105,7 +106,7 @@ export function ReviewPage() {
         if (!current || !report) return;
         setShared(report);
         // Gemeldet wird nur, was sich geändert hat oder Aufmerksamkeit braucht.
-        const news = report.received.some((r) => r.report.accepted + r.report.records_added + r.report.rejected.length > 0);
+        const news = report.received.some((r) => r.report.accepted + r.report.records_added + r.report.rejected.length + (r.report.late?.length ?? 0) > 0);
         if (!news && report.unreadable.length === 0) return;
         setNotice(syncSummary(report));
         await load();
@@ -228,7 +229,21 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
   const [overriding, setOverriding] = useState("");
   const [reason, setReason] = useState("");
   const manage = canManage(review.role);
+  const navigate = useNavigate();
   const { workflow } = review;
+  // Aus dem Assistenten: „Erste Stufe öffnen“ zeigt gleich das Formular der Station, wenn sie offen ist.
+  const [query, setQuery] = useSearchParams();
+  const wanted = query.get("open");
+  useEffect(() => {
+    if (!wanted) return;
+    const station = workflow.stations.find((s) => s.key === wanted);
+    if (station && manage && station.state !== "locked") {
+      setCreating(station);
+      setTimeout(() => document.getElementById(`station-${station.key}`)?.scrollIntoView({ block: "start" }), 50);
+    }
+    query.delete("open");
+    setQuery(query, { replace: true });
+  }, [wanted]);
   const records = term(workflow.terms, "records", t("Einträge"));
   const stages = new Map(review.stages.map((s) => [s.id, s]));
   const unique = review.n_records - review.n_duplicates;
@@ -271,20 +286,30 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
           <Stat label={t("Abschlussregeln")} value={`${blocking.filter((s) => s.state === "done").length} / ${blocking.length}`} detail={t("Stationen mit erfülltem Gate")} />
         )}
       </div>
-      {next && (
-        <p className="next-step">
+      {next && (() => {
+        // Wer abstimmen darf, kommt bei einer offenen Runde gleich zur Arbeit; sonst zeigt der Knopf die Station.
+        const round = next.rounds.find((r) => !r.closed);
+        const form = next.kind === "form";
+        const work = round && canVote(review.role)
+          ? `/reviews/${review.id}/${form ? "forms" : "stages"}/${round.stage_id}${form ? "" : "/screen"}`
+          : null;
+        const go = () => (work ? navigate(work) : document.getElementById(`station-${next.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        return (
+        <button type="button" className="next-step" onClick={go}>
           <Icon name="play" size={12} />{" "}
           {(next.kind === "screening" || next.kind === "form") && next.rounds.length === 0
             // Noch keine Runde: Der nächste Schritt ist das Öffnen; die Abschlussregeln kommen danach.
             ? tx("Als Nächstes: {station} – Stufe öffnen", { station: <strong>{next.label}</strong> })
-            : next.checks.some((c) => c.passed === false)
+            : next.checks.some((c) => c.passed === false && c.label.trim())
             ? tx("Als Nächstes: {station} – offen: {checks}", {
                 station: <strong>{next.label}</strong>,
-                checks: next.checks.filter((c) => c.passed === false).map((c) => c.label).join(", "),
+                checks: next.checks.filter((c) => c.passed === false && c.label.trim()).map((c) => c.label).join(", "),
               })
             : tx("Als Nächstes: {station}", { station: <strong>{next.label}</strong> })}
-        </p>
-      )}
+          <span className="next-go">{work ? (form ? t("Weiterarbeiten") : t("Weiter screenen")) : t("Zur Station")} →</span>
+        </button>
+        );
+      })()}
 
       <div className="stations">
         {workflow.stations.map((station, i) => {
@@ -324,9 +349,11 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                         </div>
                         <h3>{stage.name}</h3>
                         <p className="muted">
-                          {formatNumber(stage.n_records)} {stage.form_id ? term(workflow.terms, "sources", t("Quellen")) : records},{" "}
-                          {stage.form_id ? FORM_RULE_LABEL[stage.decision_rule] ?? stage.decision_rule : RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}
-                          {stage.decision_rule === "unanimous" && `, ${stage.form_id ? tn("mind. {n} Person", "mind. {n} Personen", stage.min_reviewers) : tn("mind. {n} Stimme", "mind. {n} Stimmen", stage.min_reviewers)}`}
+                          {counted(workflow.terms, stage.n_records, stage.form_id ? "sources" : "records")},{" "}
+                          {stage.decision_rule === "unanimous" && stage.min_reviewers <= 1
+                            ? (stage.form_id ? t("eine Person") : t("eine Stimme je Eintrag"))
+                            : stage.form_id ? FORM_RULE_LABEL[stage.decision_rule] ?? stage.decision_rule : RULE_LABEL[stage.decision_rule] ?? stage.decision_rule}
+                          {stage.decision_rule === "unanimous" && stage.min_reviewers > 1 && `, ${stage.form_id ? tn("mind. {n} Person", "mind. {n} Personen", stage.min_reviewers) : tn("mind. {n} Stimme", "mind. {n} Stimmen", stage.min_reviewers)}`}
                           {stage.maybe_as && !stage.form_id && `, ${stage.maybe_as === "include" ? t("Maybe zählt als Include") : t("Maybe zählt als Exclude")}`}
                         </p>
                         {round.gate && (
@@ -362,16 +389,30 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                   <button key={tool.tab} onClick={() => goTo(tool.tab, tool.origin)}>{tool.label}</button>
                 ))}
                 {station.kind === "form" && <button onClick={() => goTo("forms")}>{t("Formular öffnen")}</button>}
+                {/* Neue Einträge etwa aus der Zitationssuche: der Weg zur Folgerunde der ersten Auswahl. */}
+                {manage && station.checks.some((c) => c.check === "all_records_assigned" && c.passed === false) && (() => {
+                  const first = workflow.stations.find((s) => s.kind === "screening" && s.state !== "locked" && s.rounds.every((r) => r.closed) && s.defaults?.scope !== "sample");
+                  return first && (
+                    <button className="primary" onClick={() => {
+                      setCreating(first);
+                      setTimeout(() => document.getElementById(`station-${first.key}`)?.scrollIntoView({ block: "start" }), 50);
+                    }}>
+                      <Icon name="plus" size={14} /> {t("Folgerunde in „{station}“ öffnen", { station: first.label })}
+                    </button>
+                  );
+                })()}
                 {station.kind === "report" && station.available && (
                   <button onClick={() => goTo("report")}>{t("Bericht öffnen")}</button>
                 )}
-                {canOpen && creating?.key !== station.key && (
+                {canOpen && creating?.key !== station.key && overriding !== station.key && (
                   <button className={station.state === "open" ? "primary" : ""} onClick={() => setCreating(station)}>
                     <Icon name="plus" size={14} /> {station.free_rounds || station.rounds.length === 0 ? t("Stufe öffnen") : t("Neue Runde öffnen")}
                   </button>
                 )}
-                {canOverride && overriding !== station.key && (
-                  <button className="ghost" onClick={() => { setOverriding(station.key); setReason(""); }}>{t("Übersteuern …")}</button>
+                {/* Übersteuern steht abgesetzt rechts: Nach dem Öffnen einer Runde rückt es nicht unter die Maus,
+                    und neben dem Formular einer neuen Runde erscheint es nicht. */}
+                {canOverride && overriding !== station.key && creating?.key !== station.key && (
+                  <button className="ghost push-right" onClick={() => { setOverriding(station.key); setReason(""); setCreating(null); }}>{t("Übersteuern …")}</button>
                 )}
               </div>
 
@@ -402,12 +443,14 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
                   review={review}
                   station={station}
                   defaults={station.defaults}
+                  onForms={() => goTo("forms")}
                   onCancel={() => setCreating(null)}
                   onSubmit={(params) =>
                     run(async () => {
                       await api.openStage(review.id, params);
                       setCreating(null);
-                    }, t("Stufe geöffnet. Schick den Mitgliedern unter „Austausch“ ein neues Paket."))
+                      return distribute(review.id, t("Stufe geöffnet."), review.members.length);
+                    })
                       // Das Formular ist weg und die Seite kürzer; die Station mit der neuen Runde bleibt im Blick.
                       .then(() => document.getElementById(`station-${station.key}`)?.scrollIntoView({ block: "center" }))
                   }
@@ -425,12 +468,14 @@ function OverviewTab({ review, run, goTo }: { review: ReviewDetail; run: Run; go
   );
 }
 
-function StageForm({ review, station, defaults, onSubmit, onCancel }: {
+function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
   review: ReviewDetail;
   station: Station;
   defaults: StageDefaults;
   onSubmit: (params: StageParams) => void;
   onCancel: () => void;
+  /** Führt zum Reiter „Formular“, wenn die Station noch keines hat. */
+  onForms: () => void;
 }) {
   const { rules } = defaults;
   const records = term(review.workflow.terms, "records", t("Einträge"));
@@ -438,7 +483,9 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [scope, setScope] = useState(defaults.scope);
   // Eine Stichprobe kann nicht größer sein als das, was da ist.
   const available = Math.max(1, review.n_records - review.n_duplicates);
-  const [sampleSize, setSampleSize] = useState(station.kind === "form" ? defaults.sample_size ?? 25 : Math.min(defaults.sample_size ?? 25, available));
+  // Wäre die Stichprobe der Vorlage schon alles, was da ist, wäre sie kein Pilot: dann etwa ein Fünftel.
+  const planned = defaults.sample_size ?? 25;
+  const [sampleSize, setSampleSize] = useState(station.kind === "form" ? planned : planned < available ? planned : Math.max(1, Math.ceil(available * 0.2)));
   const [sourceStage, setSourceStage] = useState(defaults.source_stage ?? "");
   const [decisionRule, setDecisionRule] = useState(rules.decision_rule.value);
   const [conflictRule, setConflictRule] = useState(rules.conflict_rule.value);
@@ -448,6 +495,11 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const [verifyScope, setVerifyScope] = useState<"all" | "sample" | "list">(rules.verify?.value.scope ?? "all");
   const [aiSecondVote, setAiSecondVote] = useState(rules.ai_second_vote?.value ?? true);
   const [roles, setRoles] = useState<Roles>({ first: [], second: [] });
+  // Wer abstimmt. Klärt eine dritte Person, stimmt die Leitung selbst zunächst nicht mit ab.
+  const writers = review.members.filter((m) => canVote(m.role));
+  const withoutMe = (rule: string) => writers.filter((m) => !(rule === "third_person" && m.is_me && canManage(m.role))).map((m) => m.actor_id);
+  const [voters, setVoters] = useState<string[]>(() => withoutMe(rules.conflict_rule.value));
+  useEffect(() => setVoters(withoutMe(conflictRule)), [conflictRule]);
   const [listed, setListed] = useState<RecordMatch | null>(null);
   const [verifyListed, setVerifyListed] = useState<RecordMatch | null>(null);
   const [listOrigin, setListOrigin] = useState("");
@@ -466,7 +518,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
   const sampleStation = defaults.scope === "sample" && !isForm;
   const missingList = (scope === "list" && !listed?.ids.length) || (single && !isForm && verifyScope === "list" && !verifyListed?.ids.length);
   // Formular-Stufen: welches Formular (bei mehreren mit dem Zweck der Station) und welche Quellenarten.
-  const [forms, setForms] = useState<Form[]>([]);
+  const [forms, setForms] = useState<Form[] | null>(null);
   const [formId, setFormId] = useState("");
   const [types, setTypes] = useState<SchemaElement[]>([]);
   const [typeCounts, setTypeCounts] = useState<Record<string, number>>({});
@@ -512,6 +564,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
       carry_ai: !isForm && defaults.round > 1 && carryAi,
       ai_second_vote: aiSecondVote,
       roles: single && !isForm && roles.first.length > 0 ? roles : null,
+      voters: !single && !isForm && voters.length < writers.length ? voters : [],
       form_id: isForm && formId ? formId : null,
       source_types: isForm ? chosenTypes : [],
     });
@@ -539,13 +592,24 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
         <Row>
           <label htmlFor="stage-scope">{t("Umfang")}</label>
           <select id="stage-scope" value={scope} onChange={(e) => setScope(e.target.value)} disabled={scopeFixed && !isForm && !sampleStation}>
-            <option value="sample">{isForm ? t("Stichprobe je Quellenart") : t("Zufallsstichprobe")}</option>
+            {/* In Formular-Stationen ist „alle“ der Normalfall und steht oben; die Stichprobe ist eine Erprobung. */}
+            {isForm && <option value="all">{t("Alle eingeschlossenen {sources}", { sources })}</option>}
+            <option value="sample">{isForm ? t("Erprobung: Stichprobe je Quellenart") : t("Zufallsstichprobe")}</option>
             {!isForm && (!scopeFixed || sampleStation) && <option value="list">{t("Vorgegebene Liste aus einer Datei")}</option>}
-            {(!scopeFixed || !sampleStation || isForm) && <option value="all">{isForm ? t("Alle eingeschlossenen {sources}", { sources }) : t("Alle {records} ohne Dubletten", { records })}</option>}
+            {!isForm && (!scopeFixed || !sampleStation) && <option value="all">
+              {/* Eine Folgerunde bekommt nur, was noch in keiner Runde war oder dort unentschieden blieb. */}
+              {scopeFixed && defaults.round > 1 ? t("Neue und unentschiedene {records}", { records }) : t("Alle {records} ohne Dubletten", { records })}
+            </option>}
             {!isForm && (!scopeFixed || !sampleStation) && <option value="from_stage">{t("Eingeschlossene einer früheren Stufe")}</option>}
           </select>
         </Row>
-        {isForm && forms.length > 1 && (
+        {isForm && forms?.length === 0 && (
+          <Banner kind="warning">
+            <p>{t("Für diese Station ist noch kein Formular veröffentlicht. Die Leitung legt es im Reiter „Formular“ an.")}</p>
+            <button type="button" className="small" onClick={onForms}>{t("Formular anlegen")}</button>
+          </Banner>
+        )}
+        {isForm && forms && forms.length > 1 && (
           <Row>
             <label htmlFor="stage-form">{t("Formular")}</label>
             <select id="stage-form" value={formId} onChange={(e) => setFormId(e.target.value)} required>
@@ -596,6 +660,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
           <Row>
             <label htmlFor="stage-sample">{isForm ? t("{sources} je Quellenart", { sources }) : t("Größe der Stichprobe")}</label>
             <input id="stage-sample" className="narrow-input" type="number" min={1} value={sampleSize} onChange={(e) => setSampleSize(Number(e.target.value))} />
+            {!isForm && <span className="muted">{t("von {n} {records}", { n: formatNumber(available), records })}</span>}
           </Row>
         )}
         {scope === "from_stage" && (
@@ -615,15 +680,17 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
             {!rules.decision_rule.editable && <small>{t("von der Vorlage festgelegt")}</small>}
           </label>
           <select id="stage-rule" value={decisionRule} onChange={(e) => setDecisionRule(e.target.value)} disabled={!rules.decision_rule.editable}>
-            {Object.entries(isForm ? FORM_RULE_LABEL : RULE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(isForm ? FORM_RULE_LABEL : RULE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>{isForm && value === "unanimous" && minReviewers <= 1 ? t("Eine Person, ohne Abgleich") : label}</option>
+            ))}
           </select>
         </Row>
         {single && isForm ? (
           <Row>
-            <span>{t("Eine Person extrahiert, eine zweite prüft jede {source}. Die Stufe ist nicht verblindet.", { source: term(review.workflow.terms, "source", t("Quelle")) })}</span>
+            <span>{t("Eine Person extrahiert, eine zweite prüft die {sources}. Die Stufe ist nicht verblindet.", { sources: term(review.workflow.terms, "sources", t("Quellen")) })}</span>
           </Row>
         ) : single ? (
-          <><Row>
+          <><Row className="stacked">
             <label htmlFor="stage-verify">
               {t("Zweite Stimme für")}
               <small>{t("Die zweite Person sieht die Ausschlüsse; die Stufe ist nicht verblindet")}</small>
@@ -698,7 +765,25 @@ function StageForm({ review, station, defaults, onSubmit, onCancel }: {
           <select id="stage-conflict" value={conflictRule} onChange={(e) => setConflictRule(e.target.value)} disabled={!rules.conflict_rule.editable}>
             {Object.entries(CONFLICT_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-        </Row></>}
+        </Row>
+        {!single && writers.length > 1 && (
+          <Row className="stacked">
+            <label>
+              {t("Wer stimmt ab")}
+              <small>{t("Wer nicht abstimmt, bekommt nichts vorgelegt; etwa die Leitung, die als dritte Person klärt")}</small>
+            </label>
+            <div className="roles-picker">
+              <div>
+                {writers.map((m) => (
+                  <label key={m.actor_id} className="rule-editable">
+                    <input type="checkbox" checked={voters.includes(m.actor_id)} onChange={() => setVoters(voters.includes(m.actor_id) ? voters.filter((x) => x !== m.actor_id) : [...voters, m.actor_id])} />
+                    {m.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </Row>
+        )}</>}
         <Row>
           <label htmlFor="stage-blind">
             {t("Verblindet")}
@@ -924,12 +1009,17 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
   const [source, setSource] = useState("");
   const [origin, setOrigin] = useState(wantedOrigin || "database");
 
+  // Suchen, die schon bekannt waren: Kommt eine neue dazu (im Assistenten steht die Suche über dem Import),
+  // ist sie die, deren Treffer als Nächstes eingelesen werden.
+  const known = useRef<Set<string> | null>(null);
   useEffect(() => {
     api.searches(review.id).then((list) => {
       setSearches(list);
+      const added = known.current ? list.filter((s) => !known.current!.has(s.id)) : [];
+      known.current = new Set(list.map((s) => s.id));
       // Wer von einer Station mit eigener Herkunft kommt (Zitationssuche), findet deren neueste Suche vorbelegt.
       const wanted = wantedOrigin ? list.filter((s) => s.versions[s.versions.length - 1].origin === wantedOrigin).pop() : undefined;
-      setSearchId((current) => (list.some((s) => s.id === current) ? current : wanted ? wanted.id : list.length === 1 ? list[0].id : ""));
+      setSearchId((current) => (added.length === 1 ? added[0].id : list.some((s) => s.id === current) ? current : wanted ? wanted.id : list.length === 1 ? list[0].id : ""));
     }).catch(() => setSearches([]));
   }, [review]);
 
@@ -943,9 +1033,9 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
     await run(async () => {
       const batch = await api.importRecords(review.id, path, searchId ? { search_id: searchId } : { source, origin });
       setSource("");
-      return batch.status === "failed"
-        ? t("Import fehlgeschlagen: {error}", { error: batch.error ?? "" })
-        : tn("{n} Eintrag importiert, davon {duplicates} Dubletten.", "{n} Einträge importiert, davon {duplicates} Dubletten.", batch.n_records, { duplicates: batch.n_duplicates });
+      // Ein gescheiterter Import ist ein Fehler, keine Erfolgsmeldung mit Häkchen.
+      if (batch.status === "failed") throw t("Import fehlgeschlagen: {error}", { error: batch.error ?? "" });
+      return tn("{n} Eintrag importiert, davon {duplicates} Dubletten.", "{n} Einträge importiert, davon {duplicates} Dubletten.", batch.n_records, { duplicates: batch.n_duplicates });
     });
   }
 

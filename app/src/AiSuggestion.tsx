@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from "react";
 
 import { api, Criterion, Suggestion } from "./api";
-import { DECISION_LABEL } from "./StagePages";
+import { DECISION_LABEL } from "./shared";
 import { t, tn } from "./i18n";
 import { Banner, Icon, Kbd, Modal, Working, Why } from "./ui";
 

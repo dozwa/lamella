@@ -234,6 +234,9 @@ kbd {
   border-right: 1px solid var(--rule); -webkit-user-select: none; user-select: none;
 }
 .sidebar-top { height: 52px; flex: none; }
+/* Windows: Das Fenster hat eine eigene Titelleiste, oben braucht es keinen Platz für die Ampel und keine Zugfläche. */
+:root[data-platform="windows"] .sidebar-top { height: 12px; }
+:root[data-platform="windows"] .content-drag { display: none; }
 .sidebar-nav { flex: 1; overflow-y: auto; padding: 0 10px; }
 .nav-section {
   display: flex; align-items: center; justify-content: space-between; margin: 16px 0 4px; padding: 0 8px;
@@ -472,8 +475,10 @@ button.danger { color: var(--c-exc); }
 .s-later .station-name { color: var(--faint); }
 
 /* Der nächste Schritt: eine Zeile, mit der die Seite beginnt, kein Kasten. */
-.next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 14px 0; font-size: var(--size-lead); border-top: 1px solid var(--rule); }
+.next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; width: 100%; margin: 6px 0 12px; padding: 12px 16px; font: inherit; font-size: var(--size-lead); text-align: left; color: inherit; background: var(--page); border: 1px solid var(--rule); box-shadow: inset 3px 0 0 var(--accent); border-radius: var(--radius); cursor: pointer; }
+.next-step:hover { background: var(--hover); }
 .next-step .icon { display: none; }
+.next-step .next-go { margin-left: auto; color: var(--accent); font-weight: 600; white-space: nowrap; }
 
 /* Die Stationen stehen als Liste auf der Seite, durch Linien getrennt; ein Kasten ist nur die Runde darin. */
 .stations { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
@@ -667,16 +672,22 @@ mark.exc { background: color-mix(in srgb, var(--c-exc) 24%, transparent); }
 main:has(.screening) { max-width: none; padding: 40px 0 0; }
 .screening { display: flex; flex-direction: column; height: calc(100vh / var(--zoom) - 40px); }
 .screening > .banner { margin: 8px 18px 0; }
-.screening-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; height: 30px; padding: 0 18px; }
-.screening-title { display: flex; align-items: center; gap: 8px; }
-.screening-title strong { font-weight: 650; }
+/* Zurück-Link und Werkzeuge behalten ihre Breite; der Titel nimmt den Rest und wird gekürzt (ganz im Tooltip). */
+.screening-top { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 30px; padding: 0 18px; }
+.screening-top > .back-link { display: block; min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screening-top > .back-link .icon { vertical-align: -2px; }
+.screening-title { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.screening-title strong { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screening-title > :not(strong) { flex: none; }
 .screening-tools { justify-self: end; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .screening-count { color: var(--soft); font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .progress-line { height: 3px; margin: 10px 18px 0; border-radius: var(--round); background: var(--rule); overflow: hidden; flex: none; }
 .progress-line > span { display: block; height: 100%; background: var(--accent); border-radius: var(--round); transition: width 0.25s ease; }
-.screening-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr) 286px; margin-top: 10px; border-top: 1px solid var(--rule); }
-.screening.no-criteria .screening-columns { grid-template-columns: 272px minmax(0, 1fr); }
-.screening.no-list .screening-columns { grid-template-columns: minmax(0, 1fr) 286px; }
+/* Liste und Kriterien werden in kleinen Fenstern schmaler, damit Text und PDF in der Mitte Platz behalten. */
+.screening { --list-w: clamp(196px, 21vw, 272px); --criteria-w: clamp(210px, 22vw, 286px); }
+.screening-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--criteria-w); margin-top: 10px; border-top: 1px solid var(--rule); }
+.screening.no-criteria .screening-columns { grid-template-columns: var(--list-w) minmax(0, 1fr); }
+.screening.no-list .screening-columns { grid-template-columns: minmax(0, 1fr) var(--criteria-w); }
 .screening.no-list.no-criteria .screening-columns { grid-template-columns: minmax(0, 1fr); }
 .screening.no-list .screening-list { display: none; }
 .screening.no-highlight mark, .reading.no-highlight mark { background: none; color: inherit; font-weight: inherit; border-bottom: 0; }
@@ -821,6 +832,10 @@ main:has(.screening) { max-width: none; padding: 40px 0 0; }
 .vote:hover { background: color-mix(in srgb, var(--v) 24%, var(--page)); border-color: color-mix(in srgb, var(--v) 60%, transparent); }
 .vote:active { background: var(--v); border-color: transparent; color: var(--on-color); transform: none; }
 .vote:active .icon { color: inherit; }
+/* Die eigene Stimme zum Eintrag steht gefüllt; ein neuer Klick ändert sie. */
+.vote.chosen { background: var(--v); border-color: transparent; color: var(--on-color); }
+.vote.chosen .icon { color: inherit; }
+.vote.chosen kbd { background: rgb(255 255 255 / 0.22); }
 .vote:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--v) 35%, transparent); }
 .vote-include { --v: var(--c-inc); }
 .vote-maybe { --v: var(--c-may); }
@@ -908,7 +923,9 @@ button.small { height: 26px; padding: 0 10px; }
 .mark-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px rgb(var(--mark)); }
 .mark-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: rgb(var(--mark)); border: 1px solid var(--edge); }
 .mark-draft, .mark-editor { position: fixed; z-index: 60; background: var(--desk); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--lift-small); }
-.mark-draft { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
+.mark-draft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: 460px; padding: 7px 10px; }
+.mark-take-to { max-width: 200px; }
+.mark-actions { flex-wrap: wrap; }
 .mark-editor { width: 300px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: var(--size-small); }
 .mark-editor textarea { width: 100%; resize: vertical; font: inherit; }
 .mark-who { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--soft); font-size: var(--size-mark); }
@@ -921,7 +938,7 @@ button.small { height: 26px; padding: 0 10px; }
 .mark-item:hover:not(:disabled) { background: var(--rule); }
 .mark-item:disabled { opacity: 0.6; cursor: default; }
 .mark-row { display: flex; flex-direction: column; gap: 2px; }
-.mark-take { align-self: flex-start; margin: 0 8px 4px; }
+.mark-take { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; margin: 0 8px 4px; }
 .pdf-seek { position: absolute; background: color-mix(in srgb, var(--accent) 28%, transparent); outline: 2px solid var(--accent); border-radius: var(--radius-small); animation: seek-flash 2.6s ease-out forwards; }
 @keyframes seek-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .pdf-notice { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border-radius: var(--radius); background: var(--desk); border: 1px solid var(--rule); box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); font-size: var(--size-small); }
@@ -1002,6 +1019,8 @@ button.small { height: 26px; padding: 0 10px; }
 .field-draft-grid .unrated { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .field-draft-grid .unrated .check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
 .field-draft-grid label.check { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 6px; color: var(--ink); }
+.field-draft-grid label.check .check-note { display: block; color: var(--soft); margin-top: 2px; }
+.field-draft-grid textarea { resize: vertical; min-height: 0; }
 .field-draft-grid input:not([type="checkbox"]), .field-draft-grid select, .field-draft-grid textarea { width: 100%; }
 .field-draft-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .inline-actions.center { justify-content: center; margin-top: 12px; }
@@ -1014,12 +1033,13 @@ button.small { height: 26px; padding: 0 10px; }
 .form-cell.c-differs { color: var(--c-exc); font-weight: 500; }
 .form-cell.c-consensus { color: var(--c-inc); }
 
-.form-entry .screening-columns { grid-template-columns: minmax(0, 1fr) 400px; }
+.form-entry .screening-columns { grid-template-columns: minmax(0, 1fr) clamp(320px, 34vw, 400px); }
 .form-panel h3.form-group-title { margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: var(--size-small); font-weight: 650; color: var(--soft); }
 .form-field { margin-top: 12px; }
 .appraisal-plot { overflow-x: auto; margin-bottom: 8px; }
 .appraisal-plot svg { max-width: 100%; height: auto; border-radius: var(--radius); }
 .form-instance { margin: 10px 0; padding: 4px 10px 10px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.form-section-compare { margin: 12px 0 18px; padding: 2px 12px 10px; border-left: 3px solid var(--rule); }
 .form-instance.dropped { opacity: 0.6; }
 .form-instance-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .form-instance-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1049,7 +1069,8 @@ button.small { height: 26px; padding: 0 10px; }
   color: var(--soft); flex: none;
 }
 .help-button:hover { color: var(--accent); }
-.help-layer { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; justify-content: flex-end; }
+/* Das Panel kann in einer Leiste mit `nowrap` sitzen (Screening-Seite); sein Text bricht trotzdem um. */
+.help-layer { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; justify-content: flex-end; white-space: normal; overflow-wrap: anywhere; }
 .help-panel {
   width: min(440px, 92vw); height: 100%; display: flex; flex-direction: column; background: var(--page);
   border-left: 1px solid var(--rule); box-shadow: var(--raise); animation: slide-in 0.18s ease-out;
@@ -1155,12 +1176,16 @@ button.small { height: 26px; padding: 0 10px; }
 :root[data-focus="on"] .screening .back-link { visibility: hidden; }
 :root[data-focus="on"] main:has(.screening) { padding-top: 12px; }
 :root[data-focus="on"] .screening { height: calc(100vh / var(--zoom) - 12px); }
-:root[data-focus="on"] .screening:not(.form-entry) .screening-columns { grid-template-columns: minmax(0, 1fr) 286px; }
+:root[data-focus="on"] .screening:not(.form-entry) .screening-columns { grid-template-columns: minmax(0, 1fr) var(--criteria-w); }
 :root[data-focus="on"] .screening.no-criteria:not(.form-entry) .screening-columns { grid-template-columns: minmax(0, 1fr); }
 
 /* Stufen eines Reviews: eingerückt unter „Ablauf“. */
 .nav-sub { padding-left: 24px; font-size: var(--size-small); }
 .nav-sub .icon { color: var(--faint); }
+/* Runden einer Station unterscheiden sich oft erst am Ende des Namens („… (Runde 2)“): bis zu zwei Zeilen. */
+.nav-sub { align-items: flex-start; }
+.nav-sub .icon { margin-top: 2px; }
+.nav-sub .nav-label { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
 
 /* Tastenkürzel in den Einstellungen: Klick nimmt die nächste Taste oder Kombination auf. */
 .shortcut { min-width: 96px; height: 26px; padding: 0 8px; justify-content: center; }
@@ -1252,6 +1277,14 @@ button.primary .icon-ai { color: inherit; }
 .subset-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px 14px; }
 .subset-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--size-small); color: var(--soft); }
 .subset-form input[type="number"] { width: 110px; }
+.ranking-choice { flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 14px; }
+.ranking-choice label { display: flex; flex-direction: column; gap: 4px; font-size: var(--size-small); color: var(--soft); }
+.row.ranking-choice label select:not(.narrow-input), .row.ranking-choice label input:not(.switch) { width: 260px; max-width: 100%; }
+.ranking-vectors { gap: 10px; }
+.ranking-vectors .working { flex: 1; }
+.ranking-end { align-items: flex-end; }
+.ranking-end > label { flex: 1; gap: 4px; font-size: var(--size-small); color: var(--soft); }
+.ranking-end textarea { width: 100%; }
 .subset-summary { padding: 10px 14px 4px; color: var(--soft); }
 .subset-table td { vertical-align: top; }
 .subset-table tr.subset-mine td:first-child { font-weight: 650; }
@@ -1265,10 +1298,10 @@ button.primary .icon-ai { color: inherit; }
 .rules-table-wrap { overflow-x: auto; }
 .rules-table { width: 100%; border-collapse: collapse; font-size: var(--size-aside); }
 .rules-table th, .rules-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
-.rules-table thead th { font-weight: 650; color: var(--ink-2, inherit); white-space: nowrap; }
-.rules-table tbody th { font-weight: 500; white-space: nowrap; }
-.rule-cell { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
-.rule-cell select, .rule-cell input[type=number] { max-width: 220px; }
+.rules-table thead th { font-weight: 650; color: var(--ink-2, inherit); hyphens: auto; min-width: 64px; }
+.rules-table tbody th { font-weight: 500; min-width: 96px; max-width: 150px; }
+.rule-cell { display: flex; flex-direction: column; gap: 4px; min-width: 112px; }
+.rule-cell select, .rule-cell input[type=number] { width: 100%; max-width: 200px; }
 .rule-editable { display: flex; align-items: center; gap: 4px; font-size: var(--size-small); }
 
 /* Entscheid der Leitung auf der Screening-Seite */
@@ -1441,3 +1474,29 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .update-notes li { margin: 3px 0; }
 .update-notes p { margin: 6px 0; }
 .update-hint { color: var(--accent); }
+
+/* Ein selten gebrauchter Knopf rechts abgesetzt, damit er nicht an die Stelle eines häufigen rückt. */
+.station-actions .push-right { margin-left: auto; }
+.sync-notes { margin: 0 0 8px; padding-left: 18px; }
+.conflict-actions .conflict-note { flex: 1 1 160px; min-width: 120px; }
+.prospero-text { white-space: pre-wrap; font-size: var(--size-small); }
+.similar-pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 10px; padding: 8px 12px; border-radius: var(--radius); background: var(--marker-wash); color: var(--marker); font-size: var(--size-small); }
+.meta-box { margin: 6px 0 10px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.meta-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.meta-head strong { flex: 1 1 auto; }
+.meta-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+.meta-findings { list-style: none; margin: 4px 0; padding: 0; }
+.meta-finding { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--rule); }
+.meta-finding .pill { margin-left: 6px; }
+.meta-form input { flex: 1 1 320px; min-width: 0; }
+.home-start { padding: 16px 18px; border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: inset 3px 0 0 var(--accent); }
+.review-list .review-progress { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.type-help { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--desk); }
+.type-help p { margin: 0 0 8px; }
+.type-help-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-help-answers .selected { border-color: var(--accent); }
+.template-plain { display: block; margin: 2px 0; }
+.setup-overview { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 6px; }
+.setup-overview .pill { margin-left: 4px; }
+.meta-body { padding: 4px 14px 12px; }
+.meta-body .form-group-title:first-of-type { margin-top: 4px; }

@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+import { WINDOWS } from "./platform";
 // Tastenkürzel der Arbeit an der Literatur: aus einem Tastendruck das Kürzel lesen, vergleichen und anzeigen.
 // Welche Kürzel gelten, steht in den Einstellungen des Programms; der Kern prüft sie (`settings.rs`).
 //
@@ -84,5 +86,11 @@ const SYMBOLS: Record<string, string> = {
   Enter: "↩", Space: "␣", Backspace: "⌫", Delete: "⌦", Tab: "⇥", Escape: "esc", Plus: "+",
 };
 
-/** Das Kürzel, wie es auf den Tasten des Mac steht (`Alt+M` wird „⌥M“). */
-export const shortcutLabel = (shortcut: string): string => shortcut.split("+").map((part) => SYMBOLS[part] ?? part).join("");
+/** Unter Windows stehen die Namen der Tasten da, verbunden mit „+“ (`Ctrl+M` wird „Strg+M“). */
+const WINDOWS_NAMES: Record<string, string> = { Ctrl: t("Strg"), Meta: "Win", Escape: "Esc", Plus: "+" };
+
+/** Das Kürzel, wie es auf den Tasten steht: auf dem Mac `Alt+M` als „⌥M“, unter Windows als „Alt+M“. */
+export const shortcutLabel = (shortcut: string): string =>
+  WINDOWS
+    ? shortcut.split("+").map((part) => WINDOWS_NAMES[part] ?? SYMBOLS[part] ?? part).join("+")
+    : shortcut.split("+").map((part) => SYMBOLS[part] ?? part).join("");

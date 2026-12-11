@@ -250,7 +250,11 @@ fn new_member_joins_through_the_sealed_file() {
     };
     let path = folder.join(name.text());
     // Eine andere Person kann die Datei nicht lesen
-    assert!(read_file(&path, t.r1.me()).is_err());
+    let foreign = read_file(&path, t.r1.me()).unwrap_err().to_string();
+    let own = FileName { recipient: t.r1.me().actor_id, ..name.clone() }.text();
+    assert!(foreign.contains(&own) && foreign.contains(&new.actor_id.to_string()[..8]), "{foreign}");
+    let named = ort_core::sealed::read_file_named(&path, t.r1.me(), &|_, _| Some("Neu".into()));
+    assert!(named.unwrap_err().to_string().contains("für Neu bestimmt"));
     let bundle = read_file(&path, &new).unwrap();
     let (joined, _) = create_from_package(&t.dir.path().join("neu.sqlite"), new, &bundle).unwrap();
     assert_eq!(joined.records(None, true).unwrap().len(), t.owner.records(None, true).unwrap().len());
@@ -335,4 +339,42 @@ fn packages_and_returns_saved_by_hand_open_only_for_their_recipient() {
     // Wer allein leitet, hat niemanden, dem eine Rückmeldung nützt.
     assert!(matches!(t.owner.sealed_returns(), Err(Error::Invalid(_))));
     assert!(matches!(t.owner.sealed_package(&Uuid::new_v4()), Err(Error::NotFound(_))));
+}
+
+/// Eine Stimme nach dem Schließen: Die Leitung sieht die Abweisung, bis sie sie gesehen hat, und nur einmal;
+/// das Mitglied erfährt mit dem nächsten Paket, dass sie nicht zählt.
+#[test]
+fn a_vote_after_closing_is_reported_to_both_sides_once() {
+    let (t, stage) = screened();
+    linked(&t);
+    t.r1.sync_shared().unwrap();
+    t.owner.sync_shared().unwrap();
+    t.owner.unblind_stage(&stage).unwrap();
+    t.owner.close_stage(&stage).unwrap();
+
+    // r1 weiß noch nichts vom Schließen und stimmt weiter ab.
+    let record = t.r1.next_record(&stage).unwrap().record.unwrap();
+    t.r1.cast_vote(&stage, &record.id.to_string(), "include", None, &[], "").unwrap();
+    t.r1.sync_shared().unwrap();
+    let lead = t.owner.sync_shared().unwrap();
+    assert!(lead.received[0].report.rejected[0].contains("bereits geschlossen"));
+    let notes = t.owner.shared_status().unwrap().notes;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0].name, "r1");
+    assert!(notes[0].text.starts_with("Abgewiesen: "));
+
+    // Gesehen: Dieselbe Abweisung, die mit der nächsten Rückmeldung wiederkommt, bleibt still.
+    t.owner.acknowledge_shared_notes().unwrap();
+    let other = t.r1.next_record(&stage).unwrap().record.unwrap();
+    t.r1.cast_vote(&stage, &other.id.to_string(), "exclude", None, &[], "").unwrap();
+    t.r1.sync_shared().unwrap();
+    t.owner.sync_shared().unwrap();
+    let again = t.owner.shared_status().unwrap().notes;
+    assert!(again.is_empty(), "{again:?}");
+
+    // r1 hat mit dem zweiten Abgleich das Paket mit dem Schließen bekommen; der Hinweis wartet, bis r1 ihn sieht.
+    t.r1.sync_shared().unwrap();
+    let notes = t.r1.shared_status().unwrap().notes;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].text.contains("2 Einträgen erst nach dem Schließen"), "{notes:?}");
 }

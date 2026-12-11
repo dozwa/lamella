@@ -426,8 +426,8 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
 export const DECISION_PARTS = [
   { key: "include", label: "Include", tone: "inc" },
   { key: "maybe", label: "Maybe", tone: "may" },
-  { key: "needs_clarification", label: t("Zur Klärung"), tone: "cla" },
-  { key: "disagreement", label: t("Widerspruch"), tone: "dis" },
+  { key: "needs_clarification", label: t("Nicht entscheidbar"), tone: "cla" },
+  { key: "disagreement", label: t("Konflikt"), tone: "dis" },
   { key: "exclude", label: "Exclude", tone: "exc" },
   { key: "pending", label: t("Offen"), tone: "pen" },
 ] as const;

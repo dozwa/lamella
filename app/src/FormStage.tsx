@@ -29,7 +29,9 @@ import {
   showValue,
   term,
   ValueSource,
+  FormCarrySource,
 } from "./api";
+import { distribute, syncIfLinked } from "./SharedFolder";
 import { ExtractionDialog, ExtractionLine, ExtractionState } from "./AiExtraction";
 import { Block, blocksOf, slot, splitPlace } from "./formBlocks";
 import { requestId } from "./AiSuggestion";
@@ -38,12 +40,12 @@ import { PdfHandle, pdfPages, PdfView } from "./PdfView";
 import { stageState } from "./ReviewPage";
 import { HelpButton } from "./Guidance";
 import { FocusButton, useFocusMode } from "./focus";
-import { t, tn } from "./i18n";
+import { formatTime, t, tn } from "./i18n";
 import { inFolder, useScreeningLayout, useSettings } from "./settings";
 import { useRefreshSidebar } from "./shared";
 import { SubsetsGroup } from "./Subsets";
 import { TermText, usePdfTerms, useThesaurus } from "./Thesaurus";
-import { Banner, Empty, Group, Icon, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
+import { Banner, Empty, Group, Icon, More, PageHeader, Pill, Row, Segmented, Stat } from "./ui";
 
 const MINE_LABEL: Record<MineStatus, string> = {
   open: t("offen"),
@@ -51,12 +53,12 @@ const MINE_LABEL: Record<MineStatus, string> = {
   completed: t("fertig"),
   todo: t("nachzutragen"),
   to_verify: t("zu prüfen"),
-  locked: t("extrahiert jemand anderes"),
+  locked: t("bearbeitet jemand anderes"),
   other: t("andere Teilmenge"),
 };
 const MINE_TONE: Record<MineStatus, string | undefined> = { open: undefined, draft: "yellow", completed: "green", todo: "red", to_verify: "blue", locked: undefined, other: undefined };
 const STATUS_LABEL: Record<EntryStatus, string> = {
-  open: t("wartet auf Extraktion"),
+  open: t("wartet auf Bearbeitung"),
   extracted: t("wartet auf Prüfung"),
   conflict: t("Abweichung"),
   incomplete: t("Pflichtfeld leer"),
@@ -96,11 +98,14 @@ export function FormStagePage() {
   const [notice, setNotice] = useState("");
   // Tabelle, Häufigkeiten und Export über alle Runden der Station statt nur über diese Stufe.
   const [rounds, setRounds] = useState(false);
+  // Pilot mit abgeglichenen Werten, die sich als eigene Werte übernehmen lassen.
+  const [carry, setCarry] = useState<FormCarrySource[]>([]);
 
   const load = useCallback(async () => {
     try {
       const loaded = await api.formStage(reviewId, stageId, rounds);
       setView(loaded);
+      setCarry(await api.formCarrySources(reviewId, stageId).catch(() => []));
       setFrequencies(loaded.stage.blind_active ? [] : await api.formFrequencies(reviewId, stageId, rounds));
     } catch (e) {
       setError(errorText(e));
@@ -110,12 +115,13 @@ export function FormStagePage() {
     load();
   }, [load]);
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  /** `done` ist die Meldung danach; ohne sie meldet die Aktion selbst, wenn sie Text liefert. */
+  async function run(action: () => Promise<unknown>, done?: string) {
     setError("");
     setNotice("");
     try {
-      await action();
-      setNotice(done);
+      const said = await action();
+      setNotice(done ?? (typeof said === "string" ? said : ""));
       await load();
       return true;
     } catch (e) {
@@ -140,10 +146,18 @@ export function FormStagePage() {
   const entry = (recordId: string, stage = stageId) => `/reviews/${reviewId}/forms/${stage}/${recordId}`;
 
   async function unblind() {
-    const ok = await ask(t("Danach sehen alle, die ein neues Paket bekommen, die Werte der anderen. Das lässt sich nicht zurücknehmen."), {
+    let text = t("Danach sehen alle, die ein neues Paket bekommen, die Werte der anderen. Das lässt sich nicht zurücknehmen.");
+    // Wer zu früh entblindet, nimmt den Übrigen die Unabhängigkeit; das soll die Frage sagen.
+    if (view && view.sources_ready < rows.length) {
+      text += "\n\n" + t("Erst {ready} von {n} {sources} sind von so vielen Personen fertig gemeldet, wie die Stufe verlangt. Wer danach noch einträgt, sieht die Werte der anderen.", { ready: view.sources_ready, n: rows.length, sources });
+    }
+    const ok = await ask(text, {
       title: t("Stufe entblinden?"), kind: "warning", okLabel: t("Entblinden"), cancelLabel: t("Abbrechen"),
     });
-    if (ok) await run(() => api.unblind(reviewId, stageId), t("Stufe entblindet. Schick den Mitgliedern ein neues Paket."));
+    if (ok) await run(async () => {
+      await api.unblind(reviewId, stageId);
+      return distribute(reviewId, t("Stufe entblindet."), view?.members.length);
+    });
   }
 
   async function closeStage() {
@@ -164,7 +178,11 @@ export function FormStagePage() {
     if (gate) text += "\n\n" + (gate.passed ? t("Das Gate der Station ist erfüllt: {gate}.", { gate: gateText(gate, appraisal) }) : t("Das Gate der Station ist nicht erfüllt: {gate}.", { gate: gateText(gate, appraisal) }));
     if (differing > 0) text += "\n\n" + t("Quellen mit offenen Abweichungen: {n}. Nach dem Schließen lassen sie sich nicht mehr klären.", { n: differing });
     const ok = await ask(text, { title: t("Stufe schließen?"), kind: "warning", okLabel: t("Schließen"), cancelLabel: t("Abbrechen") });
-    if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) refreshSidebar();
+    if (ok && await run(() => api.close(reviewId, stageId), t("Stufe geschlossen, Snapshot erstellt."))) {
+      refreshSidebar();
+      // Wer noch extrahiert, soll vom Schließen erfahren, bevor weitere Arbeit verloren geht.
+      void syncIfLinked(reviewId).catch(() => null);
+    }
   }
 
   async function exportFile(kind: "table" | "frequencies" | "json" | "long") {
@@ -184,8 +202,12 @@ export function FormStagePage() {
           <>
             <Pill>{stageState(stage)}</Pill>
             <span>{t("{n} {sources}", { n: rows.length, sources })}</span>
-            <span>{MODE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
-            {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Personen", { n: stage.min_reviewers })}</span>}
+            {stage.decision_rule === "unanimous" && stage.min_reviewers <= 1
+              ? <span>{t("eine Person")}</span>
+              : <>
+                <span>{MODE_LABEL[stage.decision_rule] ?? stage.decision_rule}</span>
+                {stage.decision_rule === "unanimous" && <span>{t("mind. {n} Personen", { n: stage.min_reviewers })}</span>}
+              </>}
             {stage.seed !== null && <span>{t("Stichprobe je Quellenart, Seed {seed}", { seed: stage.seed })}</span>}
             <span>{form.confirmed ? t("{name}, Version {version}", { name: form.name, version: form.version }) : t("{name}, Version {version} (nicht bestätigt)", { name: form.name, version: form.version })}</span>
           </>
@@ -209,6 +231,17 @@ export function FormStagePage() {
       </PageHeader>
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
       {notice && <Banner kind="notice" onClose={() => setNotice("")}>{notice}</Banner>}
+      {carry.map((c) => (
+        <Banner key={c.stage_id} kind="notice">
+          <div className="inline-actions">
+            <span>{tn("Zu {n} {sources} gibt es abgeglichene Werte aus „{name}“. Du kannst sie als deine Werte übernehmen und hier prüfen; fertig meldest du jede Quelle selbst.", "Zu {n} {sources} gibt es abgeglichene Werte aus „{name}“. Du kannst sie als deine Werte übernehmen und hier prüfen; fertig meldest du jede Quelle selbst.", c.preview.n_sources, { name: c.name, sources })}</span>
+            <button className="small" onClick={() => run(async () => {
+              const done = await api.carryFormValues(reviewId, stageId, c.stage_id, true);
+              return tn("{n} Wert übernommen.", "{n} Werte übernommen.", done.n_values);
+            })}>{t("Werte übernehmen")}</button>
+          </div>
+        </Banner>
+      ))}
       {view.todo > 0 && (
         <Banner kind="notice">
           {t("Das Formular hat neue Pflichtfelder. Bei {n} fertigen {sources} ist etwas nachzutragen.", { n: view.todo, sources })}
@@ -217,7 +250,7 @@ export function FormStagePage() {
 
       <div className="stats">
         {watching
-          ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben extrahiert; du klärst Abweichungen")} />
+          ? <Stat label={t("Dein Fortschritt")} value="–" detail={t("andere haben eingetragen; du klärst Abweichungen")} />
           : <Stat label={t("Dein Fortschritt")} value={`${view.mine_done} / ${mineTotal}`} detail={view.todo > 0 ? t("{n} nachzutragen", { n: view.todo }) : verifying ? t("fertig gemeldet oder geprüft") : t("fertig gemeldet")} />}
         {counts ? (
           <>
@@ -517,7 +550,8 @@ export function FormEntryPage() {
   const [busy, setBusy] = useState(false);
   const [sources, setSources] = useState<Record<string, ValueSource>>({});
   // Das zuletzt fokussierte Text- oder Zitatfeld (Platz `feld` oder `feld#n`): Dorthin geht der Text einer Markierung.
-  const [active, setActive] = useState<string | null>(null);
+  const [activePlace, setActive] = useState<string | null>(null);
+  const active = activePlace;
   // Neu ergänzte, noch leere Einträge je wiederholbarem Abschnitt.
   const [added, setAdded] = useState<Record<string, number[]>>({});
   // Name eines Eintrags, den die prüfende oder klärende Person ergänzt.
@@ -527,6 +561,8 @@ export function FormEntryPage() {
   const pdf = useRef<PdfHandle>(null);
   // Schreiben nacheinander: Verlassen eines Feldes und Übernehmen einer Markierung folgen dicht aufeinander.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Wann zuletzt ein Wert gespeichert wurde: Jedes Feld speichert beim Verlassen, nicht erst „Fertig melden“.
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
   const started = useRef(Date.now());
   // Die Quelle, die gerade offen ist: Eine Antwort der KI zu einer verlassenen Quelle öffnet keinen Dialog.
   const shown = useRef(recordId);
@@ -595,7 +631,8 @@ export function FormEntryPage() {
   // Seite die gültigen Werte mit den Abweichungen (`resolve`) statt leerer eigener Felder. Wer doch selbst
   // extrahieren will, schaltet um.
   const untouched = !entry.completed && Object.values(values).every((v) => v === null);
-  const mode = entry.mode === "extract" && compared !== null && compared.status !== "open" && untouched && !own ? "resolve" : entry.mode;
+  const pageMode = entry.mode === "extract" && compared !== null && compared.status !== "open" && untouched && !own ? "resolve" : entry.mode;
+  const mode = pageMode;
   const source = term(entry.terms, "source", t("Quelle"));
   const all = [record, ...entry.companions];
   const base = `/reviews/${reviewId}/forms/${stageId}`;
@@ -630,6 +667,7 @@ export function FormEntryPage() {
     const run = queue.current.then(async () => {
       try {
         if (await api.formValue(reviewId, stageId, recordId, field.key, value, from, index)) {
+          setSavedAt(new Date());
           setValues((old) => ({ ...old, [place]: value }));
           setSources((old) => {
             const next = { ...old };
@@ -646,8 +684,9 @@ export function FormEntryPage() {
     return run;
   }
 
-  /** Übernimmt den Text einer Markierung in das zuletzt fokussierte Text- oder Zitatfeld. */
-  async function takeQuote(mark: Highlight) {
+  /** Übernimmt den Text einer Markierung in ein Feld: das genannte oder das zuletzt fokussierte. */
+  async function takeQuote(mark: Highlight, to?: string) {
+    const active = to ?? activePlace;
     const [key, n] = splitPlace(active ?? "");
     const index = mode === "extract" ? Number(n ?? 0) : 0;
     const field = entry?.form.fields.find((f) => f.key === key);
@@ -767,7 +806,9 @@ export function FormEntryPage() {
   }
 
   /** Ein Feld der Eingabe: eigener Wert oder, beim Prüfen und Klären, der gültige Wert mit Abgleich. */
-  function renderField(field: FormField, index: number, cell: FormCell | undefined, instance: string | null) {
+  /** `compare`: ein Feld im Abgleich eines Abschnitts, auch beim Extrahieren nur mit den gültigen Werten. */
+  function renderField(field: FormField, index: number, cell: FormCell | undefined, instance: string | null, compare = false) {
+    const mode = compare ? "resolve" : pageMode;
     const place = mode === "extract" ? slot(field.key, index) : instance ? `${field.key}#${instance}` : field.key;
     const own = values[place] ?? null;
     const shown = mode === "verify" || mode === "resolve" ? (cell?.value ?? null) : own;
@@ -812,8 +853,17 @@ export function FormEntryPage() {
     if (mode === "extract") {
       const numbers = ownInstances(block);
       const next = Math.max(0, ...numbers) + 1;
+      // Nach dem Entblinden klärt auch, wer selbst extrahiert hat: Weicht ein Eintrag ab, steht der Abgleich
+      // des Abschnitts unter den eigenen Einträgen, wie bei einfachen Feldern der Vergleich unter dem Feld.
+      const differs = mayResolve && block.fields.some((f) =>
+        compared?.cells.find((c) => c.field === f.key)?.instances?.some((c) => c.status === "differs"));
       return (
         <React.Fragment key={block.id}>
+          {differs && (
+            <div className="form-section-compare">
+              {compareSection(block, labelField, t("Abgleich „{section}“", { section: block.name }))}
+            </div>
+          )}
           <h3 className="form-group-title">{block.name} <small className="muted">{t("wiederholbar")}</small></h3>
           {numbers.length === 0 && <p className="muted small-text">{t("Noch kein Eintrag.")}</p>}
           {numbers.map((n) => (
@@ -836,11 +886,52 @@ export function FormEntryPage() {
         </React.Fragment>
       );
     }
+    return <React.Fragment key={block.id}>{compareSection(block, labelField, block.name)}</React.Fragment>;
+  }
+
+  /**
+   * Zwei verschieden benannte Einträge zu einem: `keep` bleibt mit seiner Bezeichnung, `drop` wird verworfen.
+   * Felder mit nur einem Wert über beide hinweg werden geklärt; weichen Werte ab, nennt die Meldung sie.
+   */
+  async function merge(block: Extract<Block, { kind: "section" }>, labelField: FormField, keep: string, drop: string) {
+    const cellOf = (key: string, name: string) => compared?.cells.find((c) => c.field === key)?.instances?.find((c) => c.instance === name);
+    const open: string[] = [];
+    setError("");
+    try {
+      for (const field of block.fields.filter((f) => f.key !== labelField.key)) {
+        const given = [cellOf(field.key, keep), cellOf(field.key, drop)].flatMap((c) => c?.values ?? []).map((g) => g.value).filter((v) => v !== null);
+        const distinct = [...new Map(given.map((v) => [JSON.stringify(v), v])).values()];
+        if (distinct.length === 1) await api.formConsensus(reviewId, stageId, recordId, field.key, distinct[0], "", keep);
+        else if (distinct.length > 1) open.push(field.label);
+      }
+      await api.formConsensus(reviewId, stageId, recordId, labelField.key, keep, "", keep);
+      await api.formConsensus(reviewId, stageId, recordId, labelField.key, null, t("zusammengeführt mit „{name}“", { name: keep }), drop);
+      await load();
+      setNotice(open.length
+        ? t("„{drop}“ ist in „{keep}“ aufgegangen. Noch festzulegen, weil die Werte abweichen: {fields}.", { drop, keep, fields: open.join(", ") })
+        : t("„{drop}“ ist in „{keep}“ aufgegangen.", { drop, keep }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  /** Abgleich eines wiederholbaren Abschnitts: je Bezeichnung die Werte aller, mit Klärung. */
+  function compareSection(block: Extract<Block, { kind: "section" }>, labelField: FormField, title: string) {
     const cells = (key: string) => compared?.cells.find((c) => c.field === key)?.instances ?? [];
     const labels = cells(block.id);
+    const pairs = (compared?.similar ?? []).filter((p) => p.section === block.id);
     return (
-      <React.Fragment key={block.id}>
-        <h3 className="form-group-title">{block.name} <small className="muted">{t("wiederholbar")}</small></h3>
+      <>
+        <h3 className="form-group-title">{title} <small className="muted">{t("wiederholbar")}</small></h3>
+        {mayResolve && pairs.map((p) => (
+          <div className="similar-pair" key={`${p.a}|${p.b}`}>
+            <span>{t("Vermutlich derselbe Eintrag, verschieden benannt: „{a}“ und „{b}“", { a: p.a, b: p.b })}</span>
+            <span className="inline-actions">
+              <button type="button" className="small" onClick={() => merge(block, labelField, p.a, p.b)}>{t("Als „{name}“ zusammenführen", { name: p.a })}</button>
+              <button type="button" className="small" onClick={() => merge(block, labelField, p.b, p.a)}>{t("Als „{name}“ zusammenführen", { name: p.b })}</button>
+            </span>
+          </div>
+        ))}
         {labels.length === 0 && <p className="muted small-text">{t("Kein Eintrag.")}</p>}
         {labels.map((label, i) => {
           const name = label.instance ?? "";
@@ -854,7 +945,7 @@ export function FormEntryPage() {
                   ? <button type="button" className="link" onClick={() => resolve(labelField, name, name)}>{t("Wiederherstellen")}</button>
                   : <button type="button" className="link" onClick={() => resolve(labelField, null, name)}><Icon name="x" size={11} /> {t("Eintrag verwerfen")}</button>)}
               </div>
-              {!dropped && block.fields.map((field) => renderField(field, 0, cells(field.key)[i], name))}
+              {!dropped && block.fields.map((field) => renderField(field, 0, cells(field.key)[i], name, mode === "extract"))}
             </div>
           );
         })}
@@ -879,13 +970,24 @@ export function FormEntryPage() {
         {compared?.duplicates.some((d) => labels.some((l) => l.instance && d.toLowerCase() === l.instance.toLowerCase())) && (
           <p className="reading-note">{t("Eine Bezeichnung ist bei einer Person doppelt vergeben. Die Person muss einen der Einträge umbenennen oder entfernen.")}</p>
         )}
-      </React.Fragment>
+      </>
     );
   }
 
   const [activeKey] = splitPlace(active ?? "");
   const target = form.fields.find((f) => f.key === activeKey);
-  const takeTarget = target && (mode === "extract" || (mode === "verify" && mayResolve)) ? { label: target.label, onTake: takeQuote } : undefined;
+  // Wohin eine Stelle übernommen werden kann: das zuletzt angeklickte Feld und, beim Extrahieren, jedes Feld,
+  // das Text aufnimmt (in wiederholbaren Abschnitten je eigenem Eintrag).
+  const takesText = (f: FormField) => f.type === "text" || f.type === "quote" || f.type === "finding";
+  const choices = mode !== "extract" ? [] : blocks.flatMap((block) =>
+    block.kind === "field"
+      ? takesText(block.field) ? [{ place: block.field.key, label: block.field.label }] : []
+      : ownInstances(block).flatMap((n) => {
+          const name = showValue(values[slot(block.id, n)] ?? null) || t("Eintrag {n}", { n });
+          return block.fields.filter(takesText).map((f) => ({ place: slot(f.key, n), label: `${f.label} (${name})` }));
+        }),
+  );
+  const takeTarget = mode === "extract" || (mode === "verify" && mayResolve) ? { label: target?.label ?? "", choices, onTake: takeQuote } : undefined;
   const aiOn = settings.ai.enabled && entry.ai.allowed && mode === "extract" && entry.fulltexts.length > 0;
   const tabs = [{ value: "abstract", label: t("Titel und Abstract") }, ...entry.fulltexts.map((id, i) => ({ value: id, label: entry.fulltexts.length > 1 ? t("Volltext {n}", { n: i + 1 }) : t("Volltext") }))];
   let group = "";
@@ -893,7 +995,7 @@ export function FormEntryPage() {
   return (
     <div className="screening form-entry">
       <div className="screening-top">
-        <Link to={base} className="back-link"><Icon name="back" size={14} /> {stage.name}</Link>
+        <Link to={base} className="back-link" title={stage.name}><Icon name="back" size={14} /> {stage.name}</Link>
         <div className="screening-title">
           <strong>{t("{source} {position} von {total}", { source, position: entry.position, total: entry.total })}</strong>
           {stage.blind_active && <Pill tone="violet"><Icon name="lock" size={11} /> {t("verblindet")}</Pill>}
@@ -943,6 +1045,7 @@ export function FormEntryPage() {
           {reading !== "abstract" ? (
             <PdfView
               ref={pdf}
+              reviewId={reviewId}
               load={loadFulltext}
               marks={marks}
               terms={pdfTerms}
@@ -953,13 +1056,13 @@ export function FormEntryPage() {
             <div className={`reading${layout.highlight ? "" : " no-highlight"}`}>
               {all.map((r, i) => (
                 <article className={i === 0 ? "record record-large" : "record"} key={r.id}>
-                  {i > 0 && <p className="muted small-text">{t("Weiterer Eintrag dieser {source}", { source })}</p>}
+                  {i > 0 && <p className="muted small-text">{t("Weiterer Eintrag im Bündel")}</p>}
                   <h2>{r.title ? <TermText text={r.title} hits={entry.hits[r.id]?.title} glossary={glossary} /> : t("(ohne Titel)")}</h2>
                   <p className="record-meta">{[r.authors, r.journal, r.year].filter(Boolean).join(", ")}</p>
                   {r.abstract ? <p className="abstract"><TermText text={r.abstract} hits={entry.hits[r.id]?.abstract} glossary={glossary} /></p> : <p className="abstract missing">{t("Kein Abstract vorhanden.")}</p>}
                 </article>
               ))}
-              {entry.fulltexts.length === 0 && <p className="reading-note">{t("Zu dieser {source} ist kein Volltext beschafft.", { source })}</p>}
+              {entry.fulltexts.length === 0 && <p className="reading-note">{t("Hierzu ist kein Volltext beschafft.")}</p>}
             </div>
           )}
         </section>
@@ -977,11 +1080,11 @@ export function FormEntryPage() {
               {entry.ai.suggestion && <ExtractionLine suggestion={entry.ai.suggestion} onShow={() => setAi({ step: "done", recordId, suggestion: entry.ai.suggestion! })} />}
             </div>
           )}
-          {mode === "verify" && <p className="reading-note">{t("Diese {source} hat jemand anderes extrahiert. Prüfe die Werte am Volltext, lege Korrekturen als gültigen Wert fest und schließe die Prüfung ab.", { source })}</p>}
+          {mode === "verify" && <p className="reading-note">{t("Die Werte hier hat jemand anderes eingetragen. Prüfe sie am Volltext, lege Korrekturen als gültigen Wert fest und schließe die Prüfung ab.")}</p>}
           {mode === "resolve" && (
             <p className="reading-note">
-              {t("Diese {source} haben andere schon extrahiert. Du siehst die gültigen Werte und kannst Abweichungen klären.", { source })}{" "}
-              <button className="link" onClick={() => setOwn(true)}>{t("Selbst extrahieren")}</button>
+              {t("Hier haben andere schon Werte eingetragen. Du siehst die gültigen Werte und kannst Abweichungen klären.")}{" "}
+              <button className="link" onClick={() => setOwn(true)}>{t("Selbst eintragen")}</button>
             </p>
           )}
           {entry.completed && mode === "extract" && missing.length > 0 && <p className="reading-note">{t("Nachzutragen: {fields}", { fields: missing.join(", ") })}</p>}
@@ -1002,6 +1105,14 @@ export function FormEntryPage() {
           })}
           {mode !== "read" && mode !== "resolve" && (
             <div className="form-actions">
+              {mode === "extract" && (
+                <p className="muted small-text form-saved">
+                  {savedAt && <><Icon name="check" size={11} /> {t("Gespeichert um {time}.", { time: formatTime(savedAt) })} </>}
+                  <More as="span" className="" more={t("Du kannst jederzeit aufhören, mit „Weiter“ zur nächsten Quelle gehen und später zurückkommen. „Fertig melden“ sagt nur, dass die Quelle vollständig ist; danach lässt sich weiter ändern.")}>
+                    {t("Jedes Feld wird gespeichert, sobald du es verlässt.")}
+                  </More>
+                </p>
+              )}
               {mode === "extract" && missing.length > 0 && <p className="muted small-text">{t("Es fehlen: {fields}", { fields: missing.join(", ") })}</p>}
               {entry.completed && <p className="muted small-text"><Icon name="check" size={11} /> {entry.completed.verify ? t("Prüfung abgeschlossen. Änderungen werden weiter gespeichert.") : t("Fertig gemeldet. Änderungen werden weiter gespeichert.")}</p>}
               <button className="primary" disabled={mode === "extract" && missing.length > 0} onClick={complete}>

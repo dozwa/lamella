@@ -10,6 +10,7 @@ import { capital, formatDate, formatNumber, formatPercent, Key, outputLanguage, 
 import { today } from "./Search";
 import { Banner, Empty, Group, Icon, LanguageSelect, Pill, Row, Stat, Why, Confirmed } from "./ui";
 import { PublicationDialog } from "./Publication";
+import { MetaAggregationGroup } from "./MetaAggregation";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -33,6 +34,8 @@ const FILES: Record<ReportFileKind, { name: Key; type: string; extension: string
   overlap: { name: "ueberschneidung.csv", type: "CSV", extension: "csv" },
   overlap_matrix: { name: "ueberschneidung.svg", type: "SVG", extension: "svg" },
   findings: { name: "befunde.csv", type: "CSV", extension: "csv" },
+  meta_aggregation: { name: "meta-aggregation.csv", type: "CSV", extension: "csv" },
+  timeline: { name: "zeitleiste.svg", type: "SVG", extension: "svg" },
   retractions: { name: "rueckzuege.csv", type: "CSV", extension: "csv" },
 };
 
@@ -361,13 +364,15 @@ function LevelRow({ level, branch }: { level: FlowLevel; branch: boolean }) {
       </th>
       <td>{level.input}</td>
       <td>{r ? r.unavailable + r.open : "–"}</td>
-      <td>{level.assessed}</td>
+      {/* Offene Einträge sind zugeteilt, aber nicht entschieden: dann „30 von 48“. */}
+      <td>{level.open + level.unscreened > 0 ? t("{done} von {total}", { done: level.included + level.excluded, total: level.assessed }) : level.assessed}</td>
       {branch && <td>{level.other_assessed}</td>}
       <td>{level.included}</td>
       <td>{level.excluded}</td>
       <td>
         {level.open + level.not_assigned + (r?.waiting ?? 0)}
         {level.blinded > 0 && <> <Pill tone="violet">{t("{n} verblindet", { n: level.blinded })}</Pill></>}
+        {level.unscreened > 0 && <> <Pill tone="gray">{t("{n} nicht gesichtet", { n: level.unscreened })}</Pill></>}
       </td>
     </tr>
   );
@@ -423,9 +428,9 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
   }
 
   /** Speichert eine Grafik des Berichts als PNG, gezeichnet aus dem SVG des Kerns. */
-  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" | "overlap_matrix" = "diagram") {
+  async function savePng(kind: "diagram" | "appraisal_traffic" | "appraisal_domains" | "overlap_matrix" | "timeline" = "diagram") {
     if (!report) return;
-    const svgs = { diagram: report.svg, appraisal_traffic: report.appraisal_svg, appraisal_domains: report.appraisal_domains_svg, overlap_matrix: report.overlap_svg };
+    const svgs = { diagram: report.svg, appraisal_traffic: report.appraisal_svg, appraisal_domains: report.appraisal_domains_svg, overlap_matrix: report.overlap_svg, timeline: report.timeline_svg };
     const svg = svgs[kind];
     if (!svg) return;
     const name = tIn(lang, FILES[kind].name).replace(/\.svg$/, ".png");
@@ -594,7 +599,7 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
 
       {report.appraisal_svg && (
         <Group
-          title={t("Bewertung des Verzerrungsrisikos")}
+          title={t("Kritische Bewertung")}
           footer={t("Abgeglichene Urteile je Quelle und Domäne; für eine Quelle gilt ihre späteste Runde. Verblindete Runden fehlen.")}
         >
           {/* Das SVG baut der Kern mit festen Farben auf Weiß; Texte aus dem Review sind dort maskiert. */}
@@ -645,6 +650,13 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
               detail={report.overlap.cca === null ? t("ab zwei Reviews mit Primärstudien") : ccaLevel(report.overlap.cca)}
             />
           </div>
+          {(report.overlap.similar ?? []).length > 0 && (
+            <Banner kind="warning">
+              {t("Vermutlich dieselbe Primärstudie, verschieden geschrieben: {pairs}. Die Matrix zählt sie getrennt, bis die Bezeichnungen im Abgleich angeglichen sind.", {
+                pairs: report.overlap.similar.map(([a, b]) => `„${a}“ / „${b}“`).join("; "),
+              })}
+            </Banner>
+          )}
           {report.overlap_svg && <div className="appraisal-plot" dangerouslySetInnerHTML={{ __html: report.overlap_svg }} />}
           <div className="report-file">
             <div>
@@ -669,10 +681,44 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
         </Group>
       )}
 
+      {report.timeline && (
+        <Group
+          title={t("Zeitleiste")}
+          footer={t("Die abgeglichenen Quellen nach Jahr, wie es das Formular als Auswertung nennt. Gefüllt und hervorgehoben: Quellen mit einem Eintrag bei „{field}“.", { field: report.timeline.turning_label || "–" })}
+        >
+          {report.timeline_svg
+            ? <div className="appraisal-plot" dangerouslySetInnerHTML={{ __html: report.timeline_svg }} />
+            : <p className="muted small-text">{t("Noch keine abgeglichene Quelle.")}</p>}
+          {report.timeline_svg && (
+            <div className="report-file">
+              <div>
+                <strong>{t("Zeitleiste")}</strong>
+                <span className="muted">{t("je Quelle eine Zeile mit Jahr, Wendepunkte hervorgehoben, mit Legende")}</span>
+              </div>
+              <span className="inline-actions">
+                <button className="small" onClick={() => saveFile("timeline")}><Icon name="download" size={13} /> SVG</button>
+                <button className="small" onClick={() => savePng("timeline")}><Icon name="download" size={13} /> PNG</button>
+              </span>
+            </div>
+          )}
+        </Group>
+      )}
+
+      {(report.distributions ?? []).filter((d) => d.n_sources > 0).map((d) => (
+        <Group key={d.field} title={d.label} footer={t("Häufigkeit je Kategorie über {n} abgeglichene Quellen; bei Mehrfachauswahl zählt jede gewählte Kategorie.", { n: d.n_sources })}>
+          <div className="report-stats">
+            {d.counts.map(([option, n]) => (
+              <Stat key={option} label={option} value={n} detail={formatPercent((100 * n) / d.n_sources, 0)} />
+            ))}
+            {d.n_empty > 0 && <Stat label={t("ohne Angabe")} value={d.n_empty} />}
+          </div>
+        </Group>
+      ))}
+
       {report.findings && (
         <Group
           title={t("Befunde")}
-          footer={t("Abgeglichene Befunde mit Belegzitat, Grundlage der Meta-Aggregation nach JBI. Nicht gestützte Befunde gehen nicht in die Synthese ein; Kategorien und ConQual erarbeitet das Team.")}
+          footer={t("Abgeglichene Befunde mit Belegzitat, Grundlage der Meta-Aggregation nach JBI. Nicht gestützte Befunde gehen nicht in die Synthese ein; ConQual erarbeitet das Team.")}
         >
           <div className="report-stats">
             <Stat label={capital(term(review.workflow.terms, "sources", t("Quellen")))} value={report.findings.n_sources} />
@@ -691,6 +737,10 @@ export function ReportTab({ review, run }: { review: ReviewDetail; run: Run }) {
         <button className="small" disabled={report.findings.n_findings === 0} onClick={() => saveFile("findings")}><Icon name="csv" size={13} /> {t("Speichern")}</button>
           </div>
         </Group>
+      )}
+
+      {report.findings && report.findings.n_findings > 0 && (
+        <MetaAggregationGroup reviewId={review.id} onSave={() => saveFile("meta_aggregation")} />
       )}
 
       {(report.ai_evaluation.screening.length > 0 || report.ai_evaluation.extraction.length > 0) && (

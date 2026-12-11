@@ -1,10 +1,11 @@
 // Übernahme aus anderen Programmen: eigene Entscheidungen aus einer Datei, etwa aus Rayyan.
 import React, { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, errorText, ExtendSpec, ExtensionPreview, ExtensionView, TABLE_FILTER, VoteImport } from "./api";
+import { AiScreeningImport, AiScreeningMeta, AiScreeningView, api, CarrySource, errorText, ExtendSpec, ExtensionPreview, ExtensionView, TABLE_FILTER, VoteImport } from "./api";
 import { formatNumber, t, tn } from "./i18n";
 import { folder } from "./settings";
 import { Banner, Group, Modal, Row, Why, Working } from "./ui";
+import { DECISION_LABEL } from "./shared";
 
 /** Liste mit höchstens fünf Einträgen und Auslassungszeichen. */
 function few(items: string[]): string {
@@ -12,23 +13,25 @@ function few(items: string[]): string {
 }
 
 /** Dialog: eigene Entscheidungen aus einer Datei übernehmen. Erst Vorschau, dann Übernehmen. */
-export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }: {
+export function VoteImportDialog({ reviewId, stageId, records, from, onClose, onDone }: {
   reviewId: string;
   stageId: string;
   records: string;
+  /** Vorgewählte frühere Runde, etwa der Pilot. */
+  from?: string;
   onClose: () => void;
   onDone: (text: string) => void;
 }) {
   const [path, setPath] = useState("");
   const [only, setOnly] = useState<string | null>(null);
   const [preview, setPreview] = useState<VoteImport | null>(null);
-  // Frühere Runden derselben Station, aus denen sich die eigenen Stimmen übernehmen lassen.
-  const [rounds, setRounds] = useState<{ id: string; name: string }[]>([]);
+  // Frühere Runden derselben Station und der Pilot, aus denen sich die eigenen Stimmen übernehmen lassen.
+  const [rounds, setRounds] = useState<CarrySource[]>([]);
   const [fromRound, setFromRound] = useState("");
   useEffect(() => {
-    api.review(reviewId).then((r) => {
-      const me = r.stages.find((s) => s.id === stageId);
-      setRounds(r.stages.filter((s) => me && s.station === me.station && s.round < me.round).map((s) => ({ id: s.id, name: s.name })));
+    api.carrySources(reviewId, stageId).then((found) => {
+      setRounds(found);
+      if (from && found.some((r) => r.stage_id === from)) void lookRound(from);
     }).catch(() => undefined);
   }, [reviewId, stageId]);
 
@@ -103,14 +106,14 @@ export function VoteImportDialog({ reviewId, stageId, records, onClose, onDone }
         </>
       }
     >
-      <p>{t("Liest deine eigenen Entscheidungen aus einer Tabelle eines anderen Programms, etwa Rayyan oder Covidence. Sie werden zu deinen Stimmen in dieser Stufe, mit dem Tag der Entscheidung aus der Datei. Lies nur deine eigene Datei ein: Die Stimmen tragen deine Signatur.")}</p>
-      <p className="hint">{t("Spalten: Kennung, DOI, PMID oder Titel mit Jahr; decision (include, exclude, maybe); dazu wahlweise exclusion_reason (Kürzel, durch Semikolon getrennt), note und decided_on (JJJJ-MM-TT).")}</p>
+      <p>{t("Übernimmt deine eigenen Entscheidungen aus einer früheren Runde dieses Reviews, etwa dem Pilot, oder aus einer Tabelle eines anderen Programms wie Rayyan oder Covidence. Sie werden zu deinen Stimmen in dieser Stufe, mit dem Tag der ursprünglichen Entscheidung. Lies nur deine eigene Datei ein: Die Stimmen tragen deine Signatur.")}</p>
+      {!fromRound && <p className="hint">{t("Spalten: Kennung, DOI, PMID oder Titel mit Jahr; decision (include, exclude, maybe); dazu wahlweise exclusion_reason (Kürzel, durch Semikolon getrennt), note und decided_on (JJJJ-MM-TT).")}</p>}
       {rounds.length > 0 && (
         <label className="field">
           <span>{t("Aus einer früheren Runde")}</span>
           <select value={fromRound} onChange={(e) => lookRound(e.target.value)} disabled={busy}>
             <option value="">{t("nein, aus einer Datei")}</option>
-            {rounds.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {rounds.map((r) => <option key={r.stage_id} value={r.stage_id}>{tn("{name} ({n} eigene Stimme)", "{name} ({n} eigene Stimmen)", r.n_votes, { name: r.name })}</option>)}
           </select>
         </label>
       )}
@@ -314,7 +317,8 @@ export function ExtendDialog({ reviewId, stageId, records, onClose, onDone }: {
 
   function change(next: Partial<ExtendSpec>) {
     setSpec({ ...spec, ...next });
-    setPreview(null);
+    // Anlass und Herkunft sind Freitext und ändern nicht, welche Einträge dazukommen; die Vorschau bleibt.
+    if (Object.keys(next).some((key) => key !== "note" && key !== "origin")) setPreview(null);
   }
 
   async function look() {
@@ -384,7 +388,7 @@ export function ExtendDialog({ reviewId, stageId, records, onClose, onDone }: {
           <option value="">{t("gleich welche")}</option>
           <option value="exclude">{t("Ausschluss")}</option>
           <option value="include">{t("Einschluss")}</option>
-          <option value="maybe">{t("Vielleicht")}</option>
+          <option value="maybe">Maybe</option>
         </select>
       </label>
       {spec.source === "random" && (
@@ -456,7 +460,7 @@ export function ExtensionsGroup({ items, manage, records, onWithdraw }: {
         <Row key={x.id}>
           <span>
             <strong>{how(x)}</strong>
-            {x.decision && <small className="muted">, {t("erste Stimme: {d}", { d: x.decision })}</small>}
+            {x.decision && <small className="muted">, {t("erste Stimme: {d}", { d: DECISION_LABEL[x.decision] ?? x.decision })}</small>}
             {[x.origin, x.note].filter(Boolean).map((s, i) => <small key={i} className="muted">, {s}</small>)}
             <small className="muted">, {x.by}</small>
           </span>

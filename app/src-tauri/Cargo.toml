@@ -1,6 +1,6 @@
 [package]
 name = "open-review-tool"
-description = "Lamella: Screening für Scoping und Systematic Reviews, als native Mac-App"
+description = "Lamella: Screening für Scoping und Systematic Reviews, als Desktop-App für macOS und Windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,6 @@ tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 base64 = "0.22.1"
-keyring = { version = "3.6.3", features = ["apple-native"] }
 ort-core = { path = "../../crates/ort-core" }
 serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1.0.128"
@@ -23,6 +22,17 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 semver = "1.0.28"
 ureq = { version = "2.12.1", default-features = false, features = ["tls"] }
 uuid = { version = "1.10.0", features = ["serde"] }
+
+# Der private Schlüssel liegt im Schlüsselbund des Macs bzw. in der Anmeldeinformationsverwaltung von Windows.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
+trash = "5.2.2"
+
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+keyring = "3.6.3"
 
 [features]
 # Entwicklungsbrücke: dieselben Befehle über HTTP auf 127.0.0.1, damit sich die Oberfläche im Browser

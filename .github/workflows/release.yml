@@ -4,7 +4,8 @@ name: Release
 # (per Pull Request, mit Merge-Commit), dann
 #   1. wird aus der Dev-Version die Version (0.4.0-dev → 0.4.0), die Einträge des Changelogs wandern unter
 #      ihre Überschrift, das wird auf `main` committet und als v0.4.0 getaggt;
-#   2. wird die veröffentlichte App („Lamella“, nicht die Dev-App) für Apple Silicon und Intel gebaut und in
+#   2. wird die veröffentlichte App („Lamella“, nicht die Dev-App) für Apple Silicon gebaut (Intel-Macs nicht:
+#      niemand kann es dort testen; scripts/build-release.sh kann es noch) und in
 #      den Entwurf eines Release gelegt;
 #   3. wird `main` zurück nach `dev` gemergt und `dev` bekommt die nächste Dev-Version (0.4.1-dev).
 # Veröffentlicht wird nichts: Den Entwurf sieht man an und veröffentlicht ihn von Hand. Ein Push nach `main`,
@@ -62,7 +63,6 @@ jobs:
       matrix:
         include:
           - { target: aarch64-apple-darwin, arch: aarch64 }
-          - { target: x86_64-apple-darwin, arch: x64 }
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5

@@ -86,6 +86,38 @@ pub fn complete(access: &Ai, key: Option<&str>, messages: &[Message]) -> Result<
     }
 }
 
+/// Fragt Bedeutungsvektoren für `texts` beim eingestellten Zugang ab (`<Adresse>/embeddings` nach dem
+/// Muster von OpenAI). Das Modell kommt aus der Einstellung der Stufe, nicht aus den Einstellungen.
+pub fn embed(access: &Ai, key: Option<&str>, model: &str, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
+    let url = format!("{}/embeddings", access.url.trim_end_matches('/'));
+    let agent =
+        ureq::AgentBuilder::new().timeout(Duration::from_secs(u64::from(access.timeout_s))).redirects(0).build();
+    let mut request = agent.post(&url).set("Content-Type", "application/json");
+    if let Some(key) = key {
+        request = request.set("Authorization", &format!("Bearer {key}"));
+    }
+    match request.send_string(&ort_core::embeddings::request(model, texts).to_string()) {
+        Ok(response) => {
+            let text = response.into_string().map_err(|e| tr!("Antwort der KI nicht lesbar: {}", e))?;
+            ort_core::embeddings::parse(&text, texts.len()).map_err(|e| e.to_string())
+        }
+        Err(ureq::Error::Status(code @ (401 | 403), _)) => {
+            Err(tr!("Die KI weist den Zugang ab ({}). Prüfe den API-Schlüssel in den Einstellungen.", code))
+        }
+        Err(ureq::Error::Status(404, response)) => Err(tr!(
+            "Die KI kennt die Adresse {} oder das Modell „{}“ nicht (404). Bei Ollama lädt `ollama pull {}` das Modell. {}",
+            url,
+            model,
+            model,
+            problem(&response.into_string().unwrap_or_default())
+        )),
+        Err(ureq::Error::Status(code, response)) => {
+            Err(tr!("Die KI meldet einen Fehler ({}): {}", code, problem(&response.into_string().unwrap_or_default())))
+        }
+        Err(ureq::Error::Transport(e)) => Err(tr!("Die KI antwortet nicht: {}", e)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

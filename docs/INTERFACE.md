@@ -85,6 +85,25 @@ und die Kennfarbe eines Reviews bleiben wählbar und wirken über `data-*`-Attri
 
 **Bewegung.** Nur als Antwort auf eine Handlung oder als Arbeitszeichen. `prefers-reduced-motion` schaltet sie ab.
 
+## Begriffe
+
+Ein Begriff je Sache, überall gleich:
+
+| Begriff | Bedeutung |
+|---|---|
+| Include, Maybe, Exclude | die drei Entscheidungen, auch in deutscher Oberfläche englisch (`DECISION_LABEL` in `shared.ts`); nie „Vielleicht“ |
+| Konflikt | Stimmen zu einem Eintrag weichen voneinander ab |
+| Nicht entscheidbar | eine Person hat den Eintrag mit „Zur Klärung“ markiert |
+| Klärung | der Bereich auf der Stufenseite, in dem Konflikte und nicht entscheidbare Einträge gelöst werden; „Gründe uneinig“ steht dort getrennt und hält nichts auf |
+| Review | das Projekt in der App („das Review“); als Quellenart eines Umbrella Reviews kommt das Wort nur aus der Vorlage |
+| Eintrag, Quelle | Begriffe der Vorlage (`term`), Einzahl und Mehrzahl getrennt |
+
+Zahlen und Begriffe:
+
+- Eine Zahl vor einem Wort steht in Einzahl oder Mehrzahl: `tn` für feste Wörter, `counted` (`api.ts`) für Begriffe der Vorlage, im Kern ein `match` auf 1.
+- Ein Begriff der Vorlage steht in Sätzen in der Mehrzahl („alle eingeschlossenen {sources}“), weil das Genus der Einzahl je Vorlage wechselt („die Studie“, „das Review“).
+- Rohschlüssel erscheinen nie: Jede Prüfung des Kerns hat ihre Beschriftung in `CHECK_LABEL` (ein Test prüft das), jeder Enum-Wert seine Tabelle.
+
 ## Bekannte Abweichungen
 
 | Wo | Was | Stand |
