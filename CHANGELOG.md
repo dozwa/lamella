@@ -14,10 +14,14 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-- **Lamella für Windows:** Jede Version gibt es jetzt auch als Installer für Windows (64 Bit) auf der Releases-Seite. Er installiert die App nur für dich, ohne Administratorrechte. Weil er nicht von Microsoft signiert ist, warnt Windows, wenn du ihn startest: „Weitere Informationen“, dann „Trotzdem ausführen“. Updates installiert die App danach selbst.
-- **Rundgang für den Einstieg:** „Rundgang im Handbuch“ auf der Startseite öffnet die neue Seite „Erste Schritte“ des Handbuchs, die an den Beispiel-Reviews durch Screening, Ablauf, Volltext und Bericht führt. Neu im Handbuch sind auch ein Glossar aller Begriffe der App und eine Seite, die Kappa, PABAK und die anderen Kennzahlen erklärt.
+Noch nichts.
 
 ## Versionen
+
+### 0.5.2 (2026-12-11)
+
+- **Lamella für Windows:** Jede Version gibt es jetzt auch als Installer für Windows (64 Bit) auf der Releases-Seite. Er installiert die App nur für dich, ohne Administratorrechte. Weil er nicht von Microsoft signiert ist, warnt Windows, wenn du ihn startest: „Weitere Informationen“, dann „Trotzdem ausführen“. Updates installiert die App danach selbst.
+- **Rundgang für den Einstieg:** „Rundgang im Handbuch“ auf der Startseite öffnet die neue Seite „Erste Schritte“ des Handbuchs, die an den Beispiel-Reviews durch Screening, Ablauf, Volltext und Bericht führt. Neu im Handbuch sind auch ein Glossar aller Begriffe der App und eine Seite, die Kappa, PABAK und die anderen Kennzahlen erklärt.
 
 ### 0.5.1 (2026-12-11)
 
