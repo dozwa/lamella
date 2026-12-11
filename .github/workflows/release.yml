@@ -82,7 +82,16 @@ jobs:
       - name: npm-Pakete
         working-directory: app
         run: npm ci --no-audit --no-fund
+      - name: Installer für Windows bauen, mit Signatur für Updates
+        if: runner.os == 'Windows'
+        working-directory: app
+        shell: pwsh
+        run: ../scripts/build-release.ps1
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: App bauen, signiert, wo die Secrets gesetzt sind
+        if: runner.os == 'macOS'
         working-directory: app
         run: ../scripts/build-release.sh ${{ matrix.target }}
         env:

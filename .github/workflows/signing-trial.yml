@@ -37,7 +37,16 @@ jobs:
       - name: npm-Pakete
         working-directory: app
         run: npm ci --no-audit --no-fund
+      - name: Installer für Windows bauen, mit Signatur für Updates
+        if: runner.os == 'Windows'
+        working-directory: app
+        shell: pwsh
+        run: ../scripts/build-release.ps1
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: App bauen, signiert wie ein Release
+        if: runner.os == 'macOS'
         working-directory: app
         run: ../scripts/build-release.sh ${{ matrix.target }}
         env:
@@ -68,7 +77,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           ls -l upload
-          if [ ! -f upload/*-setup.exe.sig ]; then echo "::warning::Keine Signatur für Updates neben dem Installer"; fi
+          ls upload/*-setup.exe.sig
       - name: Was macOS zur Signatur sagt
         if: runner.os == 'macOS'
         env:

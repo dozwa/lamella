@@ -22,7 +22,12 @@ if [[ "$target" == *windows* ]]; then
     exit 1
   fi
   cp "${installers[0]}" "$out/Lamella_${version}_${arch}-setup.exe"
-  if [ -f "${installers[0]}.sig" ]; then cp "${installers[0]}.sig" "$out/Lamella_${version}_${arch}-setup.exe.sig"; fi
+  if [ -f "${installers[0]}.sig" ]; then
+    cp "${installers[0]}.sig" "$out/Lamella_${version}_${arch}-setup.exe.sig"
+  elif [ "$(python3 "$root/scripts/latest-json.py" key)" = yes ]; then
+    echo "::error::Der Installer hat keine Signatur für Updates, obwohl tauri.updater.conf.json einen Schlüssel nennt."
+    exit 1
+  fi
   ls -l "$out"
   exit 0
 fi
