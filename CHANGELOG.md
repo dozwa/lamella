@@ -16,8 +16,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 - Lamella kann bei jedem Start ein Lebenszeichen an den Entwickler senden, aber nur, wenn du einwilligst: eine
   Zufallsnummer der Installation, die Version der App und die Art des Systems, verschlüsselt, nichts über dich
-  oder deine Reviews. Gefragt wird einmal auf der Übersicht, ändern lässt es sich unter „Über Lamella“. Die
-  App fragt erst, wenn der Dienst dafür eingerichtet und die Datenschutzerklärung vollständig ist.
+  oder deine Reviews. Gefragt wird einmal auf der Übersicht, ändern lässt es sich unter „Über Lamella“. Was
+  genau gesendet wird, wohin und wie lange es gespeichert bleibt, steht in der Datenschutzerklärung.
 
 ## Versionen
 

@@ -29,7 +29,7 @@ use tauri::State;
 use crate::AppState;
 
 /// Wohin das Lebenszeichen geht. Leer: Die App fragt nicht und sendet nichts.
-pub const SERVER: &str = "";
+pub const SERVER: &str = "https://usage-lamella.dorianzwanzig.de/usage";
 
 /// Ein öffentlicher Schlüssel des Dienstes und sein Name in einer versiegelten Nachricht.
 pub struct Key {
@@ -41,7 +41,7 @@ pub struct Key {
 
 /// Der Schlüssel, für den diese Version versiegelt. Ein neuer kommt mit einer neuen Version; der Dienst öffnet
 /// weiter Nachrichten für den alten, solange ältere Versionen senden.
-pub const KEY: Key = Key { id: "", public: "" };
+pub const KEY: Key = Key { id: "4d0389abb837cb21", public: "lFW10ffxc5D69T9EwuPQk8Ci0JiAKH2+AEtQ6Qx3Jx0=" };
 
 /// Adresse eines Probelaufs auf diesem Rechner; dort gilt nur `127.0.0.1` oder `localhost`.
 const TRIAL: &str = "ORT_USAGE_SERVER";
@@ -234,9 +234,13 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_sent_without_a_server_a_key_and_a_complete_statement() {
-        // Diese Fassung hat noch keinen Dienst: Eine veröffentlichte Version fragt nicht und sendet nicht.
-        assert!(target(None, None, "0.5.4").is_none());
+    fn only_a_released_version_sends_and_trials_stay_on_this_computer() {
+        // Eine veröffentlichte Version sendet an den Dienst des Herstellers, eine Dev-Version nie.
+        let (server, key) = target(None, None, "0.5.4").expect("Dienst, Schlüssel und Erklärung sind vollständig");
+        assert_eq!(server, SERVER);
+        assert!(server.starts_with("https://"));
+        // Der Name des eingebauten Schlüssels ist der, den der Dienst für ihn kennt.
+        assert_eq!(key_id(&key), KEY.id);
         assert!(target(None, None, "0.5.4-dev").is_none());
         // Ein Probelauf nur auf diesem Rechner, und nur mit einem Schlüssel.
         let public = BASE64.encode(SecretKey::generate(&mut OsRng).public_key().as_bytes());

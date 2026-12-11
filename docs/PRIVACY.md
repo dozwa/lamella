@@ -65,7 +65,7 @@ service sees your internet address. The maker of Lamella takes no part and learn
 | Loading a thesaurus | when you load MeSH or AGROVOC | nothing but the request for the file | U.S. National Library of Medicine (`nlmpubs.nlm.nih.gov`) or FAO (`agrovoc.fao.org`) |
 | Check for updates | at every start of the released app while “Check for updates at start” is switched on, and on request | nothing but the request for a file; no version, no identifier, nothing about your reviews | GitHub (`raw.githubusercontent.com`) |
 | Installing an update | when you choose “Install and restart” in the dialog | nothing but the request for the file of the new version | GitHub (`github.com` and the servers GitHub delivers files from) |
-| Sign of use at start | at every start of the released app, only with your consent | number of the installation, version of the app, kind of system (see below), encrypted | the maker's service (`[[address of the service]]`) |
+| Sign of use at start | at every start of the released app, only with your consent | number of the installation, version of the app, kind of system (see below), encrypted | the maker's service (`usage-lamella.dorianzwanzig.de`) |
 | Zotero | when you match full texts from Zotero | requests to Zotero on your own computer (`127.0.0.1`) | nobody outside your computer |
 
 With an AI on your own computer (such as Ollama or LM Studio) nothing leaves your computer here either. The
@@ -119,10 +119,21 @@ The maker's service stores with each message only the message itself and the day
 address it came from reaches the service as with any request; the service does not store it and writes it to
 no log. A random number still lets an installation be recognised again: the details are therefore
 pseudonymous, not anonymous.
-[[what the hosting provider and the service in front of the server log about a request, and for how long]]
 
-The details are stored at [[hosting provider and country]] for [[storage period]], serve only the
-development of Lamella and are passed on to nobody else.
+On its way to the server every message passes through the network of Cloudflare (Cloudflare, Inc., 101
+Townsend St., San Francisco, CA 94107, USA), which protects the server from attacks and makes it reachable
+from the internet. As with every request, Cloudflare sees the internet address the message comes from, the
+time and technical details of the connection, but not what the message says: that is encrypted for the
+maker's server. Cloudflare processes these details on the maker's behalf (as a processor under Art. 28 GDPR,
+Cloudflare's Data Processing Addendum), by its own account in data centres in the USA and in Europe and for a
+limited time; Cloudflare names no fixed period for it. The transfer to the USA rests on the EU Commission's
+adequacy decision for the EU-US Data Privacy Framework, under which Cloudflare is certified. The maker does
+not fetch these details from Cloudflare and does not join them with the signs of use. Hetzner Online GmbH, at
+which the server stands, logs nothing about a message.
+
+The signs of use are stored on a server of Hetzner Online GmbH in Germany for 365 days and deleted after
+that. Encrypted backup copies on the same server hold them for up to 14 days longer; then they are deleted
+there too. They serve only the development of Lamella and are passed on to nobody but those named here.
 
 **Switching it off:** in the settings under “About Lamella”, switch “Sign of use at start”. From then on the
 app sends nothing more, and the number of the installation is deleted from your computer; if you switch it
@@ -150,7 +161,8 @@ where there is one, your agreement with the service.
 Where the maker holds data of yours (signs of use, an email, an issue), you have the right of access,
 rectification, erasure, restriction, data portability, objection, and to lodge a complaint with a data
 protection authority. To have signs of use deleted, name the number of the installation; the settings show it
-as long as your consent stands.
+as long as your consent stands. They are then deleted from the database at once and are gone from the backup
+copies after 14 days at the latest.
 
 ## Changes
 

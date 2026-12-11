@@ -66,7 +66,7 @@ jeder Anfrage Ihre Internetadresse. Der Hersteller von Lamella ist nicht beteili
 | Thesaurus laden | wenn Sie MeSH oder AGROVOC laden | nichts außer der Anfrage nach der Datei | U.S. National Library of Medicine (`nlmpubs.nlm.nih.gov`) oder FAO (`agrovoc.fao.org`) |
 | Suche nach Updates | bei jedem Start der veröffentlichten App, solange „Beim Start nach Updates suchen“ eingeschaltet ist, und auf Knopfdruck | nichts außer der Anfrage nach einer Datei; keine Version, keine Kennung, nichts über Ihre Reviews | GitHub (`raw.githubusercontent.com`) |
 | Update installieren | wenn Sie im Dialog „Installieren und neu starten“ wählen | nichts außer der Anfrage nach der Datei der neuen Version | GitHub (`github.com` und die Server, von denen GitHub Dateien ausliefert) |
-| Lebenszeichen beim Start | bei jedem Start der veröffentlichten App, nur mit Ihrer Einwilligung | Nummer der Installation, Version der App, Art des Systems (siehe unten), verschlüsselt | der Dienst des Herstellers (`[[Adresse des Dienstes]]`) |
+| Lebenszeichen beim Start | bei jedem Start der veröffentlichten App, nur mit Ihrer Einwilligung | Nummer der Installation, Version der App, Art des Systems (siehe unten), verschlüsselt | der Dienst des Herstellers (`usage-lamella.dorianzwanzig.de`) |
 | Zotero | wenn Sie Volltexte aus Zotero zuordnen | Anfragen an Zotero auf Ihrem eigenen Computer (`127.0.0.1`) | niemand außerhalb Ihres Computers |
 
 Mit einer KI auf dem eigenen Computer (etwa Ollama oder LM Studio) verlässt auch dabei nichts Ihren
@@ -120,10 +120,23 @@ Der Dienst des Herstellers speichert zu jeder Nachricht nur sie selbst und den T
 Internetadresse, von der sie kam, erreicht ihn wie bei jeder Anfrage; er speichert sie nicht und schreibt sie
 in kein Protokoll. Auch an einer zufälligen Nummer lässt sich eine Installation wiedererkennen: Die Angaben
 sind deshalb pseudonym, nicht anonym.
-[[was der Hosting-Anbieter und der Dienst vor dem Server über eine Anfrage protokollieren, und wie lange]]
 
-Die Angaben werden bei [[Hosting-Anbieter und Land]] für [[Speicherdauer]] gespeichert, dienen nur der
-Entwicklung von Lamella und werden an niemanden sonst weitergegeben.
+Auf dem Weg zum Server läuft jede Nachricht durch das Netz von Cloudflare (Cloudflare, Inc., 101 Townsend St.,
+San Francisco, CA 94107, USA), das den Server vor Angriffen schützt und ihn aus dem Internet erreichbar macht.
+Cloudflare sieht dabei, wie bei jeder Anfrage, die Internetadresse, von der die Nachricht kommt, den Zeitpunkt
+und technische Angaben zur Verbindung, nicht aber den Inhalt der Nachricht: Der ist für den Server des
+Herstellers verschlüsselt. Cloudflare verarbeitet diese Angaben im Auftrag des Herstellers
+(Auftragsverarbeitung nach Art. 28 DSGVO, Cloudflares Data Processing Addendum), nach eigener Angabe in
+Rechenzentren in den USA und in Europa und für begrenzte Zeit; eine feste Frist nennt Cloudflare dafür nicht.
+Die Übermittlung in die USA stützt sich auf den Angemessenheitsbeschluss der EU-Kommission zum EU-US Data
+Privacy Framework, unter dem Cloudflare zertifiziert ist. Der Hersteller ruft diese Angaben bei Cloudflare
+nicht ab und führt sie mit den Lebenszeichen nicht zusammen. Die Hetzner Online GmbH, bei der der Server
+steht, protokolliert zu einer Nachricht nichts.
+
+Die Lebenszeichen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Tage lang gespeichert
+und danach gelöscht. Verschlüsselte Sicherungskopien auf demselben Server enthalten sie noch bis zu 14 Tage
+länger; danach sind sie auch dort gelöscht. Sie dienen nur der Entwicklung von Lamella und werden an andere
+als die hier genannten Stellen nicht weitergegeben.
 
 **Abschalten:** in den Einstellungen unter „Über Lamella“, Schalter „Lebenszeichen beim Start“. Von da an
 sendet die App nichts mehr, und die Nummer der Installation wird von Ihrem Computer gelöscht; schalten Sie es
@@ -153,7 +166,8 @@ gelten deren Datenschutzerklärungen und, wo es eine gibt, Ihre Vereinbarung mit
 Soweit der Hersteller Daten von Ihnen hat (Lebenszeichen, eine E-Mail, ein Issue), haben Sie das Recht auf
 Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit, Widerspruch und auf Beschwerde bei einer
 Datenschutzaufsichtsbehörde. Um gesendete Lebenszeichen löschen zu lassen, nennen Sie die Nummer der
-Installation; die Einstellungen zeigen sie, solange die Einwilligung besteht.
+Installation; die Einstellungen zeigen sie, solange die Einwilligung besteht. Sie werden dann sofort aus der
+Datenbank gelöscht und sind nach spätestens 14 Tagen auch aus den Sicherungskopien verschwunden.
 
 ## Änderungen
 
