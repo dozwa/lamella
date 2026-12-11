@@ -14,7 +14,7 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+- **Rundgang für den Einstieg:** „Rundgang im Handbuch“ auf der Startseite öffnet die neue Seite „Erste Schritte“ des Handbuchs, die an den Beispiel-Reviews durch Screening, Ablauf, Volltext und Bericht führt. Neu im Handbuch sind auch ein Glossar aller Begriffe der App und eine Seite, die Kappa, PABAK und die anderen Kennzahlen erklärt.
 
 ## Versionen
 

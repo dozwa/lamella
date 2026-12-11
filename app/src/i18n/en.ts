@@ -2051,7 +2051,7 @@ export const en = {
   "alle Stationen erledigt": "all stations done",
   "Am schnellsten lernst du Lamella an einem Beispiel kennen: Die App legt Reviews in verschiedenen Ständen an, mit erfundenen Einträgen und Teammitgliedern. Im Screening entscheidest du mit {include} (einschließen), {exclude} (ausschließen) und {maybe} (vielleicht).": "The quickest way to get to know Lamella is an example: the app creates reviews at different stages, with invented records and team members. In screening you decide with {include} (include), {exclude} (exclude) and {maybe} (maybe).",
   "Anpassen …": "Adjust …",
-  "Benutzerhandbuch öffnen": "Open user guide",
+  "Rundgang im Handbuch": "Guided tour in the user guide",
   "Dafür erzeugt Lamella einen Schlüssel, mit dem es jede deiner Entscheidungen signiert.": "For this, Lamella creates a key with which it signs each of your decisions.",
   "Dein Name steht bei deinen Entscheidungen, damit dein Team sieht, wer was entschieden hat. Ein Konto brauchst du nicht.": "Your name appears with your decisions so your team can see who decided what. You don't need an account.",
   "Die Treffer sind eingelesen. Wenn Kriterien und Team stehen, kann es mit „{station}“ losgehen.": "The hits are imported. Once criteria and team are set, you can start with “{station}”.",
