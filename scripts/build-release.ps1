@@ -1,7 +1,7 @@
 # Baut den Installer für Windows („Lamella“, NSIS aus tauri.windows.conf.json), wie der Release-Workflow und die
 # Signierprobe es tun. Aufruf im Ordner app/:  ../scripts/build-release.ps1
 #
-# Der Installer hat keine Signatur von Microsoft; SmartScreen warnt beim ersten Start. Mit einem öffentlichen
+# Der Installer hat keine Signatur von Microsoft; SmartScreen warnt, wenn man ihn startet. Mit einem öffentlichen
 # Schlüssel in tauri.updater.conf.json wird die App mit dem Updater gebaut und braucht dann
 # TAURI_SIGNING_PRIVATE_KEY. PowerShell statt Git Bash, weil Git Bash Umgebungsvariablen beim Start von
 # Windows-Programmen umwandelt und das Passwort des Schlüssels dann verändert ankäme.

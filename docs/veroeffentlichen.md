@@ -19,9 +19,11 @@ geprüft wird.
   zum eingebauten Schlüssel passt, ein Update zwischen zwei veröffentlichten Versionen.
 - **Windows:** Der Release-Workflow und die Signierprobe bauen auch den Installer für Windows (x64, NSIS, pro
   Person installiert). Er ist nicht mit einem Zertifikat von Microsoft signiert (Authenticode); Windows warnt
-  deshalb beim ersten Start („Weitere Informationen“, dann „Trotzdem ausführen“). Die Signatur des Updaters
-  (`Lamella_<Version>_x64-setup.exe.sig`) entsteht mit demselben Schlüssel wie beim Mac. Noch nie gelaufen;
-  vor dem ersten Release mit Windows die Signierprobe laufen lassen. Linux gibt es nicht.
+  deshalb, wenn man ihn startet („Weitere Informationen“, dann „Trotzdem ausführen“). Die Signatur des Updaters
+  (`Lamella_<Version>_x64-setup.exe.sig`) entsteht mit demselben Schlüssel wie beim Mac. Die Signierprobe vom
+  11.12.2026 (Lauf 48796796383, `0.5.2-dev`) baute den Installer; seine Signatur für Updates passt zum
+  eingebauten Schlüssel. Wichtig: Unter Git Bash kam das Passwort des Schlüssels verändert an, deshalb baut
+  `scripts/build-release.ps1` in PowerShell. Linux gibt es nicht.
 
 ## Die Secrets
 
