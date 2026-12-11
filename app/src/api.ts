@@ -1776,6 +1776,18 @@ export interface Checklist {
 export type FieldType = "text" | "integer" | "decimal" | "choice" | "multi_choice" | "quote" | "finding";
 
 /** Glaubwürdigkeit eines Befunds nach JBI; im Wert steht der Schlüssel. */
+/** Das Lebenszeichen beim Start (`usage.rs`). */
+export interface UsageState {
+  /** Diese Version kann senden: Es gibt einen Dienst, und die Datenschutzerklärung ist vollständig. */
+  offered: boolean;
+  asked: boolean;
+  agreed: boolean;
+  /** Die Nummer der Installation; leer ohne Einwilligung. */
+  installation: string;
+  /** Die Nachricht, wie sie gesendet würde, als JSON. */
+  message: string;
+}
+
 export type Credibility = "unequivocal" | "credible" | "unsupported";
 
 /** Wert eines Feldes vom Typ Befund: Text, Belegzitat (Illustration), Seite, Glaubwürdigkeit. */
@@ -2344,6 +2356,10 @@ export const api = {
   /** Zählt diesen Start und sagt, ob die App um Unterstützung bitten darf. Einmal je Start. */
   supportDue: () => call<boolean>("support_due"),
   supportAnswered: (answer: "coffee" | "feedback" | "star" | "later") => call<void>("support_answered", { answer }),
+  /** Ob diese Version ein Lebenszeichen senden kann, ob gefragt und eingewilligt wurde, und was gesendet würde. */
+  usageGet: () => call<UsageState>("usage_get"),
+  /** Ja oder Nein zum Lebenszeichen beim Start; ein neues Ja sendet gleich für diesen Start. */
+  usageDecide: (agree: boolean) => call<UsageState>("usage_decide", { agree }),
   /** Öffnet die Rückmeldung als Entwurf im Mailprogramm oder als Issue-Formular im Browser; gesendet wird dort. */
   openFeedback: (channel: "email" | "github", kind: "bug" | "feature", title: string, body: string) =>
     call<void>("feedback_open", { channel, kind, title, body }),

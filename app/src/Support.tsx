@@ -7,6 +7,7 @@ import { api, errorText, LinkTarget } from "./api";
 import { t } from "./i18n";
 import { Banner, Group, Modal, Row } from "./ui";
 import { UpdateRow } from "./Update";
+import { usageAsks, UsageRow } from "./Usage";
 
 /** Ereignis, mit dem ein anderer Teil der Oberfläche den Dialog „Fehler melden“ öffnet. */
 export const OPEN_FEEDBACK = "lamella-feedback";
@@ -20,8 +21,9 @@ export function SupportPrompt() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let alive = true;
-    supportDue().then((due) => {
-      if (alive && due) setOpen(true);
+    // Fragt die App bei diesem Start nach dem Lebenszeichen, wartet die Bitte auf einen anderen Start.
+    Promise.all([supportDue(), usageAsks()]).then(([due, usage]) => {
+      if (alive && due && !usage) setOpen(true);
     });
     return () => { alive = false; };
   }, []);
@@ -89,6 +91,7 @@ export function AboutGroup() {
         </span>
       </Row>
       <UpdateRow />
+      <UsageRow />
       <Row>
         <label>
           {t("Datenschutz und Bedingungen")}

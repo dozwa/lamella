@@ -111,4 +111,5 @@ Zahlen und Begriffe:
 | Erfolg eines Schritts | Kommt außer beim Reproduktionspaket (`Done`) und beim Kopieren (`Confirmed`) als `Banner` über dem Inhalt. | bleibt: Die meisten Schritte haben keinen nächsten Schritt, und das Band verschiebt nichts. |
 | Anhalten | Nur die Crossref-Prüfung und das Laden eines Thesaurus lassen sich anhalten; Abgleich, Zeitstempel und Zotero nicht. | offen, sie dauern selten lange |
 | Gesperrte Knöpfe | Kein Grund, wo er sich von selbst ergibt (erstes oder letztes Element, leeres Feld direkt daneben). | bleibt |
+| Frage nach dem Lebenszeichen | Zwei gleich gewichtete Knöpfe („Nein, danke“, „Ja, einverstanden“), kein gefüllter und keine Eingabetaste; Schließen heißt Nein. | bleibt: Eine Einwilligung darf nichts vorwählen. |
 | Registrierung als Markdown, Ampelgrafik | „Original · Übersetzung“ und „Quelle · Eintrag“ behalten den Mittelpunkt: Das sind Ausgaben, kein Fenster. | bleibt |

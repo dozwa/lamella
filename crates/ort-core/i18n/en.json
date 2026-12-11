@@ -1784,6 +1784,7 @@
   "Prüfung nicht gefunden.": "Check not found.",
   "Diesen Hinweis hat keine Prüfung gefunden.": "No check has found this notice.",
   "Die Entscheidung braucht eine Begründung.": "The decision needs a reason.",
+  "Die Entscheidung ließ sich nicht speichern: {}": "The decision could not be saved: {}",
   "Feld „{}“ hat einen unzulässigen Wert.": "Field “{}” has a value that is not allowed.",
   "Feld „{}“ ist kein Datum.": "Field “{}” is not a date.",
   "Feld „{}“ hat höchstens {} Einträge.": "Field “{}” has at most {} entries.",
