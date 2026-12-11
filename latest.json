@@ -1,7 +1,7 @@
 {
-  "version": "0.5.2",
-  "notes": "- **Lamella für Windows:** Jede Version gibt es jetzt auch als Installer für Windows (64 Bit) auf der Releases-Seite. Er installiert die App nur für dich, ohne Administratorrechte. Weil er nicht von Microsoft signiert ist, warnt Windows, wenn du ihn startest: „Weitere Informationen“, dann „Trotzdem ausführen“. Updates installiert die App danach selbst.\n- **Rundgang für den Einstieg:** „Rundgang im Handbuch“ auf der Startseite öffnet die neue Seite „Erste Schritte“ des Handbuchs, die an den Beispiel-Reviews durch Screening, Ablauf, Volltext und Bericht führt. Neu im Handbuch sind auch ein Glossar aller Begriffe der App und eine Seite, die Kappa, PABAK und die anderen Kennzahlen erklärt.",
-  "pub_date": "2026-12-11T14:50:36Z",
+  "version": "0.5.4",
+  "notes": "- Lamella kann bei jedem Start ein Lebenszeichen an den Entwickler senden, aber nur, wenn du einwilligst: eine\n  Zufallsnummer der Installation, die Version der App und die Art des Systems, verschlüsselt, nichts über dich\n  oder deine Reviews. Gefragt wird einmal auf der Übersicht, ändern lässt es sich unter „Über Lamella“. Was\n  genau gesendet wird, wohin und wie lange es gespeichert bleibt, steht in der Datenschutzerklärung.",
+  "pub_date": "2026-12-11T21:30:07Z",
   "compatibility": {
     "bundle_format": 2,
     "event_types": 54,
@@ -9,12 +9,12 @@
   },
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZnp2UTBCOGcrNXBCdXJ3Z1NFSUFSbjdDSHg5M0pXWDFMazNRS1lkNmtoaGtRY2I4VXlMWnZyaFovZUN1d1ZNWFdaNFlPRVdsRGwrLzk2WlZSamlYMmdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDAwMzI4CWZpbGU6TGFtZWxsYS5hcHAudGFyLmd6CXZlcnNpb246MC41LjIKNzRJYlNBTkFObUpPVitRaFhnN2Y0eGgydzFBamx4ak4xNFNLZEhPZU1YQlVobW1UazFneWY4R3VWTGRHTEhuUkkzWXU3SHVJNThuUkJEcm5WdzZxQ1E9PQo=",
-      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.2/Lamella_0.5.2_aarch64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjBSZGJGMHVVVm85WkJ3VXhod1h6L2NsWGt5aE9pRHdvVkN3dGhYODZRZDRUTmdrdnM4bVBmZ2dyM05hLzF6OGs3SU5vQ080OFhsM3pxQzdzZjB2RmdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI0NTMxCWZpbGU6TGFtZWxsYS5hcHAudGFyLmd6CXZlcnNpb246MC41LjQKbE1EWmhQekswZFp3TTVQQXZBY2Fvak1SUDRrVXV1R0Fpb3Z6MzZOejhXempnU1Y2QmNZZ1dhQ2hxSENDdFdZSlp0UDFYOVRIa0FkSHNuQVg4aktFQ0E9PQo=",
+      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.4/Lamella_0.5.4_aarch64.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjJVOFdaRDBLMVIralV1bzBVMlYwQm5zR1VUOTA3aXd5cTEwRW9iQlN3MlBhamFTRzVhY09MSEo3YzNmdlppWHFKUGxNdUV2c1FsMTc0WGVyb3JlbUFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDAwNTY5CWZpbGU6TGFtZWxsYV8wLjUuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC41LjIKb2hveUdyVzBLNHpoNjlocXh5REI2VWh3aERRNVltbkRNU1dFTHRoTkcvMjJCbFZWNStYajFwVDg2S1dSaFFabHcvSUhSOFJ3bmRqU2dadzNzSzlTRFE9PQo=",
-      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.2/Lamella_0.5.2_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSTWl3RFNsb0NVZjJnQ0dvZ3UyblczYXVFeUg2Q0NWcFJ4QmNEWXRKTUJzZVBHU0tyUXRwb1B4d2xsNVBzc3c3czhseWw4clVjUUh0VlBoQk5iNUNtOHJzMzgwMVkzU0FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDI0NDY0CWZpbGU6TGFtZWxsYV8wLjUuNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC41LjQKQXhrdm13VXh3RjVyUUducjJCRHNOMll6TkpTY0hrWUYxU21iQmV3SlRENVpvQTZKVE1oY1B2ODRObUUraXZhNDVJOTFiSVBMWkFkQVowd0w0aXhqQ3c9PQo=",
+      "url": "https://github.com/dozwa/lamella/releases/download/v0.5.4/Lamella_0.5.4_x64-setup.exe"
     }
   }
 }
