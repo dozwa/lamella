@@ -202,6 +202,13 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
   verbindlichen Standard gibt es nicht; die Vorlage gibt nur die Reihenfolge vor, sperrt nichts und verlangt eine
   Stimme je Eintrag. Die Begründung des Zeitraums und die Reflexion der eigenen Perspektive schreibt das Team
   selbst; der Methodentext nennt die Einzelbewertung als Limitation.
+- **Literaturverwaltungen (#43):** Anders als im Issue gibt es keine allgemeinen Ereignisse für
+  Literaturverwaltungen. EndNote, Citavi und JabRef sind Dateien auf der Platte; ihre Verweise werden wie die
+  eines Exports gemerkt und als Datei im Ordner zugeordnet (Herkunft `folder`), die Verknüpfung bleibt lokal.
+  Zotero behält seine Ereignisse. Mendeley hat keinen lesbaren lokalen Bestand mehr und bekommt keinen eigenen
+  Weg (nur der Export). Gruppen und Kategorien einer Bibliothek werden nicht gelesen: Übernommen wird immer
+  die ganze Bibliothek. Die Verknüpfung steht nicht in den Einstellungen unter „Speicherorte“, sondern im
+  Reiter „Volltexte“ und in der Einrichtung; Zotero bleibt dort eine eigene Gruppe.
 - **Eine Stimme mit Prüfung (`single_verified`):** Die Stufe ist nie verblindet, weil die zweite Person die
   Ausschlüsse sehen muss. Wer was schon bewertet hat, weiß eine Person erst nach dem nächsten Paket.
 - **Gründe:** Ausschlussgründe sind die Kürzel der Ausschlusskriterien. Beim Einlesen werden sie nur in Stufen

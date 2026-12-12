@@ -32,6 +32,15 @@
   eingelesen wird nur, was zu einer Prüfsumme im Log passt (eine neue Fassung erst nach dem neuen Paket), die
   Nachlieferung bringt nur Neues, eine abgeschnittene oder veränderte Datei wird abgewiesen, und wer nur lesen
   darf, verteilt nichts.
+- **Bibliotheken von Literaturverwaltungen (#43):** EndNote XML wird mit Anhängen gelesen; eine
+  EndNote-Bibliothek (Tabelle `refs` oder `enl_refs`, eigene Sortierfolge, Papierkorb ausgelassen, gesperrte
+  Datei mit Hinweis), ein Citavi-Projekt und sein Archiv, eine JabRef-Bibliothek mit ihren Ordnern; Einträge
+  übernehmen, später neu lesen, Dateien in den Ordner kopieren und zuordnen; nichts davon im Log oder Paket.
+  Die EndNote- und Citavi-Dateien der Tests sind nach dem Schema fremder Quelltexte selbst gebaut. Zusätzlich
+  von Hand gelesen (nicht im Repository): ein echter EndNote-20-Export (ASySD, 1233 Einträge), ein echtes
+  Citavi-6-Projekt (CitaviR, 5 Einträge, ohne Dateianhänge) und JabRefs Testbibliothek mit 6 PDFs; ein
+  Durchlauf über die Entwicklungsbrücke mit einer JabRef-Bibliothek. **Nicht geprüft:** eine echte
+  EndNote-Bibliothek (`.enl`), ein echtes Citavi-Projekt mit Anhängen, ein echtes `.ctv6archive`, Citavi 7.
 - **Bericht:** Jede Ebene des Flussdiagramms wird nachgerechnet (Eingang gleich geprüft plus nicht zugeteilt
   plus nicht beschafft; geprüft gleich eingeschlossen plus ausgeschlossen plus offen; Ausschlüsse gleich Summe
   der Gründe), vor dem Volltext, während der verblindeten Stufe, im Konflikt und nach dem Abschluss, bei der
