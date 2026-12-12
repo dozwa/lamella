@@ -1525,3 +1525,10 @@ mark.term.neutral { background: none; padding: 0; border-radius: 0; border-botto
 .feedback .feedback-log span { display: flex; flex-direction: column; gap: 2px; }
 .feedback .feedback-log small { color: var(--soft); }
 .feedback-log-text { width: 100%; resize: vertical; font: 0.8em/1.45 var(--mono); background: var(--desk); }
+/* Dubletten: was die Felder zu einem Paar sagen, und die Felder im Expertenmodus (Duplicates.tsx). */
+.dup-head { display: flex; align-items: center; gap: 8px; font-size: var(--size-small); }
+.dup-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--size-mark); color: var(--soft); }
+.dup-fields .for { color: var(--text); }
+.dup-fields .missing { color: var(--faint); }
+.dup-fields .against { color: var(--c-exc); font-weight: 600; }
+.dup-field-picks { display: flex; flex-wrap: wrap; gap: 4px 14px; }

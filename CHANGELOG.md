@@ -17,7 +17,14 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Lamella gibt es für Linux:** Jede Version erscheint zusätzlich als AppImage und als Paket für Debian und
   Ubuntu (x64). Der Schlüssel liegt im Schlüsselbund des Systems (GNOME-Schlüsselbund oder KWallet),
   gelöschte Reviews kommen in den Papierkorb, und das AppImage aktualisiert sich selbst.
-Noch nichts.
+- **Dubletten über mehrere Felder, mit einstellbaren Regeln (#48):** Mögliche Dubletten vergleicht Lamella
+  jetzt nach dem Vorbild von ASySD über Titel, Autoren, Jahr, DOI, PMID, Zeitschrift, Band, Heft, erste Seite
+  und Abstract. Jedes Paar ist „sicher“ oder „prüfen“, und darunter steht, was jedes Feld sagt; was dagegen
+  spricht (andere DOI, anderer Band, ein Erratum), ist rot. Alle sicheren Paare lassen sich auf einmal
+  bestätigen. Unter „Regeln für Vorschläge“ wählt die Leitung vorsichtig, Standard oder gründlich; im
+  Expertenmodus stellt sie die Schwellen und die verglichenen Felder selbst ein. Die Regeln gelten für das
+  ganze Team und stehen im Methodentext. Paare mit verschiedener DOI werden nicht mehr still übergangen,
+  sondern zur Prüfung vorgelegt.
 
 ## Versionen
 

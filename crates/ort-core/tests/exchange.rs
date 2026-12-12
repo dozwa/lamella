@@ -484,6 +484,26 @@ fn duplicate_decisions_reach_everyone_with_the_package() {
 }
 
 #[test]
+fn duplicate_rules_are_set_by_the_lead_and_travel_with_the_package() {
+    let t = Team::new();
+    let (rules, set) = t.owner.duplicate_rules().unwrap();
+    assert_eq!((rules.preset.as_str(), set), ("standard", false));
+    let careful = ort_core::duplicates::Rules::preset("careful").unwrap();
+    assert!(t.owner.set_duplicate_rules(&careful).unwrap());
+    assert!(!t.owner.set_duplicate_rules(&careful).unwrap(), "gleiche Regeln schreiben nichts");
+    let wrong = ort_core::duplicates::Rules { title_safe: 60, ..careful.clone() };
+    assert!(matches!(t.owner.set_duplicate_rules(&wrong), Err(Error::Invalid(_))));
+    let report = send_package(&t.owner, &t.r1);
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    assert_eq!(t.r1.duplicate_rules().unwrap(), (careful.clone(), true));
+    assert!(matches!(t.r1.set_duplicate_rules(&careful), Err(Error::Forbidden(_))));
+    // Eine Fälschung an der App vorbei wird beim Zusammenführen abgewiesen.
+    let forged = json!({"preset": "standard", "version": 1, "title_suggest": 95, "title_safe": 85, "author_min": 75,
+        "year_tolerance": 1, "fields": []});
+    assert!(ort_core::catalog::validate("DuplicateRulesSet", 1, None, &forged).is_err());
+}
+
+#[test]
 fn ai_suggestions_need_write_rights_and_an_open_screening_stage() {
     let (t, stage) = screened();
     let record = t.r1.next_record(&stage).unwrap().record.unwrap().id.to_string();

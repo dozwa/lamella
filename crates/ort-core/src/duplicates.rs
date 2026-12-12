@@ -2,8 +2,19 @@
 //!
 //! Der exakte Abgleich beim Import (`import::dedup_key`) bleibt. Er übersieht denselben Artikel, wenn
 //! eine Quelle die DOI liefert und die andere nicht, oder wenn Titel leicht abweichen. Solche Paare
-//! schlägt [`candidates`] vor; die Leitung entscheidet jedes mit `DuplicatesResolved`. Kandidaten
-//! stehen nicht im Log, nur die Entscheidungen.
+//! schlägt [`candidates`] vor; die Leitung entscheidet sie mit `DuplicatesResolved`, sichere auch
+//! gesammelt. Kandidaten stehen nicht im Log, nur die Entscheidungen und die Regeln (`DuplicateRulesSet`).
+//!
+//! Das Verfahren folgt dem Stand der Werkzeuge für Systematic Reviews, vor allem ASySD (Hair et al. 2023,
+//! BMC Biology 21:189): Paare aus Blöcken (gleicher Titel, Erstautor, DOI, PMID, Jahr mit erster Seite,
+//! Nachbarn nach Titel), je Feld eine Ähnlichkeit (Jaro-Winkler für Titel, Zeitschrift und Namen; gleich oder
+//! nicht für Band, Heft, erste Seite, DOI, PMID; gemeinsame Wörter für das Abstract), zwei Schwellen
+//! (Vorschlag und sicher) und Einwände, die ein Paar immer zur Prüfung schicken: verschiedene DOI oder PMID,
+//! verschiedener Band oder erste Seite, ein Erratum, Kommentar oder Protokoll auf nur einer Seite. Sicher ist
+//! ein Paar erst, wenn Titel und Autoren passen und ein weiteres Feld es bestätigt (DOI oder PMID gleich, zwei
+//! von Band, Heft, Seite, Abstract oder Zeitschrift mit gleichem Jahr). Fälschlich entfernte Einträge wiegen
+//! schwerer als übersehene Dubletten (McKeown & Mir 2021; Bateup et al. 2026); die Voreinstellung ist deshalb
+//! vorsichtig.
 //!
 //! Wer schon vor dem Import in einer anderen Anwendung (etwa Zotero) Dubletten entfernt hat, vermerkt
 //! Anwendung und Anzahl mit `ExternalDuplicatesRecorded` ([`externals`]). Diese Einträge hat die App nie
@@ -11,18 +22,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::event::Event;
 use crate::projection::order_key;
-use crate::store::RecordKey;
+use crate::tr;
 
-/// Ab dieser Titelähnlichkeit in Prozent gilt ein Paar mit gleichem Erstautor als Kandidat.
-pub const SIMILAR_WITH_AUTHOR: i64 = 85;
-/// Ab dieser Titelähnlichkeit gilt ein Paar mit gleichem Jahr auch ohne Autorenvergleich als Kandidat.
-pub const SIMILAR_TITLE_ONLY: i64 = 95;
 /// Kürzere normalisierte Titel („Editorial“) sagen nichts über Gleichheit.
 const MIN_TITLE: usize = 10;
 /// So viele Nachbarn in der Sortierung nach Titel werden verglichen.
@@ -138,6 +145,213 @@ impl Resolutions {
     }
 }
 
+/// Ein Eintrag, wie der Abgleich ihn braucht: die bibliografischen Felder, Band, Heft und Seiten aus den
+/// Rohdaten des Imports.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DupRecord {
+    pub id: Uuid,
+    pub title: String,
+    pub authors: String,
+    pub year: Option<i64>,
+    pub journal: String,
+    pub abstract_text: String,
+    pub doi: String,
+    pub pmid: String,
+    pub volume: String,
+    pub issue: String,
+    /// Erste Seite oder Artikelnummer.
+    pub pages: String,
+    pub duplicate_of: Option<Uuid>,
+}
+
+impl DupRecord {
+    /// Band, Heft und erste Seite aus den Rohdaten von RIS (`VL`, `IS`, `SP`), PubMed (`VI`, `IP`, `PG`) und
+    /// BibTeX (`volume`, `number`/`issue`, `pages`).
+    pub fn with_raw(mut self, raw: &Value) -> DupRecord {
+        let get = |keys: &[&str]| {
+            keys.iter()
+                .find_map(|k| match raw.get(*k) {
+                    Some(Value::String(s)) if !s.trim().is_empty() => Some(s.trim().to_string()),
+                    Some(Value::Array(list)) => {
+                        list.iter().find_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default()
+        };
+        self.volume = plain_number(&get(&["VL", "VI", "volume"]));
+        self.issue = plain_number(&get(&["IS", "IP", "number", "issue"]));
+        self.pages = first_page(&get(&["SP", "PG", "pages"]));
+        self
+    }
+}
+
+/// Nur Buchstaben und Ziffern, kleingeschrieben: „Vol. 12“ und „12“ bleiben verschieden, „12 “ und „12“ nicht.
+fn plain_number(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).take(20).collect()
+}
+
+/// Die erste Seite aus „356-357“, „356–7“, „e1234“ oder „356“.
+fn first_page(text: &str) -> String {
+    let first = text.split(['-', '–', '—', ',']).next().unwrap_or_default();
+    plain_number(first)
+}
+
+/// Felder, die der Abgleich vergleichen kann, außer Titel, Jahr, DOI und PMID, die immer zählen.
+pub const FIELDS: [&str; 6] = ["authors", "journal", "volume", "issue", "pages", "abstract"];
+/// Voreinstellungen der Regeln; „custom“ heißt eigene Werte.
+pub const PRESETS: [&str; 4] = ["careful", "standard", "thorough", "custom"];
+/// Version des Verfahrens; eine andere Rechnung bekommt eine neue Nummer.
+pub const RULES_VERSION: i64 = 1;
+
+/// Die Regeln, nach denen Paare vorgeschlagen und als sicher eingestuft werden. Ähnlichkeiten sind Prozent
+/// (Jaro-Winkler für Titel, Zeitschrift und Namen, Anteil gemeinsamer Wörter für das Abstract).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rules {
+    pub preset: String,
+    pub version: i64,
+    /// Ab dieser Titelähnlichkeit wird ein Paar vorgeschlagen, wenn ein weiteres Feld passt.
+    pub title_suggest: i64,
+    /// Ab dieser Titelähnlichkeit kann ein Paar sicher sein.
+    pub title_safe: i64,
+    /// So ähnlich müssen die Autorenlisten sein, damit sie für ein Paar sprechen.
+    pub author_min: i64,
+    /// So viele Jahre dürfen zwei Einträge auseinanderliegen.
+    pub year_tolerance: i64,
+    /// Welche der [`FIELDS`] verglichen werden.
+    pub fields: Vec<String>,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Rules::preset("standard").expect("bekannte Voreinstellung")
+    }
+}
+
+impl Rules {
+    /// Die Werte einer Voreinstellung. „standard“ folgt ASySD (Hair et al. 2023): Vorschlag ab 85 % Titel mit
+    /// passenden Autoren, sicher ab 95 % mit einem bestätigenden Feld; „careful“ schlägt weniger und strenger
+    /// vor, „thorough“ mehr.
+    pub fn preset(name: &str) -> Option<Rules> {
+        let (title_suggest, title_safe, author_min) = match name {
+            "careful" => (90, 98, 85),
+            "standard" => (85, 95, 75),
+            "thorough" => (80, 95, 65),
+            _ => return None,
+        };
+        Some(Rules {
+            preset: name.to_string(),
+            version: RULES_VERSION,
+            title_suggest,
+            title_safe,
+            author_min,
+            year_tolerance: 1,
+            fields: FIELDS.iter().map(|f| f.to_string()).collect(),
+        })
+    }
+
+    pub fn uses(&self, field: &str) -> bool {
+        self.fields.iter().any(|f| f == field)
+    }
+
+    /// Ob die Werte zueinander passen; die Grenzen prüft auch der Katalog.
+    pub fn check(&self) -> std::result::Result<(), String> {
+        if !PRESETS.contains(&self.preset.as_str()) {
+            return Err(tr!("Unbekannte Voreinstellung für Dubletten."));
+        }
+        if !(50..=100).contains(&self.title_suggest) || !(50..=100).contains(&self.title_safe) {
+            return Err(tr!("Die Titelähnlichkeit liegt zwischen 50 und 100 %."));
+        }
+        if self.title_safe < self.title_suggest {
+            return Err(tr!("Sicher kann ein Paar erst ab der Schwelle für Vorschläge sein."));
+        }
+        if !(0..=100).contains(&self.author_min) || !(0..=5).contains(&self.year_tolerance) {
+            return Err(tr!("Autorenähnlichkeit 0 bis 100 %, Abstand der Jahre 0 bis 5."));
+        }
+        if self.fields.iter().any(|f| !FIELDS.contains(&f.as_str())) {
+            return Err(tr!("Unbekanntes Feld für den Dublettenabgleich."));
+        }
+        Ok(())
+    }
+
+    fn from_payload(p: &Value) -> Option<Rules> {
+        let rules: Rules = serde_json::from_value(p.clone()).ok()?;
+        rules.check().ok().map(|_| rules)
+    }
+}
+
+/// Die geltenden Regeln: das letzte `DuplicateRulesSet` in der Ordnung über Personen hinweg, sonst die
+/// Voreinstellung „standard“.
+pub fn rules(events: &[Event]) -> (Rules, bool) {
+    let mut sorted: Vec<&Event> = events.iter().filter(|e| e.event_type == "DuplicateRulesSet").collect();
+    sorted.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
+    match sorted.last().and_then(|e| Rules::from_payload(&e.payload)) {
+        Some(rules) => (rules, true),
+        None => (Rules::default(), false),
+    }
+}
+
+/// Name eines Feldes für Menschen.
+pub fn field_label(field: &str) -> String {
+    match field {
+        "title" => tr!("Titel"),
+        "year" => tr!("Jahr"),
+        "doi" => "DOI".into(),
+        "pmid" => "PMID".into(),
+        "authors" => tr!("Autoren"),
+        "journal" => tr!("Zeitschrift"),
+        "volume" => tr!("Band"),
+        "issue" => tr!("Heft"),
+        "pages" => tr!("erste Seite"),
+        "abstract" => tr!("Abstract"),
+        other => other.to_string(),
+    }
+}
+
+/// Satz im Methodentext: wie Vorschläge berechnet wurden (PRISMA-S Punkt 16).
+pub fn methods_text(rules: &Rules) -> String {
+    let preset = match rules.preset.as_str() {
+        "careful" => tr!("vorsichtig"),
+        "thorough" => tr!("gründlich"),
+        "custom" => tr!("eigene Werte"),
+        _ => tr!("Standard"),
+    };
+    let fields: Vec<String> = ["title", "year", "doi", "pmid"]
+        .into_iter()
+        .chain(FIELDS.into_iter().filter(|f| rules.uses(f)))
+        .map(field_label)
+        .collect();
+    tr!(
+        "Die Vorschläge berechnete die App über mehrere Felder ({}) nach dem Vorbild von ASySD (Verfahren Version {}, Einstellung „{}“): Vorgeschlagen wurden Paare ab {} % Titelähnlichkeit (Jaro-Winkler), wenn ein weiteres Feld dafür sprach, etwa Autoren ab {} %; als sicher galten Paare ab {} % Titelähnlichkeit mit passenden Autoren, die ein weiteres Feld bestätigte und gegen die nichts sprach (verschiedene DOI, PMID, Band oder erste Seite, Erratum oder Kommentar). Jahre durften höchstens {} auseinanderliegen. Über jedes Paar entschied die Leitung. ",
+        fields.join(", "),
+        rules.version,
+        preset,
+        rules.title_suggest,
+        rules.author_min,
+        rules.title_safe,
+        rules.year_tolerance
+    )
+}
+
+/// Wie sicher ein Paar ist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    /// Ein Feld spricht dagegen oder nichts bestätigt den Titel: einzeln prüfen.
+    Check,
+    /// Titel, Autoren und ein bestätigendes Feld passen, nichts spricht dagegen.
+    Safe,
+}
+
+/// Was ein Feld zu einem Paar sagt. `score` fehlt, wenn ein Eintrag das Feld nicht hat.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FieldMatch {
+    pub field: &'static str,
+    pub score: Option<i64>,
+    /// Das Feld spricht gegen eine Dublette.
+    pub against: bool,
+}
+
 /// Mögliches Dublettenpaar; `a` hat die kleinere ID.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Candidate {
@@ -145,6 +359,8 @@ pub struct Candidate {
     pub b: Uuid,
     /// Ähnlichkeit der normalisierten Titel in ganzen Prozent.
     pub similarity: i64,
+    pub level: Level,
+    pub fields: Vec<FieldMatch>,
 }
 
 /// Titel in Kleinbuchstaben, nur Buchstaben und Ziffern.
@@ -154,12 +370,24 @@ pub fn normalize_title(title: &str) -> Vec<char> {
 
 /// Nachname des ersten Autors, normalisiert. Versteht „Nachname, Vorname“ und „Vorname Nachname“.
 pub fn first_author(authors: &str) -> String {
-    let first = authors.split(';').next().unwrap_or_default().trim();
-    let surname = match first.split_once(',') {
-        Some((surname, _)) => surname,
-        None => first.rsplit(char::is_whitespace).next().unwrap_or_default(),
-    };
-    surname.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect()
+    surnames(authors).into_iter().next().unwrap_or_default()
+}
+
+/// Die Nachnamen einer Autorenliste („Müller, Anna; Schmidt, Ben“ oder „Anna Müller; Ben Schmidt“).
+fn surnames(authors: &str) -> Vec<String> {
+    authors
+        .split(';')
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .map(|one| {
+            let surname = match one.split_once(',') {
+                Some((surname, _)) => surname,
+                None => one.rsplit(char::is_whitespace).next().unwrap_or_default(),
+            };
+            surname.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect::<String>()
+        })
+        .filter(|s| !s.is_empty() && s != "anonymous")
+        .collect()
 }
 
 /// Ähnlichkeit zweier Zeichenfolgen in ganzen Prozent: Anteil der Zeichen, die nach dem
@@ -193,19 +421,103 @@ pub fn similarity(a: &[char], b: &[char], min_percent: i64) -> Option<i64> {
     (distance <= allowed).then(|| ((longest - distance) * 100 / longest) as i64)
 }
 
-struct Entry<'a> {
-    key: &'a RecordKey,
-    title: Vec<char>,
-    author: String,
-    /// Ziffern des Titels. „Teil 1“ und „Teil 2“ sind sich ähnlich, aber nicht dasselbe.
-    digits: Vec<char>,
+/// Jaro-Winkler-Ähnlichkeit in ganzen Prozent (Präfix bis 4 Zeichen, Faktor 0,1), wie ASySD sie für jedes
+/// Feld nutzt. Gerechnet in ganzen Zahlen über einen gemeinsamen Nenner, damit jeder Rechner gleich rundet.
+pub fn jaro_winkler(a: &[char], b: &[char]) -> i64 {
+    if a.is_empty() || b.is_empty() {
+        return 0;
+    }
+    if a == b {
+        return 100;
+    }
+    let reach = (a.len().max(b.len()) / 2).saturating_sub(1);
+    let mut b_used = vec![false; b.len()];
+    let mut a_hits = Vec::new();
+    for (i, ca) in a.iter().enumerate() {
+        let from = i.saturating_sub(reach);
+        let to = (i + reach + 1).min(b.len());
+        for j in from..to {
+            if !b_used[j] && b[j] == *ca {
+                b_used[j] = true;
+                a_hits.push(*ca);
+                break;
+            }
+        }
+    }
+    let m = a_hits.len() as u128;
+    if m == 0 {
+        return 0;
+    }
+    let b_hits: Vec<char> = b.iter().zip(&b_used).filter(|(_, used)| **used).map(|(c, _)| *c).collect();
+    let t = (a_hits.iter().zip(&b_hits).filter(|(x, y)| x != y).count() / 2) as u128;
+    let (la, lb) = (a.len() as u128, b.len() as u128);
+    // jaro = (m/la + m/lb + (m-t)/m) / 3, als Bruch mit Nenner 3·la·lb·m
+    let den = 3 * la * lb * m;
+    let jaro = m * lb * m + m * la * m + (m - t) * la * lb;
+    let prefix = a.iter().zip(b).take(4).take_while(|(x, y)| x == y).count() as u128;
+    // jw = jaro + prefix·0,1·(1 − jaro) = (10·jaro + prefix·(den − jaro)) / (10·den)
+    let jw = 10 * jaro + prefix * (den - jaro);
+    (jw * 100 / (10 * den)) as i64
 }
 
-impl Entry<'_> {
-    /// Ob ein ähnlicher Titel hier überhaupt für eine Dublette sprechen kann.
-    fn comparable(&self, other: &Entry) -> bool {
-        self.digits == other.digits && !ids_conflict(self.key, other.key)
+/// Wie ähnlich zwei Autorenlisten sind: der Anteil der Namen der kürzeren Liste (höchstens die ersten fünf),
+/// die in der anderen vorkommen (Jaro-Winkler ab 90 %); ein anderer Erstautor halbiert den Wert.
+fn authors_score(a: &[String], b: &[String]) -> Option<i64> {
+    if a.is_empty() || b.is_empty() {
+        return None;
     }
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let short: Vec<Vec<char>> = short.iter().take(5).map(|s| s.chars().collect()).collect();
+    let long: Vec<Vec<char>> = long.iter().take(8).map(|s| s.chars().collect()).collect();
+    let hits = short.iter().filter(|s| long.iter().any(|l| jaro_winkler(s, l) >= 90)).count();
+    let mut score = (hits * 100 / short.len()) as i64;
+    let first = |list: &[String]| list[0].chars().collect::<Vec<_>>();
+    if jaro_winkler(&first(a), &first(b)) < 90 {
+        score /= 2;
+    }
+    Some(score)
+}
+
+/// Anteil gemeinsamer Wörter (ab drei Zeichen) zweier Abstracts in Prozent (Jaccard).
+fn abstract_score(a: &BTreeSet<String>, b: &BTreeSet<String>) -> Option<i64> {
+    if a.len() < 5 || b.len() < 5 {
+        return None;
+    }
+    let shared = a.intersection(b).count();
+    Some((shared * 100 / (a.len() + b.len() - shared)) as i64)
+}
+
+/// Wörter, die einen Eintrag als etwas anderes als einen Artikel ausweisen.
+const MARKERS: [&str; 12] = [
+    "erratum",
+    "corrigendum",
+    "correction",
+    "retraction",
+    "retracted",
+    "comment",
+    "reply",
+    "response",
+    "editorial",
+    "protocol",
+    "preprint",
+    "abstract",
+];
+
+fn markers(title: &str) -> BTreeSet<&'static str> {
+    let lower = title.to_lowercase();
+    let words: BTreeSet<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
+    MARKERS.iter().copied().filter(|m| words.contains(m)).collect()
+}
+
+struct Entry<'a> {
+    rec: &'a DupRecord,
+    title: Vec<char>,
+    authors: Vec<String>,
+    journal: Vec<char>,
+    words: BTreeSet<String>,
+    /// Ziffern des Titels. „Teil 1“ und „Teil 2“ sind sich ähnlich, aber nicht dasselbe.
+    digits: Vec<char>,
+    markers: BTreeSet<&'static str>,
 }
 
 fn years_close(a: Option<i64>, b: Option<i64>, tolerance: i64) -> bool {
@@ -215,93 +527,180 @@ fn years_close(a: Option<i64>, b: Option<i64>, tolerance: i64) -> bool {
     }
 }
 
-/// Zwei verschiedene DOIs oder PMIDs heißen: verschiedene Veröffentlichungen.
-fn ids_conflict(a: &RecordKey, b: &RecordKey) -> bool {
-    let differ = |x: &str, y: &str| !x.is_empty() && !y.is_empty() && x != y;
-    differ(&a.doi, &b.doi) || differ(&a.pmid, &b.pmid)
+/// Bewertet ein Paar nach den Regeln. `None`: kein Vorschlag.
+fn judge(x: &Entry, y: &Entry, rules: &Rules) -> Option<(i64, Level, Vec<FieldMatch>)> {
+    if !years_close(x.rec.year, y.rec.year, rules.year_tolerance) || x.digits != y.digits {
+        return None;
+    }
+    let title = jaro_winkler(&x.title, &y.title);
+    let filled = |a: &str, b: &str| !a.is_empty() && !b.is_empty();
+    let same = |a: &str, b: &str| filled(a, b).then(|| if a == b { 100 } else { 0 });
+    let doi = same(&x.rec.doi, &y.rec.doi);
+    let pmid = same(&x.rec.pmid, &y.rec.pmid);
+    let id_equal = doi == Some(100) || pmid == Some(100);
+    let id_differs = doi == Some(0) || pmid == Some(0);
+    let use_field = |f: &str| rules.uses(f);
+    let authors = use_field("authors").then(|| authors_score(&x.authors, &y.authors)).flatten();
+    let journal = (use_field("journal") && !x.journal.is_empty() && !y.journal.is_empty())
+        .then(|| jaro_winkler(&x.journal, &y.journal));
+    let volume = use_field("volume").then(|| same(&x.rec.volume, &y.rec.volume)).flatten();
+    let issue = use_field("issue").then(|| same(&x.rec.issue, &y.rec.issue)).flatten();
+    let pages = use_field("pages").then(|| same(&x.rec.pages, &y.rec.pages)).flatten();
+    let abstract_ = use_field("abstract").then(|| abstract_score(&x.words, &y.words)).flatten();
+    let years = match (x.rec.year, y.rec.year) {
+        (Some(a), Some(b)) => Some(if a == b { 100 } else { 0 }),
+        _ => None,
+    };
+
+    // Ein Titel ähnlich genug, und ein weiteres Feld spricht dafür.
+    let supported = authors.is_some_and(|s| s >= rules.author_min)
+        || abstract_.is_some_and(|s| s >= 80)
+        || journal.is_some_and(|s| s >= 80)
+        || id_equal
+        || (title >= rules.title_safe && years == Some(100))
+        // derselbe Titel, und kein Feld widerspricht (etwa ein Eintrag aus der Handsuche ohne weitere Angaben)
+        || (x.title == y.title && !authors.is_some_and(|s| s < rules.author_min));
+    if title < rules.title_suggest || !supported {
+        return None;
+    }
+    // Verschiedene Kennungen sprechen gegen eine Dublette; vorgeschlagen wird das Paar dann nur bei sehr
+    // ähnlichem Titel und passenden Autoren, zur Prüfung.
+    if id_differs && !(title >= rules.title_safe && authors.is_some_and(|s| s >= rules.author_min)) {
+        return None;
+    }
+    let pages_differ = volume == Some(0) || pages == Some(0);
+    let marked = x.markers != y.markers;
+    let confirmed = id_equal
+        || [volume, issue, pages].iter().filter(|s| **s == Some(100)).count() >= 2
+        || abstract_.is_some_and(|s| s >= 90)
+        || (journal.is_some_and(|s| s >= 90) && years == Some(100));
+    let safe = !id_differs
+        && !pages_differ
+        && !marked
+        && title >= rules.title_safe
+        && authors.is_some_and(|s| s >= rules.author_min)
+        && confirmed;
+
+    let field = |name: &'static str, score: Option<i64>, against: bool| FieldMatch { field: name, score, against };
+    let mut fields = vec![
+        field("title", Some(title), false),
+        field("year", years, years == Some(0)),
+        field("doi", doi, doi == Some(0)),
+        field("pmid", pmid, pmid == Some(0)),
+    ];
+    for (name, score, against) in [
+        ("authors", authors, authors.is_some_and(|s| s < rules.author_min)),
+        ("journal", journal, false),
+        ("volume", volume, volume == Some(0)),
+        ("issue", issue, false),
+        ("pages", pages, pages == Some(0)),
+        ("abstract", abstract_, false),
+    ] {
+        if rules.uses(name) {
+            fields.push(field(name, score, against));
+        }
+    }
+    if marked {
+        fields.push(field("type", None, true));
+    }
+    Some((title, if safe { Level::Safe } else { Level::Check }, fields))
 }
 
 /// Kandidaten unter den Einträgen, die weder exakt noch entschieden Dublette sind. Paare, die als
-/// „keine Dublette“ entschieden sind, fehlen. Sortiert nach Ähnlichkeit, die sichersten zuerst.
-pub fn candidates(keys: &[RecordKey], resolutions: &Resolutions) -> Vec<Candidate> {
-    let entries: Vec<Entry> = keys
+/// „keine Dublette“ entschieden sind, fehlen. Sortiert: sichere zuerst, dann nach Titelähnlichkeit.
+///
+/// Verglichen werden nur Paare aus Blöcken: gleicher normalisierter Titel, gleicher Erstautor, gleiche
+/// DOI oder PMID, gleiches Jahr mit gleicher erster Seite, und Nachbarn in der Sortierung nach Titel
+/// (vorwärts und rückwärts gelesen).
+pub fn candidates(records: &[DupRecord], resolutions: &Resolutions, rules: &Rules) -> Vec<Candidate> {
+    let entries: Vec<Entry> = records
         .iter()
-        .filter(|k| k.duplicate_of.is_none() && !resolutions.is_removed(&k.id))
-        .map(|key| {
-            let title = normalize_title(&key.title);
+        .filter(|r| r.duplicate_of.is_none() && !resolutions.is_removed(&r.id))
+        .map(|rec| {
+            let title = normalize_title(&rec.title);
             let digits = title.iter().copied().filter(char::is_ascii_digit).collect();
-            Entry { key, title, author: first_author(&key.authors), digits }
+            let words = if rules.uses("abstract") {
+                rec.abstract_text
+                    .to_lowercase()
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| w.chars().count() >= 3)
+                    .map(String::from)
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
+            Entry {
+                rec,
+                title,
+                authors: surnames(&rec.authors),
+                journal: normalize_title(&rec.journal),
+                words,
+                digits,
+                markers: markers(&rec.title),
+            }
         })
         .filter(|e| e.title.len() >= MIN_TITLE)
         .collect();
-    let mut found: BTreeMap<(Uuid, Uuid), i64> = BTreeMap::new();
-    let mut offer = |x: &Entry, y: &Entry, similarity: i64| {
-        let pair = pair_key(x.key.id, y.key.id);
-        if x.key.id != y.key.id && !ids_conflict(x.key, y.key) && !resolutions.distinct.contains(&pair) {
-            let best = found.entry(pair).or_insert(similarity);
-            *best = (*best).max(similarity);
+
+    let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
+    let mut add = |i: usize, j: usize| {
+        if i != j {
+            pairs.insert((i.min(j), i.max(j)));
         }
     };
-
-    // 1. Gleicher Titel, Jahr höchstens eins auseinander, Erstautor nicht widersprüchlich.
-    let mut by_title: BTreeMap<&[char], Vec<&Entry>> = BTreeMap::new();
-    for e in &entries {
-        by_title.entry(&e.title).or_default().push(e);
-    }
-    for group in by_title.values() {
-        for (i, x) in group.iter().enumerate() {
-            for y in &group[i + 1..] {
-                let authors_differ = !x.author.is_empty() && !y.author.is_empty() && x.author != y.author;
-                if years_close(x.key.year, y.key.year, 1) && !authors_differ {
-                    offer(x, y, 100);
+    // Blöcke nach einem Schlüssel; große Blöcke nur als Nachbarn in der Sortierung nach Titel.
+    let mut block = |key: &dyn Fn(&Entry) -> Option<String>| {
+        let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            if let Some(k) = key(e).filter(|k| !k.is_empty()) {
+                groups.entry(k).or_default().push(i);
+            }
+        }
+        for mut group in groups.into_values() {
+            let reach = if group.len() > FULL_GROUP {
+                group.sort_by(|x, y| entries[*x].title.cmp(&entries[*y].title));
+                GROUP_WINDOW
+            } else {
+                group.len()
+            };
+            for (n, i) in group.iter().enumerate() {
+                for j in group.iter().skip(n + 1).take(reach) {
+                    add(*i, *j);
                 }
             }
         }
-    }
-
-    // 2. Gleicher Erstautor, Jahr höchstens eins auseinander, Titel ähnlich.
-    let mut by_author: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
-    for e in entries.iter().filter(|e| !e.author.is_empty()) {
-        by_author.entry(&e.author).or_default().push(e);
-    }
-    for group in by_author.values_mut() {
-        let reach = if group.len() > FULL_GROUP {
-            group.sort_by(|x, y| x.title.cmp(&y.title));
-            GROUP_WINDOW
-        } else {
-            group.len()
-        };
-        for (i, x) in group.iter().enumerate() {
-            for y in group.iter().skip(i + 1).take(reach) {
-                if years_close(x.key.year, y.key.year, 1) && x.comparable(y) {
-                    if let Some(s) = similarity(&x.title, &y.title, SIMILAR_WITH_AUTHOR) {
-                        offer(x, y, s);
-                    }
-                }
-            }
-        }
-    }
-
-    // 3. Nachbarn in der Sortierung nach Titel, vorwärts und rückwärts gelesen, bei gleichem Jahr.
-    let mut forward: Vec<&Entry> = entries.iter().collect();
-    forward.sort_by(|x, y| x.title.cmp(&y.title));
-    let mut backward: Vec<&Entry> = entries.iter().collect();
-    backward.sort_by(|x, y| x.title.iter().rev().cmp(y.title.iter().rev()));
+    };
+    block(&|e| Some(e.title.iter().collect()));
+    block(&|e| e.authors.first().cloned());
+    block(&|e| Some(e.rec.doi.clone()));
+    block(&|e| Some(e.rec.pmid.clone()));
+    block(&|e| (!e.rec.pages.is_empty()).then(|| format!("{:?}|{}", e.rec.year, e.rec.pages)));
+    let mut forward: Vec<usize> = (0..entries.len()).collect();
+    forward.sort_by(|x, y| entries[*x].title.cmp(&entries[*y].title));
+    let mut backward: Vec<usize> = (0..entries.len()).collect();
+    backward.sort_by(|x, y| entries[*x].title.iter().rev().cmp(entries[*y].title.iter().rev()));
     for order in [forward, backward] {
-        for (i, x) in order.iter().enumerate() {
-            for y in order.iter().skip(i + 1).take(WINDOW) {
-                if x.key.year == y.key.year && x.comparable(y) {
-                    if let Some(s) = similarity(&x.title, &y.title, SIMILAR_TITLE_ONLY) {
-                        offer(x, y, s);
-                    }
-                }
+        for (n, i) in order.iter().enumerate() {
+            for j in order.iter().skip(n + 1).take(WINDOW) {
+                add(*i, *j);
             }
         }
     }
 
-    let mut out: Vec<Candidate> =
-        found.into_iter().map(|((a, b), similarity)| Candidate { a, b, similarity }).collect();
-    out.sort_by(|x, y| y.similarity.cmp(&x.similarity).then(x.a.cmp(&y.a)).then(x.b.cmp(&y.b)));
+    let mut out: Vec<Candidate> = Vec::new();
+    for (i, j) in pairs {
+        let (x, y) = (&entries[i], &entries[j]);
+        let pair = pair_key(x.rec.id, y.rec.id);
+        if resolutions.distinct.contains(&pair) {
+            continue;
+        }
+        if let Some((similarity, level, fields)) = judge(x, y, rules) {
+            out.push(Candidate { a: pair.0, b: pair.1, similarity, level, fields });
+        }
+    }
+    out.sort_by(|x, y| {
+        y.level.cmp(&x.level).then(y.similarity.cmp(&x.similarity)).then(x.a.cmp(&y.a)).then(x.b.cmp(&y.b))
+    });
     out
 }
 
@@ -309,16 +708,19 @@ pub fn candidates(keys: &[RecordKey], resolutions: &Resolutions) -> Vec<Candidat
 mod tests {
     use super::*;
 
-    fn key(n: u128, title: &str, authors: &str, year: Option<i64>, doi: &str) -> RecordKey {
-        RecordKey {
+    fn key(n: u128, title: &str, authors: &str, year: Option<i64>, doi: &str) -> DupRecord {
+        DupRecord {
             id: Uuid::from_u128(n),
             title: title.into(),
             authors: authors.into(),
             year,
             doi: doi.into(),
-            pmid: String::new(),
-            duplicate_of: None,
+            ..Default::default()
         }
+    }
+
+    fn find(keys: &[DupRecord], resolutions: &Resolutions) -> Vec<Candidate> {
+        candidates(keys, resolutions, &Rules::default())
     }
 
     fn chars(s: &str) -> Vec<char> {
@@ -351,13 +753,14 @@ mod tests {
             key(3, "Migraine treatment in adults: a trial", "Lee, K.", Some(2020), "10.1/other"),
             key(4, "Something entirely different about sleep", "Lee, K.", Some(2020), ""),
         ];
-        let found = candidates(&keys, &Resolutions::default());
-        let pairs: Vec<(Uuid, Uuid, i64)> = found.iter().map(|c| (c.a, c.b, c.similarity)).collect();
-        // 1 und 3 haben verschiedene DOIs; 2 passt zu beiden.
-        assert_eq!(
-            pairs,
-            [(Uuid::from_u128(1), Uuid::from_u128(2), 100), (Uuid::from_u128(2), Uuid::from_u128(3), 100)]
-        );
+        let found = find(&keys, &Resolutions::default());
+        let pairs: Vec<(u128, u128, Level)> = found.iter().map(|c| (c.a.as_u128(), c.b.as_u128(), c.level)).collect();
+        // 2 passt zu beiden; 1 und 3 haben verschiedene DOIs und gehen nur zur Prüfung. Sicher ist keines:
+        // Außer Titel und Autor bestätigt nichts.
+        assert_eq!(pairs.len(), 3);
+        assert!(pairs.iter().all(|p| p.2 == Level::Check));
+        let differ = found.iter().find(|c| (c.a.as_u128(), c.b.as_u128()) == (1, 3)).unwrap();
+        assert!(differ.fields.iter().any(|f| f.field == "doi" && f.against));
     }
 
     #[test]
@@ -368,10 +771,11 @@ mod tests {
             key(3, "Effect of yoga on chronic low back pain in older adults", "Okafor, N.", Some(2015), ""),
             key(4, "Effects of yoga on chronic low back pain in adults.", "", Some(2019), ""),
         ];
-        let found = candidates(&keys, &Resolutions::default());
+        let found = find(&keys, &Resolutions::default());
         let pairs: BTreeSet<(u128, u128)> = found.iter().map(|c| (c.a.as_u128(), c.b.as_u128())).collect();
-        // 1–2: gleicher Erstautor und ähnlich; 1–4: gleicher Titel; 2–4: unter 95 % ohne Autor; 3: anderes Jahr.
-        assert_eq!(pairs, BTreeSet::from([(1, 2), (1, 4)]));
+        // 1–2: gleicher Erstautor und ähnlich; 1–4: gleicher Titel; 2–4: sehr ähnlich im selben Jahr;
+        // 3: vier Jahre später.
+        assert_eq!(pairs, BTreeSet::from([(1, 2), (1, 4), (2, 4)]));
         assert!(found.iter().find(|c| c.b.as_u128() == 2).unwrap().similarity < 100);
     }
 
@@ -381,7 +785,7 @@ mod tests {
             key(1, "Guideline for migraine prophylaxis: part 1 of the series", "Roy, S.", Some(2020), ""),
             key(2, "Guideline for migraine prophylaxis: part 2 of the series", "Roy, S.", Some(2020), ""),
         ];
-        assert!(candidates(&keys, &Resolutions::default()).is_empty());
+        assert!(find(&keys, &Resolutions::default()).is_empty());
     }
 
     #[test]
@@ -395,13 +799,85 @@ mod tests {
             key(4, "Editorial", "", Some(2020), ""),
             key(5, "Editorial", "", Some(2020), ""),
         ];
-        assert_eq!(candidates(&keys, &Resolutions::default()).len(), 1);
+        assert_eq!(find(&keys, &Resolutions::default()).len(), 1);
         let mut resolutions = Resolutions::default();
         resolutions.distinct.insert((Uuid::from_u128(1), Uuid::from_u128(2)));
-        assert!(candidates(&keys, &resolutions).is_empty());
+        assert!(find(&keys, &resolutions).is_empty());
         let mut resolutions = Resolutions::default();
         resolutions.removed.insert(Uuid::from_u128(2), Uuid::from_u128(1));
-        assert!(candidates(&keys, &resolutions).is_empty());
+        assert!(find(&keys, &resolutions).is_empty());
+    }
+
+    #[test]
+    fn jaro_winkler_gives_the_textbook_values() {
+        let jw = |a: &str, b: &str| jaro_winkler(&a.chars().collect::<Vec<_>>(), &b.chars().collect::<Vec<_>>());
+        assert_eq!(jw("martha", "marhta"), 96);
+        assert_eq!(jw("dwayne", "duane"), 84);
+        assert_eq!(jw("dixon", "dicksonx"), 81);
+        assert_eq!(jw("abc", "abc"), 100);
+        assert_eq!(jw("abc", "xyz"), 0);
+        assert_eq!(jw("", "abc"), 0);
+    }
+
+    fn full(n: u128, title: &str, doi: &str, pages: &str, volume: &str) -> DupRecord {
+        DupRecord {
+            id: Uuid::from_u128(n),
+            title: title.into(),
+            authors: "Garcia, M.; Okafor, N.; Lindqvist, P.".into(),
+            year: Some(2021),
+            journal: "Journal of Headache and Pain".into(),
+            abstract_text: "Background: migraine in children is common. Methods: we randomised forty schools.".into(),
+            doi: doi.into(),
+            volume: volume.into(),
+            pages: pages.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_pair_is_safe_only_when_a_further_field_confirms_and_nothing_objects() {
+        let title = "School-based migraine education for children: a cluster randomised trial";
+        let keys = [full(1, title, "10.1/a", "112", "22"), full(2, title, "", "112", "22")];
+        let found = find(&keys, &Resolutions::default());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].level, Level::Safe);
+        // eine andere erste Seite spricht dagegen: nur noch zur Prüfung
+        let keys = [full(1, title, "10.1/a", "112", "22"), full(2, title, "", "350", "22")];
+        let found = find(&keys, &Resolutions::default());
+        assert_eq!(found[0].level, Level::Check);
+        assert!(found[0].fields.iter().any(|f| f.field == "pages" && f.against));
+        // ein Erratum auf nur einer Seite ebenso
+        let keys = [full(1, title, "", "112", "22"), full(2, &format!("Erratum: {title}"), "", "112", "22")];
+        assert!(find(&keys, &Resolutions::default()).iter().all(|c| c.level == Level::Check));
+    }
+
+    #[test]
+    fn the_rules_decide_what_is_compared_and_how_strict() {
+        let title = "School-based migraine education for children: a cluster randomised trial";
+        let keys = [full(1, title, "", "112", "22"), full(2, title, "", "112", "22")];
+        let mut rules = Rules::default();
+        assert_eq!(candidates(&keys, &Resolutions::default(), &rules)[0].level, Level::Safe);
+        // ohne Band, Seiten, Abstract und Zeitschrift bestätigt nichts mehr
+        rules.fields = vec!["authors".into(), "issue".into()];
+        let found = candidates(&keys, &Resolutions::default(), &rules);
+        assert_eq!(found[0].level, Level::Check);
+        assert!(found[0].fields.iter().all(|f| f.field != "abstract"));
+        // Schwellen und Felder werden geprüft
+        assert!(Rules { title_safe: 80, ..Rules::default() }.check().is_err());
+        assert!(Rules { fields: vec!["colour".into()], ..Rules::default() }.check().is_err());
+        assert!(Rules { preset: "custom".into(), title_suggest: 70, ..Rules::default() }.check().is_ok());
+        assert_eq!(Rules::preset("careful").unwrap().title_safe, 98);
+    }
+
+    #[test]
+    fn volume_issue_and_first_page_come_from_every_format() {
+        let ris = DupRecord::default().with_raw(&serde_json::json!({"VL": "22", "IS": "3", "SP": "112"}));
+        let nbib = DupRecord::default().with_raw(&serde_json::json!({"VI": "22", "IP": "3", "PG": "112-9"}));
+        let bib =
+            DupRecord::default().with_raw(&serde_json::json!({"volume": "22", "number": "3", "pages": "112--119"}));
+        for r in [ris, nbib, bib] {
+            assert_eq!((r.volume.as_str(), r.issue.as_str(), r.pages.as_str()), ("22", "3", "112"));
+        }
     }
 
     #[test]

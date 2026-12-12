@@ -599,6 +599,16 @@ pub async fn duplicates_external_set(
     review.record_external_duplicates(entry.as_ref(), &tool, removed, &note).map(|id| id.to_string()).map_err(err)
 }
 
+/// Die Leitung legt die Regeln für Dublettenvorschläge fest; `true`, wenn sich etwas geändert hat.
+#[tauri::command]
+pub async fn duplicates_rules_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    rules: ort_core::duplicates::Rules,
+) -> Res<bool> {
+    open(&state, &review_id)?.set_duplicate_rules(&rules).map_err(err)
+}
+
 #[tauri::command]
 pub async fn duplicates_resolve(state: State<'_, AppState>, review_id: String, pairs: Vec<PairDecision>) -> Res<usize> {
     open(&state, &review_id)?.resolve_duplicates(&pairs).map_err(err)

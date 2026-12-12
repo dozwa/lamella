@@ -2014,5 +2014,20 @@
   "\n{}: {} von {} abgeglichenen Quellen; ohne Angabe {}.\n": "\n{}: {} of {} reconciled sources; not stated {}.\n",
   "zeitleiste.svg": "timeline.svg",
   "Das Protokoll ließ sich nicht löschen: {}": "The log could not be deleted: {}",
-  "Die Datei ließ sich nicht schreiben: {}": "The file could not be written: {}"
+  "Die Datei ließ sich nicht schreiben: {}": "The file could not be written: {}",
+  "Autorenähnlichkeit 0 bis 100 %, Abstand der Jahre 0 bis 5.": "Author similarity 0 to 100 %, years apart 0 to 5.",
+  "Band": "volume",
+  "Die Regeln für Dubletten sind unvollständig.": "The rules for duplicates are incomplete.",
+  "Die Titelähnlichkeit liegt zwischen 50 und 100 %.": "Title similarity lies between 50 and 100 %.",
+  "Die Vorschläge berechnete die App über mehrere Felder ({}) nach dem Vorbild von ASySD (Verfahren Version {}, Einstellung „{}“): Vorgeschlagen wurden Paare ab {} % Titelähnlichkeit (Jaro-Winkler), wenn ein weiteres Feld dafür sprach, etwa Autoren ab {} %; als sicher galten Paare ab {} % Titelähnlichkeit mit passenden Autoren, die ein weiteres Feld bestätigte und gegen die nichts sprach (verschiedene DOI, PMID, Band oder erste Seite, Erratum oder Kommentar). Jahre durften höchstens {} auseinanderliegen. Über jedes Paar entschied die Leitung. ": "The app computed the suggestions over several fields ({}) after the model of ASySD (method version {}, setting “{}”): pairs were suggested from {} % title similarity (Jaro-Winkler) if a further field spoke for them, such as authors from {} %; pairs counted as safe from {} % title similarity with matching authors, confirmed by a further field and with nothing against them (different DOI, PMID, volume or first page, erratum or comment). Years could be at most {} apart. The lead decided every pair. ",
+  "eigene Werte": "own values",
+  "erste Seite": "first page",
+  "gründlich": "thorough",
+  "Heft": "issue",
+  "Sicher kann ein Paar erst ab der Schwelle für Vorschläge sein.": "A pair can only be safe from the suggestion threshold on.",
+  "Standard": "standard",
+  "Unbekannte Voreinstellung für Dubletten.": "Unknown setting for duplicates.",
+  "Unbekanntes Feld für den Dublettenabgleich.": "Unknown field for duplicate matching.",
+  "vorsichtig": "careful",
+  "Ereignis: Regeln für Dubletten festgelegt": "duplicate rules set"
 }

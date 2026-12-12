@@ -162,6 +162,7 @@ pub const FEATURES: &[&str] = &[
     "did:recordsImport",
     "did:searchPublish",
     "did:duplicatesResolve",
+    "did:duplicatesRulesSet",
     "did:timestampNow",
     "did:retractionsCheck",
     "did:fulltextFolderSet",

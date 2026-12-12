@@ -1356,6 +1356,7 @@ impl Review {
             flow.resolved_duplicates,
             count(flow.unique, &flow.record_term, records)
         ));
+        out.push_str(&crate::duplicates::methods_text(&self.duplicate_rules()?.0));
         let searches = self.searches()?;
         out.push_str(&match searches.is_empty() {
             false => tr!("Suchstrings, Datum und Grenzen je Quelle stehen im Suchanhang.\n"),

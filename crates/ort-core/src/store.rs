@@ -526,6 +526,33 @@ impl Store {
         )
     }
 
+    /// Alle Einträge in der Form für den Dublettenabgleich, nach ID sortiert: mit Zeitschrift, Abstract und
+    /// Band, Heft und erster Seite aus den Rohdaten.
+    pub fn dup_records(&self) -> Result<Vec<crate::duplicates::DupRecord>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, title, authors, year, journal, abstract, doi, pmid, raw, duplicate_of FROM record ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let dup: Option<String> = r.get("duplicate_of")?;
+            let raw: String = r.get("raw")?;
+            let raw: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+            Ok(crate::duplicates::DupRecord {
+                id: parse_uuid(r.get("id")?)?,
+                title: r.get("title")?,
+                authors: r.get("authors")?,
+                year: r.get("year")?,
+                journal: r.get("journal")?,
+                abstract_text: r.get("abstract")?,
+                doi: r.get("doi")?,
+                pmid: r.get("pmid")?,
+                duplicate_of: dup.map(parse_uuid).transpose()?,
+                ..Default::default()
+            }
+            .with_raw(&raw))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Einträge einer Stufe in der schlanken Form, in der Reihenfolge der Zuweisung.
     pub fn stage_keys(&self, stage_id: &Uuid) -> Result<Vec<RecordKey>> {
         let mut stmt = self.conn.prepare(

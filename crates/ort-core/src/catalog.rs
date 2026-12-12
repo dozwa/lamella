@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 54] = [
+pub static CATALOG: [Spec; 55] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -388,6 +388,15 @@ pub static CATALOG: [Spec; 54] = [
         writer: Writer::Manage,
         stage: StageRule::None,
         check: duplicates_resolved,
+    },
+    Spec {
+        name: "DuplicateRulesSet",
+        label: "Regeln für Dubletten festgelegt",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: duplicate_rules_set,
     },
     Spec {
         name: "ExternalDuplicatesRecorded",
@@ -856,6 +865,18 @@ fn duplicates_resolved(p: &Value) -> Check {
         }
     }
     Ok(())
+}
+
+/// Die Regeln für Dublettenvorschläge (`duplicates::Rules`): Voreinstellung, Version, Schwellen in Prozent,
+/// Abstand der Jahre und die verglichenen Felder. Die letzte gilt.
+fn duplicate_rules_set(p: &Value) -> Check {
+    integer(p, "version", 1)?;
+    for key in ["title_suggest", "title_safe", "author_min", "year_tolerance"] {
+        integer(p, key, 0)?;
+    }
+    let rules: crate::duplicates::Rules =
+        serde_json::from_value(p.clone()).map_err(|_| tr!("Die Regeln für Dubletten sind unvollständig."))?;
+    rules.check()
 }
 
 /// Höchstzahl der Dubletten in einem Vermerk über eine Deduplizierung außerhalb der App.
