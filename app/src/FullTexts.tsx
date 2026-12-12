@@ -26,6 +26,7 @@ const BASIS: Record<string, string> = {
   author_year: t("Autor und Jahr im Dateinamen"),
   doi: t("gleiche DOI"),
   export: t("Datei im Export"),
+  library: t("Datei in der Bibliothek"),
 };
 const PROBLEM: Record<string, string> = { missing: t("Datei fehlt"), changed: t("Datei wurde ersetzt oder geändert") };
 const FILES_FILTER = [{ name: t("Volltexte"), extensions: ["ortfiles"] }];
@@ -109,13 +110,25 @@ function LibraryGroup({ review, data, run, confirm }: {
       );
     });
   };
+  // Was in der Team-Bibliothek liegt, bleibt dort; der Rest ist eine Datei im Ordner.
+  const confirmFound = (chosen: FileSuggestion[]) => {
+    setFound(null);
+    const inLibrary = chosen.filter((s) => s.origin === "library").map((s) => ({ record_id: s.record_id, path: s.path }));
+    const inFolder = chosen.filter((s) => s.origin !== "library");
+    if (inLibrary.length === 0) return confirm(inFolder);
+    return run(async () => {
+      await api.assignFromLibrary(review.id, inLibrary);
+      if (inFolder.length > 0) await api.assignFulltexts(review.id, inFolder.map((s) => ({ record_id: s.record_id, path: s.path })));
+    }, tn("{n} Volltext zugeordnet.", "{n} Volltexte zugeordnet.", chosen.length));
+  };
   const linked = !!data.zotero || !!data.library;
+  const team = data.team_library;
 
   return (
     <Group
       title={t("Literaturverwaltung")}
       footer={t("Lamella liest Zotero über dessen lokale Schnittstelle, die Bibliothek von EndNote, Citavi und JabRef als Datei und bei jedem anderen Programm einen Export; erprobt ist bisher nur Zotero, das Lesen von EndNote, Citavi und JabRef ist experimentell. Es schreibt nirgends hinein. Datei und Pfade gelten nur für diesen Rechner.")}
-      more={t("„Dateien suchen“ liest das Verknüpfte neu, etwa wenn PDFs dazugekommen sind; EndNote muss dabei geschlossen sein, Zotero laufen. Neue Einträge entstehen dabei nicht. Eine Datei außerhalb des Volltext-Ordners kopiert Lamella auf Wunsch hinein. Eine Zotero-Bibliothek verknüpft die Leitung für das ganze Team.")}
+      more={t("„Dateien suchen“ liest das Verknüpfte neu, etwa wenn PDFs dazugekommen sind; EndNote muss dabei geschlossen sein, Zotero laufen. Neue Einträge entstehen dabei nicht. Eine Datei außerhalb des Volltext-Ordners kopiert Lamella auf Wunsch hinein. Verknüpft die Leitung eine Bibliothek, gilt sie für das Team: Die Volltexte bleiben in der Bibliothek, und jede Person liest sie aus ihrer eigenen Kopie.")}
       action={
         <span className="ft-actions">
           {(files || inZotero) && (busy ? <Working>{t("Sucht die Dateien …")}</Working> : <button className="small" onClick={() => search()}><Icon name="search" size={13} /> {t("Dateien suchen")}</button>)}
@@ -133,6 +146,11 @@ function LibraryGroup({ review, data, run, confirm }: {
         <p className="ft-folder">
           <Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <Experimental tool={data.library.tool} /> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}
         </p>
+      )}
+      {team && (!data.library || data.library.tool !== team.tool) && (
+        <Banner kind="notice">
+          {t("Die Leitung hat für das Team {tool} verknüpft („{name}“). Verknüpfe deine Kopie dieser Bibliothek, dann liest Lamella die Volltexte direkt daraus.", { tool: TOOL_LABEL[team.tool], name: team.name })}
+        </Banner>
       )}
       {!linked && data.links === 0 && <p className="ft-folder"><span className="muted">{t("Auf diesem Rechner ist keine Literaturverwaltung verknüpft.")}</span></p>}
       {(note || data.links > 0 || base) && (
@@ -162,7 +180,7 @@ function LibraryGroup({ review, data, run, confirm }: {
             </p>
           )}
           {(found.suggestions.length > 0 || (found.outside === 0 && found.missing === 0 && !zotero?.length)) && (
-            <Suggestions items={found.suggestions} onConfirm={(chosen) => { setFound(null); return confirm(chosen); }} onDismiss={() => setFound(null)} describe={(s) => ({ from: s.path, basis: BASIS[s.basis], sure: true })} />
+            <Suggestions items={found.suggestions} onConfirm={confirmFound} onDismiss={() => setFound(null)} describe={(s) => ({ from: s.path, basis: BASIS[s.basis], sure: true })} />
           )}
         </>
       )}

@@ -35,8 +35,10 @@ you start the function yourself or have set up a service for it.
 - **Full texts** stay where you put them: in your folder or in Zotero. The app reads them and never changes
   them. Full texts the lead sends you as a file are put into the app's data folder (`erhalten`); they can be
   deleted again in the “Full texts” tab. File paths from a reference manager's export are remembered in the
-  review on this computer; they are not passed on to your team. The same holds for a linked library (EndNote,
-  Citavi, JabRef): the app only reads it on your computer and never changes it. A Citavi archive is unpacked
+  review on this computer; they are not passed on to your team. A linked library (EndNote, Citavi,
+  JabRef) is only read on your computer and never changed; where it lies stays on your computer. When the
+  lead links such a library, the program, the library's file name and, for each assigned full text, its path
+  inside the library are written to the log and so reach the team. A Citavi archive is unpacked
   into the app's data folder (`bibliothek`) until you remove the link.
 
 The app is not a backup. Whoever has your computer or your backup has these files.

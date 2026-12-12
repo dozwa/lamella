@@ -32,6 +32,17 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   **Experimentell:** Erprobt ist bisher nur Zotero. Das direkte Lesen von EndNote, Citavi und JabRef ist an
   selbst gebauten Dateien und wenigen offenen Beispielen geprüft, nicht an echten Bibliotheken mit PDFs; die
   App kennzeichnet es so. Rückmeldungen sind willkommen.
+- **Einträge aus der Literaturverwaltung übernehmen:** Titel, Autoren, Jahr, Zeitschrift, Abstract, DOI und
+  Schlagwörter kommen jetzt auch direkt aus Zotero („Aus Zotero übernehmen“), wie schon aus EndNote, Citavi
+  und JabRef. Der Schritt „Literaturverwaltung“ der Einrichtung bietet das gleich nach dem Verknüpfen an.
+- **Eintrag von Hand anlegen:** Im Reiter „Import“ lässt sich ein einzelner Fund ohne Datei eintragen, etwa aus
+  der Handsuche.
+- **Volltexte bleiben in der Bibliothek (experimentell):** Verknüpft die Leitung eine Bibliothek von EndNote,
+  Citavi oder JabRef, gilt sie für das Team, wie bisher bei Zotero. Die PDFs müssen nicht mehr in einen Ordner
+  kopiert werden: Jede Person verknüpft ihre Kopie der Bibliothek und liest die Volltexte direkt daraus; die
+  Prüfsumme im Log stellt sicher, dass es dieselbe Datei ist. Im Log stehen dafür Programm und Dateiname der
+  Bibliothek, kein Pfad. **Achtung:** Wer noch Version 0.6.0 nutzt, kann Reviews mit einer so verknüpften
+  Bibliothek erst nach dem Update einlesen.
 - **Eine Gruppe „Literaturverwaltung“ im Reiter „Volltexte“:** Zotero, EndNote, Citavi, JabRef und Exporte
   anderer Programme werden im selben Dialog verknüpft, und „Dateien suchen“ sucht in allem, was verknüpft
   ist. Ein Export wird wie eine Bibliothek verknüpft und beim Suchen neu gelesen.

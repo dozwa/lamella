@@ -562,7 +562,7 @@ const fulltexts = {
 };
 const fulltextView = () => {
   const has = (status: string) => fulltexts.rows.filter((r) => r.fulltext?.status === status).length;
-  return { ...fulltexts, needed: fulltexts.rows.length, retrieved: has("retrieved"), unavailable: has("unavailable"), received: fulltexts.rows.filter((r) => r.file === "received").length, received_folder: null, links: ftLinks, library: ftLibrary, library_found: true };
+  return { ...fulltexts, needed: fulltexts.rows.length, retrieved: has("retrieved"), unavailable: has("unavailable"), received: fulltexts.rows.filter((r) => r.file === "received").length, received_folder: null, links: ftLinks, library: ftLibrary, library_found: true, team_library: ftLibrary && ftLibrary.tool !== "export" ? { tool: ftLibrary.tool, name: ftLibrary.path.split("/").pop() } : null };
 };
 // Einträge mit Dateiverweis aus einem Export; nur für diese Sitzung.
 let ftLinks = 0;
@@ -1009,7 +1009,7 @@ export function installMock() {
       case "report_export_png": return null;
       case "publication_preview": return { n_records: 312, n_events: 1840, n_people: 3, n_quotes: 14, n_notes: 9, blind_stages: [], registration: mockProtocol.registration, owner_key: "3f9a 1c0e 77b2 4d05 a8e1 90cc 5b3d 2f64" };
       case "publication_export": return `${a.folder}/reproduktionspaket-2026-12-08`;
-      case "fulltext_overview": return a.reviewId === "r2" ? { folder: null, folder_found: false, zotero: null, needed: 0, retrieved: 0, unavailable: 0, received: 0, received_folder: null, links: 0, library: null, library_found: false, rows: [] } : fulltextView();
+      case "fulltext_overview": return a.reviewId === "r2" ? { folder: null, folder_found: false, zotero: null, needed: 0, retrieved: 0, unavailable: 0, received: 0, received_folder: null, links: 0, library: null, library_found: false, team_library: null, rows: [] } : fulltextView();
       case "fulltext_folder_set": fulltexts.folder = (a.path as string | null) ?? null; return null;
       case "fulltext_suggestions": return fulltexts.rows.filter((r) => !r.fulltext).slice(0, 2).map((r, i) => ({
         record_id: r.record_id, title: r.title, authors: r.authors, year: r.year, size: 900_000,
@@ -1021,6 +1021,13 @@ export function installMock() {
         list.forEach((item) => Object.assign(ftRowOf(item.record_id) ?? {}, { fulltext: fulltextOf(item.path), file: "ok" }));
         return list.length;
       }
+      case "fulltext_assign_library": {
+        const list = a.list as { record_id: string; path: string }[];
+        list.forEach((item) => Object.assign(ftRowOf(item.record_id) ?? {}, { fulltext: { ...fulltextOf(item.path), origin: "library", tool: "endnote" }, file: "ok" }));
+        return list.length;
+      }
+      case "zotero_import": return { id: "i8", filename: "Migräne-Review", format: "zotero", source: "Zotero", status: "done", n_records: 48, n_duplicates: 3, error: "", created_at: "", origin: "database", search_id: null, search_version: null };
+      case "record_add": return { id: "i7", filename: "manuell", format: "manual", source: "Handsuche", status: "done", n_records: 1, n_duplicates: 0, error: "", created_at: "", origin: "other", search_id: null, search_version: null };
       case "fulltext_unavailable": Object.assign(ftRowOf(a.recordId) ?? {}, { fulltext: { ...fulltextOf(""), status: "unavailable", origin: "", reason: String(a.reason) } }); return null;
       case "fulltext_reset": Object.assign(ftRowOf(a.recordId) ?? {}, { fulltext: null, file: "" }); return null;
       case "fulltext_verify": return [{ record_id: "rec-1", title: fulltexts.rows[1].title, path: "unter/lindqvist2022.pdf", problem: "changed" }];

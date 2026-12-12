@@ -5,10 +5,10 @@
 import React, { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, canVote, errorText, FullTextOverview, LibraryStatus, LibraryTool, ReviewDetail, ZoteroLibrary } from "./api";
+import { api, canManage, canVote, errorText, FullTextOverview, ImportBatch, ImportSource, LibraryStatus, LibraryTool, ManualRecord, ORIGIN_LABEL, ReviewDetail, ZoteroLibrary } from "./api";
 import { t, tn, tx } from "./i18n";
 import { WINDOWS } from "./platform";
-import { Banner, Group, Icon, Modal, Pill, Segmented, Working } from "./ui";
+import { Banner, Group, Icon, Modal, Pill, Row, Segmented, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 type Choice = "zotero" | LibraryTool | "none";
@@ -147,7 +147,7 @@ function hints(tool: Choice): string[] {
   }
 }
 
-const LOCAL_NOTE = t("Die Verknüpfung gilt nur für diesen Rechner; ins Log und an das Team geht nichts davon. Lamella liest nur und ändert nichts an der Bibliothek.");
+const LOCAL_NOTE = t("Wo die Bibliothek liegt, gilt nur für diesen Rechner. Verknüpft die Leitung EndNote, Citavi oder JabRef, stehen Programm und Dateiname im Log, damit das Team dieselbe Bibliothek nutzt. Lamella liest nur und ändert nichts an der Bibliothek.");
 
 /** Die eine Auswahl für jede Literaturverwaltung: Programm wählen, Hinweise lesen, verknüpfen oder lösen. */
 export function LibraryChooser({ review, data, run, none = false }: { review: ReviewDetail; data: FullTextOverview; run: Run; none?: boolean }) {
@@ -223,6 +223,92 @@ export function LibraryDialog({ review, data, run, onClose }: { review: ReviewDe
 }
 
 
+/** Meldung nach einem Import; ein gescheiterter Import ist ein Fehler. */
+export function importMessage(batch: ImportBatch): string {
+  if (batch.status === "failed") throw t("Import fehlgeschlagen: {error}", { error: batch.error ?? "" });
+  return tn("{n} Eintrag importiert, davon {duplicates} Dubletten.", "{n} Einträge importiert, davon {duplicates} Dubletten.", batch.n_records, { duplicates: batch.n_duplicates });
+}
+
+/** Je verknüpfter Literaturverwaltung ein Knopf, der ihre Einträge (Titel, Autoren, Abstract …) übernimmt. */
+export function TakeOverButtons({ review, data, run, from, after }: { review: ReviewDetail; data: FullTextOverview; run: Run; from: () => ImportSource; after?: () => void }) {
+  const take = (action: (source: ImportSource) => Promise<ImportBatch>) => run(async () => {
+    const batch = await action(from());
+    after?.();
+    return importMessage(batch);
+  });
+  return (
+    <span className="ft-actions">
+      {data.zotero && <button onClick={() => take((f) => api.importZotero(review.id, f))}>{t("Aus Zotero übernehmen")}</button>}
+      {data.library && <button onClick={() => take((f) => api.importLibrary(review.id, f))}>{t("Aus {tool} übernehmen", { tool: TOOL_LABEL[data.library.tool] })}</button>}
+    </span>
+  );
+}
+
+/** Im Assistenten: die Einträge der verknüpften Literaturverwaltung gleich ins Review übernehmen. */
+function TakeOver({ review, data, run }: { review: ReviewDetail; data: FullTextOverview; run: Run }) {
+  const [origin, setOrigin] = useState("database");
+  const source = data.library ? TOOL_LABEL[data.library.tool] : "Zotero";
+  return (
+    <Group
+      title={t("Einträge übernehmen")}
+      footer={t("Übernimmt Titel, Autoren, Jahr, Zeitschrift, Abstract, DOI und Schlagwörter aller Einträge als Import. Dubletten erkennt Lamella wie bei jeder Datei. Wer die Treffer lieber je Suche einliest, überspringt das und nutzt den nächsten Schritt.")}
+    >
+      <Row>
+        <label htmlFor="takeover-origin">{t("Herkunft")}</label>
+        <select id="takeover-origin" value={origin} onChange={(e) => setOrigin(e.target.value)}>
+          {Object.entries(ORIGIN_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </Row>
+      <Row>
+        <span className="muted">{tn("Bisher {n} Eintrag im Review.", "Bisher {n} Einträge im Review.", review.imports.reduce((sum, b) => sum + b.n_records - b.n_duplicates, 0))}</span>
+        <TakeOverButtons review={review} data={data} run={run} from={() => ({ source, origin })} />
+      </Row>
+    </Group>
+  );
+}
+
+const EMPTY_RECORD: ManualRecord = { title: "", authors: "", year: null, journal: "", doi: "", pmid: "", url: "", abstract: "" };
+
+/** Einen Eintrag von Hand anlegen, etwa einen Fund aus der Handsuche. */
+export function ManualRecordDialog({ review, run, from, onClose }: { review: ReviewDetail; run: Run; from: () => ImportSource; onClose: () => void }) {
+  const [entry, setEntry] = useState<ManualRecord>(EMPTY_RECORD);
+  const set = (key: keyof ManualRecord) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setEntry({ ...entry, [key]: e.target.value });
+  const save = () => {
+    if (!entry.title.trim()) return;
+    onClose();
+    return run(async () => importMessage(await api.addRecord(review.id, entry, from())));
+  };
+  const field = (key: "title" | "authors" | "journal" | "doi" | "pmid" | "url", label: string, placeholder = "") => (
+    <Row>
+      <label htmlFor={`manual-${key}`}>{label}</label>
+      <input id={`manual-${key}`} value={entry[key]} onChange={set(key)} placeholder={placeholder} autoFocus={key === "title"} />
+    </Row>
+  );
+  return (
+    <Modal
+      title={t("Eintrag von Hand anlegen")}
+      onClose={onClose}
+      footer={<><button onClick={onClose}>{t("Abbrechen")}</button><button className="primary" disabled={!entry.title.trim()} onClick={save}>{t("Anlegen")}</button></>}
+    >
+      {field("title", t("Titel"))}
+      {field("authors", t("Autoren"), t("Nachname, Vorname; Nachname, Vorname"))}
+      <Row>
+        <label htmlFor="manual-year">{t("Jahr")}</label>
+        <input id="manual-year" inputMode="numeric" value={entry.year ?? ""} onChange={(e) => setEntry({ ...entry, year: /^\d{1,4}$/.test(e.target.value) ? Number(e.target.value) : null })} />
+      </Row>
+      {field("journal", t("Zeitschrift"))}
+      {field("doi", "DOI")}
+      {field("pmid", "PMID")}
+      {field("url", t("Adresse"))}
+      <label className="library-abstract" htmlFor="manual-abstract">
+        {t("Abstract")}
+        <textarea id="manual-abstract" rows={5} value={entry.abstract} onChange={set("abstract")} />
+      </label>
+      <p className="muted library-note">{t("Der Eintrag wird wie ein Import mit einem Eintrag angelegt, mit der Quelle und Herkunft, die im Import gewählt sind.")}</p>
+    </Modal>
+  );
+}
+
 /** Schritt „Literaturverwaltung“ im Assistenten: Programm wählen, verknüpfen, Ordner für Volltexte festlegen. */
 export function LibraryStep({ review, run }: { review: ReviewDetail; run: Run }) {
   const manage = canManage(review.role);
@@ -265,11 +351,7 @@ export function LibraryStep({ review, run }: { review: ReviewDetail; run: Run })
         </p>
       </Group>
 
-      {manage && data.library && (
-        <Banner kind="notice">
-          {t("Sollen die Einträge der Bibliothek ins Review? Im nächsten Schritt „Suche und Import“ gibt es dafür „Aus der verknüpften Bibliothek übernehmen“.")}
-        </Banner>
-      )}
+      {manage && (data.library || data.zotero) && <TakeOver review={review} data={data} run={run} />}
     </>
   );
 }

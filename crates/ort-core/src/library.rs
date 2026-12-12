@@ -4,7 +4,9 @@
 //! Platte. Heraus kommt dasselbe wie aus einem Export: Einträge mit Dateiverweisen ([`import::Item`]) und die
 //! Ordner, in denen die Dateien liegen. Damit gehen sie denselben Weg wie ein Export: als Import
 //! (`Review::import_library`) oder nur zum Zuordnen der Volltexte (`Review::link_library`, Herkunft `folder`).
-//! Welche Bibliothek verknüpft ist, steht lokal in `meta` und nie im Log oder in einem Paket.
+//! Wo die Bibliothek liegt, steht lokal in `meta` und nie im Log oder in einem Paket. Verknüpft die Leitung
+//! eine Bibliothek von EndNote, Citavi oder JabRef, stehen Programm und Dateiname im Log (`LibraryLinked`);
+//! Volltexte können dann in der Bibliothek bleiben (Herkunft `library`), wie bei Zotero.
 //!
 //! - **EndNote** (ab X9.3): `<Name>.enl` ist SQLite, die Anhänge liegen in `<Name>.Data/PDF`. Auf dem Mac ist
 //!   `<Name>.enlp` ein Ordner mit beidem. Die Haupttabelle heißt `refs`, in älteren Fassungen `enl_refs`.
@@ -54,6 +56,95 @@ pub fn label(tool: &str) -> String {
 pub struct LibraryLink {
     pub tool: String,
     pub path: String,
+    /// Ordner, in denen die Dateien der Bibliothek liegen, wie beim letzten Lesen gefunden.
+    #[serde(default)]
+    pub bases: Vec<String>,
+}
+
+/// Ein Eintrag, den die Leitung von Hand anlegt.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct ManualRecord {
+    pub title: String,
+    #[serde(default)]
+    pub authors: String,
+    #[serde(default)]
+    pub year: Option<i64>,
+    #[serde(default)]
+    pub journal: String,
+    #[serde(default)]
+    pub doi: String,
+    #[serde(default)]
+    pub pmid: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default, rename = "abstract")]
+    pub abstract_text: String,
+}
+
+/// Einträge aus der Antwort von Zoteros Schnittstelle (`…/items`): alles außer Anhängen, Notizen und
+/// Markierungen. Die PDFs ordnet weiter „In Zotero suchen“ zu.
+pub fn zotero_items(answer: &Value) -> Vec<Item> {
+    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    let mut out = Vec::new();
+    for entry in answer.as_array().into_iter().flatten() {
+        let data = &entry["data"];
+        let kind = text(data, "itemType");
+        if matches!(kind.as_str(), "attachment" | "note" | "annotation" | "") || text(data, "title").is_empty() {
+            continue;
+        }
+        let authors: Vec<String> = data["creators"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| matches!(text(c, "creatorType").as_str(), "author" | ""))
+            .map(|c| match (text(c, "lastName"), text(c, "firstName")) {
+                (last, first) if !last.is_empty() && !first.is_empty() => format!("{last}, {first}"),
+                (last, _) if !last.is_empty() => last,
+                _ => text(c, "name"),
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        let extra = text(data, "extra");
+        let in_extra = |label: &str| {
+            extra.lines().find_map(|l| l.trim().strip_prefix(label).map(|v| v.trim().to_string())).unwrap_or_default()
+        };
+        let doi = match text(data, "DOI") {
+            doi if doi.is_empty() => in_extra("DOI:"),
+            doi => doi,
+        };
+        let keywords: Vec<String> =
+            data["tags"].as_array().into_iter().flatten().map(|t| text(t, "tag")).filter(|t| !t.is_empty()).collect();
+        let mut raw = Map::new();
+        for (key, value) in [
+            ("type", kind),
+            ("ID", text(entry, "key")),
+            ("volume", text(data, "volume")),
+            ("number", text(data, "issue")),
+            ("pages", text(data, "pages")),
+        ] {
+            if !value.is_empty() {
+                raw.insert(key.into(), Value::String(value));
+            }
+        }
+        let journal = [text(data, "publicationTitle"), text(data, "bookTitle"), text(data, "publisher")]
+            .into_iter()
+            .find(|v| !v.is_empty())
+            .unwrap_or_default();
+        out.push(Item {
+            title: text(data, "title"),
+            abstract_text: text(data, "abstractNote"),
+            authors: authors.join("; "),
+            year: import::year_of(&text(data, "date")),
+            journal,
+            doi: if doi.is_empty() { doi } else { import::normalize_doi(&doi) },
+            pmid: in_extra("PMID:").chars().filter(char::is_ascii_digit).collect(),
+            url: text(data, "url"),
+            keywords: keywords.join("; "),
+            raw: Value::Object(raw),
+            files: Vec::new(),
+        });
+    }
+    out
 }
 
 /// Eine gelesene Bibliothek.
@@ -545,12 +636,95 @@ impl Review {
                 let path = path.canonicalize().map_err(|_| {
                     not_found(tr!("Die Bibliothek „{}“ ist auf diesem Rechner nicht zu finden.", path.display()))
                 })?;
-                Some(LibraryLink { tool: tool.to_string(), path: path.to_string_lossy().to_string() })
+                Some(LibraryLink {
+                    tool: tool.to_string(),
+                    path: path.to_string_lossy().to_string(),
+                    bases: Vec::new(),
+                })
             }
         };
         let text = link.as_ref().map(serde_json::to_string).transpose()?.unwrap_or_default();
         self.store.set_meta(LIBRARY_KEY, &text)?;
         Ok(link)
+    }
+
+    /// Hält fest, was das Lesen der verknüpften Bibliothek ergab: lokal die Ordner ihrer Dateien, und, wenn
+    /// die Leitung eine Bibliothek von EndNote, Citavi oder JabRef verknüpft, im Log Programm und Dateiname
+    /// (`LibraryLinked`). Damit können Volltexte in der Bibliothek bleiben; jede Person verknüpft ihre Kopie.
+    pub fn remember_library(&self, read: &LibraryRead) -> Result<()> {
+        let state = self.state()?;
+        require(&state, &self.me.actor_id, &ROLES)?;
+        let Some(mut link) = self.library()? else { return Ok(()) };
+        link.bases =
+            read.bases.iter().filter_map(|b| b.canonicalize().ok()).map(|b| b.to_string_lossy().to_string()).collect();
+        self.store.set_meta(LIBRARY_KEY, &serde_json::to_string(&link)?)?;
+        let team = crate::fulltext::TeamLibrary { tool: read.tool.to_string(), name: read.name.clone() };
+        let manage = require(&state, &self.me.actor_id, &MANAGE_ROLES).is_ok();
+        if manage
+            && crate::catalog::LIBRARY_TOOLS.contains(&read.tool)
+            && self.fulltexts()?.library.as_ref() != Some(&team)
+        {
+            self.append("LibraryLinked", None, serde_json::json!({ "tool": team.tool, "name": team.name }))?;
+        }
+        Ok(())
+    }
+
+    /// Wo eine Datei der Bibliothek auf diesem Rechner liegt; `relative` ist der Pfad aus dem Log.
+    pub(crate) fn library_file(&self, relative: &str) -> Result<PathBuf> {
+        let link = self.library()?.ok_or_else(|| {
+            not_found(tr!("Dieser Volltext liegt in der Bibliothek der Literaturverwaltung. Verknüpfe deine Kopie im Reiter „Volltexte“."))
+        })?;
+        link.bases.iter().map(|b| Path::new(b).join(relative)).find(|p| p.is_file()).ok_or_else(|| {
+            not_found(tr!(
+                "Die Datei „{}“ ist in der verknüpften Bibliothek auf diesem Rechner nicht zu finden.",
+                relative
+            ))
+        })
+    }
+
+    /// Pfad einer Datei relativ zu einem Ordner der verknüpften Bibliothek, wie er im Log steht.
+    pub(crate) fn library_relative(&self, file: &Path) -> Option<String> {
+        let link = self.library().ok()??;
+        link.bases.iter().find_map(|base| {
+            let rest = file.strip_prefix(base).ok()?;
+            let text = rest.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+            crate::catalog::is_relative_path(&text).then_some(text)
+        })
+    }
+
+    /// Übernimmt Einträge aus Zotero als Import. `answer` ist die Antwort der lokalen Schnittstelle, die die
+    /// App geholt hat; `name` der Name der Bibliothek oder Collection.
+    pub fn import_zotero(&self, name: &str, answer: &Value, from: &ImportSource) -> Result<BatchRow> {
+        let items = zotero_items(answer);
+        let sha256 = sha256_hex(serde_json::to_string(&items)?.as_bytes());
+        let import = ImportRead { filename: name, format: "zotero", sha256, items: Ok(items), bases: Vec::new() };
+        self.import_items(import, from)
+    }
+
+    /// Legt einen Eintrag von Hand an: ein Import mit einem Eintrag.
+    pub fn add_record(&self, entry: &ManualRecord, from: &ImportSource) -> Result<BatchRow> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        if entry.title.trim().is_empty() {
+            return Err(invalid(tr!("Der Eintrag braucht einen Titel.")));
+        }
+        let doi = entry.doi.trim();
+        let item = Item {
+            title: entry.title.trim().to_string(),
+            abstract_text: entry.abstract_text.trim().to_string(),
+            authors: entry.authors.trim().to_string(),
+            year: entry.year,
+            journal: entry.journal.trim().to_string(),
+            doi: if doi.is_empty() { String::new() } else { import::normalize_doi(doi) },
+            pmid: entry.pmid.trim().to_string(),
+            url: entry.url.trim().to_string(),
+            keywords: String::new(),
+            raw: serde_json::json!({}),
+            files: Vec::new(),
+        };
+        let sha256 = sha256_hex(serde_json::to_string(&item)?.as_bytes());
+        let import =
+            ImportRead { filename: "manuell", format: "manual", sha256, items: Ok(vec![item]), bases: Vec::new() };
+        self.import_items(import, from)
     }
 
     /// Übernimmt die Einträge einer gelesenen Bibliothek als Import, wie eine Datei.

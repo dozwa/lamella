@@ -64,7 +64,7 @@ pub struct Spec {
     check: fn(&Value) -> Check,
 }
 
-pub static CATALOG: [Spec; 55] = [
+pub static CATALOG: [Spec; 56] = [
     Spec {
         name: "ReviewCreated",
         label: "Review angelegt",
@@ -471,6 +471,15 @@ pub static CATALOG: [Spec; 55] = [
         check: zotero_item_mapped,
     },
     Spec {
+        name: "LibraryLinked",
+        label: "Bibliothek einer Literaturverwaltung verknüpft",
+        version: 1,
+        chain: Chain::Main,
+        writer: Writer::Manage,
+        stage: StageRule::None,
+        check: library_linked,
+    },
+    Spec {
         name: "RecordsLinkedToStudy",
         label: "Bündel",
         version: 1,
@@ -570,7 +579,9 @@ pub const MAX_PAIRS: usize = 500;
 /// Zustand eines Volltexts: beschafft, nicht beschaffbar oder (wieder) offen.
 pub const FULLTEXT_STATUS: [&str; 3] = ["retrieved", "unavailable", "open"];
 /// Woher ein beschaffter Volltext kommt.
-pub const FULLTEXT_ORIGINS: [&str; 2] = ["folder", "zotero"];
+pub const FULLTEXT_ORIGINS: [&str; 3] = ["folder", "zotero", "library"];
+/// Literaturverwaltungen, deren Bibliothek als Datei für das Team verknüpft werden kann.
+pub const LIBRARY_TOOLS: [&str; 3] = ["endnote", "citavi", "jabref"];
 /// Höchstzahl der Zuordnungen in einem `ZoteroItemMapped`.
 pub const MAX_MAPPINGS: usize = 500;
 
@@ -1039,6 +1050,8 @@ fn fulltext_status_set(p: &Value) -> Check {
             match text(p, "origin")? {
                 "folder" if is_relative_path(text(p, "path")?) => Ok(()),
                 "folder" => Err(tr!("Feld „path“ ist kein Pfad innerhalb des Ordners.")),
+                "library" if is_relative_path(text(p, "path")?) => one_of(p, "tool", &LIBRARY_TOOLS),
+                "library" => Err(tr!("Feld „path“ ist kein Pfad innerhalb der Bibliothek.")),
                 _ => zotero_key(p, "zotero_key"),
             }
         }
@@ -1052,6 +1065,16 @@ fn zotero_library_linked(p: &Value) -> Check {
     integer(p, "library_id", 0)?;
     optional(p, "collection_key", zotero_key)?;
     filled(p, "name")
+}
+
+/// Die Bibliothek für das Team: Programm und Dateiname, nie ein Pfad dieses Rechners.
+fn library_linked(p: &Value) -> Check {
+    one_of(p, "tool", &LIBRARY_TOOLS)?;
+    filled(p, "name")?;
+    if text(p, "name")?.contains(['/', '\\']) {
+        return Err(tr!("Feld „name“ ist ein Pfad; erwartet wird nur der Name der Datei."));
+    }
+    Ok(())
 }
 
 fn zotero_item_mapped(p: &Value) -> Check {
@@ -2172,6 +2195,21 @@ mod tests {
             let mut bad = folder.clone();
             bad["path"] = json!(path);
             assert!(ok("FullTextStatusSet", bad).is_err(), "{path}");
+        }
+        let library = json!({"record_id": id, "status": "retrieved", "origin": "library", "tool": "endnote", "path": "PDF/12/a.pdf", "sha256": sum, "size": 10});
+        assert_eq!(ok("FullTextStatusSet", library.clone()), Ok(()));
+        for (key, value) in [("path", "/Users/a/x.pdf"), ("path", "../x.pdf"), ("tool", "export"), ("tool", "")] {
+            let mut bad = library.clone();
+            bad[key] = json!(value);
+            assert!(ok("FullTextStatusSet", bad).is_err(), "{key} {value}");
+        }
+        assert_eq!(ok("LibraryLinked", json!({"tool": "citavi", "name": "Review.ctv6"})), Ok(()));
+        for bad in [
+            json!({"tool": "mendeley", "name": "x"}),
+            json!({"tool": "endnote", "name": ""}),
+            json!({"tool": "endnote", "name": "/Users/a/Review.enl"}),
+        ] {
+            assert!(ok("LibraryLinked", bad).is_err());
         }
         let mut bad = folder.clone();
         bad["sha256"] = json!("abc");

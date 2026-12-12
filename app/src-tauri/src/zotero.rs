@@ -170,6 +170,16 @@ pub fn items(link: &ZoteroLink) -> Result<Vec<ZoteroItem>, String> {
     Ok(parse_items(&get_json(&path)?, &attachments))
 }
 
+/// Die Einträge der verknüpften Bibliothek oder Collection, wie Zotero sie liefert; der Kern liest daraus
+/// Titel, Autoren, Abstract und die übrigen Angaben (`ort_core::library::zotero_items`).
+pub fn raw_items(link: &ZoteroLink) -> Result<Value, String> {
+    let prefix = prefix(&link.library_type, link.library_id);
+    match &link.collection_key {
+        Some(key) => get_json(&format!("{prefix}/collections/{key}/items")),
+        None => get_json(&format!("{prefix}/items")),
+    }
+}
+
 /// Macht aus `file:///Users/a/Mein%20Text.pdf` den Pfad `/Users/a/Mein Text.pdf`.
 pub fn path_from_file_url(url: &str) -> Option<PathBuf> {
     let rest = url.trim().strip_prefix("file://")?;

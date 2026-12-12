@@ -171,6 +171,8 @@ pub const FEATURES: &[&str] = &[
     "did:fulltextLinksCopy",
     "did:libraryLink",
     "did:libraryImport",
+    "did:zoteroImport",
+    "did:recordAdd",
     "did:fulltextFilesExport",
     "did:fulltextFilesImport",
     "did:recordsMatch",

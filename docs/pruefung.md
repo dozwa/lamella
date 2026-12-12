@@ -35,11 +35,17 @@
 - **Bibliotheken von Literaturverwaltungen (#43):** EndNote XML wird mit Anhängen gelesen; eine
   EndNote-Bibliothek (Tabelle `refs` oder `enl_refs`, eigene Sortierfolge, Papierkorb ausgelassen, gesperrte
   Datei mit Hinweis), ein Citavi-Projekt und sein Archiv, eine JabRef-Bibliothek mit ihren Ordnern; Einträge
-  übernehmen, später neu lesen, Dateien in den Ordner kopieren und zuordnen; nichts davon im Log oder Paket.
+  übernehmen, später neu lesen, Dateien in den Ordner kopieren und zuordnen; ohne Verknüpfung fürs Team nichts
+  davon im Log oder Paket. Verknüpft die Leitung, stehen nur Programm und Dateiname im Log; Volltexte bleiben
+  in der Bibliothek, eine zweite Person liest sie erst mit ihrer eigenen Kopie, eine andere Datei unter
+  demselben Namen fällt an der Prüfsumme auf, ein Pfad aus der Bibliothek hinaus wird abgewiesen. Einträge
+  aus einer Zotero-Antwort (Autoren, DOI und PMID aus „Extra“, Anhänge und Notizen ausgelassen) und ein
+  Eintrag von Hand werden als Import angelegt, Dubletten erkannt, nur von der Leitung.
   Die EndNote- und Citavi-Dateien der Tests sind nach dem Schema fremder Quelltexte selbst gebaut. Zusätzlich
   von Hand gelesen (nicht im Repository): ein echter EndNote-20-Export (ASySD, 1233 Einträge), ein echtes
   Citavi-6-Projekt (CitaviR, 5 Einträge, ohne Dateianhänge) und JabRefs Testbibliothek mit 6 PDFs; ein
-  Durchlauf über die Entwicklungsbrücke mit einer JabRef-Bibliothek. **Nicht geprüft:** eine echte
+  Durchlauf über die Entwicklungsbrücke mit einer JabRef-Bibliothek (kopieren, und fürs Team verknüpft direkt
+  aus der Bibliothek lesen). **Nicht geprüft:** das Übernehmen der Einträge gegen ein laufendes Zotero, eine echte
   EndNote-Bibliothek (`.enl`), ein echtes Citavi-Projekt mit Anhängen, ein echtes `.ctv6archive`, Citavi 7.
 - **Bericht:** Jede Ebene des Flussdiagramms wird nachgerechnet (Eingang gleich geprüft plus nicht zugeteilt
   plus nicht beschafft; geprüft gleich eingeschlossen plus ausgeschlossen plus offen; Ausschlüsse gleich Summe

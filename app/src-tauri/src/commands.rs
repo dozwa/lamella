@@ -797,6 +797,32 @@ pub async fn fulltext_assign(state: State<'_, AppState>, review_id: String, list
     open(&state, &review_id)?.assign_fulltexts(&list).map_err(err)
 }
 
+/// Ordnet Dateien zu, die in der für das Team verknüpften Bibliothek liegen bleiben.
+#[tauri::command]
+pub async fn fulltext_assign_library(state: State<'_, AppState>, review_id: String, list: Vec<Assign>) -> Res<usize> {
+    open(&state, &review_id)?.assign_from_library(&list).map_err(err)
+}
+
+/// Legt einen Eintrag von Hand an.
+#[tauri::command]
+pub async fn record_add(
+    state: State<'_, AppState>,
+    review_id: String,
+    entry: library::ManualRecord,
+    from: ImportSource,
+) -> Res<BatchRow> {
+    open(&state, &review_id)?.add_record(&entry, &from).map_err(err)
+}
+
+/// Übernimmt die Einträge der verknüpften Zotero-Bibliothek oder Collection als Import.
+#[tauri::command]
+pub async fn zotero_import(state: State<'_, AppState>, review_id: String, from: ImportSource) -> Res<BatchRow> {
+    let review = open(&state, &review_id)?;
+    let link = linked_zotero(&review)?;
+    let answer = zotero::raw_items(&link)?;
+    review.import_zotero(&link.name, &answer, &from).map_err(err)
+}
+
 #[tauri::command]
 pub async fn fulltext_unavailable(
     state: State<'_, AppState>,
@@ -869,12 +895,16 @@ pub struct LibraryStatus {
 fn library_status(state: &AppState, review: &Review, id: &Uuid, link: LibraryLink) -> Res<LibraryStatus> {
     let read = library::read(Path::new(&link.path), Some(&library_dir(state, id))).map_err(err)?;
     let preview = read.preview();
+    // Lokal die Ordner der Dateien; bei der Leitung auch die Verknüpfung für das Team im Log.
+    review.remember_library(&read).map_err(err)?;
+    let link = review.library().map_err(err)?.unwrap_or(link);
     let matched = review.link_library(&read).ok();
     Ok(LibraryStatus { link, preview, matched })
 }
 
 /// Verknüpft die Bibliothek einer Literaturverwaltung (EndNote, Citavi, JabRef oder eine Exportdatei) auf
-/// diesem Rechner und liest sie. Nichts davon gelangt ins Log.
+/// diesem Rechner und liest sie. Der Pfad bleibt lokal; verknüpft die Leitung EndNote, Citavi oder JabRef,
+/// stehen Programm und Dateiname im Log (`LibraryLinked`).
 #[tauri::command]
 pub async fn library_link(state: State<'_, AppState>, review_id: String, path: String) -> Res<LibraryStatus> {
     let id = uuid(&review_id)?;

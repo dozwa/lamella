@@ -880,6 +880,8 @@ button.small { height: 26px; padding: 0 10px; }
 /* Hinweise je Programm im Schritt „Literaturverwaltung“ */
 .library-hints { margin: 0; padding: 10px 14px 10px 32px; display: flex; flex-direction: column; gap: 4px; color: var(--ink-soft, inherit); font-size: var(--size-small); }
 .library-actions { margin-left: auto; }
+.library-abstract { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
+.library-abstract textarea { width: 100%; resize: vertical; }
 .library-note { margin: 10px 14px 0; font-size: var(--size-small); }
 .ft-query { width: 200px; }
 .ft-filter { padding: 10px 14px; }

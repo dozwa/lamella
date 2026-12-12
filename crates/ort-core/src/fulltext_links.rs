@@ -288,6 +288,10 @@ impl Review {
         let folder = self.fulltext_folder()?.and_then(|f| f.canonicalize().ok());
         let taken: BTreeSet<String> =
             fulltexts.status.values().filter(|f| f.origin == "folder").map(|f| f.path.clone()).collect();
+        let taken_in_library: BTreeSet<String> =
+            fulltexts.status.values().filter(|f| f.origin == "library").map(|f| f.path.clone()).collect();
+        // Hat die Leitung die Bibliothek für das Team verknüpft, bleibt die Datei dort (wie bei Zotero).
+        let team = fulltexts.library.is_some();
         let (mut suggestions, mut missing, mut outside_files, mut outside_paths) =
             (Vec::new(), 0, Vec::new(), Vec::new());
         for (id, refs) in &wanted {
@@ -316,7 +320,25 @@ impl Review {
                         size: std::fs::metadata(&full).map(|m| m.len() as i64).unwrap_or(0),
                         basis: "export",
                         similarity: 100,
+                        origin: "folder",
                     });
+                }
+                None if team && self.library_relative(&file).is_some() => {
+                    let relative = self.library_relative(&file).unwrap_or_default();
+                    if !taken_in_library.contains(&relative) {
+                        let row = &open[id];
+                        suggestions.push(Suggestion {
+                            record_id: *id,
+                            title: row.title.clone(),
+                            authors: row.authors.clone(),
+                            year: row.year,
+                            path: relative,
+                            size: std::fs::metadata(&file).map(|m| m.len() as i64).unwrap_or(0),
+                            basis: "library",
+                            similarity: 100,
+                            origin: "library",
+                        });
+                    }
                 }
                 None => {
                     outside_files.push(OutsideFile {

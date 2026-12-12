@@ -84,6 +84,7 @@ funktioniert damit für das ganze Team. Die App zeigt Volltexte an, verändert d
 | `DuplicatesResolved` | main | Leitung | 3 |
 | `FullTextStatusSet` | main | alle mit Schreibrecht | 4 |
 | `ZoteroLibraryLinked`, `ZoteroItemMapped` | main | Leitung | 4 |
+| `LibraryLinked` (EndNote, Citavi, JabRef; #43) | main | Leitung | 4 |
 | `FullTextHighlightAdded`, `FullTextHighlightRemoved` | Stufe, verblindbar | alle mit Schreibrecht | 4 (zweiter Schritt) |
 | `RecordsLinkedToStudy`, `SourceTypeSet` | main | Leitung | 6 |
 | `FormVersionPublished` | main | Leitung | 7 |

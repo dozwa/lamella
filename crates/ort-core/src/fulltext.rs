@@ -29,7 +29,7 @@ use crate::store::RecordRow;
 use crate::tr;
 use crate::workflow::Workflow;
 
-pub const FULLTEXT_TYPES: [&str; 3] = ["FullTextStatusSet", "ZoteroLibraryLinked", "ZoteroItemMapped"];
+pub const FULLTEXT_TYPES: [&str; 4] = ["FullTextStatusSet", "ZoteroLibraryLinked", "ZoteroItemMapped", "LibraryLinked"];
 const FOLDER_KEY: &str = "fulltext_folder";
 /// Tiefe und Zahl der Dateien, bis zu der ein Ordner durchsucht wird.
 const MAX_DEPTH: usize = 8;
@@ -49,10 +49,12 @@ const MIN_NAME: usize = 12;
 pub struct FullText {
     /// `retrieved` oder `unavailable`.
     pub status: String,
-    /// `folder` oder `zotero`; leer bei `unavailable`.
+    /// `folder`, `zotero` oder `library`; leer bei `unavailable`.
     pub origin: String,
-    /// Pfad relativ zum verknüpften Ordner.
+    /// Pfad relativ zum verknüpften Ordner, bei `library` relativ zu einem Ordner der Bibliothek.
     pub path: String,
+    /// Bei `library` das Programm.
+    pub tool: String,
     /// Schlüssel des Anhangs in Zotero.
     pub zotero_key: String,
     pub sha256: String,
@@ -73,10 +75,19 @@ pub struct ZoteroLink {
     pub name: String,
 }
 
+/// Bibliothek einer Literaturverwaltung, die die Leitung für das Team verknüpft hat: Programm und Name
+/// der Datei. Wo die eigene Kopie liegt, weiß nur jeder Rechner selbst.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TeamLibrary {
+    pub tool: String,
+    pub name: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct FullTexts {
     pub status: BTreeMap<Uuid, FullText>,
     pub zotero: Option<ZoteroLink>,
+    pub library: Option<TeamLibrary>,
     /// Eintrag → Zotero-Eintrag.
     pub items: BTreeMap<Uuid, String>,
 }
@@ -99,6 +110,7 @@ impl FullTexts {
                                 status: status.to_string(),
                                 origin: text("origin"),
                                 path: text("path"),
+                                tool: text("tool"),
                                 zotero_key: text("zotero_key"),
                                 sha256: text("sha256"),
                                 size: e.payload.get("size").and_then(Value::as_i64).unwrap_or(0),
@@ -114,6 +126,7 @@ impl FullTexts {
                     }
                 }
                 "ZoteroLibraryLinked" => out.zotero = serde_json::from_value(e.payload.clone()).ok(),
+                "LibraryLinked" => out.library = serde_json::from_value(e.payload.clone()).ok(),
                 _ => {
                     for item in e.payload.get("items").and_then(Value::as_array).into_iter().flatten() {
                         let Some(id) = id_of(item) else { continue };
@@ -227,6 +240,8 @@ pub struct Suggestion {
     pub basis: &'static str,
     /// Ähnlichkeit von Dateiname und Titel in Prozent; 100 bei gleicher DOI, 0 bei Autor und Jahr.
     pub similarity: i64,
+    /// `folder`: Pfad im verknüpften Ordner; `library`: Pfad in der verknüpften Bibliothek.
+    pub origin: &'static str,
 }
 
 fn alnum(text: &str) -> String {
@@ -338,6 +353,7 @@ pub fn suggest(records: &[RecordRow], files: &[FolderFile]) -> Vec<Suggestion> {
             size: files[f].size,
             basis,
             similarity: percent,
+            origin: "folder",
         });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -473,6 +489,8 @@ pub struct FullTextOverview {
     pub links: i64,
     /// Bibliothek einer Literaturverwaltung, die auf diesem Rechner verknüpft ist; steht nicht im Log.
     pub library: Option<crate::library::LibraryLink>,
+    /// Bibliothek, die die Leitung für das Team verknüpft hat (aus dem Log).
+    pub team_library: Option<TeamLibrary>,
     pub library_found: bool,
     pub rows: Vec<FullTextRow>,
 }
@@ -617,6 +635,10 @@ impl Review {
                     true => "ok",
                     false => "missing",
                 },
+                (Some(f), _) if f.origin == "library" => match self.library_file(&f.path) {
+                    Ok(_) => "ok",
+                    Err(_) => "missing",
+                },
                 _ => "",
             };
             rows.push(FullTextRow {
@@ -638,6 +660,7 @@ impl Review {
             folder: folder.map(|f| f.to_string_lossy().to_string()),
             folder_found: root.is_some(),
             zotero: fulltexts.zotero,
+            team_library: fulltexts.library,
             needed: needed.len() as i64,
             retrieved,
             unavailable,
@@ -697,6 +720,38 @@ impl Review {
             payloads.push(json!({
                 "record_id": item.record_id.to_string(), "status": "retrieved", "origin": "folder",
                 "path": relative, "sha256": sha256, "size": size,
+            }));
+        }
+        let tx = self.store.conn().unchecked_transaction()?;
+        for payload in payloads {
+            self.append("FullTextStatusSet", None, payload)?;
+        }
+        tx.commit()?;
+        Ok(list.len())
+    }
+
+    /// Ordnet Dateien zu, die in der verknüpften Bibliothek liegen bleiben (wie bei Zotero): Im Log stehen
+    /// Programm, Pfad innerhalb der Bibliothek und Prüfsumme. Jede Person liest die Datei aus ihrer eigenen
+    /// Kopie der Bibliothek. Geht nur, wenn die Leitung die Bibliothek für das Team verknüpft hat.
+    pub fn assign_from_library(&self, list: &[Assign]) -> Result<usize> {
+        require(&self.state()?, &self.me.actor_id, &WRITE_ROLES)?;
+        if list.is_empty() {
+            return Err(invalid(tr!("Keine Zuordnung gewählt.")));
+        }
+        let team = self
+            .fulltexts()?
+            .library
+            .ok_or_else(|| invalid(tr!("Für das Team ist keine Bibliothek verknüpft. Das macht die Leitung.")))?;
+        let mut payloads = Vec::new();
+        for item in list {
+            self.require_record(&item.record_id)?;
+            if !crate::catalog::is_relative_path(&item.path) {
+                return Err(invalid(tr!("„{}“ ist kein Pfad innerhalb der Bibliothek.", item.path)));
+            }
+            let (sha256, size) = hash_file(&self.library_file(&item.path)?)?;
+            payloads.push(json!({
+                "record_id": item.record_id.to_string(), "status": "retrieved", "origin": "library",
+                "tool": team.tool, "path": item.path, "sha256": sha256, "size": size,
             }));
         }
         let tx = self.store.conn().unchecked_transaction()?;
@@ -801,6 +856,7 @@ impl Review {
         }
         match fulltext.origin.as_str() {
             "zotero" => Ok(Location::Zotero(fulltext.zotero_key)),
+            "library" => Ok(Location::Folder(self.library_file(&fulltext.path)?)),
             _ => Ok(Location::Folder(self.linked_folder()?.join(&fulltext.path))),
         }
     }
@@ -828,10 +884,20 @@ impl Review {
     /// Prüft alle Volltexte aus dem Ordner gegen ihre Prüfsummen.
     pub fn verify_fulltexts(&self) -> Result<Vec<FileProblem>> {
         require(&self.state()?, &self.me.actor_id, &ROLES)?;
-        let folder = self.linked_folder()?;
+        let fulltexts = self.fulltexts()?;
+        // Ohne Ordner lässt sich nur prüfen, was in der Bibliothek liegt.
+        let folder = match fulltexts.status.values().any(|f| f.origin == "library") {
+            true => self.linked_folder().ok(),
+            false => Some(self.linked_folder()?),
+        };
         let mut out = Vec::new();
-        for (id, fulltext) in self.fulltexts()?.status.iter().filter(|(_, f)| f.origin == "folder") {
-            let problem = match hash_file(&folder.join(&fulltext.path)) {
+        for (id, fulltext) in fulltexts.status.iter().filter(|(_, f)| f.origin == "folder" || f.origin == "library") {
+            let place = match fulltext.origin.as_str() {
+                "library" => self.library_file(&fulltext.path).ok(),
+                _ => folder.as_ref().map(|f| f.join(&fulltext.path)),
+            };
+            let Some(place) = place.or_else(|| (fulltext.origin == "library").then(PathBuf::new)) else { continue };
+            let problem = match hash_file(&place) {
                 Err(_) => "missing",
                 Ok((sum, _)) if sum != fulltext.sha256 => "changed",
                 Ok(_) => continue,

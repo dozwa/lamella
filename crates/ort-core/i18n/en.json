@@ -507,7 +507,7 @@
   "Flussdiagramm, Tabellen und Methodentext.": "Flow diagram, tables and methods text.",
   "Flussdiagramm, Tabellen und Methodentext. Die abgekürzten Schritte und ihre Folgen stehen bei den Limitationen. Berichtet wird nach PRISMA, soweit es passt.": "Flow diagram, tables and methods text. The shortened steps and their consequences are listed under the limitations. Reporting follows PRISMA as far as it fits.",
   "flussdiagramm.svg": "flow-diagram.svg",
-"Format nicht erkannt. Unterstützt werden RIS, BibTeX, EndNote XML und das PubMed-Format (nbib).": "Format not recognised. RIS, BibTeX, EndNote XML and the PubMed format (nbib) are supported.",
+  "Format nicht erkannt. Unterstützt werden RIS, BibTeX, EndNote XML und das PubMed-Format (nbib).": "Format not recognised. RIS, BibTeX, EndNote XML and the PubMed format (nbib) are supported.",
   "Diese XML-Datei ist kein EndNote-Export. In EndNote: Datei, Exportieren, Dateityp XML.": "This XML file is not an EndNote export. In EndNote: File, Export, file type XML.",
   "Die EndNote-Datei lässt sich nicht lesen: {}": "The EndNote file cannot be read: {}",
   "Formular veröffentlichen.": "Publish the form.",
@@ -2067,5 +2067,13 @@
   "noch nichts verknüpft": "nothing linked yet",
   "Entpackte Bibliothek {}": "Unpacked library {}",
   "Keine Bibliothek gewählt.": "No library chosen.",
-  "Auf diesem Rechner ist keine Bibliothek verknüpft.": "No library is linked on this computer."
+  "Auf diesem Rechner ist keine Bibliothek verknüpft.": "No library is linked on this computer.",
+  "Ereignis: Bibliothek einer Literaturverwaltung verknüpft": "Reference manager library linked",
+  "Dieser Volltext liegt in der Bibliothek der Literaturverwaltung. Verknüpfe deine Kopie im Reiter „Volltexte“.": "This full text lies in the reference manager's library. Link your copy in the “Full texts” tab.",
+  "Die Datei „{}“ ist in der verknüpften Bibliothek auf diesem Rechner nicht zu finden.": "The file “{}” cannot be found in the linked library on this computer.",
+  "Der Eintrag braucht einen Titel.": "The record needs a title.",
+  "Feld „path“ ist kein Pfad innerhalb der Bibliothek.": "Field “path” is not a path inside the library.",
+  "Feld „name“ ist ein Pfad; erwartet wird nur der Name der Datei.": "Field “name” is a path; only the file's name is expected.",
+  "Für das Team ist keine Bibliothek verknüpft. Das macht die Leitung.": "No library is linked for the team. The lead does that.",
+  "„{}“ ist kein Pfad innerhalb der Bibliothek.": "“{}” is not a path inside the library."
 }

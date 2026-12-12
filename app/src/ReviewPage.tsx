@@ -19,7 +19,7 @@ import {
   ORIGIN_LABEL,
   reasonsOf,
   ReviewDetail,
-  LibraryLink,
+  FullTextOverview,
   RULE_LABEL,
   safeFileName,
   Form,
@@ -35,7 +35,7 @@ import {
   counted,
 } from "./api";
 import { CriteriaEditor, CriteriaView } from "./Criteria";
-import { Experimental, TOOL_LABEL } from "./Library";
+import { Experimental, ManualRecordDialog, TakeOverButtons, TOOL_LABEL } from "./Library";
 import { ThesaurusTab, useThesaurus } from "./Thesaurus";
 import { Duplicates } from "./Duplicates";
 import { FormsTab } from "./Forms";
@@ -1049,17 +1049,13 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
   }
 
   // Die auf diesem Rechner verknüpfte Bibliothek einer Literaturverwaltung, falls es eine gibt.
-  const [library, setLibrary] = useState<LibraryLink | null>(null);
+  const [linked, setLinked] = useState<FullTextOverview | null>(null);
+  const [manual, setManual] = useState(false);
   useEffect(() => {
-    if (manage) api.fulltexts(review.id).then((d) => setLibrary(d.library)).catch(() => setLibrary(null));
+    if (manage) api.fulltexts(review.id).then(setLinked).catch(() => setLinked(null));
   }, [review, manage]);
-  const fromLibrary = () => run(async () => {
-    const batch = await api.importLibrary(review.id, searchId ? { search_id: searchId } : { source, origin });
-    setSource("");
-    if (batch.status === "failed") throw t("Import fehlgeschlagen: {error}", { error: batch.error ?? "" });
-    return tn("{n} Eintrag importiert, davon {duplicates} Dubletten.", "{n} Einträge importiert, davon {duplicates} Dubletten.", batch.n_records, { duplicates: batch.n_duplicates });
-  });
-
+  const library = linked?.library ?? null;
+  const importFrom = () => (searchId ? { search_id: searchId } : { source, origin });
   const nameOf = (id: string | null) => {
     const search = searches.find((s) => s.id === id);
     return search ? searchName(search) : "";
@@ -1100,12 +1096,20 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
             <span className="muted">{t("RIS, BibTeX, EndNote XML oder PubMed (nbib)")}</span>
             <button className="primary" onClick={choose}><Icon name="upload" size={14} /> {t("Datei wählen …")}</button>
           </Row>
-          {library && (
+          {linked && (linked.library || linked.zotero) && (
             <Row>
-              <span className="muted">{t("Verknüpft: {tool}, {file}", { tool: TOOL_LABEL[library.tool], file: library.path.split(/[\\/]/).pop() ?? "" })} <Experimental tool={library.tool} /></span>
-              <button onClick={fromLibrary}>{t("Aus der verknüpften Bibliothek übernehmen")}</button>
+              <span className="muted">
+                {t("Verknüpft: {names}", { names: [linked.zotero && `Zotero, ${linked.zotero.name}`, library && `${TOOL_LABEL[library.tool]}, ${library.path.split(/[\\/]/).pop() ?? ""}`].filter(Boolean).join("; ") })}
+                {library && <> <Experimental tool={library.tool} /></>}
+              </span>
+              <TakeOverButtons review={review} data={linked} run={run} from={importFrom} after={() => setSource("")} />
             </Row>
           )}
+          <Row>
+            <span className="muted">{t("Ein einzelner Fund, etwa aus der Handsuche")}</span>
+            <button onClick={() => setManual(true)}>{t("Eintrag von Hand anlegen …")}</button>
+          </Row>
+          {manual && <ManualRecordDialog review={review} run={run} from={importFrom} onClose={() => setManual(false)} />}
         </Group>
       )}
       {review.imports.length === 0 ? (

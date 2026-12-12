@@ -2051,6 +2051,148 @@ fn a_citavi_project_and_its_archive_are_read_and_imported() {
     assert!(ort_core::library::read(&strange, None).unwrap_err().to_string().contains("als BibTeX exportieren"));
 }
 
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        match entry.path().is_dir() {
+            true => copy_dir(&entry.path(), &to.join(entry.file_name())),
+            false => std::fs::copy(entry.path(), to.join(entry.file_name())).map(|_| ()).unwrap(),
+        }
+    }
+}
+
+#[test]
+fn a_library_linked_for_the_team_keeps_its_pdfs_and_everyone_reads_their_own_copy() {
+    let t = team_before_fulltext();
+    let home = t.dir.path().join("endnote-team");
+    let entries = library_entries(&t, [&["0123456789/Meyer 2020.pdf"], &["22/b.pdf"], &[]]);
+    let path = endnote_library(&home, "Review", "refs", &entries);
+    let read = ort_core::library::read(&path, None).unwrap();
+
+    // Die Leitung verknüpft: Im Log stehen Programm und Dateiname, kein Pfad dieses Rechners.
+    t.owner.set_library(Some(&path)).unwrap();
+    t.owner.remember_library(&read).unwrap();
+    t.owner.link_library(&read).unwrap();
+    assert_eq!(last_payload(&t.owner, "LibraryLinked"), json!({"tool": "endnote", "name": "Review.enl"}));
+    let n = t.owner.events().unwrap().len();
+    t.owner.remember_library(&read).unwrap();
+    assert_eq!(t.owner.events().unwrap().len(), n, "erneutes Lesen schreibt nichts");
+    let overview = t.owner.fulltext_overview().unwrap();
+    assert_eq!(overview.team_library.unwrap().name, "Review.enl");
+
+    // Die Dateien bleiben in der Bibliothek, wie bei Zotero: zugeordnet wird ohne Ordner und ohne Kopie.
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.suggestions.len(), found.outside, found.missing), (2, 0, 0));
+    assert!(found.suggestions.iter().all(|s| s.origin == "library" && s.basis == "library"));
+    let list: Vec<Assign> =
+        found.suggestions.iter().map(|s| Assign { record_id: s.record_id, path: s.path.clone() }).collect();
+    assert_eq!(t.owner.assign_from_library(&list).unwrap(), 2);
+    let payload = last_payload(&t.owner, "FullTextStatusSet");
+    assert_eq!((payload["origin"].as_str(), payload["tool"].as_str()), (Some("library"), Some("endnote")));
+    assert!(payload["path"].as_str().unwrap().starts_with("PDF/"), "{payload}");
+    let local = home.to_string_lossy().to_string();
+    assert!(!t.owner.events().unwrap().iter().any(|e| e.payload.to_string().contains(&local)));
+    let overview = t.owner.fulltext_overview().unwrap();
+    assert_eq!(overview.retrieved, 2);
+    let record = list[0].record_id;
+    assert!(t.owner.read_fulltext(&record, None).unwrap().starts_with(b"%PDF"));
+    assert!(t.owner.verify_fulltexts().unwrap().is_empty());
+    assert!(t.owner.fulltext_link_suggestions(None).unwrap().suggestions.is_empty(), "nichts zweimal");
+    // Ein Pfad aus der Bibliothek hinaus wird abgewiesen.
+    for bad in ["/etc/passwd", "../x.pdf"] {
+        assert!(t.owner.assign_from_library(&[Assign { record_id: record, path: bad.into() }]).is_err(), "{bad}");
+    }
+
+    // Eine zweite Person sieht die Zuordnung, hat die Datei aber erst mit ihrer eigenen Kopie der Bibliothek.
+    send_package(&t.owner, &t.r1);
+    let theirs = t.r1.fulltext_overview().unwrap();
+    assert_eq!((theirs.retrieved, theirs.library.clone()), (2, None));
+    assert_eq!(theirs.team_library.unwrap().tool, "endnote");
+    assert!(theirs.rows.iter().filter(|r| r.fulltext.is_some()).all(|r| r.file == "missing"));
+    let missing = t.r1.read_fulltext(&record, None).unwrap_err();
+    assert!(missing.to_string().contains("Verknüpfe deine Kopie"), "{missing}");
+    let copy = t.dir.path().join("endnote-kopie");
+    copy_dir(&home, &copy);
+    let their_path = copy.join("Review.enl");
+    let their_read = ort_core::library::read(&their_path, None).unwrap();
+    let n = t.r1.events().unwrap().len();
+    t.r1.set_library(Some(&their_path)).unwrap();
+    t.r1.remember_library(&their_read).unwrap();
+    assert_eq!(t.r1.events().unwrap().len(), n, "nur die Leitung verknüpft für das Team");
+    assert_eq!(t.r1.read_fulltext(&record, None).unwrap(), t.owner.read_fulltext(&record, None).unwrap());
+    assert!(t.r1.fulltext_overview().unwrap().rows.iter().filter(|r| r.fulltext.is_some()).all(|r| r.file == "ok"));
+    // Eine andere Datei unter demselben Namen fällt an der Prüfsumme auf.
+    std::fs::write(copy.join("Review.Data/PDF/0123456789/Meyer 2020.pdf"), "%PDF-1.4 andere Fassung").unwrap();
+    assert!(matches!(t.r1.read_fulltext(&record, None), Err(Error::Integrity(_))));
+    assert_eq!(t.r1.verify_fulltexts().unwrap().len(), 1);
+
+    // Ohne Verknüpfung für das Team (ein Export) bleibt es beim Kopieren in den Ordner.
+    assert!(t.r2.assign_from_library(&list).is_err());
+}
+
+#[test]
+fn records_come_from_zotero_and_by_hand() {
+    let t = Team::new();
+    let answer = json!([
+        {"key": "AAAAAAA1", "data": {"itemType": "journalArticle", "title": "Telemedicine in rural care",
+            "creators": [{"creatorType": "author", "lastName": "Meyer", "firstName": "Anna"},
+                         {"creatorType": "editor", "lastName": "Nicht", "firstName": "Dabei"},
+                         {"creatorType": "author", "name": "WHO"}],
+            "date": "2020-03-01", "publicationTitle": "Rural Health", "volume": "12", "issue": "3", "pages": "33-40",
+            "DOI": "https://doi.org/10.1000/TELE.1", "abstractNote": "Ein Abstract.", "extra": "PMID: 31248886\nx: y",
+            "tags": [{"tag": "Telemedicine"}, {"tag": "Rural"}], "url": "https://example.org/a"}},
+        {"key": "AAAAAAA2", "data": {"itemType": "report", "title": "Bericht ohne DOI", "date": "2019", "extra": "DOI: 10.1000/rep.2"}},
+        {"key": "AAAAAAA3", "data": {"itemType": "attachment", "title": "Meyer 2020.pdf", "parentItem": "AAAAAAA1"}},
+        {"key": "AAAAAAA4", "data": {"itemType": "note", "note": "Notiz"}}
+    ]);
+    let items = ort_core::library::zotero_items(&answer);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].authors, "Meyer, Anna; WHO");
+    assert_eq!(
+        (items[0].year, items[0].journal.as_str(), items[0].pmid.as_str()),
+        (Some(2020), "Rural Health", "31248886")
+    );
+    assert_eq!((items[0].doi.as_str(), items[1].doi.as_str()), ("10.1000/tele.1", "10.1000/rep.2"));
+    assert_eq!(items[0].keywords, "Telemedicine; Rural");
+    assert_eq!((items[0].raw["ID"].as_str(), items[0].raw["number"].as_str()), (Some("AAAAAAA1"), Some("3")));
+
+    let from =
+        |source: &str| serde_json::from_value::<ImportSource>(json!({"source": source, "origin": "other"})).unwrap();
+    let before = t.owner.import_summary().unwrap().n_unique;
+    let batch = t.owner.import_zotero("Review › Treffer", &answer, &from("Zotero")).unwrap();
+    assert_eq!(
+        (batch.status.as_str(), batch.format.as_str(), batch.n_records, batch.n_duplicates),
+        ("done", "zotero", 2, 0)
+    );
+    // Noch einmal dasselbe: alles Dubletten.
+    assert_eq!(t.owner.import_zotero("Review › Treffer", &answer, &from("Zotero")).unwrap().n_duplicates, 2);
+    assert_eq!(t.owner.import_summary().unwrap().n_unique, before + 2);
+    assert!(t.r1.import_zotero("x", &answer, &from("Zotero")).is_err(), "nur die Leitung importiert");
+
+    // Von Hand: ein Eintrag mit Titel; die DOI wird wie sonst vereinheitlicht und als Dublette erkannt.
+    let entry = |title: &str, doi: &str| {
+        serde_json::from_value::<ort_core::library::ManualRecord>(
+            json!({"title": title, "authors": "Okafor, N.", "year": 2021, "doi": doi}),
+        )
+        .unwrap()
+    };
+    assert!(t.owner.add_record(&entry("  ", ""), &from("Handsuche")).is_err());
+    let added = t
+        .owner
+        .add_record(&entry("Ein Fund aus der Handsuche", "https://doi.org/10.1000/HAND.1"), &from("Handsuche"))
+        .unwrap();
+    assert_eq!((added.format.as_str(), added.n_records, added.n_duplicates), ("manual", 1, 0));
+    assert_eq!(
+        t.owner
+            .add_record(&entry("Ein Fund aus der Handsuche", "10.1000/hand.1"), &from("Handsuche"))
+            .unwrap()
+            .n_duplicates,
+        1
+    );
+    assert!(t.r1.add_record(&entry("Nicht erlaubt", ""), &from("Handsuche")).is_err());
+    assert_eq!(t.owner.import_summary().unwrap().n_unique, before + 3, "die Dublette zählt nicht");
+}
+
 #[test]
 fn a_jabref_library_finds_its_files_in_the_folders_it_names() {
     let t = team_before_fulltext();

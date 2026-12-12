@@ -250,6 +250,7 @@ impl Review {
             let place = match self.received_file(&fulltext.sha256)? {
                 Some(path) => Some(path),
                 None if fulltext.origin == "zotero" => zotero_path(&fulltext.zotero_key),
+                None if fulltext.origin == "library" => self.library_file(&fulltext.path).ok(),
                 None => folder.as_ref().map(|f| f.join(&fulltext.path)),
             };
             let title = || self.store.record(&id).ok().flatten().map(|r| r.title).unwrap_or_default();

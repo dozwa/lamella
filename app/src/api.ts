@@ -1118,8 +1118,10 @@ export interface AiSuggestion {
 /** Stand eines Volltexts. Die Datei liegt im verknüpften Ordner oder in Zotero, nie in der App. */
 export interface FullText {
   status: "retrieved" | "unavailable";
-  origin: "folder" | "zotero" | "";
+  origin: "folder" | "zotero" | "library" | "";
   path: string;
+  /** Bei `library` das Programm. */
+  tool: string;
   zotero_key: string;
   sha256: string;
   size: number;
@@ -1159,6 +1161,8 @@ export interface FullTextOverview {
   folder: string | null;
   folder_found: boolean;
   zotero: ZoteroLink | null;
+  /** Bibliothek, die die Leitung für das Team verknüpft hat (aus dem Log): Programm und Dateiname. */
+  team_library: { tool: LibraryTool; name: string } | null;
   needed: number;
   retrieved: number;
   unavailable: number;
@@ -1255,8 +1259,22 @@ export interface FileSuggestion {
   year: number | null;
   path: string;
   size: number;
-  basis: "doi_metadata" | "doi_filename" | "title" | "author_year" | "export";
+  basis: "doi_metadata" | "doi_filename" | "title" | "author_year" | "export" | "library";
   similarity: number;
+  /** `folder`: Pfad im verknüpften Ordner; `library`: Pfad in der für das Team verknüpften Bibliothek. */
+  origin: "folder" | "library";
+}
+
+/** Ein Eintrag, den die Leitung von Hand anlegt. */
+export interface ManualRecord {
+  title: string;
+  authors: string;
+  year: number | null;
+  journal: string;
+  doi: string;
+  pmid: string;
+  url: string;
+  abstract: string;
 }
 
 /** Ergebnis einer Bestätigung: zugeordnete Volltexte und Einträge, deren PDF hier nicht lesbar war. */
@@ -2346,6 +2364,12 @@ export const api = {
   refreshLibrary: (reviewId: string) => call<LibraryStatus>("library_refresh", { reviewId }),
   unlinkLibrary: (reviewId: string) => call<void>("library_unlink", { reviewId }),
   importLibrary: (reviewId: string, from: ImportSource) => call<ImportBatch>("library_import", { reviewId, from }),
+  /** Übernimmt die Einträge der verknüpften Zotero-Bibliothek oder Collection. */
+  importZotero: (reviewId: string, from: ImportSource) => call<ImportBatch>("zotero_import", { reviewId, from }),
+  addRecord: (reviewId: string, entry: ManualRecord, from: ImportSource) => call<ImportBatch>("record_add", { reviewId, entry, from }),
+  /** Ordnet Dateien zu, die in der für das Team verknüpften Bibliothek liegen bleiben. */
+  assignFromLibrary: (reviewId: string, list: { record_id: string; path: string }[]) =>
+    call<number>("fulltext_assign_library", { reviewId, list }),
   fulltextFilesPreview: (reviewId: string) => call<FilesPreview>("fulltext_files_preview", { reviewId }),
   exportFulltextFiles: (reviewId: string, spec: FilesSpec, path: string) =>
     call<FilesWritten>("fulltext_files_export", { reviewId, spec, path }),

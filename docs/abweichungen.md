@@ -202,13 +202,19 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
   verbindlichen Standard gibt es nicht; die Vorlage gibt nur die Reihenfolge vor, sperrt nichts und verlangt eine
   Stimme je Eintrag. Die Begründung des Zeitraums und die Reflexion der eigenen Perspektive schreibt das Team
   selbst; der Methodentext nennt die Einzelbewertung als Limitation.
-- **Literaturverwaltungen (#43):** Anders als im Issue gibt es keine allgemeinen Ereignisse für
-  Literaturverwaltungen. EndNote, Citavi und JabRef sind Dateien auf der Platte; ihre Verweise werden wie die
-  eines Exports gemerkt und als Datei im Ordner zugeordnet (Herkunft `folder`), die Verknüpfung bleibt lokal.
-  Zotero behält seine Ereignisse. Mendeley hat keinen lesbaren lokalen Bestand mehr und bekommt keinen eigenen
-  Weg (nur der Export). Gruppen und Kategorien einer Bibliothek werden nicht gelesen: Übernommen wird immer
-  die ganze Bibliothek. Die Verknüpfung steht nicht in den Einstellungen unter „Speicherorte“, sondern im
-  Reiter „Volltexte“ und in der Einrichtung, für alle Programme im selben Dialog.
+- **Literaturverwaltungen (#43):** Zotero wird über seine Schnittstelle gelesen, EndNote, Citavi und JabRef
+  als Datei. Verknüpft die Leitung eine solche Bibliothek, stehen Programm und Dateiname im Log
+  (`LibraryLinked`), und ein Volltext kann in der Bibliothek bleiben (Herkunft `library`: Programm, Pfad
+  innerhalb der Bibliothek, Prüfsumme); jede Person liest ihn aus ihrer eigenen Kopie. Ob die Pfade bei
+  EndNote und Citavi zwischen den Rechnern eines Teams gleich bleiben, ist ohne die Programme nicht geprüft;
+  beide gelten deshalb wie JabRef als experimentell. Ein Gegenstück zu `ZoteroItemMapped` (Eintrag zugeordnet,
+  noch ohne PDF) gibt es für sie nicht, und die Verknüpfung fürs Team lässt sich wie bei Zotero ersetzen,
+  nicht lösen. Ein Export (`export`) bleibt lokal: Seine Dateien werden im Ordner zugeordnet oder dorthin
+  kopiert. Mendeley hat keinen lesbaren lokalen Bestand mehr und bekommt keinen eigenen Weg. Gruppen und
+  Kategorien einer Bibliothek werden nicht gelesen: Übernommen wird immer die ganze Bibliothek (bei Zotero
+  die gewählte Collection). Die Verknüpfung steht nicht in den Einstellungen unter „Speicherorte“, sondern im
+  Reiter „Volltexte“ und in der Einrichtung, für alle Programme im selben Dialog. Versionen bis 0.6.0 kennen
+  `LibraryLinked` und die Herkunft `library` nicht und weisen solche Ereignisse ab.
 - **Eine Stimme mit Prüfung (`single_verified`):** Die Stufe ist nie verblindet, weil die zweite Person die
   Ausschlüsse sehen muss. Wer was schon bewertet hat, weiß eine Person erst nach dem nächsten Paket.
 - **Gründe:** Ausschlussgründe sind die Kürzel der Ausschlusskriterien. Beim Einlesen werden sie nur in Stufen
