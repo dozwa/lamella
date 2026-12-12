@@ -192,6 +192,25 @@ impl Matcher {
         key.or_else(doi).or_else(pmid).or_else(title)
     }
 
+    /// Eintrag zu einem Eintrag einer eingelesenen Datei: DOI, PMID, Titel mit Jahr, zuletzt die eigene
+    /// Kennung (`ID`). Eine Kennung nur aus Ziffern zählt nicht: RIS-Dateien zählen oft nur durch.
+    pub fn find_item(&self, item: &crate::import::Item) -> Option<Uuid> {
+        let key = item.raw.get("ID").and_then(|v| v.as_str()).map(str::trim);
+        let key = key.filter(|k| !k.is_empty() && !k.bytes().all(|b| b.is_ascii_digit()));
+        let key = || key.and_then(|k| Self::one(self.keys.get(&k.to_lowercase())));
+        let doi =
+            || Some(&item.doi).filter(|d| !d.is_empty()).and_then(|d| Self::one(self.dois.get(&normalize_doi(d))));
+        let pmid = || Some(item.pmid.trim()).filter(|p| !p.is_empty()).and_then(|p| Self::one(self.pmids.get(p)));
+        let title = || {
+            let title = title_key(&item.title);
+            Self::one(self.titles.get(&(title.clone(), item.year))).or_else(|| match item.year {
+                None => Self::one(self.titles_only.get(&title)),
+                Some(_) => None,
+            })
+        };
+        doi().or_else(pmid).or_else(title).or_else(key)
+    }
+
     /// Eine einzelne Kennung: eigene Kennung, DOI oder PMID.
     pub fn find_identifier(&self, value: &str) -> Option<Uuid> {
         let value = value.trim();

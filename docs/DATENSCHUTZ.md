@@ -33,7 +33,9 @@ eingerichtet haben.
   App heraus, bevor sie schreibt; Titel, Abstracts, Entscheidungen und Namen kommen nicht hinein. Es bleibt auf
   Ihrem Computer, bis Sie es löschen oder es selbst anhängen.
 - **Volltexte** bleiben, wo Sie sie abgelegt haben: in Ihrem Ordner oder in Zotero. Die App liest sie und
-  ändert sie nicht.
+  ändert sie nicht. Volltexte, die Ihnen die Leitung als Datei schickt, legt die App in ihren Datenordner
+  (`erhalten`); im Reiter „Volltexte“ lassen sie sich wieder löschen. Dateipfade aus dem Export einer
+  Literaturverwaltung merkt sie sich im Review auf diesem Computer; an Ihr Team gehen sie nicht.
 
 Die App ist keine Datensicherung. Wer Ihren Computer oder Ihre Sicherung hat, hat diese Dateien.
 
@@ -48,6 +50,10 @@ Zusammenarbeit läuft über Dateien, die Sie selbst verschicken oder in einen ge
 - **Gemeinsamer Ordner:** Jede Datei dort ist für genau eine Person verschlüsselt. Lesbar bleiben die Kennung
   des Reviews und die pseudonymen Kennungen von Absender und Empfänger. Wer den Ordner betreibt (Hochschule,
   Cloud-Anbieter), sieht, dass und wann Dateien ausgetauscht werden.
+- **Volltexte (`.ortfiles`):** nur wenn die Leitung eine solche Datei erstellt: die PDFs mit der Kennung des
+  Eintrags und ihrer Prüfsumme, verschlüsselt für die gewählten Personen. Lesbar bleiben die Kennungen von
+  Review und Datei, die Zahl der PDFs und die pseudonymen Kennungen von Absender und Empfängern. Ob Sie
+  Volltexte im Team weitergeben dürfen, hängt von ihrer Lizenz ab.
 - **Reproduktionspaket:** für die Veröffentlichung gedacht. Es enthält alle Ereignisse mit pseudonymen
   Kennungen, aber keine Namen und keine Abstracts. Wer weiß, wer im Team war, kann Kennungen unter Umständen
   Personen zuordnen: Die Entscheidungen einer Person sind dann nachlesbar. Klären Sie das im Team, bevor Sie

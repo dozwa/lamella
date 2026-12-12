@@ -39,6 +39,8 @@ pub mod exchange;
 pub mod extraction;
 pub mod forms;
 pub mod fulltext;
+pub mod fulltext_files;
+pub mod fulltext_links;
 pub mod guidance;
 pub mod highlights;
 pub mod i18n;

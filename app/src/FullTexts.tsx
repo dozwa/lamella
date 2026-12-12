@@ -2,16 +2,16 @@
 // Die Dateien bleiben, wo sie sind; im Log stehen nur Prüfsumme und relativer Pfad oder Zotero-Schlüssel.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
 
 import {
-  api, canManage, canVote, errorText, FileProblem, FileSuggestion, FullTextOverview, FullTextRow, ReviewDetail,
-  ZoteroLibrary, ZoteroSuggestion,
+  api, canManage, canVote, errorText, FileProblem, FileSuggestion, FilesPreview, FullTextOverview, FullTextRow,
+  LinkSuggestions, ReviewDetail, safeFileName, ZoteroLibrary, ZoteroSuggestion,
 } from "./api";
 import { formatNumber, formatPercent, t, tn, tx } from "./i18n";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
-import { useScreeningLayout } from "./settings";
+import { folder as startFolder, inFolder, useScreeningLayout } from "./settings";
 import { usePdfTerms, useThesaurus } from "./Thesaurus";
 import { Banner, Empty, Group, Icon, Pill, Segmented, Stat, Working, Why } from "./ui";
 
@@ -24,8 +24,183 @@ const BASIS: Record<string, string> = {
   title: t("Titel im Dateinamen"),
   author_year: t("Autor und Jahr im Dateinamen"),
   doi: t("gleiche DOI"),
+  export: t("Datei im Export"),
 };
 const PROBLEM: Record<string, string> = { missing: t("Datei fehlt"), changed: t("Datei wurde ersetzt oder geändert") };
+const EXPORT_FILTER = [{ name: t("Export einer Literaturverwaltung"), extensions: ["ris", "bib", "bibtex", "txt"] }];
+const FILES_FILTER = [{ name: t("Volltexte"), extensions: ["ortfiles"] }];
+
+function megabytes(bytes: number): string {
+  return `${formatNumber(bytes / 1024 / 1024, 1)} MB`;
+}
+
+/** Zuordnung aus dem Export einer Literaturverwaltung: Dateiverweise aus RIS oder BibTeX. */
+function ExportGroup({ review, data, run, confirm }: {
+  review: ReviewDetail;
+  data: FullTextOverview;
+  run: Run;
+  confirm: (chosen: FileSuggestion[]) => Promise<void>;
+}) {
+  const [found, setFound] = useState<LinkSuggestions | null>(null);
+  const [base, setBase] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function search(chosenBase: string | null = base) {
+    setBusy(true);
+    setError("");
+    try {
+      setFound(await api.fulltextLinkSuggestions(review.id, chosenBase));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function readExport() {
+    const path = await open({ multiple: false, directory: false, filters: EXPORT_FILTER, title: t("Export mit Dateiverweisen") });
+    if (typeof path !== "string") return;
+    await run(async () => {
+      const read = await api.readFulltextLinks(review.id, path);
+      const text = t("{files} von {n} Einträgen nennen eine Datei, {matched} davon passen zu einem Eintrag des Reviews.", { n: read.n_items, files: read.n_with_files, matched: read.n_matched });
+      return read.n_with_files === 0 ? t("Der Export nennt keine Dateien. Exportiere mit Anhängen oder Dateipfaden.") : text;
+    });
+  }
+  async function chooseBase() {
+    const path = await open({ multiple: false, directory: true, title: t("Ordner, von dem aus die Pfade gelten") });
+    if (typeof path !== "string") return;
+    setBase(path);
+    await search(path);
+  }
+  const linkHint = (hint: string) => {
+    setFound(null);
+    return run(() => api.setFulltextFolder(review.id, hint), t("Ordner verknüpft. Suche jetzt noch einmal."));
+  };
+
+  return (
+    <Group
+      title={t("Aus der Literaturverwaltung")}
+      footer={t("RIS und BibTeX nennen oft die Datei zu einem Eintrag (EndNote, JabRef, Zotero, Mendeley). Lamella merkt sich die Pfade auf diesem Rechner; ins Log und an das Team geht nichts davon.")}
+      more={t("Beim Import geschieht das von selbst. Ein Export lässt sich auch später nur zum Zuordnen einlesen; neue Einträge entstehen dabei nicht. Zugeordnet wird wie beim Ordner: Die Datei muss im verknüpften Ordner liegen.")}
+      action={
+        <span className="ft-actions">
+          {data.links > 0 && (busy ? <Working>{t("Sucht die Dateien …")}</Working> : <button className="small" onClick={() => search()}><Icon name="search" size={13} /> {t("Dateien suchen")}</button>)}
+          <button className="small" onClick={readExport}>{t("Export einlesen …")}</button>
+          {data.links > 0 && <button className="small" onClick={() => run(() => api.forgetFulltextLinks(review.id), t("Dateiverweise vergessen."))}>{t("Vergessen")}</button>}
+        </span>
+      }
+    >
+      {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
+      <p className="ft-folder">
+        {data.links > 0
+          ? tn("{n} Eintrag mit Dateiverweis.", "{n} Einträge mit Dateiverweis.", data.links)
+          : <span className="muted">{t("Noch kein Export mit Dateiverweisen eingelesen.")}</span>}
+        {base && <> <span className="muted">{t("Relative Pfade ab")}</span> <code>{base}</code></>}
+      </p>
+      {found && (
+        <>
+          {found.outside > 0 && (
+            <Banner kind="notice">
+              {tn("{n} Datei liegt außerhalb des verknüpften Ordners.", "{n} Dateien liegen außerhalb des verknüpften Ordners.", found.outside)}{" "}
+              {found.folder_hint && !data.folder && <button className="link" onClick={() => linkHint(found.folder_hint!)}>{t("„{folder}“ verknüpfen", { folder: found.folder_hint })}</button>}
+              {found.folder_hint && data.folder && t("Sie liegen unter „{folder}“. Lege sie in den verknüpften Ordner oder verknüpfe einen Ordner, der beide enthält.", { folder: found.folder_hint })}
+            </Banner>
+          )}
+          {found.missing > 0 && (
+            <p className="muted ft-none">
+              {tn("{n} Datei ist auf diesem Rechner nicht zu finden.", "{n} Dateien sind auf diesem Rechner nicht zu finden.", found.missing)}{" "}
+              {t("Bei relativen Pfaden (EndNote: der Ordner „….Data“, JabRef: der Ordner der Bibliothek) wähle, von wo aus sie gelten.")}{" "}
+              <button className="link" onClick={chooseBase}>{t("Ordner wählen …")}</button>
+            </p>
+          )}
+          {(found.suggestions.length > 0 || (found.outside === 0 && found.missing === 0)) && (
+            <Suggestions items={found.suggestions} onConfirm={(chosen) => { setFound(null); return confirm(chosen); }} onDismiss={() => setFound(null)} describe={(s) => ({ from: s.path, basis: BASIS[s.basis], sure: true })} />
+          )}
+        </>
+      )}
+    </Group>
+  );
+}
+
+/** Volltexte im Team verteilen: eine versiegelte Datei der Leitung, die jede Person einliest. */
+function TeamFilesGroup({ review, data, run }: { review: ReviewDetail; data: FullTextOverview; run: Run }) {
+  const manage = canManage(review.role);
+  const others = review.members.filter((m) => !m.is_me);
+  const [preview, setPreview] = useState<FilesPreview | null>(null);
+  const [recipient, setRecipient] = useState("");
+  const [onlyNew, setOnlyNew] = useState(false);
+
+  useEffect(() => {
+    if (manage) api.fulltextFilesPreview(review.id).then((p) => { setPreview(p); setOnlyNew(p.n_sent > 0); }).catch(() => setPreview(null));
+  }, [review, manage, data]);
+
+  async function create() {
+    const who = others.find((m) => m.actor_id === recipient);
+    const name = who ? t("{review} – Volltexte für {name}", { review: safeFileName(review.title), name: safeFileName(who.name) }) : t("{review} – Volltexte", { review: safeFileName(review.title) });
+    const path = await save({ defaultPath: await inFolder("package", `${name}.ortfiles`, review.id), filters: FILES_FILTER });
+    if (!path) return;
+    await run(async () => {
+      const done = await api.exportFulltextFiles(review.id, { recipients: who ? [who.actor_id] : [], only_new: onlyNew }, path);
+      const text = tn("{n} Volltext gespeichert ({size}).", "{n} Volltexte gespeichert ({size}).", done.n_files, { size: megabytes(done.bytes) });
+      const names = review.members.filter((m) => done.recipients.includes(m.actor_id)).map((m) => m.name).join(", ");
+      const opened = t("Öffnen können sie: {names}.", { names });
+      if (done.skipped.length === 0) return `${text} ${opened}`;
+      const list = done.skipped.map((p) => `„${p.title}“ (${PROBLEM[p.problem]})`).join("; ");
+      return `${text} ${opened} ${tn("{n} fehlt, weil die Datei hier nicht lesbar ist: {list}", "{n} fehlen, weil die Datei hier nicht lesbar ist: {list}", done.skipped.length, { list })}`;
+    });
+  }
+  async function receive() {
+    const path = await open({ multiple: false, directory: false, defaultPath: await startFolder("package", review.id), filters: FILES_FILTER });
+    if (typeof path !== "string") return;
+    await run(async () => {
+      const got = await api.importFulltextFiles(path);
+      if (got.review_id !== review.id) return t("Die Datei gehört zu einem anderen Review; dort sind die Volltexte jetzt eingelesen.");
+      const text = t("{new} Volltexte neu, {known} schon vorhanden.", { new: got.n_new, known: got.n_known });
+      if (got.rejected.length === 0) return text;
+      return `${text} ${tn("{n} nicht übernommen: {list}", "{n} nicht übernommen: {list}", got.rejected.length, { list: got.rejected.map((r) => `„${r.title}“: ${r.reason}`).join(" ") })}`;
+    });
+  }
+  async function remove() {
+    const ok = await ask(t("Die {n} erhaltenen Volltexte kommen von diesem Rechner in den Papierkorb. Zuordnungen und Markierungen bleiben; die Leitung kann die Datei wieder schicken.", { n: data.received }), {
+      title: t("Erhaltene Volltexte löschen?"), kind: "warning", okLabel: t("In den Papierkorb"), cancelLabel: t("Abbrechen"),
+    });
+    if (ok) await run(() => api.removeReceivedFulltexts(review.id), t("Erhaltene Volltexte liegen im Papierkorb."));
+  }
+
+  return (
+    <Group
+      title={t("Im Team verteilen")}
+      footer={manage
+        ? t("Ob du Volltexte im Team teilen darfst, hängt von Lizenz und Land ab; die Verantwortung liegt bei dir. Lamella verschickt nichts von selbst.")
+        : t("Die Leitung kann dir die Volltexte als Datei schicken. Lies sie hier ein; danach brauchst du weder Ordner noch Zotero.")}
+      more={t("Die Datei ist für die genannten Personen verschlüsselt. Beim Einlesen prüft Lamella jede PDF gegen die Prüfsumme im Log und legt sie in den Datenordner dieses Rechners; ins Log und in ein Reproduktionspaket kommt davon nichts.")}
+      action={
+        <span className="ft-actions">
+          <button className="small" onClick={receive}><Icon name="download" size={13} /> {t("Datei einlesen …")}</button>
+          {data.received > 0 && <button className="small" onClick={remove}>{t("Erhaltene löschen …")}</button>}
+        </span>
+      }
+    >
+      {data.received > 0 && <p className="ft-folder"><Icon name="file" size={14} /> {tn("{n} Volltext der Leitung liegt auf diesem Rechner.", "{n} Volltexte der Leitung liegen auf diesem Rechner.", data.received)}</p>}
+      {manage && preview && (preview.n_retrieved === 0
+        ? <p className="muted ft-none">{t("Sobald Volltexte beschafft sind, lassen sie sich hier verteilen.")}</p>
+        : (
+          <>
+          <p className="ft-folder">{t("{n} beschafft ({size}), davon {sent} schon verschickt.", { n: preview.n_retrieved, size: megabytes(preview.bytes), sent: preview.n_sent })}</p>
+          <div className="ft-link">
+            <select value={recipient} onChange={(e) => setRecipient(e.target.value)} aria-label={t("Für wen")}>
+              <option value="">{t("für alle im Team")}</option>
+              {others.map((m) => <option key={m.actor_id} value={m.actor_id}>{t("für {name}", { name: m.name })}</option>)}
+            </select>
+            <label className="check"><input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} /> {t("nur noch nicht verschickte ({size})", { size: megabytes(preview.bytes_new) })}</label>
+            <Why when={others.length === 0}>{t("Füge unter „Mitglieder“ zuerst Personen hinzu.")}</Why>
+            <button className="primary" disabled={others.length === 0} onClick={create}><Icon name="upload" size={14} /> {t("Datei erstellen …")}</button>
+          </div>
+          </>
+        ))}
+    </Group>
+  );
+}
 
 function statusOf(row: FullTextRow): Filter {
   return row.fulltext ? row.fulltext.status : "open";
@@ -279,6 +454,9 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
         {zotero && <Suggestions items={zotero} onConfirm={confirmZotero} onDismiss={() => setZotero(null)} describe={(s) => ({ from: s.item_title || s.item_key, basis: BASIS[s.basis], sure: true, note: s.attachment_key ? undefined : t("ohne PDF in Zotero: bleibt offen") })} />}
       </Group>
 
+      {write && <ExportGroup review={review} data={data} run={run} confirm={confirmFiles} />}
+      <TeamFilesGroup review={review} data={data} run={run} />
+
       <Group title={t("Einträge")} action={<input className="ft-query" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Titel oder Autor")} aria-label={t("Einträge filtern")} />}>
         <div className="ft-filter">
           <Segmented<Filter>
@@ -322,8 +500,8 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
                 </p>
                 {ft?.status === "retrieved" && (
                   <p className="ft-where">
-                    <Pill tone={row.file === "missing" ? "red" : "green"}>{row.file === "missing" ? t("Datei fehlt hier") : ft.origin === "zotero" ? "Zotero" : t("Ordner")}</Pill>{" "}
-                    <code>{ft.origin === "zotero" ? t("Anhang {key}", { key: ft.zotero_key }) : ft.path}</code> <span className="muted">{formatNumber(ft.size / 1024 / 1024, 1)} MB</span>
+                    <Pill tone={row.file === "missing" ? "red" : "green"}>{row.file === "missing" ? t("Datei fehlt hier") : row.file === "received" ? t("von der Leitung") : ft.origin === "zotero" ? "Zotero" : t("Ordner")}</Pill>{" "}
+                    <code>{ft.origin === "zotero" ? t("Anhang {key}", { key: ft.zotero_key }) : ft.path}</code> <span className="muted">{megabytes(ft.size)}</span>
                   </p>
                 )}
                 {ft?.status === "unavailable" && <p className="ft-where"><Pill tone="yellow">{t("Nicht beschaffbar")}</Pill> {ft.reason}</p>}

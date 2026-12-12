@@ -229,3 +229,45 @@ AU  - Garcia, M.\nPY  - 2021\nER  - \n\n";
         "{text}"
     );
 }
+
+#[test]
+fn file_references_are_read_but_stay_out_of_the_record() {
+    let ris = "TY  - JOUR
+TI  - Telemedicine in rural care
+L1  - internal-pdf://1234567890/Meyer 2020.pdf
+L1  - https://example.org/volltext.pdf
+L4  - file:///Users/anna/Zotero/storage/ABCD1234/Meyer.pdf
+ER  -
+";
+    let item = &parse("ris", ris).unwrap()[0];
+    assert_eq!(
+        item.files,
+        vec!["internal-pdf://1234567890/Meyer 2020.pdf", "file:///Users/anna/Zotero/storage/ABCD1234/Meyer.pdf"]
+    );
+    // Die Adresse im Netz bleibt Teil des Eintrags, die Pfade dieses Rechners nicht.
+    assert_eq!(item.raw["L1"], serde_json::json!(["https://example.org/volltext.pdf"]));
+    assert!(item.raw.get("L4").is_none());
+    assert!(!item.raw.to_string().contains("anna"));
+
+    let bib = r"@article{meyer2020,
+  title = {Telemedicine},
+  file = {Full Text PDF:/Users/anna/Zotero/storage/K1/Meyer.pdf:application/pdf;Snapshot:/Users/anna/Zotero/storage/K1/page.html:text/html}
+}
+@article{jabref,
+  title = {Escaped},
+  file = {:C\:\\Literatur\\a.pdf:PDF}
+}
+@article{bbt,
+  title = {Plain},
+  file = {pdfs/b.pdf}
+}
+";
+    let items = parse("bibtex", bib).unwrap();
+    assert_eq!(
+        items[0].files,
+        vec!["/Users/anna/Zotero/storage/K1/Meyer.pdf", "/Users/anna/Zotero/storage/K1/page.html"]
+    );
+    assert_eq!(items[1].files, vec![r"C:\Literatur\a.pdf"]);
+    assert_eq!(items[2].files, vec!["pdfs/b.pdf"]);
+    assert!(items.iter().all(|i| i.raw.get("file").is_none()));
+}

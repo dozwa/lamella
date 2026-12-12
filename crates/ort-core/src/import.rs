@@ -26,6 +26,10 @@ pub struct Item {
     pub url: String,
     pub keywords: String,
     pub raw: Value,
+    /// Verweise auf Dateien dieses Rechners (RIS `L1`/`L4`, BibTeX `file`), wie die Literaturverwaltung sie
+    /// schreibt. Sie stehen nicht in `raw` und gelangen so weder in ein Paket noch in eine Prüfsumme.
+    #[serde(skip)]
+    pub files: Vec<String>,
 }
 
 pub fn detect_format(filename: &str, text: &str) -> Result<&'static str> {
@@ -125,6 +129,54 @@ pub fn same_work(key: &str, a: &Item, b: &Item) -> bool {
 
 /// Tags, die mehrfach vorkommen dürfen und als Liste gesammelt werden.
 const RIS_LISTS: &[&str] = &["AU", "A1", "A2", "A3", "A4", "KW", "UR", "L1", "L2", "N1"];
+/// RIS-Tags, unter denen Literaturverwaltungen Dateien nennen: `L1` (Anhänge, bei EndNote
+/// `internal-pdf://`), `L4` (bei manchen Programmen weitere Anhänge).
+const RIS_FILES: &[&str] = &["L1", "L4"];
+/// BibTeX-Felder mit Dateien: `file` (JabRef, Zotero, Mendeley), `local-url` (BibDesk).
+const BIBTEX_FILES: &[&str] = &["file", "local-url"];
+
+/// Ist das ein Verweis auf eine Datei dieses Rechners und keine Adresse im Netz?
+fn is_local_ref(value: &str) -> bool {
+    let lower = value.trim().to_lowercase();
+    !lower.is_empty()
+        && !["http://", "https://", "ftp://", "doi:", "www."].iter().any(|p| lower.starts_with(p))
+        && !lower.starts_with("10.")
+}
+
+/// Die Dateien eines BibTeX-Felds `file`. JabRef und Zotero schreiben `Beschreibung:Pfad:Typ`, mehrere
+/// durch `;` getrennt, mit `\:` für einen Doppelpunkt im Pfad; Better BibTeX und andere nur den Pfad.
+pub fn bibtex_files(value: &str) -> Vec<String> {
+    fn split(text: &str, at: char) -> Vec<String> {
+        let (mut out, mut part, mut chars) = (Vec::new(), String::new(), text.chars().peekable());
+        while let Some(c) = chars.next() {
+            if c == '\\' && chars.peek().is_some_and(|n| *n == at || *n == '\\') {
+                part.push('\\');
+                part.push(chars.next().unwrap_or_default());
+            } else if c == at {
+                out.push(std::mem::take(&mut part));
+            } else {
+                part.push(c);
+            }
+        }
+        out.push(part);
+        out
+    }
+    let unescape = |text: &str| text.replace("\\:", ":").replace("\\;", ";").replace("\\\\", "\\");
+    let mut out = Vec::new();
+    for entry in split(value, ';') {
+        let parts = split(entry.trim(), ':');
+        let path = match parts.len() {
+            // Beschreibung:Pfad:Typ; ein ungeschützter Doppelpunkt im Pfad (C:\…) bleibt Teil des Pfads.
+            n if n >= 3 => parts[1..n - 1].join(":"),
+            _ => entry.trim().to_string(),
+        };
+        let path = unescape(path.trim());
+        if is_local_ref(&path) {
+            out.push(path);
+        }
+    }
+    out
+}
 
 pub fn parse_ris(text: &str) -> Vec<Item> {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -187,7 +239,18 @@ fn ris_item(entry: BTreeMap<String, Vec<String>>) -> Item {
         String::new()
     };
     let mut raw = Map::new();
+    let mut files = Vec::new();
     for (tag, values) in &entry {
+        let mut values = values.clone();
+        if RIS_FILES.contains(&tag.as_str()) {
+            // Dateien dieses Rechners bleiben hier; Adressen im Netz bleiben Teil des Eintrags.
+            let (local, web): (Vec<String>, Vec<String>) = values.into_iter().partition(|v| is_local_ref(v));
+            files.extend(local.into_iter().map(|v| v.trim().to_string()));
+            if web.is_empty() {
+                continue;
+            }
+            values = web;
+        }
         let value = if RIS_LISTS.contains(&tag.as_str()) || values.len() > 1 {
             Value::Array(values.iter().cloned().map(Value::String).collect())
         } else {
@@ -206,6 +269,7 @@ fn ris_item(entry: BTreeMap<String, Vec<String>>) -> Item {
         url: first(&["UR"]),
         keywords: first(&["KW"]),
         raw: Value::Object(raw),
+        files,
     }
 }
 
@@ -284,6 +348,7 @@ fn nbib_item(entry: BTreeMap<String, Vec<String>>) -> Item {
         url: String::new(),
         keywords: keywords.join("; "),
         raw: Value::Object(raw),
+        files: Vec::new(),
     }
 }
 
@@ -443,7 +508,12 @@ fn bibtex_item(kind: &str, key: &str, fields: &BTreeMap<String, String>) -> Item
     let mut raw = Map::new();
     raw.insert("ENTRYTYPE".into(), Value::String(kind.into()));
     raw.insert("ID".into(), Value::String(key.into()));
+    let mut files = Vec::new();
     for (name, value) in fields {
+        if BIBTEX_FILES.contains(&name.as_str()) {
+            files.extend(bibtex_files(value));
+            continue;
+        }
         raw.insert(name.clone(), Value::String(value.clone()));
     }
     let year_text = first(&["year", "date"]);
@@ -458,5 +528,6 @@ fn bibtex_item(kind: &str, key: &str, fields: &BTreeMap<String, String>) -> Item
         url: clean("url"),
         keywords: clean("keywords"),
         raw: Value::Object(raw),
+        files,
     }
 }

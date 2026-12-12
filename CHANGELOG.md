@@ -14,7 +14,15 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+- **Volltexte aus der Literaturverwaltung zuordnen (#42):** RIS- und BibTeX-Exporte nennen oft die PDF zu
+  einem Eintrag (EndNote, JabRef, Zotero, Mendeley). Der Import liest diese Verweise mit, und im Reiter
+  „Volltexte“ schlägt „Dateien suchen“ die Zuordnung vor. Ein Export lässt sich auch später nur dafür
+  einlesen. Die Pfade bleiben auf diesem Rechner; ins Log und an das Team gehen sie nicht mehr, auch nicht in
+  den Daten des Eintrags.
+- **Volltexte im Team verteilen (#41):** Die Leitung packt die beschafften Volltexte in eine verschlüsselte
+  Datei (`.ortfiles`), auf Wunsch nur das, was seit der letzten Datei dazugekommen ist. Wer sie einliest, hat
+  die Volltexte sofort, ohne eigenen Ordner und ohne Zotero; jede PDF wird gegen die Prüfsumme im Log geprüft.
+  Ob das Teilen erlaubt ist, hängt von der Lizenz ab; Lamella verschickt nichts von selbst.
 
 ## Versionen
 

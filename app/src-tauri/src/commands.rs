@@ -13,6 +13,8 @@ use ort_core::fulltext::{
     Assign, FileProblem, FullTextOverview, Location, Suggestion, ZoteroConfirm, ZoteroConfirmed, ZoteroLink,
     ZoteroSuggestion,
 };
+use ort_core::fulltext_files::{self, FilesPreview, FilesReceived, FilesSpec, FilesWritten};
+use ort_core::fulltext_links::{LinkSuggestions, LinksRead};
 use ort_core::guidance::{self, Guideline};
 use ort_core::highlights::{Highlight, NewHighlight};
 use ort_core::matching::RecordMatch;
@@ -368,6 +370,7 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
         if files.exists() {
             crate::system::to_trash(&files)?;
         }
+        trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
         return Ok(());
     }
     let trash = trash_dir(&state)?;
@@ -376,11 +379,28 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     for suffix in ["-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
     }
-    if files.exists() {
-        let stem = format!("{} {id}", tr!("Volltexte"));
-        std::fs::rename(&files, free_name(&trash, &stem, "")).map_err(err)?;
-    }
+    trash_folder(&state, &files, &format!("{} {id}", tr!("Volltexte")))?;
+    trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
     Ok(())
+}
+
+/// Ordner der Volltexte, die die Leitung geschickt hat, im Datenordner.
+fn received_dir(state: &AppState, review_id: &Uuid) -> PathBuf {
+    state.data_dir.join("erhalten").join(review_id.to_string())
+}
+
+/// Legt einen Ordner in den Papierkorb, unter seinem Namen dort; fehlt er, geschieht nichts.
+fn trash_folder(state: &AppState, folder: &Path, stem: &str) -> Res<()> {
+    if !folder.exists() {
+        return Ok(());
+    }
+    #[cfg(any(windows, target_os = "linux"))]
+    if std::env::var_os("ORT_DATA_DIR").is_none() {
+        return crate::system::to_trash(folder);
+    }
+    let trash = trash_dir(state)?;
+    std::fs::create_dir_all(&trash).map_err(err)?;
+    std::fs::rename(folder, free_name(&trash, stem, "")).map_err(err)
 }
 
 #[tauri::command]
@@ -543,6 +563,8 @@ pub async fn records_import(
 ) -> Res<BatchRow> {
     let bytes = std::fs::read(&path).map_err(err)?;
     let text = String::from_utf8_lossy(&bytes);
+    // Relative Dateiverweise im Export gelten vom Ordner der Datei aus; er bleibt auf diesem Rechner.
+    let from = ImportSource { dir: Path::new(&path).parent().map(Path::to_path_buf), ..from };
     open(&state, &review_id)?.import_file_with(&file_name(Path::new(&path)), &text, &from).map_err(err)
 }
 
@@ -785,6 +807,71 @@ pub async fn fulltext_reset(state: State<'_, AppState>, review_id: String, recor
 #[tauri::command]
 pub async fn fulltext_verify(state: State<'_, AppState>, review_id: String) -> Res<Vec<FileProblem>> {
     open(&state, &review_id)?.verify_fulltexts().map_err(err)
+}
+
+/// Liest einen Export einer Literaturverwaltung nur, um seine Dateiverweise zuzuordnen.
+#[tauri::command]
+pub async fn fulltext_links_read(state: State<'_, AppState>, review_id: String, path: String) -> Res<LinksRead> {
+    let bytes = std::fs::read(&path).map_err(err)?;
+    let text = String::from_utf8_lossy(&bytes);
+    let file = Path::new(&path);
+    open(&state, &review_id)?.read_fulltext_links(&file_name(file), &text, file.parent()).map_err(err)
+}
+
+/// Vorschläge aus den gemerkten Dateiverweisen; `base` ist ein gewählter Ordner für relative Verweise.
+#[tauri::command]
+pub async fn fulltext_link_suggestions(
+    state: State<'_, AppState>,
+    review_id: String,
+    base: Option<String>,
+) -> Res<LinkSuggestions> {
+    open(&state, &review_id)?.fulltext_link_suggestions(base.as_deref().map(Path::new)).map_err(err)
+}
+
+#[tauri::command]
+pub async fn fulltext_links_forget(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    open(&state, &review_id)?.forget_fulltext_links().map_err(err)
+}
+
+#[tauri::command]
+pub async fn fulltext_files_preview(state: State<'_, AppState>, review_id: String) -> Res<FilesPreview> {
+    open(&state, &review_id)?.fulltext_files_preview().map_err(err)
+}
+
+/// Schreibt die Volltexte versiegelt in eine Datei. Anhänge aus Zotero sucht die App über Zotero.
+#[tauri::command]
+pub async fn fulltext_files_export(
+    state: State<'_, AppState>,
+    review_id: String,
+    spec: FilesSpec,
+    path: String,
+) -> Res<FilesWritten> {
+    let review = open(&state, &review_id)?;
+    let link = review.fulltext_overview().map_err(err)?.zotero;
+    let zotero_path = |key: &str| link.as_ref().and_then(|l| zotero::file_path(l, key).ok());
+    review.write_fulltext_files(&spec, Path::new(&path), &zotero_path).map_err(err)
+}
+
+/// Liest eine Datei mit Volltexten ein; zu welchem Review sie gehört, sagt ihre Kopfzeile.
+#[tauri::command]
+pub async fn fulltext_files_import(state: State<'_, AppState>, path: String) -> Res<FilesReceived> {
+    let file = Path::new(&path);
+    let header = fulltext_files::header(file).map_err(err)?;
+    let target = review_path(&state, &header.review_id);
+    if !target.exists() {
+        return Err(tr!("Dieses Review gibt es auf diesem Rechner noch nicht. Lies zuerst das Paket der Leitung ein."));
+    }
+    let review = Review::open(&target, me(&state)?).map_err(err)?;
+    review.receive_fulltext_files(file, &received_dir(&state, &header.review_id)).map_err(err)
+}
+
+/// Legt die erhaltenen Volltexte dieses Reviews in den Papierkorb.
+#[tauri::command]
+pub async fn fulltext_received_remove(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    let id = uuid(&review_id)?;
+    let review = open(&state, &review_id)?;
+    trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
+    review.forget_received_folder().map_err(err)
 }
 
 /// Pfad eines Volltexts aus Zotero auf diesem Rechner; bei Volltexten aus dem Ordner `None`.

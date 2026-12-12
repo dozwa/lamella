@@ -183,6 +183,10 @@ pub struct ImportSource {
     /// Ohne Angabe die neueste Version der Suche.
     #[serde(default)]
     pub search_version: Option<i64>,
+    /// Ordner der eingelesenen Datei auf diesem Rechner; gegen ihn werden relative Dateiverweise
+    /// aufgelöst. Setzt die App, nie die Oberfläche; er bleibt lokal.
+    #[serde(skip)]
+    pub dir: Option<std::path::PathBuf>,
 }
 
 /// Eine frühere Runde, aus der die Person Stimmen übernehmen kann (`Review::carry_sources`).
@@ -1524,6 +1528,7 @@ impl Review {
         }
         let mut ids = Vec::new();
         let mut n_duplicates = 0;
+        let mut files: Vec<(Uuid, Vec<String>)> = Vec::new();
         for item in items {
             let id = Uuid::new_v4();
             let key = match import::dedup_key(&item) {
@@ -1537,6 +1542,10 @@ impl Review {
             match original {
                 Some(_) => n_duplicates += 1,
                 None => known.entry(key.clone()).or_default().push((id, item.clone())),
+            }
+            if !item.files.is_empty() {
+                // Bei einer exakten Dublette gehört die Datei zum Eintrag, der bleibt.
+                files.push((original.unwrap_or(id), item.files.clone()));
             }
             self.store.insert_record(&RecordRow {
                 id,
@@ -1573,6 +1582,7 @@ impl Review {
         }
         self.append("RecordsImported", None, payload)?;
         self.store.finish_batch(&batch)?;
+        self.remember_links(files, from.dir.as_deref())?;
         tx.commit()?;
         Ok(batch)
     }

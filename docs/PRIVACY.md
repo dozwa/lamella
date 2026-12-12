@@ -33,7 +33,9 @@ you start the function yourself or have set up a service for it.
   written; titles, abstracts, decisions and names never go in. It stays on your computer until you delete it
   or attach it yourself.
 - **Full texts** stay where you put them: in your folder or in Zotero. The app reads them and never changes
-  them.
+  them. Full texts the lead sends you as a file are put into the app's data folder (`erhalten`); they can be
+  deleted again in the “Full texts” tab. File paths from a reference manager's export are remembered in the
+  review on this computer; they are not passed on to your team.
 
 The app is not a backup. Whoever has your computer or your backup has these files.
 
@@ -48,6 +50,10 @@ Teams work together through files that you send yourself or put into a shared fo
 - **Shared folder:** every file there is encrypted for exactly one person. The id of the review and the
   pseudonymous ids of sender and recipient stay readable. Whoever runs the folder (a university, a cloud
   provider) sees that files are exchanged, and when.
+- **Full texts (`.ortfiles`):** only if the lead creates such a file: the PDFs with the record's identifier and
+  their checksum, encrypted for the people chosen. Readable are the identifiers of review and file, the number
+  of PDFs and the pseudonymous identifiers of sender and recipients. Whether you may pass full texts on within
+  the team depends on their licence.
 - **Reproduction package:** meant for publication. It holds every event with pseudonymous ids, but no names
   and no abstracts. Someone who knows who was on the team may be able to link ids to people: that person's
   decisions can then be read. Settle this in the team before you publish a package.

@@ -562,8 +562,10 @@ const fulltexts = {
 };
 const fulltextView = () => {
   const has = (status: string) => fulltexts.rows.filter((r) => r.fulltext?.status === status).length;
-  return { ...fulltexts, needed: fulltexts.rows.length, retrieved: has("retrieved"), unavailable: has("unavailable") };
+  return { ...fulltexts, needed: fulltexts.rows.length, retrieved: has("retrieved"), unavailable: has("unavailable"), received: fulltexts.rows.filter((r) => r.file === "received").length, received_folder: null, links: ftLinks };
 };
+// Einträge mit Dateiverweis aus einem Export; nur für diese Sitzung.
+let ftLinks = 0;
 const ftRowOf = (id: unknown) => fulltexts.rows.find((r) => r.record_id === id);
 
 const stageOf = (id: unknown) => [...stages, fulltextStage].find((x) => x.id === id) ?? stages[1];
@@ -1003,7 +1005,7 @@ export function installMock() {
       case "report_export_png": return null;
       case "publication_preview": return { n_records: 312, n_events: 1840, n_people: 3, n_quotes: 14, n_notes: 9, blind_stages: [], registration: mockProtocol.registration, owner_key: "3f9a 1c0e 77b2 4d05 a8e1 90cc 5b3d 2f64" };
       case "publication_export": return `${a.folder}/reproduktionspaket-2026-12-08`;
-      case "fulltext_overview": return a.reviewId === "r2" ? { folder: null, folder_found: false, zotero: null, needed: 0, retrieved: 0, unavailable: 0, rows: [] } : fulltextView();
+      case "fulltext_overview": return a.reviewId === "r2" ? { folder: null, folder_found: false, zotero: null, needed: 0, retrieved: 0, unavailable: 0, received: 0, received_folder: null, links: 0, rows: [] } : fulltextView();
       case "fulltext_folder_set": fulltexts.folder = (a.path as string | null) ?? null; return null;
       case "fulltext_suggestions": return fulltexts.rows.filter((r) => !r.fulltext).slice(0, 2).map((r, i) => ({
         record_id: r.record_id, title: r.title, authors: r.authors, year: r.year, size: 900_000,
@@ -1020,6 +1022,16 @@ export function installMock() {
       case "fulltext_verify": return [{ record_id: "rec-1", title: fulltexts.rows[1].title, path: "unter/lindqvist2022.pdf", problem: "changed" }];
       case "fulltext_read": return samplePdf(ftRowOf(a.recordId)?.title ?? records.find((r) => r.id === a.recordId)?.title ?? "Volltext");
       case "fulltext_open_external": return null;
+      case "fulltext_links_read": ftLinks = 2; return { n_items: 312, n_with_files: 2, n_matched: 2, unmatched: [] };
+      case "fulltext_links_forget": ftLinks = 0; return null;
+      case "fulltext_link_suggestions": return {
+        suggestions: fulltexts.rows.filter((r) => !r.fulltext).slice(0, 1).map((r) => ({ record_id: r.record_id, title: r.title, authors: r.authors, year: r.year, size: 1_200_000, path: "Zotero/storage/K7Q2ZP4M/Novak 2020.pdf", basis: "export", similarity: 100 })),
+        n_linked: 2, missing: 1, outside: 0, folder_hint: null,
+      };
+      case "fulltext_files_preview": return { n_retrieved: 2, n_sent: 0, bytes: 3_400_000, bytes_new: 3_400_000 };
+      case "fulltext_files_export": return { n_files: 2, bytes: 3_410_000, recipients: (a.spec as { recipients: string[] }).recipients.length ? (a.spec as { recipients: string[] }).recipients : ["b0000000-0000-4000-8000-000000000002", "c0000000-0000-4000-8000-000000000003"], skipped: [] };
+      case "fulltext_files_import": fulltexts.rows.filter((r) => r.fulltext?.status === "retrieved").forEach((r) => { r.file = "received"; }); return { review_id: "r1", n_files: 2, n_new: 2, n_known: 0, rejected: [] };
+      case "fulltext_received_remove": fulltexts.rows.filter((r) => r.file === "received").forEach((r) => { r.file = "ok"; }); return null;
       case "zotero_libraries": return [
         { library_type: "user", library_id: 0, name: "Meine Bibliothek", collections: [{ key: "COLL0001", name: "Migräne Review" }] },
         { library_type: "group", library_id: 4711, name: "AG Kopfschmerz", collections: [] },
@@ -1037,7 +1049,8 @@ export function installMock() {
         return { assigned: list.filter((item) => item.attachment_key).length, missing: [] };
       }
       case "chain_verify": return { n_events: 214, n_bad: 0, problems: [], ok: true };
-      case "plugin:dialog|open": case "plugin:dialog|save": return null;
+      // Wie in der Brücke: Ein Skript kann den nächsten Pfad in `window.__ortPicks` legen.
+      case "plugin:dialog|open": case "plugin:dialog|save": return (window as unknown as { __ortPicks?: string[] }).__ortPicks?.shift() ?? null;
       case "plugin:dialog|ask": return true;
       // `ask` und `confirm` schicken eine Meldung mit Knöpfen und vergleichen den gedrückten Knopf.
       case "plugin:dialog|message": {

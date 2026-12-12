@@ -24,7 +24,14 @@
   Runde; die Zahlen stehen an der Station. Eine ersetzte Datei fällt an der Prüfsumme auf, eine fehlende wird
   gemeldet; nichts außerhalb des verknüpften Ordners lässt sich zuordnen, auch nicht über ein eingelesenes
   Ereignis mit `../` im Pfad. Jede Person verknüpft den Ordner an ihrem eigenen Ort; im Log steht kein
-  lokaler Pfad. Status darf setzen, wer Schreibrecht hat; Zotero verknüpft nur die Leitung.
+  lokaler Pfad. Status darf setzen, wer Schreibrecht hat; Zotero verknüpft nur die Leitung. Dateiverweise aus
+  RIS (`L1`, `L4`, auch `internal-pdf://` und `file://`) und BibTeX (`file` in den Schreibweisen von JabRef,
+  Zotero und Better BibTeX) werden gelesen und stehen nicht im Eintrag; aus einem Export werden nur Dateien im
+  verknüpften Ordner vorgeschlagen, sonst nennt die App den Ordner, der passt; nichts davon steht im Log oder
+  im Paket. Eine Datei mit Volltexten (`.ortfiles`) öffnet nur, wer genannt ist; keine PDF steht offen darin,
+  eingelesen wird nur, was zu einer Prüfsumme im Log passt (eine neue Fassung erst nach dem neuen Paket), die
+  Nachlieferung bringt nur Neues, eine abgeschnittene oder veränderte Datei wird abgewiesen, und wer nur lesen
+  darf, verteilt nichts.
 - **Bericht:** Jede Ebene des Flussdiagramms wird nachgerechnet (Eingang gleich geprüft plus nicht zugeteilt
   plus nicht beschafft; geprüft gleich eingeschlossen plus ausgeschlossen plus offen; Ausschlüsse gleich Summe
   der Gründe), vor dem Volltext, während der verblindeten Stufe, im Konflikt und nach dem Abschluss, bei der

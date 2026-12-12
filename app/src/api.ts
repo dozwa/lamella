@@ -1150,7 +1150,8 @@ export interface FullTextRow {
   doi: string;
   needed: boolean;
   fulltext: FullText | null;
-  file: "ok" | "missing" | "";
+  /** `received`: Datei der Leitung auf diesem Rechner. */
+  file: "ok" | "missing" | "received" | "";
   zotero_item: string | null;
 }
 
@@ -1161,7 +1162,57 @@ export interface FullTextOverview {
   needed: number;
   retrieved: number;
   unavailable: number;
+  /** Volltexte, die als Datei der Leitung hier liegen. */
+  received: number;
+  received_folder: string | null;
+  /** Einträge mit gemerktem Dateiverweis aus einem Export. */
+  links: number;
   rows: FullTextRow[];
+}
+
+/** Ein Export nur zum Zuordnen der Dateien eingelesen. */
+export interface LinksRead {
+  n_items: number;
+  n_with_files: number;
+  n_matched: number;
+  unmatched: string[];
+}
+
+/** Vorschläge aus den Dateiverweisen eines Exports. */
+export interface LinkSuggestions {
+  suggestions: FileSuggestion[];
+  n_linked: number;
+  missing: number;
+  outside: number;
+  folder_hint: string | null;
+}
+
+/** Was in eine Datei mit Volltexten soll; ohne Empfängerinnen alle anderen im Team. */
+export interface FilesSpec {
+  recipients: string[];
+  only_new: boolean;
+}
+
+export interface FilesPreview {
+  n_retrieved: number;
+  n_sent: number;
+  bytes: number;
+  bytes_new: number;
+}
+
+export interface FilesWritten {
+  n_files: number;
+  bytes: number;
+  recipients: string[];
+  skipped: FileProblem[];
+}
+
+export interface FilesReceived {
+  review_id: string;
+  n_files: number;
+  n_new: number;
+  n_known: number;
+  rejected: { record_id: string; title: string; reason: string }[];
 }
 
 /** Vorschlag, eine Datei aus dem Ordner einem Eintrag zuzuordnen. */
@@ -1172,7 +1223,7 @@ export interface FileSuggestion {
   year: number | null;
   path: string;
   size: number;
-  basis: "doi_metadata" | "doi_filename" | "title" | "author_year";
+  basis: "doi_metadata" | "doi_filename" | "title" | "author_year" | "export";
   similarity: number;
 }
 
@@ -2252,6 +2303,15 @@ export const api = {
     call<number>("rules_set", { reviewId, defaults, stations, agreements, changeNote }),
   matchRecords: (reviewId: string, path: string) => call<RecordMatch>("records_match", { reviewId, path }),
   verifyFulltexts: (reviewId: string) => call<FileProblem[]>("fulltext_verify", { reviewId }),
+  readFulltextLinks: (reviewId: string, path: string) => call<LinksRead>("fulltext_links_read", { reviewId, path }),
+  fulltextLinkSuggestions: (reviewId: string, base: string | null) =>
+    call<LinkSuggestions>("fulltext_link_suggestions", { reviewId, base }),
+  forgetFulltextLinks: (reviewId: string) => call<void>("fulltext_links_forget", { reviewId }),
+  fulltextFilesPreview: (reviewId: string) => call<FilesPreview>("fulltext_files_preview", { reviewId }),
+  exportFulltextFiles: (reviewId: string, spec: FilesSpec, path: string) =>
+    call<FilesWritten>("fulltext_files_export", { reviewId, spec, path }),
+  importFulltextFiles: (path: string) => call<FilesReceived>("fulltext_files_import", { path }),
+  removeReceivedFulltexts: (reviewId: string) => call<void>("fulltext_received_remove", { reviewId }),
   /** Inhalt der PDF für die Vorschau; der Kern hat Pfad und Prüfsumme geprüft. */
   readFulltext: (reviewId: string, recordId: string) => call<ArrayBuffer>("fulltext_read", { reviewId, recordId }),
   openFulltext: (reviewId: string, recordId: string) => call<void>("fulltext_open_external", { reviewId, recordId }),

@@ -2032,5 +2032,17 @@
   "Als Dubletten entschiedene Paare: {} (gesammelt als sicher bestätigt: {}, einzeln: {}); als verschieden entschieden: {}. ": "Pairs decided as duplicates: {} (confirmed together as safe: {}, one by one: {}); decided as distinct: {}. ",
   "Gesammelt bestätigen lassen sich nur sichere Paare als Dublette.": "Only safe pairs can be confirmed together, and only as duplicates.",
   "Feld „bulk“ ist kein Wahrheitswert.": "Field “bulk” is not a boolean.",
-  "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr; nur wenn Titel, Jahr und erste Seite nicht widersprachen): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ": "Identified as exact duplicates at import (same DOI, otherwise same title and same year; only where title, year and first page did not contradict): {}. Possible further duplicates were checked in pairs; removed: {}. Remaining: {}. "
+  "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr; nur wenn Titel, Jahr und erste Seite nicht widersprachen): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ": "Identified as exact duplicates at import (same DOI, otherwise same title and same year; only where title, year and first page did not contradict): {}. Possible further duplicates were checked in pairs; removed: {}. Remaining: {}. ",
+  "Die Datei ist keine Datei mit Volltexten von Lamella.": "The file is not a Lamella full-text file.",
+  "Außer dir ist niemand im Team. Es gibt niemanden, für den die Datei wäre.": "There is nobody in the team besides you. There is no one the file would be for.",
+  "Diese Person gehört nicht zum Team.": "This person is not part of the team.",
+  "Seit der letzten Datei ist kein Volltext dazugekommen, der hier lesbar ist.": "No full text readable here has been added since the last file.",
+  "Auf diesem Rechner ist kein beschaffter Volltext lesbar.": "No retrieved full text is readable on this computer.",
+  "Eine Datei hat sich während des Packens geändert. Versuche es noch einmal.": "A file changed while it was being packed. Please try again.",
+  "Diese Datei gehört zu einem anderen Review.": "This file belongs to another review.",
+  "Diese Datei ist nicht für dich bestimmt. Bitte die Leitung, eine Datei für dich zu erstellen.": "This file is not meant for you. Ask the lead to create a file for you.",
+  "Die Datei passt nicht zu ihrer Prüfsumme.": "The file does not match its checksum.",
+  "Im Log steht zu diesem Eintrag keine Datei mit dieser Prüfsumme. Lies zuerst das neueste Paket der Leitung ein und dann diese Datei noch einmal.": "The log names no file with this checksum for this record. Read in the lead's newest package first, then this file again.",
+  "Erhaltene Volltexte {}": "Received full texts {}",
+  "Dieses Review gibt es auf diesem Rechner noch nicht. Lies zuerst das Paket der Leitung ein.": "This review does not exist on this computer yet. Read in the lead's package first."
 }

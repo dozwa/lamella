@@ -450,7 +450,8 @@ pub struct FullTextRow {
     /// `false` bei Einträgen mit Status, die (noch) nicht zu den Eingeschlossenen gehören.
     pub needed: bool,
     pub fulltext: Option<FullText>,
-    /// Bei Dateien aus dem Ordner: `ok` oder `missing`; sonst leer. Die Prüfsumme prüft erst das Öffnen.
+    /// `received` bei einer von der Leitung erhaltenen Datei, bei Dateien aus dem Ordner `ok` oder
+    /// `missing`; sonst leer. Die Prüfsumme prüft erst das Öffnen.
     pub file: &'static str,
     pub zotero_item: Option<String>,
 }
@@ -464,6 +465,12 @@ pub struct FullTextOverview {
     pub needed: i64,
     pub retrieved: i64,
     pub unavailable: i64,
+    /// Volltexte, die als Datei der Leitung auf diesem Rechner liegen.
+    pub received: i64,
+    /// Ordner der erhaltenen Volltexte; steht nicht im Log.
+    pub received_folder: Option<String>,
+    /// Einträge mit gemerktem Dateiverweis aus einem Export.
+    pub links: i64,
     pub rows: Vec<FullTextRow>,
 }
 
@@ -491,7 +498,7 @@ pub enum Location {
     Zotero(String),
 }
 
-fn hash_file(path: &Path) -> Result<(String, i64)> {
+pub(crate) fn hash_file(path: &Path) -> Result<(String, i64)> {
     let data = std::fs::read(path).map_err(io)?;
     Ok((sha256_hex(&data), data.len() as i64))
 }
@@ -531,7 +538,7 @@ impl Review {
         Ok(decided.into_iter().filter(|(_, included)| *included).map(|(id, _)| id).collect())
     }
 
-    fn scope_now(&self) -> Result<BTreeSet<Uuid>> {
+    pub(crate) fn scope_now(&self) -> Result<BTreeSet<Uuid>> {
         let state = self.state()?;
         let stages: Vec<StageState> =
             state.stage_ids.iter().filter_map(|id| StageState::build(id, &self.store.stage_events(id).ok()?)).collect();
@@ -560,7 +567,7 @@ impl Review {
         self.store.set_meta(FOLDER_KEY, &value)
     }
 
-    fn linked_folder(&self) -> Result<PathBuf> {
+    pub(crate) fn linked_folder(&self) -> Result<PathBuf> {
         let folder =
             self.fulltext_folder()?.ok_or_else(|| invalid(tr!("Auf diesem Rechner ist kein Ordner verknüpft.")))?;
         folder
@@ -569,7 +576,7 @@ impl Review {
     }
 
     /// Pfad innerhalb des Ordners als (relativ, absolut). Weist alles ab, was außerhalb liegt.
-    fn inside_folder(&self, folder: &Path, path: &str) -> Result<(String, PathBuf)> {
+    pub(crate) fn inside_folder(&self, folder: &Path, path: &str) -> Result<(String, PathBuf)> {
         let given = Path::new(path);
         let joined = if given.is_absolute() { given.to_path_buf() } else { folder.join(given) };
         let full = joined.canonicalize().map_err(|_| not_found(tr!("Die Datei „{}“ gibt es nicht.", path)))?;
@@ -592,10 +599,17 @@ impl Review {
         let root = folder.as_ref().and_then(|f| f.canonicalize().ok());
         let ids: BTreeSet<Uuid> = needed.iter().chain(fulltexts.status.keys()).copied().collect();
         let mut rows = Vec::new();
+        let mut received = 0;
         for id in ids {
             let Some(record) = self.store.record(&id)? else { continue };
             let fulltext = fulltexts.status.get(&id).cloned();
+            let here = match &fulltext {
+                Some(f) if f.status == "retrieved" => self.received_file(&f.sha256)?.is_some(),
+                _ => false,
+            };
+            received += here as i64;
             let file = match (&fulltext, &root) {
+                _ if here => "received",
                 (Some(f), Some(root)) if f.origin == "folder" => match root.join(&f.path).is_file() {
                     true => "ok",
                     false => "missing",
@@ -623,12 +637,15 @@ impl Review {
             needed: needed.len() as i64,
             retrieved,
             unavailable,
+            received,
+            received_folder: self.received_folder()?.map(|f| f.to_string_lossy().to_string()),
+            links: self.fulltext_link_count()? as i64,
             rows,
         })
     }
 
     /// Einträge, die einen Volltext brauchen und noch keinen Status haben.
-    fn open_records(&self, fulltexts: &FullTexts) -> Result<Vec<RecordRow>> {
+    pub(crate) fn open_records(&self, fulltexts: &FullTexts) -> Result<Vec<RecordRow>> {
         let mut out = Vec::new();
         for id in self.scope_now()?.iter().filter(|id| !fulltexts.status.contains_key(id)) {
             out.extend(self.store.record(id)?);
@@ -655,7 +672,7 @@ impl Review {
         Ok(suggest(&records, &files))
     }
 
-    fn require_record(&self, id: &Uuid) -> Result<RecordRow> {
+    pub(crate) fn require_record(&self, id: &Uuid) -> Result<RecordRow> {
         self.store.record(id)?.ok_or_else(|| not_found(tr!("Eintrag nicht gefunden.")))
     }
 
@@ -772,6 +789,10 @@ impl Review {
             .fulltext_of(record_id)?
             .filter(|f| f.status == "retrieved")
             .ok_or_else(|| not_found(tr!("Zu diesem Eintrag ist kein Volltext beschafft.")))?;
+        // Eine Datei, die die Leitung geschickt hat, gilt vor Ordner und Zotero.
+        if let Some(path) = self.received_file(&fulltext.sha256)? {
+            return Ok(Location::Folder(path));
+        }
         match fulltext.origin.as_str() {
             "zotero" => Ok(Location::Zotero(fulltext.zotero_key)),
             _ => Ok(Location::Folder(self.linked_folder()?.join(&fulltext.path))),

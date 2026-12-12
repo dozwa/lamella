@@ -10,6 +10,7 @@ use ort_core::error::Error;
 use ort_core::event::sha256_hex;
 use ort_core::exchange::{export_return, merge};
 use ort_core::fulltext::Assign;
+use ort_core::fulltext_files::FilesSpec;
 use ort_core::highlights::NewHighlight;
 use ort_core::projection::{Roles, Verify};
 use ort_core::registration::RegistrationDraft;
@@ -1800,6 +1801,125 @@ fn a_swapped_or_missing_file_is_caught_by_its_checksum() {
     t.r1.set_fulltext_folder(Some(&mirror)).unwrap();
     assert!(t.r1.read_fulltext(&other.record_id, None).is_ok());
     assert!(!t.r1.events().unwrap().iter().any(|e| e.payload.to_string().contains("spiegel")));
+}
+
+#[test]
+fn fulltexts_from_an_export_are_suggested_inside_the_linked_folder() {
+    let t = team_before_fulltext();
+    let rows = t.owner.fulltext_overview().unwrap().rows;
+    let library = t.dir.path().join("bibliothek");
+    std::fs::create_dir_all(library.join("pdfs")).unwrap();
+    // Export einer Literaturverwaltung: drei Einträge mit Datei, die dritte liegt nicht auf diesem Rechner.
+    let mut ris = String::new();
+    for (i, row) in rows.iter().take(3).enumerate() {
+        if i < 2 {
+            std::fs::write(library.join(format!("pdfs/{i}.pdf")), format!("%PDF-1.4 {i}")).unwrap();
+        }
+        let year = row.year.map(|y| y.to_string()).unwrap_or_default();
+        ris +=
+            &format!("TY  - JOUR\nTI  - {}\nPY  - {year}\nDO  - {}\nL1  - pdfs/{i}.pdf\nER  - \n", row.title, row.doi);
+    }
+    let read = t.owner.read_fulltext_links("export.ris", &ris, Some(&library)).unwrap();
+    assert_eq!((read.n_items, read.n_with_files, read.n_matched), (3, 3, 3));
+    assert_eq!(t.owner.fulltext_overview().unwrap().links, 3);
+
+    // Ohne verknüpften Ordner wird nichts vorgeschlagen; die Antwort nennt den Ordner, der passt.
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.suggestions.len(), found.outside, found.missing, found.n_linked), (0, 2, 1, 3));
+    let hint = library.join("pdfs").canonicalize().unwrap();
+    assert_eq!(found.folder_hint.as_deref(), Some(hint.to_string_lossy().as_ref()));
+
+    t.owner.set_fulltext_folder(Some(&library)).unwrap();
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.suggestions.len(), found.outside, found.missing), (2, 0, 1));
+    assert!(found.suggestions.iter().all(|s| s.basis == "export" && s.path.starts_with("pdfs/")));
+    let list: Vec<Assign> =
+        found.suggestions.iter().map(|s| Assign { record_id: s.record_id, path: s.path.clone() }).collect();
+    assert_eq!(t.owner.assign_fulltexts(&list).unwrap(), 2);
+    assert_eq!(t.owner.fulltext_overview().unwrap().retrieved, 2);
+    // Zugeordnetes kommt nicht noch einmal.
+    assert!(t.owner.fulltext_link_suggestions(None).unwrap().suggestions.is_empty());
+
+    // Die Pfade bleiben auf diesem Rechner: nicht im Log, nicht im Paket.
+    assert!(!t.owner.events().unwrap().iter().any(|e| e.payload.to_string().contains("bibliothek")));
+    send_package(&t.owner, &t.r1);
+    assert_eq!(t.r1.fulltext_overview().unwrap().links, 0);
+
+    // Ein Import merkt sich die Verweise ebenso, gegen den Ordner der Datei.
+    let more =
+        "TY  - JOUR\nTI  - Ein später gefundener Artikel über Telemedizin\nPY  - 2022\nL1  - pdfs/neu.pdf\nER  - \n";
+    let from = ImportSource {
+        source: "Hand".into(),
+        origin: "other".into(),
+        dir: Some(library.clone()),
+        ..Default::default()
+    };
+    t.owner.import_file_with("nachtrag.ris", more, &from).unwrap();
+    assert_eq!(t.owner.fulltext_overview().unwrap().links, 4);
+    t.owner.forget_fulltext_links().unwrap();
+    assert_eq!(t.owner.fulltext_overview().unwrap().links, 0);
+}
+
+#[test]
+fn the_lead_hands_out_fulltexts_in_a_sealed_file() {
+    let t = team_with_fulltexts();
+    send_package(&t.owner, &t.r1);
+    send_package(&t.owner, &t.r2);
+    let out = t.dir.path().join("volltexte.ortfiles");
+    let only_r1 = FilesSpec { recipients: vec![t.r1.me().actor_id], only_new: false };
+    assert_eq!(t.owner.fulltext_files_preview().unwrap().n_retrieved, 4);
+    let written = t.owner.write_fulltext_files(&only_r1, &out, &|_| None).unwrap();
+    assert_eq!((written.n_files, written.skipped.len()), (4, 0));
+    assert_eq!(t.owner.fulltext_files_preview().unwrap().n_sent, 4);
+    // Lesbar ist nur die Kopfzeile; keine PDF steht offen in der Datei.
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(!bytes.windows(5).any(|w| w == b"%PDF-"));
+    // Nur wer genannt ist, öffnet sie, und nur eine Mitarbeiterin des Reviews.
+    let r2_dir = t.dir.path().join("r2-erhalten");
+    assert!(matches!(t.r2.receive_fulltext_files(&out, &r2_dir), Err(Error::Forbidden(_))));
+    assert!(t.r2.fulltext_files_preview().is_err());
+
+    let r1_dir = t.dir.path().join("r1-erhalten");
+    let got = t.r1.receive_fulltext_files(&out, &r1_dir).unwrap();
+    assert_eq!((got.n_files, got.n_new, got.n_known, got.rejected.len()), (4, 4, 0, 0));
+    let overview = t.r1.fulltext_overview().unwrap();
+    assert_eq!(overview.received, 4);
+    assert!(overview.rows.iter().all(|r| r.file == "received"));
+    // Ohne eigenen Ordner liest r1 die Volltexte, geprüft gegen die Prüfsumme aus dem Log.
+    let row = overview.rows[0].clone();
+    let path = t.dir.path().join("volltexte").join(&row.fulltext.as_ref().unwrap().path);
+    assert_eq!(t.r1.read_fulltext(&row.record_id, None).unwrap(), std::fs::read(&path).unwrap());
+    assert_eq!(t.r1.receive_fulltext_files(&out, &r1_dir).unwrap().n_known, 4);
+    assert!(!t.r1.events().unwrap().iter().any(|e| e.payload.to_string().contains("erhalten")));
+
+    // Nachlieferung: Nur ein ersetzter Volltext kommt neu.
+    assert!(t.owner.write_fulltext_files(&FilesSpec { only_new: true, ..only_r1.clone() }, &out, &|_| None).is_err());
+    std::fs::write(&path, "%PDF-1.4 bessere Fassung aus der Fernleihe").unwrap();
+    let name = row.fulltext.as_ref().unwrap().path.clone();
+    t.owner.assign_fulltexts(&[Assign { record_id: row.record_id, path: name }]).unwrap();
+    let later = t.dir.path().join("nachlieferung.ortfiles");
+    let spec = FilesSpec { only_new: true, ..FilesSpec::default() };
+    let written = t.owner.write_fulltext_files(&spec, &later, &|_| None).unwrap();
+    assert_eq!((written.n_files, written.recipients.len()), (1, 3));
+    // Erst mit dem neuen Paket kennt r1 die neue Prüfsumme; vorher bleibt die Datei draußen.
+    let early = t.r1.receive_fulltext_files(&later, &r1_dir).unwrap();
+    assert_eq!((early.n_new, early.rejected.len()), (0, 1));
+    send_package(&t.owner, &t.r1);
+    assert_eq!(t.r1.receive_fulltext_files(&later, &r1_dir).unwrap().n_new, 1);
+    assert_eq!(t.r1.read_fulltext(&row.record_id, None).unwrap(), std::fs::read(&path).unwrap());
+
+    // Abgeschnitten oder verändert lässt sich die Datei nicht öffnen.
+    let bytes = std::fs::read(&later).unwrap();
+    let cut = t.dir.path().join("kaputt.ortfiles");
+    std::fs::write(&cut, &bytes[..bytes.len() - 10]).unwrap();
+    assert!(matches!(t.r1.receive_fulltext_files(&cut, &r1_dir), Err(Error::Integrity(_))));
+    let mut changed = bytes.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+    std::fs::write(&cut, &changed).unwrap();
+    assert!(matches!(t.r1.receive_fulltext_files(&cut, &r1_dir), Err(Error::Integrity(_))));
+    // Der Leser im Team darf lesen, aber nicht verteilen.
+    assert!(t.viewer.write_fulltext_files(&FilesSpec::default(), &cut, &|_| None).is_err());
 }
 
 /// Zahlen einer Ebene des Flussdiagramms: Eingang, geprüft, eingeschlossen, ausgeschlossen, offen.
