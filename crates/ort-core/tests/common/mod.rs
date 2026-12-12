@@ -329,3 +329,123 @@ pub fn stamp(owner: &Review, time: &str) -> ort_core::timestamp::Examined {
     let request = owner.timestamp_request().unwrap();
     owner.record_timestamp(&request, "https://tsa.example/tsr", &tsa::respond(&request.query, time)).unwrap()
 }
+
+// ---------------------------------------------------------------- Bibliotheken anderer Programme
+
+/// Ein Eintrag für eine nachgebaute Bibliothek: Titel, DOI, Jahr und die angehängten Dateien.
+pub struct LibraryEntry {
+    pub title: String,
+    pub doi: String,
+    pub year: Option<i64>,
+    pub files: Vec<String>,
+}
+
+/// Baut eine EndNote-Bibliothek nach: `<name>.enl` (SQLite mit den Tabellen, wie EndNote ab X9.3 sie anlegt,
+/// samt einer Sortierfolge, die nur EndNote kennt) und `<name>.Data/PDF/<Ordner>/<Datei>`. Ein echtes
+/// EndNote stand nicht zur Verfügung; der Aufbau folgt offenen Lesern (WispStudy, endnote-cli, NeoRead).
+pub fn endnote_library(dir: &std::path::Path, name: &str, table: &str, entries: &[LibraryEntry]) -> std::path::PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join(format!("{name}.enl"));
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.create_collation("ENCI_Base", |a, b| a.cmp(b)).unwrap();
+    conn.execute_batch(&format!(
+        "CREATE TABLE {table} (id INTEGER PRIMARY KEY, trash_state INTEGER NOT NULL DEFAULT 0, reference_type INTEGER,
+            author TEXT COLLATE ENCI_Base, year TEXT, title TEXT COLLATE ENCI_Base, secondary_title TEXT, volume TEXT,
+            number TEXT, pages TEXT, keywords TEXT, abstract TEXT, url TEXT, electronic_resource_number TEXT,
+            accession_number TEXT, name_of_database TEXT);
+         CREATE INDEX {table}_title ON {table}(title);
+         CREATE TABLE file_res (refs_id INTEGER, file_path TEXT, file_type INTEGER, file_pos INTEGER);"
+    ))
+    .unwrap();
+    for (i, entry) in entries.iter().enumerate() {
+        let id = i as i64 + 1;
+        conn.execute(
+            &format!("INSERT INTO {table} (id, reference_type, author, year, title, secondary_title, volume, pages, keywords, abstract, electronic_resource_number, accession_number, name_of_database) VALUES (?1, 17, 'Meyer, Anna\rSchulz, Bernd', ?2, ?3, 'Rural Health', '12', '33-40', 'Telemedicine\rRural', 'Kurzfassung.', ?4, '31248886', 'PubMed')"),
+            rusqlite::params![id, entry.year.map(|y| y.to_string()), entry.title, entry.doi],
+        )
+        .unwrap();
+        for (pos, file) in entry.files.iter().enumerate() {
+            let target = dir.join(format!("{name}.Data/PDF")).join(file);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(&target, format!("%PDF-1.4 EndNote {name} {file}")).unwrap();
+            conn.execute("INSERT INTO file_res VALUES (?1, ?2, 1, ?3)", rusqlite::params![id, file, pos as i64])
+                .unwrap();
+        }
+    }
+    // Ein Eintrag im Papierkorb von EndNote.
+    conn.execute(&format!("INSERT INTO {table} (id, trash_state, title) VALUES (999, 1, 'Im Papierkorb')"), [])
+        .unwrap();
+    path
+}
+
+/// Baut ein lokales Citavi-Projekt nach: `<name>.ctv6` (SQLite, Kennungen als 16 Bytes, Anhänge als JSON in
+/// `Location.Address`) und `Citavi Attachments/<Datei>`. Tabellen und Spalten wie in der Beispieldatei des
+/// R-Pakets CitaviR (Citavi 6.0.3).
+pub fn citavi_project(dir: &std::path::Path, name: &str, entries: &[LibraryEntry]) -> std::path::PathBuf {
+    std::fs::create_dir_all(dir.join("Citavi Attachments")).unwrap();
+    let path = dir.join(format!("{name}.ctv6"));
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "PRAGMA encoding = 'UTF-16le';
+         CREATE TABLE Reference (ID GUID PRIMARY KEY, ReferenceType TEXT, Title TEXT, Subtitle TEXT, Year TEXT, Abstract TEXT,
+            DOI TEXT, PubMedID TEXT, PeriodicalID GUID, Volume TEXT, Number TEXT, PageRange TEXT, OnlineAddress TEXT, BibTeXKey TEXT, ISBN TEXT);
+         CREATE TABLE Person (ID GUID PRIMARY KEY, FirstName TEXT, LastName TEXT, MiddleName TEXT, Prefix TEXT);
+         CREATE TABLE ReferenceAuthor (ReferenceID GUID, PersonID GUID, [Index] INT);
+         CREATE TABLE Periodical (ID GUID PRIMARY KEY, Name TEXT);
+         CREATE TABLE Keyword (ID GUID PRIMARY KEY, Name TEXT);
+         CREATE TABLE ReferenceKeyword (ReferenceID GUID, KeywordID GUID);
+         CREATE TABLE Location (ID GUID PRIMARY KEY, Address TEXT, LocationType INT NOT NULL DEFAULT 0, MirrorsReferencePropertyId TEXT, ReferenceID GUID);
+         CREATE TABLE ProjectSettings (Key TEXT, Value TEXT);
+         INSERT INTO ProjectSettings VALUES ('ProjectSettings_ProjectName_1', '');",
+    )
+    .unwrap();
+    let guid = || uuid::Uuid::new_v4().as_bytes().to_vec();
+    let (anna, bernd, journal, keyword) = (guid(), guid(), guid(), guid());
+    conn.execute(
+        "INSERT INTO Person VALUES (?1, 'Anna', 'Meyer', NULL, NULL), (?2, 'Bernd', 'Schulz', 'K.', NULL)",
+        [&anna, &bernd],
+    )
+    .unwrap();
+    conn.execute("INSERT INTO Periodical VALUES (?1, 'Rural Health')", [&journal]).unwrap();
+    conn.execute("INSERT INTO Keyword VALUES (?1, 'Telemedizin')", [&keyword]).unwrap();
+    let address = |kind: i64, uri: &str| {
+        serde_json::json!({"$id": "1", "$type": "SwissAcademic.Citavi.LinkedResource, SwissAcademic.Citavi",
+            "LinkedResourceType": kind, "UriString": uri, "LinkedResourceStatus": 8})
+        .to_string()
+    };
+    for entry in entries {
+        let id = guid();
+        conn.execute(
+            "INSERT INTO Reference VALUES (?1, 'JournalArticle', ?2, NULL, ?3, 'Kurzfassung.', ?4, NULL, ?5, '12', '3',
+                '<sp>\n <n>33</n>\n <os>33</os>\n</sp>\n<os>33-40</os>', NULL, 'Meyer2020', NULL)",
+            rusqlite::params![id, entry.title, entry.year.map(|y| y.to_string()), entry.doi, journal],
+        )
+        .unwrap();
+        // Die Reihenfolge der Autoren steht in `Index`, nicht in der Reihenfolge der Zeilen.
+        conn.execute("INSERT INTO ReferenceAuthor VALUES (?1, ?2, 1), (?1, ?3, 0)", rusqlite::params![id, bernd, anna])
+            .unwrap();
+        conn.execute("INSERT INTO ReferenceKeyword VALUES (?1, ?2)", rusqlite::params![id, keyword]).unwrap();
+        // Zwei Orte, die keine Anhänge sind: die gespiegelte DOI und eine Adresse im Netz.
+        conn.execute(
+            "INSERT INTO Location VALUES (?1, ?2, 0, 'Doi', ?3), (?4, ?5, 0, NULL, ?3)",
+            rusqlite::params![
+                guid(),
+                address(5, "https://doi.org/10.1/x"),
+                id,
+                guid(),
+                address(5, "https://example.org/a")
+            ],
+        )
+        .unwrap();
+        for file in &entry.files {
+            std::fs::write(dir.join("Citavi Attachments").join(file), format!("%PDF-1.4 Citavi {name} {file}"))
+                .unwrap();
+            conn.execute(
+                "INSERT INTO Location VALUES (?1, ?2, 0, NULL, ?3)",
+                rusqlite::params![guid(), address(1, file), id],
+            )
+            .unwrap();
+        }
+    }
+    path
+}

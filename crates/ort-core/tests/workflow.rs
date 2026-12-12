@@ -5,7 +5,10 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use common::{criteria, person, retrieve_fulltexts, search, send_package, send_return, wire, Team, SECOND_SOURCE};
+use common::{
+    citavi_project, criteria, endnote_library, person, retrieve_fulltexts, search, send_package, send_return, wire,
+    LibraryEntry, Team, SECOND_SOURCE,
+};
 use ort_core::error::Error;
 use ort_core::event::sha256_hex;
 use ort_core::exchange::{export_return, merge};
@@ -374,7 +377,7 @@ fn setup_adjusts_the_workflow_and_plans_subsets_before_the_start() {
     t.owner.plan_subsets("title_abstract", Some(&good), note).unwrap();
     let planned = station(&t.owner, "title_abstract").subsets.unwrap();
     assert_eq!(planned.people, [r1, r2], "doppelte Personen fallen weg");
-    assert_eq!(done(&t.owner.setup().unwrap()).len(), 7);
+    assert_eq!(done(&t.owner.setup().unwrap()).len(), 8, "mit dem Schritt für die Literaturverwaltung");
 
     // Der Pilot ist eine Stichprobe und bleibt ungeteilt, auch mit einer Vorgabe.
     t.owner.plan_subsets("pilot_title_abstract", Some(&plan("position", 2, vec![])), note).unwrap();
@@ -1858,6 +1861,223 @@ fn fulltexts_from_an_export_are_suggested_inside_the_linked_folder() {
     assert_eq!(t.owner.fulltext_overview().unwrap().links, 4);
     t.owner.forget_fulltext_links().unwrap();
     assert_eq!(t.owner.fulltext_overview().unwrap().links, 0);
+}
+
+/// Die ersten drei offenen Einträge als Einträge einer Bibliothek, je mit den genannten Dateien.
+fn library_entries(t: &Team, files: [&[&str]; 3]) -> Vec<LibraryEntry> {
+    let rows = t.owner.fulltext_overview().unwrap().rows;
+    rows.iter()
+        .zip(files)
+        .map(|(row, files)| LibraryEntry {
+            title: row.title.clone(),
+            doi: row.doi.clone(),
+            year: row.year,
+            files: files.iter().map(|f| f.to_string()).collect(),
+        })
+        .collect()
+}
+
+#[test]
+fn an_endnote_library_is_read_and_its_pdfs_are_copied_into_the_folder() {
+    let t = team_before_fulltext();
+    let home = t.dir.path().join("endnote");
+    let entries = library_entries(&t, [&["0123456789/Meyer 2020.pdf"], &["22/b.pdf", "22/b supplement.pdf"], &[]]);
+    let path = endnote_library(&home, "Review", "refs", &entries);
+    // Ein Verweis, dessen Datei fehlt.
+    std::fs::remove_file(home.join("Review.Data/PDF/22/b.pdf")).unwrap();
+    std::fs::remove_file(home.join("Review.Data/PDF/22/b supplement.pdf")).unwrap();
+
+    let read = ort_core::library::read(&path, None).unwrap();
+    let preview = read.preview();
+    // Der Eintrag im Papierkorb von EndNote fehlt.
+    assert_eq!((preview.tool, preview.n_items, preview.n_with_files, preview.n_found), ("endnote", 3, 2, 1));
+    let first = &read.items[0];
+    assert_eq!(first.authors, "Meyer, Anna; Schulz, Bernd");
+    assert_eq!(first.journal, "Rural Health");
+    assert_eq!(first.keywords, "Telemedicine; Rural");
+    assert_eq!(first.pmid, "31248886");
+    assert_eq!(first.raw["pages"], "33-40");
+    assert_eq!(first.files, vec!["internal-pdf://0123456789/Meyer 2020.pdf"]);
+
+    // Verknüpfen: lokal gemerkt, den Einträgen des Reviews zugeordnet.
+    let link = t.owner.set_library(Some(&path)).unwrap().unwrap();
+    assert_eq!(link.tool, "endnote");
+    let linked = t.owner.link_library(&read).unwrap();
+    assert_eq!((linked.n_items, linked.n_with_files, linked.n_matched), (3, 2, 2));
+    let overview = t.owner.fulltext_overview().unwrap();
+    assert_eq!(overview.library, Some(link));
+    assert!(overview.library_found);
+    let step = |review: &Review| review.setup().unwrap().steps.into_iter().find(|s| s.key == "library").unwrap();
+    assert!(step(&t.owner).done && step(&t.owner).optional);
+    assert_eq!(step(&t.owner).detail, "EndNote verknüpft");
+
+    // Die PDF liegt im Ordner der Bibliothek, nicht im Ordner der Volltexte: Sie wird hineinkopiert.
+    let folder = t.dir.path().join("volltexte-endnote");
+    std::fs::create_dir_all(&folder).unwrap();
+    t.owner.set_fulltext_folder(Some(&folder)).unwrap();
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.suggestions.len(), found.outside, found.missing), (0, 1, 1));
+    assert!(found.outside_files[0].path.ends_with("Meyer 2020.pdf"));
+    let copied = t.owner.copy_linked_fulltexts(&[], None).unwrap();
+    assert_eq!((copied.copied, copied.reused, copied.assigned), (1, 0, 1));
+    let overview = t.owner.fulltext_overview().unwrap();
+    assert_eq!(overview.retrieved, 1);
+    let first_path = overview.rows.iter().find_map(|r| r.fulltext.as_ref()).unwrap().path.clone();
+    assert!(folder.join(&first_path).is_file(), "{first_path}");
+    assert!(t.owner.verify_fulltexts().unwrap().is_empty());
+    // Das Original in der Bibliothek bleibt, und im Log steht nur der Pfad im Ordner.
+    assert!(home.join("Review.Data/PDF/0123456789/Meyer 2020.pdf").is_file());
+    let payload = last_payload(&t.owner, "FullTextStatusSet");
+    assert_eq!(payload["origin"], "folder");
+    assert!(!t.owner.events().unwrap().iter().any(|e| e.payload.to_string().contains("Review.Data")));
+
+    // Kommt die fehlende PDF später in die Bibliothek, findet ein neues Lesen sie; eine gleichnamige Datei
+    // mit anderem Inhalt im Ordner wird nicht überschrieben.
+    std::fs::write(home.join("Review.Data/PDF/22/b.pdf"), "%PDF-1.4 nachgereicht").unwrap();
+    let read = ort_core::library::read(&path, None).unwrap();
+    assert_eq!(read.preview().n_found, 2);
+    t.owner.link_library(&read).unwrap();
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.outside, found.missing), (1, 0));
+    let other = t.owner.copy_linked_fulltexts(&[found.outside_files[0].record_id], None).unwrap();
+    assert_eq!((other.copied, other.assigned), (1, 1));
+    assert_eq!(
+        std::fs::read_to_string(folder.join(&first_path)).unwrap(),
+        "%PDF-1.4 EndNote Review 0123456789/Meyer 2020.pdf"
+    );
+    assert_eq!(t.owner.fulltext_overview().unwrap().retrieved, 2);
+
+    // Die Verknüpfung bleibt auf diesem Rechner.
+    send_package(&t.owner, &t.r1);
+    assert_eq!(t.r1.library().unwrap(), None);
+    assert!(!step(&t.r1).done);
+    t.owner.set_library(None).unwrap();
+    assert_eq!(t.owner.fulltext_overview().unwrap().library, None);
+
+    // Solange EndNote die Datei sperrt, sagt die Meldung, was zu tun ist.
+    let lock = rusqlite::Connection::open(&path).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let locked = ort_core::library::read(&path, None).unwrap_err();
+    assert!(matches!(locked, Error::Conflict(_)) && locked.to_string().contains("Schließe EndNote"), "{locked}");
+    drop(lock);
+
+    // Ältere Bibliotheken nennen die Tabelle `enl_refs`; das Mac-Paket ist ein Ordner mit der Bibliothek.
+    let package = t.dir.path().join("Alt.enlp");
+    endnote_library(&package, "Alt", "enl_refs", &entries);
+    let old = ort_core::library::read(&package, None).unwrap();
+    assert_eq!((old.items.len(), old.name.as_str()), (3, "Alt.enlp"));
+    assert!(old.bases[0].ends_with("Alt.Data"));
+    // Eine Datei mit anderem Aufbau wird abgelehnt und nennt den Ausweg.
+    let strange = t.dir.path().join("Fremd.enl");
+    rusqlite::Connection::open(&strange).unwrap().execute("CREATE TABLE x (y)", []).unwrap();
+    let error = ort_core::library::read(&strange, None).unwrap_err().to_string();
+    assert!(error.contains("als XML exportieren"), "{error}");
+    std::fs::write(&strange, "kein SQLite, nur Text, der lang genug ist, um keine leere Datenbank zu sein").unwrap();
+    assert!(matches!(ort_core::library::read(&strange, None), Err(Error::Invalid(_))));
+    assert!(matches!(ort_core::library::read(&t.dir.path().join("fehlt.enl"), None), Err(Error::NotFound(_))));
+}
+
+#[test]
+fn a_citavi_project_and_its_archive_are_read_and_imported() {
+    let t = team_before_fulltext();
+    let home = t.dir.path().join("citavi/Projekt");
+    let mut entries = library_entries(&t, [&["Meyer 2020.pdf"], &[], &[]]);
+    entries.push(LibraryEntry {
+        title: "Ein nur in Citavi geführter Artikel über Telemedizin".into(),
+        doi: "10.5555/citavi.1".into(),
+        year: Some(2021),
+        files: vec!["Neu.pdf".into()],
+    });
+    let path = citavi_project(&home, "Projekt", &entries);
+    let read = ort_core::library::read(&path, None).unwrap();
+    let preview = read.preview();
+    assert_eq!((preview.tool, preview.n_items, preview.n_with_files, preview.n_found), ("citavi", 4, 2, 2));
+    let first = &read.items[0];
+    // Reihenfolge der Autoren nach `Index`; DOI-Spiegel und Adresse im Netz sind keine Anhänge.
+    assert_eq!(first.authors, "Meyer, Anna; Schulz, Bernd K.");
+    assert_eq!(first.journal, "Rural Health");
+    assert_eq!(first.keywords, "Telemedizin");
+    assert_eq!(first.raw["pages"], "33-40");
+    assert_eq!(first.raw["ID"], "Meyer2020");
+    assert_eq!(first.files, vec!["Meyer 2020.pdf"]);
+
+    // Das Archiv (ZIP mit Projekt und Anhängen) wird in einen Ordner der App entpackt und dort gelesen.
+    let archive = t.dir.path().join("Projekt.ctv6archive");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    for inner in ["Projekt.ctv6", "Citavi Attachments/Meyer 2020.pdf", "Citavi Attachments/Neu.pdf"] {
+        zip.start_file(inner, options).unwrap();
+        std::io::Write::write_all(&mut zip, &std::fs::read(home.join(inner)).unwrap()).unwrap();
+    }
+    zip.start_file("../draussen.txt", options).unwrap();
+    zip.finish().unwrap();
+    let unpack = t.dir.path().join("entpackt");
+    std::fs::create_dir_all(&unpack).unwrap();
+    std::fs::write(unpack.join("alt.txt"), "vom letzten Mal").unwrap();
+    assert!(ort_core::library::read(&archive, None).is_err());
+    let packed = ort_core::library::read(&archive, Some(&unpack)).unwrap();
+    assert_eq!((packed.items.len(), packed.preview().n_found, packed.name.as_str()), (4, 2, "Projekt.ctv6archive"));
+    assert!(!unpack.join("alt.txt").exists() && !t.dir.path().join("draussen.txt").exists());
+
+    // Als Import: Bekannte Einträge sind exakte Dubletten, der neue kommt dazu; die Dateien sind gemerkt.
+    let unique = |review: &Review| review.import_summary().unwrap().n_unique;
+    let before = unique(&t.owner);
+    let from = ImportSource { source: "Citavi".into(), origin: "other".into(), ..Default::default() };
+    assert!(matches!(t.r1.import_library(read.clone(), &from), Err(Error::Forbidden(_))));
+    let batch = t.owner.import_library(read.clone(), &from).unwrap();
+    assert_eq!(
+        (batch.format.as_str(), batch.filename.as_str(), batch.status.as_str()),
+        ("citavi", "Projekt.ctv6", "done")
+    );
+    assert_eq!((batch.n_records, batch.n_duplicates), (4, 3));
+    assert_eq!(unique(&t.owner), before + 1);
+    assert_eq!(last_payload(&t.owner, "RecordsImported")["format"], "citavi");
+    assert_eq!(t.owner.fulltext_overview().unwrap().links, 2);
+    // Kein Pfad dieses Rechners im Log, und die anderen bekommen den Import wie jeden anderen.
+    assert!(!t.owner.events().unwrap().iter().any(|e| e.payload.to_string().contains("Citavi Attachments")));
+    assert!(send_package(&t.owner, &t.r1).rejected.is_empty());
+    assert_eq!(unique(&t.r1), before + 1);
+    assert_eq!(t.r1.fulltext_overview().unwrap().links, 0);
+
+    // Liegt der Ordner der Anhänge schon im verknüpften Ordner, wird vorgeschlagen statt kopiert.
+    t.owner.set_fulltext_folder(Some(&home)).unwrap();
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.suggestions.len(), found.outside), (1, 0));
+    assert_eq!(found.suggestions[0].path, "Citavi Attachments/Meyer 2020.pdf");
+    assert!(t.owner.copy_linked_fulltexts(&[], None).is_err());
+
+    let strange = t.dir.path().join("Fremd.ctv6");
+    rusqlite::Connection::open(&strange).unwrap().execute("CREATE TABLE x (y)", []).unwrap();
+    assert!(ort_core::library::read(&strange, None).unwrap_err().to_string().contains("als BibTeX exportieren"));
+}
+
+#[test]
+fn a_jabref_library_finds_its_files_in_the_folders_it_names() {
+    let t = team_before_fulltext();
+    let home = t.dir.path().join("jabref");
+    std::fs::create_dir_all(home.join("pdfs")).unwrap();
+    let rows = t.owner.fulltext_overview().unwrap().rows;
+    std::fs::write(home.join("pdfs/a.pdf"), "%PDF-1.4 a").unwrap();
+    let bib = format!(
+        "@Article{{a, title = {{{}}}, doi = {{{}}}, file = {{:a.pdf:PDF}}}}\n@Article{{b, title = {{{}}}, file = {{:fehlt.pdf:PDF}}}}\n\n@Comment{{jabref-meta: fileDirectory:pdfs;}}\n",
+        rows[0].title, rows[0].doi, rows[1].title
+    );
+    let path = home.join("literatur.bib");
+    std::fs::write(&path, bib).unwrap();
+    let read = ort_core::library::read(&path, None).unwrap();
+    let preview = read.preview();
+    assert_eq!((preview.tool, preview.n_items, preview.n_with_files, preview.n_found), ("jabref", 2, 2, 1));
+    assert_eq!(t.owner.link_library(&read).unwrap().n_matched, 2);
+    t.owner.set_fulltext_folder(Some(&home)).unwrap();
+    let found = t.owner.fulltext_link_suggestions(None).unwrap();
+    assert_eq!((found.suggestions.len(), found.missing), (1, 1));
+    assert_eq!(found.suggestions[0].path, "pdfs/a.pdf");
+    // Auch eine Exportdatei lässt sich verknüpfen und später neu lesen.
+    let ris = home.join("export.ris");
+    std::fs::write(&ris, format!("TY  - JOUR\nTI  - {}\nL1  - pdfs/a.pdf\nER  - \n", rows[0].title)).unwrap();
+    assert_eq!(t.owner.set_library(Some(&ris)).unwrap().unwrap().tool, "export");
+    assert_eq!(ort_core::library::read(&ris, None).unwrap().preview().n_found, 1);
+    assert!(t.owner.set_library(Some(&home.join("bild.png"))).is_err());
 }
 
 #[test]

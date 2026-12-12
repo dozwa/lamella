@@ -46,6 +46,7 @@ pub mod highlights;
 pub mod i18n;
 pub mod import;
 pub mod instruments;
+pub mod library;
 pub mod matching;
 pub mod prior;
 pub mod projection;

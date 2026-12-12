@@ -14,9 +14,10 @@ use ort_core::fulltext::{
     ZoteroSuggestion,
 };
 use ort_core::fulltext_files::{self, FilesPreview, FilesReceived, FilesSpec, FilesWritten};
-use ort_core::fulltext_links::{LinkSuggestions, LinksRead};
+use ort_core::fulltext_links::{LinkSuggestions, LinksCopied, LinksRead};
 use ort_core::guidance::{self, Guideline};
 use ort_core::highlights::{Highlight, NewHighlight};
+use ort_core::library::{self, LibraryLink, LibraryPreview};
 use ort_core::matching::RecordMatch;
 use ort_core::projection::SuggestionInfo;
 use ort_core::protocol::Protocol;
@@ -371,6 +372,7 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
             crate::system::to_trash(&files)?;
         }
         trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
+        trash_folder(&state, &library_dir(&state, &id), &tr!("Entpackte Bibliothek {}", id))?;
         return Ok(());
     }
     let trash = trash_dir(&state)?;
@@ -381,10 +383,16 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     }
     trash_folder(&state, &files, &format!("{} {id}", tr!("Volltexte")))?;
     trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
+    trash_folder(&state, &library_dir(&state, &id), &tr!("Entpackte Bibliothek {}", id))?;
     Ok(())
 }
 
 /// Ordner der Volltexte, die die Leitung geschickt hat, im Datenordner.
+/// Ordner, in den das Citavi-Archiv eines Reviews entpackt wird.
+fn library_dir(state: &AppState, review_id: &Uuid) -> PathBuf {
+    state.data_dir.join("bibliothek").join(review_id.to_string())
+}
+
 fn received_dir(state: &AppState, review_id: &Uuid) -> PathBuf {
     state.data_dir.join("erhalten").join(review_id.to_string())
 }
@@ -831,6 +839,80 @@ pub async fn fulltext_link_suggestions(
 #[tauri::command]
 pub async fn fulltext_links_forget(state: State<'_, AppState>, review_id: String) -> Res<()> {
     open(&state, &review_id)?.forget_fulltext_links().map_err(err)
+}
+
+/// Kopiert gefundene Dateien, die außerhalb des verknüpften Ordners liegen, dort hinein und ordnet sie zu;
+/// ohne Einträge alle.
+#[tauri::command]
+pub async fn fulltext_links_copy(
+    state: State<'_, AppState>,
+    review_id: String,
+    record_ids: Vec<String>,
+    base: Option<String>,
+) -> Res<LinksCopied> {
+    let ids = record_ids.iter().map(|id| uuid(id)).collect::<Res<Vec<Uuid>>>()?;
+    open(&state, &review_id)?.copy_linked_fulltexts(&ids, base.as_deref().map(Path::new)).map_err(err)
+}
+
+// ---------------------------------------------------------------- Literaturverwaltung
+
+/// Stand der verknüpften Bibliothek nach dem Lesen.
+#[derive(Serialize)]
+pub struct LibraryStatus {
+    link: LibraryLink,
+    preview: LibraryPreview,
+    /// Wie viele Einträge der Bibliothek zu Einträgen des Reviews passen; fehlt ohne Schreibrecht.
+    matched: Option<LinksRead>,
+}
+
+/// Liest die Bibliothek und ordnet ihre Dateien den Einträgen des Reviews zu, soweit die Person das darf.
+fn library_status(state: &AppState, review: &Review, id: &Uuid, link: LibraryLink) -> Res<LibraryStatus> {
+    let read = library::read(Path::new(&link.path), Some(&library_dir(state, id))).map_err(err)?;
+    let preview = read.preview();
+    let matched = review.link_library(&read).ok();
+    Ok(LibraryStatus { link, preview, matched })
+}
+
+/// Verknüpft die Bibliothek einer Literaturverwaltung (EndNote, Citavi, JabRef oder eine Exportdatei) auf
+/// diesem Rechner und liest sie. Nichts davon gelangt ins Log.
+#[tauri::command]
+pub async fn library_link(state: State<'_, AppState>, review_id: String, path: String) -> Res<LibraryStatus> {
+    let id = uuid(&review_id)?;
+    let review = open(&state, &review_id)?;
+    // Erst lesen: Eine Datei, die sich nicht lesen lässt, wird nicht verknüpft.
+    library::read(Path::new(&path), Some(&library_dir(&state, &id))).map_err(err)?;
+    let link =
+        review.set_library(Some(Path::new(&path))).map_err(err)?.ok_or_else(|| tr!("Keine Bibliothek gewählt."))?;
+    library_status(&state, &review, &id, link)
+}
+
+/// Liest die verknüpfte Bibliothek neu, etwa wenn dort inzwischen PDFs dazugekommen sind.
+#[tauri::command]
+pub async fn library_refresh(state: State<'_, AppState>, review_id: String) -> Res<LibraryStatus> {
+    let id = uuid(&review_id)?;
+    let review = open(&state, &review_id)?;
+    let link =
+        review.library().map_err(err)?.ok_or_else(|| tr!("Auf diesem Rechner ist keine Bibliothek verknüpft."))?;
+    library_status(&state, &review, &id, link)
+}
+
+#[tauri::command]
+pub async fn library_unlink(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    let id = uuid(&review_id)?;
+    let review = open(&state, &review_id)?;
+    trash_folder(&state, &library_dir(&state, &id), &tr!("Entpackte Bibliothek {}", id))?;
+    review.set_library(None).map(|_| ()).map_err(err)
+}
+
+/// Übernimmt die Einträge der verknüpften Bibliothek als Import, wie eine Datei.
+#[tauri::command]
+pub async fn library_import(state: State<'_, AppState>, review_id: String, from: ImportSource) -> Res<BatchRow> {
+    let id = uuid(&review_id)?;
+    let review = open(&state, &review_id)?;
+    let link =
+        review.library().map_err(err)?.ok_or_else(|| tr!("Auf diesem Rechner ist keine Bibliothek verknüpft."))?;
+    let read = library::read(Path::new(&link.path), Some(&library_dir(&state, &id))).map_err(err)?;
+    review.import_library(read, &from).map_err(err)
 }
 
 #[tauri::command]

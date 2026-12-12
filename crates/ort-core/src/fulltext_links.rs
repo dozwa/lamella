@@ -21,6 +21,7 @@ use crate::fulltext::Suggestion;
 use crate::import;
 use crate::matching::Matcher;
 use crate::service::{require, Review, WRITE_ROLES};
+use crate::tr;
 
 const LINKS_KEY: &str = "fulltext_links";
 /// Mehr Dateiverweise je Eintrag werden nicht gemerkt.
@@ -74,6 +75,41 @@ pub struct LinkSuggestions {
     pub outside: usize,
     /// Ordner, der alle Dateien außerhalb enthält; verknüpft man ihn, passen sie.
     pub folder_hint: Option<String>,
+    /// Die Dateien außerhalb, je Eintrag; sie lassen sich in den verknüpften Ordner kopieren.
+    pub outside_files: Vec<OutsideFile>,
+}
+
+/// Eine gefundene Datei, die nicht im verknüpften Ordner liegt.
+#[derive(Clone, Debug, Serialize)]
+pub struct OutsideFile {
+    pub record_id: Uuid,
+    pub title: String,
+    pub path: String,
+    pub size: i64,
+}
+
+/// Was beim Kopieren in den verknüpften Ordner geschah.
+#[derive(Clone, Debug, Serialize)]
+pub struct LinksCopied {
+    pub copied: usize,
+    /// Dateien, die schon mit gleichem Inhalt im Ordner lagen.
+    pub reused: usize,
+    pub assigned: usize,
+}
+
+/// Dateiname im verknüpften Ordner: Erstautor, Jahr, Anfang des Titels.
+fn file_name(row: &crate::store::RecordRow, source: &Path) -> String {
+    let words = |text: &str, n: usize| -> String {
+        let clean: String = text.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+        clean.split_whitespace().take(n).collect::<Vec<_>>().join(" ")
+    };
+    let author = row.authors.split([';', ',']).next().map(|a| words(a, 2)).unwrap_or_default();
+    let year = row.year.map(|y| y.to_string()).unwrap_or_default();
+    let title: String = words(&row.title, 8).chars().take(60).collect();
+    let stem = [author, year, title].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" - ");
+    let stem = if stem.is_empty() { row.id.to_string() } else { stem };
+    let ending = source.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "pdf".into());
+    format!("{stem}.{ending}")
 }
 
 /// `%20` und Verwandte in einer Datei-Adresse.
@@ -252,7 +288,8 @@ impl Review {
         let folder = self.fulltext_folder()?.and_then(|f| f.canonicalize().ok());
         let taken: BTreeSet<String> =
             fulltexts.status.values().filter(|f| f.origin == "folder").map(|f| f.path.clone()).collect();
-        let (mut suggestions, mut missing, mut outside_files) = (Vec::new(), 0, Vec::new());
+        let (mut suggestions, mut missing, mut outside_files, mut outside_paths) =
+            (Vec::new(), 0, Vec::new(), Vec::new());
         for (id, refs) in &wanted {
             let mut found = Vec::new();
             for (reference, from) in refs {
@@ -281,7 +318,15 @@ impl Review {
                         similarity: 100,
                     });
                 }
-                None => outside_files.push(file),
+                None => {
+                    outside_files.push(OutsideFile {
+                        record_id: *id,
+                        title: open[id].title.clone(),
+                        path: file.to_string_lossy().to_string(),
+                        size: std::fs::metadata(&file).map(|m| m.len() as i64).unwrap_or(0),
+                    });
+                    outside_paths.push(file);
+                }
             }
         }
         suggestions.sort_by(|a, b| a.path.cmp(&b.path));
@@ -290,8 +335,55 @@ impl Review {
             n_linked: wanted.len(),
             missing,
             outside: outside_files.len(),
-            folder_hint: common_folder(&outside_files).map(|p| p.to_string_lossy().to_string()),
+            folder_hint: common_folder(&outside_paths).map(|p| p.to_string_lossy().to_string()),
+            outside_files,
         })
+    }
+
+    /// Kopiert Dateien, die außerhalb des verknüpften Ordners gefunden wurden, dort hinein und ordnet sie zu.
+    /// Kopiert wird nur, was die gemerkten Verweise für genau diesen Eintrag nennen; nichts wird überschrieben.
+    pub fn copy_linked_fulltexts(&self, record_ids: &[Uuid], base: Option<&Path>) -> Result<LinksCopied> {
+        require(&self.state()?, &self.me.actor_id, &WRITE_ROLES)?;
+        let folder = self.linked_folder()?;
+        let found = self.fulltext_link_suggestions(base)?;
+        let wanted: Vec<&OutsideFile> =
+            found.outside_files.iter().filter(|f| record_ids.is_empty() || record_ids.contains(&f.record_id)).collect();
+        if wanted.is_empty() {
+            return Err(crate::error::invalid(tr!("Für diese Einträge liegt keine Datei außerhalb des Ordners vor.")));
+        }
+        let (mut list, mut copied, mut reused) = (Vec::new(), 0, 0);
+        for file in wanted {
+            let source = PathBuf::from(&file.path);
+            let row = self.require_record(&file.record_id)?;
+            let name = file_name(&row, &source);
+            let (stem, ending) = name.rsplit_once('.').unwrap_or((&name, "pdf"));
+            let (digest, _) = crate::fulltext::hash_file(&source)?;
+            let mut target = folder.join(&name);
+            let mut n = 1;
+            // Liegt dort schon dieselbe Datei, bleibt sie; ein anderer Inhalt bekommt einen eigenen Namen.
+            let same = loop {
+                if !target.exists() {
+                    break false;
+                }
+                if crate::fulltext::hash_file(&target).is_ok_and(|(other, _)| other == digest) {
+                    break true;
+                }
+                n += 1;
+                target = folder.join(format!("{stem} ({n}).{ending}"));
+            };
+            if same {
+                reused += 1;
+            } else {
+                std::fs::copy(&source, &target)?;
+                copied += 1;
+            }
+            list.push(crate::fulltext::Assign {
+                record_id: file.record_id,
+                path: target.to_string_lossy().to_string(),
+            });
+        }
+        let assigned = self.assign_fulltexts(&list)?;
+        Ok(LinksCopied { copied, reused, assigned })
     }
 
     /// Vergisst alle gemerkten Dateiverweise dieses Reviews.

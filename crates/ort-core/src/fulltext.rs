@@ -471,6 +471,9 @@ pub struct FullTextOverview {
     pub received_folder: Option<String>,
     /// Einträge mit gemerktem Dateiverweis aus einem Export.
     pub links: i64,
+    /// Bibliothek einer Literaturverwaltung, die auf diesem Rechner verknüpft ist; steht nicht im Log.
+    pub library: Option<crate::library::LibraryLink>,
+    pub library_found: bool,
     pub rows: Vec<FullTextRow>,
 }
 
@@ -630,6 +633,7 @@ impl Review {
         }
         rows.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then(a.record_id.cmp(&b.record_id)));
         let (retrieved, unavailable) = fulltexts.counts(&needed);
+        let library = self.library()?;
         Ok(FullTextOverview {
             folder: folder.map(|f| f.to_string_lossy().to_string()),
             folder_found: root.is_some(),
@@ -640,6 +644,8 @@ impl Review {
             received,
             received_folder: self.received_folder()?.map(|f| f.to_string_lossy().to_string()),
             links: self.fulltext_link_count()? as i64,
+            library_found: library.as_ref().is_some_and(|l| Path::new(&l.path).exists()),
+            library,
             rows,
         })
     }

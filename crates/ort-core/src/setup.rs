@@ -132,6 +132,17 @@ impl Review {
                 n => tr!("{} Stationen mit Vorgabe", n),
             },
         );
+        // Literaturverwaltung und Ordner der Volltexte: lokal, jede Person für sich, deshalb freiwillig.
+        let library = self.library()?;
+        let zotero = self.fulltexts()?.zotero.is_some();
+        let folder = self.fulltext_folder()?.is_some();
+        let linked = match (&library, zotero) {
+            (Some(link), _) => tr!("{} verknüpft", crate::library::label(&link.tool)),
+            (None, true) => tr!("{} verknüpft", "Zotero"),
+            (None, false) if folder => tr!("Ordner für Volltexte gewählt"),
+            _ => tr!("noch nichts verknüpft"),
+        };
+        step("library", library.is_some() || zotero || folder, true, linked);
         let searches = self.searches()?.len();
         let records = self.active_records()?.len();
         let searched = match searches {
