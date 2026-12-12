@@ -29,8 +29,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   für Cloud-Projekte das Archiv `.ctv6archive`) und JabRef (`.bib`). Die Verknüpfung bleibt auf diesem
   Rechner; kommen später PDFs dazu, liest „Neu lesen“ im Reiter „Volltexte“ sie nach. Die Einträge der
   Bibliothek lassen sich unter „Import“ ins Review übernehmen. Lamella ändert nichts an der Bibliothek.
-  Geprüft ist das an selbst gebauten Dateien und einem echten Citavi-Projekt ohne Anhänge, noch nicht an einer
-  echten EndNote-Bibliothek: Rückmeldungen sind willkommen.
+  **Experimentell:** Erprobt ist bisher nur Zotero. Das direkte Lesen von EndNote, Citavi und JabRef ist an
+  selbst gebauten Dateien und wenigen offenen Beispielen geprüft, nicht an echten Bibliotheken mit PDFs; die
+  App kennzeichnet es so. Rückmeldungen sind willkommen.
 - **Eine Gruppe „Literaturverwaltung“ im Reiter „Volltexte“:** Zotero, EndNote, Citavi, JabRef und Exporte
   anderer Programme werden im selben Dialog verknüpft, und „Dateien suchen“ sucht in allem, was verknüpft
   ist. Ein Export wird wie eine Bibliothek verknüpft und beim Suchen neu gelesen.

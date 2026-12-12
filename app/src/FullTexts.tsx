@@ -8,7 +8,7 @@ import {
   api, canManage, canVote, errorText, FileProblem, FileSuggestion, FilesPreview, FullTextOverview, FullTextRow,
   LinkSuggestions, ReviewDetail, safeFileName, ZoteroSuggestion,
 } from "./api";
-import { LibraryDialog, libraryMessage, TOOL_LABEL } from "./Library";
+import { Experimental, LibraryDialog, libraryMessage, TOOL_LABEL } from "./Library";
 import { formatNumber, formatPercent, t, tn, tx } from "./i18n";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -114,7 +114,7 @@ function LibraryGroup({ review, data, run, confirm }: {
   return (
     <Group
       title={t("Literaturverwaltung")}
-      footer={t("Lamella liest Zotero über dessen lokale Schnittstelle, die Bibliothek von EndNote, Citavi und JabRef als Datei und bei jedem anderen Programm einen Export. Es schreibt nirgends hinein. Datei und Pfade gelten nur für diesen Rechner.")}
+      footer={t("Lamella liest Zotero über dessen lokale Schnittstelle, die Bibliothek von EndNote, Citavi und JabRef als Datei und bei jedem anderen Programm einen Export; erprobt ist bisher nur Zotero, das Lesen von EndNote, Citavi und JabRef ist experimentell. Es schreibt nirgends hinein. Datei und Pfade gelten nur für diesen Rechner.")}
       more={t("„Dateien suchen“ liest das Verknüpfte neu, etwa wenn PDFs dazugekommen sind; EndNote muss dabei geschlossen sein, Zotero laufen. Neue Einträge entstehen dabei nicht. Eine Datei außerhalb des Volltext-Ordners kopiert Lamella auf Wunsch hinein. Eine Zotero-Bibliothek verknüpft die Leitung für das ganze Team.")}
       action={
         <span className="ft-actions">
@@ -131,7 +131,7 @@ function LibraryGroup({ review, data, run, confirm }: {
       )}
       {data.library && (
         <p className="ft-folder">
-          <Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}
+          <Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <Experimental tool={data.library.tool} /> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}
         </p>
       )}
       {!linked && data.links === 0 && <p className="ft-folder"><span className="muted">{t("Auf diesem Rechner ist keine Literaturverwaltung verknüpft.")}</span></p>}

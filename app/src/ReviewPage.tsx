@@ -35,7 +35,7 @@ import {
   counted,
 } from "./api";
 import { CriteriaEditor, CriteriaView } from "./Criteria";
-import { TOOL_LABEL } from "./Library";
+import { Experimental, TOOL_LABEL } from "./Library";
 import { ThesaurusTab, useThesaurus } from "./Thesaurus";
 import { Duplicates } from "./Duplicates";
 import { FormsTab } from "./Forms";
@@ -1102,7 +1102,7 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
           </Row>
           {library && (
             <Row>
-              <span className="muted">{t("Verknüpft: {tool}, {file}", { tool: TOOL_LABEL[library.tool], file: library.path.split(/[\\/]/).pop() ?? "" })}</span>
+              <span className="muted">{t("Verknüpft: {tool}, {file}", { tool: TOOL_LABEL[library.tool], file: library.path.split(/[\\/]/).pop() ?? "" })} <Experimental tool={library.tool} /></span>
               <button onClick={fromLibrary}>{t("Aus der verknüpften Bibliothek übernehmen")}</button>
             </Row>
           )}

@@ -26,6 +26,13 @@ const FILTERS: Record<LibraryTool, { name: string; extensions: string[] }[]> = {
   jabref: [{ name: t("BibTeX-Datei"), extensions: ["bib", "bibtex"] }],
   export: [{ name: t("Export einer Literaturverwaltung"), extensions: ["ris", "bib", "bibtex", "xml", "txt"] }],
 };
+/** Direkt gelesene Bibliotheken, die noch an keiner echten Bibliothek des Programms geprüft sind. */
+export const EXPERIMENTAL: readonly LibraryTool[] = ["endnote", "citavi", "jabref"];
+/** Kennzeichen „experimentell“ neben dem Namen eines solchen Programms. */
+export function Experimental({ tool }: { tool: LibraryTool }) {
+  return EXPERIMENTAL.includes(tool) ? <Pill tone="yellow">{t("experimentell")}</Pill> : null;
+}
+
 /** Alles, was sich verknüpfen lässt, für den Reiter „Volltexte“. */
 export const LIBRARY_FILTER = [{ name: t("Bibliothek oder Export"), extensions: Array.from(new Set(Object.values(FILTERS).flatMap((f) => f[0].extensions))) }];
 
@@ -158,9 +165,9 @@ export function LibraryChooser({ review, data, run, none = false }: { review: Re
   }, t("Verknüpfung gelöst."));
   const options: { value: Choice; label: string }[] = [
     { value: "zotero", label: "Zotero" },
-    { value: "endnote", label: "EndNote" },
-    { value: "citavi", label: "Citavi" },
-    { value: "jabref", label: "JabRef" },
+    { value: "endnote", label: t("EndNote (experimentell)") },
+    { value: "citavi", label: t("Citavi (experimentell)") },
+    { value: "jabref", label: t("JabRef (experimentell)") },
     { value: "export", label: t("Anderes Programm") },
   ];
 
@@ -169,6 +176,11 @@ export function LibraryChooser({ review, data, run, none = false }: { review: Re
       <div className="ft-filter">
         <Segmented<Choice> label={t("Programm")} value={tool} onChange={setChoice} options={none ? [...options, { value: "none", label: t("Keines") }] : options} />
       </div>
+      {tool !== "zotero" && tool !== "none" && EXPERIMENTAL.includes(tool) && (
+        <Banner kind="notice">
+          {t("Experimentell: Das direkte Lesen von {tool} ist noch nicht an echten Bibliotheken geprüft. Prüfe die Vorschläge, bevor du sie bestätigst, und melde über „Fehler melden“, was nicht stimmt. Erprobt ist bisher nur Zotero.", { tool: TOOL_LABEL[tool] })}
+        </Banner>
+      )}
       <ul className="library-hints">
         {hints(tool).map((hint) => <li key={hint}>{hint}</li>)}
       </ul>
@@ -185,7 +197,7 @@ export function LibraryChooser({ review, data, run, none = false }: { review: Re
       {tool !== "zotero" && tool !== "none" && (
         <p className="ft-folder">
           {data.library
-            ? <><Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</>
+            ? <><Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <Experimental tool={data.library.tool} /> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</>
             : <span className="muted">{t("Auf diesem Rechner ist keine Bibliothek verknüpft.")}</span>}
           <span className="ft-actions library-actions">
             <button className="small" onClick={() => linkFile(tool)}>{data.library ? t("Andere Datei wählen …") : t("Datei wählen …")}</button>
