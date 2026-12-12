@@ -76,7 +76,10 @@
   durch 12 falsche sichere Paare: Versionen eines Cochrane-Reviews und, nach Augenschein, Fehler im
   Goldstandard). Hair et al.
   berichten für ASySD 0,973 und 0,999. Laufzeit 25 ms bis 2,2 s. Wiederholen: Beispiel `dedup_benchmark`
-  (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Ergebnisse im Wiki,
+  (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Mit `--ris` laufen dieselben
+  Einträge als RIS-Datei (ein `AU` je Autor, `SP`/`EP`) durch den echten Import der App: dieselben Zahlen in
+  allen fünf Datensätzen und drei Voreinstellungen; der Import braucht 0,1 s (1.845 Einträge) bis 3,1 s
+  (79.880). Ergebnisse im Wiki,
   Seite „Messungen“.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 

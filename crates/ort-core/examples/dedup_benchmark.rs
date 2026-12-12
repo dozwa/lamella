@@ -4,8 +4,11 @@
 //! Einträge derselbe Artikel sind.
 //!
 //! ```bash
-//! cargo run -p ort-core --release --example dedup_benchmark -- daten.json [weitere.json …]
+//! cargo run -p ort-core --release --example dedup_benchmark -- [--ris] daten.json [weitere.json …]
 //! ```
+//!
+//! Mit `--ris` liest die Messung statt der JSON-Felder die Datei `daten.ris` (dieselben Einträge, `ID` =
+//! Position im JSON) über den echten Import der App ein.
 //!
 //! Nachgebildet wird die ganze Kette: erst der exakte Abgleich des Imports (`import::dedup_key`: DOI, sonst
 //! Titel und Jahr), dann die Vorschläge je Voreinstellung. Gezählt wird wie bei ASySD je Eintrag:
@@ -18,6 +21,7 @@ use std::time::Instant;
 
 use ort_core::duplicates::{candidates, DupRecord, Level, Resolutions, Rules};
 use ort_core::import::{dedup_key, normalize_doi, same_work, Item};
+use ort_core::{Identity, Review};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -58,7 +62,9 @@ fn score(groups: &mut Groups, gold: &[usize]) -> (f64, f64, usize, usize) {
 
 fn main() {
     let mut out = Vec::new();
-    for path in std::env::args().skip(1) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let ris = args.iter().any(|a| a == "--ris");
+    for path in args.into_iter().filter(|a| a != "--ris") {
         let rows: Vec<Value> = serde_json::from_slice(&std::fs::read(&path).expect("Datei lesen")).expect("JSON");
         let s = |r: &Value, k: &str| r[k].as_str().unwrap_or_default().to_string();
         let mut ids: HashMap<String, usize> = HashMap::new();
@@ -121,6 +127,34 @@ fn main() {
                 }
                 .with_raw(&item.raw),
             );
+        }
+        // Mit `--ris`: dieselben Einträge über den echten Import einer RIS-Datei (`<name>.ris` neben dem JSON,
+        // `ID` = Position im JSON). Parser, exakter Abgleich und Rohdaten sind dann die der App.
+        if ris {
+            let text = std::fs::read_to_string(path.replace(".json", ".ris")).expect("RIS lesen");
+            let review = Review::create_in_memory(Identity::generate("Messung").unwrap(), "Messung").unwrap();
+            let start = Instant::now();
+            let batch = review.import_file("messung.ris", &text, "Messung").unwrap();
+            assert_eq!(batch.status, "done", "{}", batch.error);
+            assert_eq!(batch.n_records as usize, rows.len(), "Einträge im RIS");
+            println!("\n  Import über die App: {} ms", start.elapsed().as_millis());
+            let position: HashMap<Uuid, usize> = review
+                .store()
+                .records_where("", &[])
+                .unwrap()
+                .into_iter()
+                .map(|r| (r.id, r.raw["ID"].as_str().and_then(|v| v.parse().ok()).expect("ID")))
+                .collect();
+            let at = |u: &Uuid| Uuid::from_u128(position[u] as u128 + 1);
+            records = vec![DupRecord::default(); rows.len()];
+            exact = Groups((0..rows.len()).collect());
+            for r in review.store().dup_records().unwrap() {
+                let i = position[&r.id];
+                if let Some(kept) = &r.duplicate_of {
+                    exact.join(position[kept], i);
+                }
+                records[i] = DupRecord { id: at(&r.id), duplicate_of: r.duplicate_of.as_ref().map(at), ..r };
+            }
         }
         let index = |u: &Uuid| u.as_u128() as usize - 1;
         let (es, ep, eleft, elost) = score(&mut Groups(exact.0.clone()), &gold);
