@@ -82,17 +82,43 @@ pub fn normalize_doi(value: &str) -> String {
 }
 
 /// Schlüssel für exakte Dubletten: DOI, sonst normalisierter Titel plus Jahr. Leer = keine Prüfung.
+/// Eine gleiche DOI allein reicht nicht: siehe [`same_work`].
 pub fn dedup_key(item: &Item) -> String {
     if !item.doi.is_empty() {
         return format!("doi:{}", item.doi).chars().take(300).collect();
     }
-    let title: String =
-        item.title.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect();
+    let title = title_key(&item.title);
     if title.chars().count() < 10 {
         return String::new();
     }
     let year = item.year.map(|y| y.to_string()).unwrap_or_default();
     format!("ty:{title}|{year}").chars().take(300).collect()
+}
+
+/// Titel nur aus Kleinbuchstaben und Ziffern (ASCII), wie im Schlüssel für exakte Dubletten.
+pub fn title_key(title: &str) -> String {
+    title.to_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
+}
+
+/// Sind zwei Einträge mit demselben Schlüssel wirklich derselbe Artikel? Nein, wenn etwas widerspricht:
+/// bei gleicher DOI ein anderer Titel (Kongressbände vergeben oft eine DOI für alle Abstracts eines
+/// Supplements; im Diabetes-Datensatz von ASySD legte die DOI allein 24 Mal verschiedene Studien zusammen),
+/// Jahre mehr als eines auseinander (aktualisierte Cochrane-Reviews behalten ihre DOI) oder eine andere
+/// erste Seite (ein Kongressabstract mit demselben Titel wie der spätere Artikel). Solche Paare prüft danach
+/// der Abgleich über mehrere Felder ([`crate::duplicates`]).
+pub fn same_work(key: &str, a: &Item, b: &Item) -> bool {
+    let (ta, tb) = (title_key(&a.title), title_key(&b.title));
+    if key.starts_with("doi:") && ta.len() >= 10 && tb.len() >= 10 && ta != tb {
+        return false;
+    }
+    if let (Some(x), Some(y)) = (a.year, b.year) {
+        if (x - y).abs() > 1 {
+            return false;
+        }
+    }
+    let page = |item: &Item| crate::duplicates::DupRecord::default().with_raw(&item.raw).pages;
+    let (pa, pb) = (page(a), page(b));
+    pa.is_empty() || pb.is_empty() || pa == pb
 }
 
 // ---------------------------------------------------------------- RIS

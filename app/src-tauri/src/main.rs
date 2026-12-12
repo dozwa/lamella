@@ -92,6 +92,7 @@ fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send
         commands::search_review,
         commands::duplicates_list,
         commands::duplicates_resolve,
+        commands::duplicates_rules_set,
         commands::duplicates_external_set,
         commands::timestamps_get,
         commands::timestamp_now,

@@ -50,13 +50,20 @@ pub fn name() -> Option<String> {
         let version = text.split("Version").nth(1)?.trim().trim_end_matches(']').trim().to_string();
         (!version.is_empty()).then(|| format!("Windows {version}"))
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    // „Linux Ubuntu 24.04.1 LTS“ aus /etc/os-release
+    #[cfg(target_os = "linux")]
+    {
+        let release = std::fs::read_to_string("/etc/os-release").ok()?;
+        let pretty = release.lines().find_map(|line| line.strip_prefix("PRETTY_NAME="))?.trim_matches('"').trim();
+        (!pretty.is_empty()).then(|| format!("Linux {pretty}"))
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
     None
 }
 
-/// Legt eine Datei oder einen Ordner in den Papierkorb von Windows; von dort lässt sie sich an ihren Ort
-/// zurücklegen. (Auf dem Mac verschiebt `commands::review_delete` selbst nach `~/.Trash`.)
-#[cfg(windows)]
+/// Legt eine Datei oder einen Ordner in den Papierkorb von Windows oder Linux (freedesktop.org); von dort lässt
+/// sie sich an ihren Ort zurücklegen. (Auf dem Mac verschiebt `commands::review_delete` selbst nach `~/.Trash`.)
+#[cfg(any(windows, target_os = "linux"))]
 pub fn to_trash(path: &Path) -> Result<(), String> {
     trash::delete(path).map_err(|e| e.to_string())
 }

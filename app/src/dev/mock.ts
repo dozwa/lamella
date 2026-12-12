@@ -496,15 +496,22 @@ let duplicatePairs = [
   {
     a: dupRecord("d1", { abstract: "Background: Paper diaries are often incomplete.", doi: "10.5555/mig.2023.1004" }),
     b: dupRecord("d2", { title: "Smartphone-based headache diary for adults with episodic migraine - a randomised trial.", authors: "Keller, J.", journal: "" }),
-    a_source: "MEDLINE", b_source: "Handsuche", similarity: 100, keep: "d1",
+    a_source: "MEDLINE", b_source: "Handsuche", similarity: 100, keep: "d1", level: "safe" as const,
+    fields: [{ field: "title", score: 100, against: false }, { field: "year", score: 100, against: false }, { field: "doi", score: null, against: false }, { field: "pmid", score: null, against: false }, { field: "authors", score: 100, against: false }, { field: "journal", score: null, against: false }, { field: "volume", score: 100, against: false }, { field: "issue", score: 100, against: false }, { field: "pages", score: 100, against: false }, { field: "abstract", score: null, against: false }],
   },
   {
     a: dupRecord("d3", { title: "Telemedicine follow-up for chronic migraine in rural areas", authors: "Okafor, Chidi", year: 2022, journal: "Neurology Practice", doi: "10.5555/mig.2022.1011", abstract: "Cohort study." }),
     b: dupRecord("d4", { title: "Telemedicine follow up for chronic migraine in rural regions", authors: "Okafor, C.", year: 2022, journal: "Neurol Pract" }),
-    a_source: "MEDLINE", b_source: "Scopus", similarity: 93, keep: "d3",
+    a_source: "MEDLINE", b_source: "Scopus", similarity: 93, keep: "d3", level: "check" as const,
+    fields: [{ field: "title", score: 93, against: false }, { field: "year", score: 100, against: false }, { field: "doi", score: null, against: false }, { field: "pmid", score: null, against: false }, { field: "authors", score: 100, against: false }, { field: "journal", score: 72, against: false }, { field: "volume", score: 0, against: true }, { field: "issue", score: null, against: false }, { field: "pages", score: null, against: false }, { field: "abstract", score: null, against: false }],
   },
 ];
 let duplicateCounts = { n_resolved: 0, n_distinct: 0 };
+const DUP_FIELDS = ["authors", "journal", "volume", "issue", "pages", "abstract"];
+const dupPreset = (preset: string, title_suggest: number, title_safe: number, author_min: number) =>
+  ({ preset, version: 1, title_suggest, title_safe, author_min, year_tolerance: 1, fields: DUP_FIELDS });
+const dupPresets = [dupPreset("careful", 90, 97, 75), dupPreset("standard", 85, 95, 75), dupPreset("thorough", 75, 95, 65)];
+let dupRules = { rules: dupPresets[1], rules_set: false };
 
 // Kleine zweiseitige PDF für die Vorschau, damit Blättern, Zoom und Suche etwas zu zeigen haben.
 function samplePdf(title: string): ArrayBuffer {
@@ -717,8 +724,11 @@ export function installMock() {
         return null;
       }
       case "duplicates_list": return a.reviewId === "r2"
-        ? { pairs: [], total: 0, n_exact: 0, n_resolved: 0, n_distinct: 0, external: [] }
-        : { pairs: duplicatePairs, total: duplicatePairs.length, n_exact: 2, ...duplicateCounts, external: externalDuplicates };
+        ? { pairs: [], total: 0, n_safe: 0, ...dupRules, presets: dupPresets, n_exact: 0, n_resolved: 0, n_distinct: 0, external: [] }
+        : { pairs: duplicatePairs, total: duplicatePairs.length, n_safe: duplicatePairs.filter((p) => p.level === "safe").length, ...dupRules, presets: dupPresets, n_exact: 2, ...duplicateCounts, external: externalDuplicates };
+      case "duplicates_rules_set":
+        dupRules = { rules: a.rules as typeof dupPresets[number], rules_set: true };
+        return true;
       case "duplicates_external_set": {
         const id = (a.entry as string | null) ?? `x${externalDuplicates.length + 1}`;
         const entry = { id, tool: String(a.tool), removed: Number(a.removed), note: String(a.note), at: "" };

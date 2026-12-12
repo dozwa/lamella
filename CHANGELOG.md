@@ -14,7 +14,25 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+- **Lamella gibt es für Linux:** Jede Version erscheint zusätzlich als AppImage und als Paket für Debian und
+  Ubuntu (x64). Der Schlüssel liegt im Schlüsselbund des Systems (GNOME-Schlüsselbund oder KWallet),
+  gelöschte Reviews kommen in den Papierkorb, und das AppImage aktualisiert sich selbst.
+- **Dubletten über mehrere Felder, mit einstellbaren Regeln (#48):** Mögliche Dubletten vergleicht Lamella jetzt
+  nach dem Vorbild von ASySD über Titel, Autoren, Jahr, DOI, PMID, Zeitschrift, Band, Heft, erste Seite und
+  Abstract. Jedes Paar ist „sicher“ oder „prüfen“, und darunter steht, was jedes Feld sagt; was dagegen spricht
+  (andere DOI, anderer Band, ein Erratum, verschiedene Jahre eines Cochrane-Reviews), ist rot. Alle sicheren
+  Paare lassen sich auf einmal bestätigen. Die übrigen stehen so geordnet, dass oben steht, was die Felder am
+  meisten stützen, und die Tasten 1, 2 und 3 entscheiden das oberste Paar wie die drei Knöpfe. Unter „Regeln für
+  Vorschläge“ wählt die Leitung vorsichtig, Standard oder gründlich; im Expertenmodus stellt sie die Schwellen
+  und die verglichenen Felder selbst ein. Die Regeln gelten für das ganze Team und stehen im Methodentext,
+  ebenso wie viele Paare gesammelt als sicher bestätigt und wie viele einzeln entschieden wurden. Paare mit
+  verschiedener DOI werden nicht mehr still übergangen, sondern zur Prüfung vorgelegt.
+- **Der Import legt keine verschiedenen Arbeiten mehr zusammen:** Eine gleiche DOI galt bisher allein als
+  exakte Dublette. Kongressbände vergeben aber oft eine DOI für alle Abstracts eines Supplements, und
+  aktualisierte Cochrane-Reviews behalten ihre DOI. Jetzt gilt ein Eintrag beim Import nur als Dublette, wenn
+  nichts widerspricht (anderer Titel, Jahre mehr als eines auseinander, andere erste Seite); sonst erscheint
+  das Paar unter „Mögliche Dubletten“. In den fünf Testdatensätzen von ASySD gingen so beim Import 7 statt
+  445 Studien verloren. Schon importierte Einträge bleiben, wie sie sind.
 
 ## Versionen
 

@@ -2,7 +2,7 @@ name: CI
 
 # Gearbeitet wird auf dem Branch `dev`; `main` ist der Stand der veröffentlichten Version. Jeder Push und jeder
 # Pull Request wird geprüft. Gebaut wird dabei die Dev-App („Lamella Dev“, eigener Datenordner, eigener Eintrag
-# im Schlüsselbund) für macOS und Windows, unsigniert. Die veröffentlichte App entsteht nur, wenn `dev` nach `main` gemergt wird
+# im Schlüsselbund) für macOS, Windows und Linux, unsigniert. Die veröffentlichte App entsteht nur, wenn `dev` nach `main` gemergt wird
 # (release.yml, docs/entwickeln.md).
 on:
   push:
@@ -118,3 +118,36 @@ jobs:
         with:
           name: lamella-dev-windows
           path: target/release/bundle/nsis/*.exe
+
+  linux:
+    name: Linux-App (Clippy, Build)
+    # 22.04: Ein AppImage läuft auf Systemen mit derselben oder einer neueren glibc.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Bibliotheken für WebKitGTK, Secret Service und das AppImage
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev patchelf file
+      - name: Rust-Werkzeuge
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - name: npm-Pakete
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: Oberfläche bauen
+        working-directory: app
+        run: npm run build
+      - name: Clippy
+        run: cargo clippy -p open-review-tool -- -D warnings
+      - name: Tests der App-Hülle
+        run: cargo test -p open-review-tool
+      - name: Dev-App bauen (AppImage und Paket, unsigniert)
+        working-directory: app
+        run: npx tauri build --bundles appimage,deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lamella-dev-linux
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/deb/*.deb

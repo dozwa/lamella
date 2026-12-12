@@ -663,13 +663,33 @@ export interface DuplicatePair {
   a_source: string;
   b_source: string;
   similarity: number;
+  /** Sicher (gesammelt bestätigen) oder zu prüfen. */
+  level: "safe" | "check";
+  /** Was jedes Feld zu dem Paar sagt; `score` fehlt, wenn ein Eintrag das Feld nicht hat. */
+  fields: { field: string; score: number | null; against: boolean }[];
   /** Vorschlag, welcher Eintrag bleibt. */
   keep: string;
+}
+
+/** Regeln für Dublettenvorschläge (`duplicates::Rules`). */
+export interface DuplicateRules {
+  preset: "careful" | "standard" | "thorough" | "custom";
+  version: number;
+  title_suggest: number;
+  title_safe: number;
+  author_min: number;
+  year_tolerance: number;
+  fields: string[];
 }
 
 export interface DuplicateList {
   pairs: DuplicatePair[];
   total: number;
+  n_safe: number;
+  rules: DuplicateRules;
+  /** Hat die Leitung die Regeln festgelegt? Sonst gilt die Voreinstellung. */
+  rules_set: boolean;
+  presets: DuplicateRules[];
   n_exact: number;
   n_resolved: number;
   n_distinct: number;
@@ -2144,8 +2164,9 @@ export const api = {
   reviewSearch: (reviewId: string, searchId: string, version: number, reviewedOn: string, note: string, reviewer: string | null) =>
     call<void>("search_review", { reviewId, searchId, version, reviewedOn, note, reviewer }),
   duplicates: (reviewId: string) => call<DuplicateList>("duplicates_list", { reviewId }),
-  resolveDuplicates: (reviewId: string, pairs: PairDecision[]) =>
-    call<number>("duplicates_resolve", { reviewId, pairs }),
+  resolveDuplicates: (reviewId: string, pairs: PairDecision[], bulk = false) =>
+    call<number>("duplicates_resolve", { reviewId, pairs, bulk }),
+  setDuplicateRules: (reviewId: string, rules: DuplicateRules) => call<boolean>("duplicates_rules_set", { reviewId, rules }),
   setExternalDuplicates: (reviewId: string, entry: string | null, tool: string, removed: number, note: string) =>
     call<string>("duplicates_external_set", { reviewId, entry, tool, removed, note }),
   verifyChain: (reviewId: string) => call<ChainReport>("chain_verify", { reviewId }),

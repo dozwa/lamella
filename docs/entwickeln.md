@@ -6,7 +6,7 @@
 | App | Lamella Dev | Lamella |
 | Kennung | `org.openreviewtool.desktop.dev` | `org.openreviewtool.desktop` |
 | Version | `0.4.0-dev` | `0.4.0` |
-| Gebaut | bei jedem Push, als CI-Artefakte `lamella-dev-macos` und `lamella-dev-windows` (Installer) | wenn `dev` nach `main` gemergt wird |
+| Gebaut | bei jedem Push, als CI-Artefakte `lamella-dev-macos`, `lamella-dev-windows` (Installer) und `lamella-dev-linux` (AppImage und .deb) | wenn `dev` nach `main` gemergt wird |
 | Zu finden | am CI-Lauf, mit Zugang zum Repository | auf der Releases-Seite |
 
 Beide Apps lassen sich nebeneinander installieren. Jede hat ihren eigenen Datenordner
@@ -62,7 +62,9 @@ Der Merge startet `.github/workflows/release.yml`. Der Workflow erledigt den Res
   den Einträgen des Changelogs als Text. Daneben entsteht der **Installer für Windows** (x64,
   `Lamella_<Version>_x64-setup.exe`). Er hat keine Signatur von Microsoft, SmartScreen warnt also beim ersten
   Start; die Signatur für Updates bekommt er wie die Mac-App, und `latest.json` nennt ihn als
-  `windows-x86_64`.
+  `windows-x86_64`. Für **Linux** (x64, gebaut auf Ubuntu 22.04) entstehen `Lamella_<Version>_x64.AppImage`
+  mit Signatur für Updates (`linux-x86_64` in `latest.json`; nur ein AppImage ersetzt sich selbst) und
+  `lamella_<Version>_amd64.deb` für Debian und Ubuntu.
 - **Auf `dev`:** `main` wird zurückgemergt, und die Version wird `0.4.1-dev`.
 
 **Bevor der Entwurf veröffentlicht wird:** die App aus dem Entwurf laden und starten, und das Handbuch im

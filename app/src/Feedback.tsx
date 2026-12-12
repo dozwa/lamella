@@ -10,7 +10,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 
 import { api, errorText } from "./api";
 import { t } from "./i18n";
-import { WINDOWS } from "./platform";
+import { LINUX, WINDOWS } from "./platform";
 import { inFolder, useSettings } from "./settings";
 import { OPEN_FEEDBACK } from "./Support";
 import { Banner, Icon, Modal, Segmented, Why } from "./ui";
@@ -226,6 +226,8 @@ export function FeedbackButton() {
                 {" "}
                 {WINDOWS
                   ? t("Angehängt werden die offene Seite ({page}) und die Versionen von App und Windows, sonst nichts aus deinen Reviews.", { page })
+                  : LINUX
+                  ? t("Angehängt werden die offene Seite ({page}) und die Versionen von App und Linux, sonst nichts aus deinen Reviews.", { page })
                   : t("Angehängt werden die offene Seite ({page}) und die Versionen von App und macOS, sonst nichts aus deinen Reviews.", { page })}
               </p>
             </div>

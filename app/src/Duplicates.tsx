@@ -1,12 +1,114 @@
 // Mögliche Dubletten: Paare, die der exakte Abgleich beim Import nicht erkennt, nebeneinander zur Entscheidung.
-// Darunter die Vermerke über Dubletten, die schon vor dem Import in einer anderen Anwendung entfernt wurden.
+// Darüber die Regeln, nach denen die App sie vorschlägt (Voreinstellung oder, im Expertenmodus, eigene Schwellen
+// und Felder); darunter die Vermerke über Dubletten, die schon vor dem Import woanders entfernt wurden.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 
-import { api, canManage, DuplicateList, DuplicatePair, errorText, ExternalDuplicates, PairDecision, RecordItem, ReviewDetail } from "./api";
+import { api, canManage, DuplicateList, DuplicatePair, DuplicateRules, errorText, ExternalDuplicates, PairDecision, RecordItem, ReviewDetail } from "./api";
 import { formatNumber, t, tn } from "./i18n";
-import { Banner, Group, Icon, Pill, Row } from "./ui";
+import { typing } from "./shortcuts";
+import { Banner, Group, Icon, Kbd, Pill, Row, Segmented } from "./ui";
+
+/** Namen der Felder des Abgleichs. */
+const FIELD_LABEL: Record<string, string> = {
+  title: t("Titel"), year: t("Jahr"), doi: "DOI", pmid: "PMID", authors: t("Autoren"), journal: t("Zeitschrift"),
+  volume: t("Band"), issue: t("Heft"), pages: t("erste Seite"), abstract: t("Abstract"), type: t("Art des Eintrags"),
+};
+/** Felder, die nur gleich oder verschieden sein können. */
+const EXACT = new Set(["year", "doi", "pmid", "volume", "issue", "pages"]);
+const OPTIONAL_FIELDS = ["authors", "journal", "volume", "issue", "pages", "abstract"];
+const PRESET_LABEL: Record<DuplicateRules["preset"], string> = {
+  careful: t("Vorsichtig"), standard: t("Standard"), thorough: t("Gründlich"), custom: t("Eigene Werte"),
+};
+
+/** Was die Felder zu einem Paar sagen, als kurze Zeile: „Autoren 100 % · Band ≠ · Abstract fehlt“. */
+function FieldLine({ pair }: { pair: DuplicatePair }) {
+  return (
+    <p className="dup-fields">
+      {pair.fields.filter((f) => f.field !== "title").map((f) => {
+        const label = FIELD_LABEL[f.field] ?? f.field;
+        const said = f.field === "type" ? t("verschieden") : f.score === null ? t("fehlt") : EXACT.has(f.field) ? (f.score === 100 ? "=" : "≠") : `${f.score} %`;
+        return (
+          <span key={f.field} className={f.against ? "against" : f.score === 100 || (f.score !== null && !EXACT.has(f.field) && f.score >= 80) ? "for" : f.score === null ? "missing" : ""}>
+            {label} {said}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
+/** Die Regeln für Vorschläge: Voreinstellung für alle, Schwellen und Felder im Expertenmodus. Nur die Leitung ändert sie. */
+function RulesGroup({ review, list, run }: { review: ReviewDetail; list: DuplicateList; run: Run }) {
+  const manage = canManage(review.role);
+  const [draft, setDraft] = useState<DuplicateRules>(list.rules);
+  const [expert, setExpert] = useState(list.rules.preset === "custom");
+  useEffect(() => setDraft(list.rules), [list.rules]);
+  const changed = JSON.stringify(draft) !== JSON.stringify(list.rules);
+  const choose = (preset: DuplicateRules["preset"]) => {
+    const found = list.presets.find((p) => p.preset === preset);
+    setDraft(found ?? { ...draft, preset });
+    if (preset === "custom") setExpert(true);
+  };
+  const set = (key: "title_suggest" | "title_safe" | "author_min" | "year_tolerance", value: number) =>
+    setDraft({ ...draft, preset: "custom", [key]: value });
+  const toggle = (field: string, on: boolean) =>
+    setDraft({ ...draft, preset: "custom", fields: on ? [...draft.fields, field] : draft.fields.filter((f) => f !== field) });
+  const save = () => run(async () => void (await api.setDuplicateRules(review.id, draft)), t("Regeln übernommen. Die Vorschläge sind neu berechnet."));
+  const number = (key: "title_suggest" | "title_safe" | "author_min" | "year_tolerance", label: string, hint: string, min: number, max: number) => (
+    <Row>
+      <label htmlFor={`dup-${key}`}>{label} <small>{hint}</small></label>
+      <input id={`dup-${key}`} className="narrow-input" type="number" min={min} max={max} disabled={!manage} value={draft[key]}
+        onChange={(e) => set(key, Math.max(min, Math.min(max, Number(e.target.value) || 0)))} />
+    </Row>
+  );
+
+  return (
+    <Group
+      title={t("Regeln für Vorschläge")}
+      footer={list.rules_set ? t("Von der Leitung festgelegt; gilt für alle im Team und steht im Methodentext.") : t("Voreinstellung „Standard“; die Leitung kann sie ändern. Die Regeln stehen im Methodentext.")}
+      more={t("Verglichen werden Titel (Jaro-Winkler), Jahr, DOI und PMID, dazu die gewählten Felder. Vorgeschlagen wird ein Paar ab der Schwelle für Vorschläge, wenn ein weiteres Feld dafür spricht. Sicher ist es ab der Schwelle für sicher, wenn auch die Autoren passen, ein weiteres Feld es bestätigt (DOI oder PMID gleich, zwei von Band, Heft und Seite, Abstract oder Zeitschrift) und nichts dagegen spricht: verschiedene DOI, PMID, Band oder erste Seite, ein Erratum oder Kommentar auf nur einer Seite, verschiedene Jahre eines Cochrane-Reviews (meist Versionen). Das Verfahren folgt ASySD (Hair et al. 2023). Schon entschiedene Paare bleiben, wie sie sind.")}
+      action={manage && (
+        <button className="small" onClick={() => setExpert(!expert)}>{expert ? t("Expertenmodus aus") : t("Expertenmodus")}</button>
+      )}
+    >
+      <Row>
+        <label>{t("Einstellung")} <small>{t("Vorsichtig schlägt weniger vor, gründlich mehr.")}</small></label>
+        {manage ? (
+          <Segmented value={draft.preset} label={t("Einstellung")} onChange={choose}
+            options={(["careful", "standard", "thorough", ...(expert ? ["custom" as const] : [])] as DuplicateRules["preset"][]).map((value) => ({ value, label: PRESET_LABEL[value] }))} />
+        ) : (
+          <span>{PRESET_LABEL[draft.preset]}</span>
+        )}
+      </Row>
+      {expert && (
+        <>
+          {number("title_suggest", t("Vorschlag ab Titelähnlichkeit (%)"), t("mit einem weiteren passenden Feld"), 50, 100)}
+          {number("title_safe", t("Sicher ab Titelähnlichkeit (%)"), t("dazu Autoren und ein bestätigendes Feld"), 50, 100)}
+          {number("author_min", t("Autoren passen ab (%)"), t("Anteil gemeinsamer Namen der ersten fünf"), 0, 100)}
+          {number("year_tolerance", t("Jahre Abstand höchstens"), t("Online vorab und gedruckt liegen oft ein Jahr auseinander"), 0, 5)}
+          <Row>
+            <label>{t("Verglichene Felder")} <small>{t("Titel, Jahr, DOI und PMID immer")}</small></label>
+            <span className="dup-field-picks">
+              {OPTIONAL_FIELDS.map((f) => (
+                <label key={f} className="check">
+                  <input type="checkbox" disabled={!manage} checked={draft.fields.includes(f)} onChange={(e) => toggle(f, e.target.checked)} /> {FIELD_LABEL[f]}
+                </label>
+              ))}
+            </span>
+          </Row>
+        </>
+      )}
+      {manage && changed && (
+        <div className="sheet-actions">
+          <button onClick={() => setDraft(list.rules)}>{t("Verwerfen")}</button>
+          <button className="primary" onClick={save}>{t("Regeln übernehmen")}</button>
+        </div>
+      )}
+    </Group>
+  );
+}
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 
@@ -112,32 +214,59 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
   // Nach einer Entscheidung rückt das nächste Paar an dieselbe Stelle; kurz gesperrte Knöpfe fangen einen
   // zweiten Klick ab, der sonst schon das neue Paar entschiede.
   const [cooling, setCooling] = useState(false);
+  // Tasten 1, 2 und 3 entscheiden das oberste Paar wie die drei Knöpfe darunter (#52).
+  const pressed = useRef<(key: string) => void>(() => {});
 
   useEffect(() => {
     api.duplicates(review.id).then(setList).catch((e) => setError(errorText(e)));
   }, [review]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (typing(event) || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (["1", "2", "3"].includes(event.key)) {
+        event.preventDefault();
+        pressed.current(event.key);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!list) return null;
   const external = review.n_records > 0 || list.external.length > 0 ? <External review={review} entries={list.external} run={run} /> : null;
-  if (list.total === 0 && list.n_exact + list.n_resolved + list.n_distinct === 0) return external;
+  const rulesGroup = review.n_records > 0 ? <RulesGroup review={review} list={list} run={run} /> : null;
+  if (list.total === 0 && list.n_exact + list.n_resolved + list.n_distinct === 0) return <>{rulesGroup}{external}</>;
 
-  const resolve = async (pairs: PairDecision[], done: string) => {
+  const resolve = async (pairs: PairDecision[], done: string, bulk = false) => {
     setCooling(true);
-    await run(async () => void (await api.resolveDuplicates(review.id, pairs)), done);
+    await run(async () => void (await api.resolveDuplicates(review.id, pairs, bulk)), done);
     setTimeout(() => setCooling(false), 700);
   };
   async function confirmSame() {
     const shown = same.slice(0, 5).map((p) => `• ${p.a.title}`).join("\n");
     const more = same.length > 5 ? "\n" + t("… und {n} weitere", { n: same.length - 5 }) : "";
-    const ok = await ask(t("{n} Paare mit gleichem Titel werden als Dubletten entschieden; je Paar bleibt der vorgeschlagene Eintrag.", { n: same.length }) + "\n\n" + shown + more, {
+    const ok = await ask(t("{n} sichere Paare werden als Dubletten entschieden; je Paar bleibt der vorgeschlagene Eintrag.", { n: same.length }) + "\n\n" + shown + more, {
       title: t("Alle bestätigen?"), kind: "warning", okLabel: t("Bestätigen"), cancelLabel: t("Abbrechen"),
     });
-    if (ok) await resolve(same.map((p) => duplicate(p, p.keep)), t("{n} Paare als Dubletten entschieden.", { n: same.length }));
+    if (ok) await resolve(same.map((p) => duplicate(p, p.keep)), t("{n} Paare als Dubletten entschieden.", { n: same.length }), true);
   }
   const duplicate = (p: DuplicatePair, keep: string): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "duplicate", keep });
   const distinct = (p: DuplicatePair): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "distinct" });
-  const same = list.pairs.filter((p) => p.similarity === 100);
+  const same = list.pairs.filter((p) => p.level === "safe");
+  /** Die drei Entscheidungen zu einem Paar; der vorgeschlagene Eintrag steht immer links. */
+  const sides = (p: DuplicatePair) => (p.keep === p.b.id ? [p.b, p.a] : [p.a, p.b]);
+  const choices = (p: DuplicatePair): [PairDecision, string][] => [
+    [duplicate(p, sides(p)[0].id), t("Als Dublette entschieden.")],
+    [duplicate(p, sides(p)[1].id), t("Als Dublette entschieden.")],
+    [distinct(p), t("Als verschieden entschieden.")],
+  ];
+  pressed.current = (key) => {
+    const top = list.pairs[0];
+    if (!manage || cooling || !top) return;
+    const [decision, done] = choices(top)[Number(key) - 1];
+    void resolve([decision], done);
+  };
 
   const counts = [
     t("{n} beim Import erkannt", { n: list.n_exact }),
@@ -147,38 +276,43 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
 
   return (
     <>
+    {rulesGroup}
     <Group
       title={list.total > 0 ? t("Mögliche Dubletten ({n})", { n: list.total }) : t("Dubletten")}
       footer={
         list.total > 0
-          ? t("{counts}. Vorgeschlagen werden Paare mit gleichem oder sehr ähnlichem Titel. Wer als Dublette entschieden ist, fehlt in neuen Stufen; offene Stufen ändern sich nicht.", { counts })
+          ? t("{counts}. Sicher heißt: Titel, Autoren und ein weiteres Feld passen, nichts spricht dagegen. Oben steht, was die Felder am meisten stützen; die Tasten 1, 2 und 3 entscheiden das oberste Paar. Wer als Dublette entschieden ist, fehlt in neuen Stufen; offene Stufen ändern sich nicht.", { counts })
           : t("{counts}. Keine offenen Paare.", { counts })
       }
-      action={manage && same.length > 1 && (
+      action={manage && same.length > 0 && (
         <button className="small" disabled={cooling} onClick={confirmSame}>
-          {t("Alle {n} mit gleichem Titel bestätigen", { n: same.length })}
+          {tn("Das sichere Paar bestätigen", "Alle {n} sicheren Paare bestätigen", same.length, { n: same.length })}
         </button>
       )}
     >
-      {list.pairs.map((p) => {
+      {list.pairs.map((p, index) => {
         // Der vorgeschlagene Eintrag steht immer links.
         const flip = p.keep === p.b.id;
-        const [left, right] = flip ? [p.b, p.a] : [p.a, p.b];
+        const [left, right] = sides(p);
+        const [take, keepRight, differ] = choices(p);
+        const key = (n: string) => index === 0 && <Kbd>{n}</Kbd>;
         const [leftSource, rightSource] = flip ? [p.b_source, p.a_source] : [p.a_source, p.b_source];
         return (
           <div className="dup-pair" key={`${p.a.id}-${p.b.id}`}>
             <div className="dup-head">
-              <Pill tone={p.similarity === 100 ? "green" : "yellow"}>{p.similarity === 100 ? t("gleicher Titel") : t("Titel zu {percent} % gleich", { percent: p.similarity })}</Pill>
+              <Pill tone={p.level === "safe" ? "green" : "yellow"}>{p.level === "safe" ? t("sicher") : t("prüfen")}</Pill>
+              <span className="muted">{p.similarity === 100 ? t("gleicher Titel") : t("Titel zu {percent} % gleich", { percent: p.similarity })}</span>
             </div>
+            <FieldLine pair={p} />
             <div className="dup-sides">
               <Side record={left} source={leftSource} other={right} kept />
               <Side record={right} source={rightSource} other={left} kept={false} />
             </div>
             {manage && (
               <div className="dup-actions">
-                <button className="small primary" disabled={cooling} onClick={() => resolve([duplicate(p, left.id)], t("Als Dublette entschieden."))}><Icon name="check" size={13} /> {t("Vorschlag übernehmen")}</button>
-                <button className="small" disabled={cooling} onClick={() => resolve([duplicate(p, right.id)], t("Als Dublette entschieden."))}>{t("Dublette, rechten behalten")}</button>
-                <button className="small" disabled={cooling} onClick={() => resolve([distinct(p)], t("Als verschieden entschieden."))}><Icon name="x" size={13} /> {t("Keine Dublette")}</button>
+                <button className="small primary" disabled={cooling} onClick={() => resolve([take[0]], take[1])}><Icon name="check" size={13} /> {t("Vorschlag übernehmen")} {key("1")}</button>
+                <button className="small" disabled={cooling} onClick={() => resolve([keepRight[0]], keepRight[1])}>{t("Dublette, rechten behalten")} {key("2")}</button>
+                <button className="small" disabled={cooling} onClick={() => resolve([differ[0]], differ[1])}><Icon name="x" size={13} /> {t("Keine Dublette")} {key("3")}</button>
               </div>
             )}
           </div>

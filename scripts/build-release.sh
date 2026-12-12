@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Baut die veröffentlichte App („Lamella“) für ein Ziel, wie der Release-Workflow und die Signierprobe es tun.
-# Aufruf im Ordner app/:  ../scripts/build-release.sh <aarch64-apple-darwin|x86_64-apple-darwin>
+# Aufruf im Ordner app/:  ../scripts/build-release.sh <aarch64-apple-darwin|x86_64-apple-darwin|x86_64-unknown-linux-gnu>
 #
-# Signiert und notarisiert wird, wo die Secrets als Umgebungsvariablen gesetzt sind (APPLE_…); ohne sie
+# Unter Linux entstehen AppImage und Paket (.deb), ohne Signatur des Systems. Auf dem Mac signiert und notarisiert wird, wo die Secrets als Umgebungsvariablen gesetzt sind (APPLE_…); ohne sie
 # entsteht dieselbe App unsigniert. Den Installer für Windows baut scripts/build-release.ps1: Über Git Bash käme
 # das Passwort des Schlüssels für Updates verändert bei Tauri an. Mit einem öffentlichen Schlüssel in tauri.updater.conf.json wird die App
 # mit dem Updater gebaut und braucht dann TAURI_SIGNING_PRIVATE_KEY.
@@ -12,16 +12,20 @@ target="${1:?Ziel fehlt}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 # Ein nicht gesetztes Secret kommt als leerer Wert an, und der Bundler versuchte, damit zu signieren.
-for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-  if [ -z "${!name:-}" ]; then
-    echo "::warning::$name ist nicht gesetzt"
-    unset "$name"
+if [ "$(uname)" = Darwin ]; then
+  for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+    if [ -z "${!name:-}" ]; then
+      echo "::warning::$name ist nicht gesetzt"
+      unset "$name"
+    fi
+  done
+  # Signieren braucht Zertifikat, Passwort und Namen zusammen; Notarisieren Apple-ID, Passwort und Team.
+  if [ -z "${APPLE_CERTIFICATE:-}" ] || [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+    unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+    echo "::notice::Kein Developer-ID-Zertifikat: Die App wird unsigniert gebaut."
   fi
-done
-# Signieren braucht Zertifikat, Passwort und Namen zusammen; Notarisieren Apple-ID, Passwort und Team.
-if [ -z "${APPLE_CERTIFICATE:-}" ] || [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+else
   unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-  echo "::notice::Kein Developer-ID-Zertifikat: Die App wird unsigniert gebaut."
 fi
 
 configs=(--config src-tauri/tauri.release.conf.json)

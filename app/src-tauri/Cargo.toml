@@ -1,6 +1,6 @@
 [package]
 name = "open-review-tool"
-description = "Lamella: Screening für Scoping und Systematic Reviews, als Desktop-App für macOS und Windows"
+description = "Lamella: Screening für Scoping und Systematic Reviews, als Desktop-App für macOS, Windows und Linux"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -26,7 +26,8 @@ sha2 = "0.10.9"
 ureq = { version = "2.12.1", default-features = false, features = ["tls"] }
 uuid = { version = "1.10.0", features = ["v4", "serde"] }
 
-# Der private Schlüssel liegt im Schlüsselbund des Macs bzw. in der Anmeldeinformationsverwaltung von Windows.
+# Der private Schlüssel liegt im Schlüsselbund des Macs, in der Anmeldeinformationsverwaltung von Windows bzw.
+# unter Linux im Schlüsselbund des Systems (Secret Service über D-Bus: GNOME-Schlüsselbund, KWallet).
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6.3", features = ["apple-native"] }
 
@@ -34,7 +35,11 @@ keyring = { version = "3.6.3", features = ["apple-native"] }
 keyring = { version = "3.6.3", features = ["windows-native"] }
 trash = "5.2.2"
 
-[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+trash = "5.2.2"
+
+[target.'cfg(not(any(target_os = "macos", windows, target_os = "linux")))'.dependencies]
 keyring = "3.6.3"
 
 [features]

@@ -97,9 +97,10 @@ Kaffee spendieren“ öffnen eine Seite in Ihrem Browser oder einen Entwurf in I
 sendet dabei nichts. Was Sie dort abschicken, geht an GitHub (GitHub, Inc., USA), an Buy Me a Coffee
 (USA) oder als E-Mail an den Hersteller, nach den Bedingungen dieser Dienste.
 
-Eine Fehlermeldung enthält, was Sie in den Dialog schreiben, die Version der App und von macOS und die Seite
-der App, auf der Sie waren, ohne Kennungen von Reviews. Sie sehen den ganzen Text, bevor Sie ihn abschicken.
-Ein Issue auf GitHub ist öffentlich.
+Eine Fehlermeldung enthält, was Sie in den Dialog schreiben, die Version der App und des Betriebssystems und
+die Seite der App, auf der Sie waren, ohne Kennungen von Reviews; wenn Sie es ankreuzen, dazu die letzten 30
+Minuten des technischen Protokolls (siehe „Was auf Ihrem Computer liegt“). Sie sehen den ganzen Text, bevor
+Sie ihn abschicken. Ein Issue auf GitHub ist öffentlich.
 
 Bei jedem zehnten Start fragt die App auf der Übersicht, ob Sie die Entwicklung unterstützen möchten. Den
 Zähler dafür führt sie in einer Datei auf Ihrem Computer; gesendet wird er nicht.

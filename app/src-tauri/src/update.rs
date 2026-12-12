@@ -206,9 +206,11 @@ pub enum Found {
 }
 
 /// Ob diese Kopie ein Update selbst laden und installieren kann: Nur eine veröffentlichte Version ist mit dem
-/// Updater und dem Schlüssel gebaut, mit dem ihre Dateien signiert sind.
+/// Updater und dem Schlüssel gebaut, mit dem ihre Dateien signiert sind. Unter Linux ersetzt der Updater nur ein
+/// AppImage; ein Paket (.deb) aktualisiert die Paketverwaltung oder man selbst.
 pub fn can_update_itself<R: Runtime>(app: &AppHandle<R>) -> bool {
-    app.config().plugins.0.contains_key("updater")
+    let is_replaceable = !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some();
+    app.config().plugins.0.contains_key("updater") && is_replaceable
 }
 
 fn own_version<R: Runtime>(app: &AppHandle<R>) -> String {
@@ -446,6 +448,7 @@ mod tests {
             "Lamella_0.4.1_aarch64.app.tar.gz",
             "Lamella_0.4.1_x64.app.tar.gz",
             "Lamella_0.4.1_x64-setup.exe",
+            "Lamella_0.4.1_x64.AppImage",
             "notizen.txt",
         ] {
             std::fs::write(folder.join("signatures").join(format!("{name}.sig")), format!("Signatur von {name}\n"))
@@ -478,8 +481,9 @@ mod tests {
         let platforms = release.answer["platforms"].as_object().unwrap();
         assert_eq!(
             platforms.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["darwin-aarch64", "darwin-x86_64", "windows-x86_64"]
+            ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"]
         );
+        assert_eq!(platforms["linux-x86_64"]["signature"], "Signatur von Lamella_0.4.1_x64.AppImage");
         assert_eq!(platforms["darwin-x86_64"]["signature"], "Signatur von Lamella_0.4.1_x64.app.tar.gz");
         assert_eq!(platforms["windows-x86_64"]["signature"], "Signatur von Lamella_0.4.1_x64-setup.exe");
         // der Updater liest dieselbe Datei, auch mit dem zusätzlichen Feld `compatibility`

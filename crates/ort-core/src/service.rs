@@ -292,6 +292,10 @@ pub struct DuplicatePair {
     pub a_source: String,
     pub b_source: String,
     pub similarity: i64,
+    /// Sicher (gesammelt bestätigen) oder zu prüfen.
+    pub level: duplicates::Level,
+    /// Was jedes Feld zu dem Paar sagt.
+    pub fields: Vec<duplicates::FieldMatch>,
     /// Vorschlag, welcher Eintrag bleibt: der vollständigere.
     pub keep: Uuid,
 }
@@ -301,6 +305,13 @@ pub struct DuplicateList {
     /// Offene Paare, höchstens [`PAIR_LIMIT`].
     pub pairs: Vec<DuplicatePair>,
     pub total: usize,
+    /// Davon sicher.
+    pub n_safe: usize,
+    /// Die geltenden Regeln und ob die Leitung sie festgelegt hat (sonst die Voreinstellung).
+    pub rules: duplicates::Rules,
+    pub rules_set: bool,
+    /// Die Voreinstellungen zum Wählen.
+    pub presets: Vec<duplicates::Rules>,
     pub n_exact: i64,
     pub n_resolved: i64,
     pub n_distinct: usize,
@@ -967,7 +978,8 @@ impl Review {
         let asks =
             workflow.template.stations.iter().any(|s| s.gate.iter().any(|g| g.check == "no_unresolved_duplicates"));
         let open_duplicates = match asks {
-            true => duplicates::candidates(&self.store.record_keys()?, &resolutions).len() as i64,
+            true => duplicates::candidates(&self.store.dup_records()?, &resolutions, &self.duplicate_rules()?.0).len()
+                as i64,
             false => 0,
         };
         let asks = |check: &str| workflow.template.stations.iter().any(|s| s.gate.iter().any(|g| g.check == check));
@@ -1503,12 +1515,13 @@ impl Review {
         };
         let tx = self.store.conn().unchecked_transaction()?;
         self.store.insert_batch(&batch)?;
-        let mut known: BTreeMap<String, Uuid> = self
-            .store
-            .records_where("WHERE duplicate_of IS NULL", &[])?
-            .into_iter()
-            .map(|r| (r.dedup_key, r.id))
-            .collect();
+        // Je Schlüssel alle Einträge, die bleiben, mit ihrem Titel: Unter einer DOI können verschiedene
+        // Artikel stehen (`import::same_work`).
+        let mut known: BTreeMap<String, Vec<(Uuid, import::Item)>> = BTreeMap::new();
+        for r in self.store.records_where("WHERE duplicate_of IS NULL", &[])? {
+            let item = import::Item { title: r.title, year: r.year, raw: r.raw, ..import::Item::default() };
+            known.entry(r.dedup_key).or_default().push((r.id, item));
+        }
         let mut ids = Vec::new();
         let mut n_duplicates = 0;
         for item in items {
@@ -1517,12 +1530,13 @@ impl Review {
                 k if k.is_empty() => format!("id:{id}"),
                 k => k,
             };
-            let original = known.get(&key).copied();
+            let original = known
+                .get(&key)
+                .and_then(|list| list.iter().find(|(_, other)| import::same_work(&key, other, &item)))
+                .map(|(id, _)| *id);
             match original {
                 Some(_) => n_duplicates += 1,
-                None => {
-                    known.insert(key.clone(), id);
-                }
+                None => known.entry(key.clone()).or_default().push((id, item.clone())),
             }
             self.store.insert_record(&RecordRow {
                 id,
@@ -1807,7 +1821,8 @@ impl Review {
     pub fn duplicate_candidates(&self) -> Result<DuplicateList> {
         require(&self.state()?, &self.me.actor_id, &ROLES)?;
         let resolutions = self.resolutions()?;
-        let found = duplicates::candidates(&self.store.record_keys()?, &resolutions);
+        let (rules, rules_set) = self.duplicate_rules()?;
+        let found = duplicates::candidates(&self.store.dup_records()?, &resolutions, &rules);
         let sources: BTreeMap<Uuid, String> = self.store.batches()?.into_iter().map(|b| (b.id, b.source)).collect();
         let source_of = |r: &RecordRow| sources.get(&r.batch_id).cloned().unwrap_or_default();
         // Vollständiger ist, wer Abstract und DOI hat; bei Gleichstand bleibt der erste.
@@ -1824,6 +1839,8 @@ impl Review {
                 a_source: source_of(&a),
                 b_source: source_of(&b),
                 similarity: c.similarity,
+                level: c.level,
+                fields: c.fields.clone(),
                 a: a.into(),
                 b: b.into(),
             });
@@ -1832,6 +1849,10 @@ impl Review {
         Ok(DuplicateList {
             pairs,
             total: found.len(),
+            n_safe: found.iter().filter(|c| c.level == duplicates::Level::Safe).count(),
+            rules,
+            rules_set,
+            presets: ["careful", "standard", "thorough"].into_iter().filter_map(duplicates::Rules::preset).collect(),
             n_exact,
             n_resolved,
             n_distinct: resolutions.distinct.len(),
@@ -1842,6 +1863,13 @@ impl Review {
     /// Entscheidet Paare: Dublette (mit dem Eintrag, der bleibt) oder keine. Eine spätere Entscheidung
     /// zum selben Paar ersetzt die frühere. Offene und geschlossene Stufen ändern sich nicht.
     pub fn resolve_duplicates(&self, pairs: &[PairDecision]) -> Result<usize> {
+        self.resolve_duplicates_with(pairs, false)
+    }
+
+    /// Wie [`Review::resolve_duplicates`]; mit `bulk` bestätigt die Leitung sichere Paare gesammelt. Dann muss
+    /// jedes Paar nach den geltenden Regeln gerade ein sicherer Vorschlag sein und als Dublette entschieden
+    /// werden; das Ereignis trägt `bulk`, und der Methodentext zählt solche Paare getrennt (#55).
+    pub fn resolve_duplicates_with(&self, pairs: &[PairDecision], bulk: bool) -> Result<usize> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
         if pairs.is_empty() {
@@ -1858,6 +1886,20 @@ impl Review {
                 }
             }
         }
+        if bulk {
+            let safe: BTreeSet<(Uuid, Uuid)> =
+                duplicates::candidates(&self.store.dup_records()?, &self.resolutions()?, &self.duplicate_rules()?.0)
+                    .into_iter()
+                    .filter(|c| c.level == duplicates::Level::Safe)
+                    .map(|c| (c.a, c.b))
+                    .collect();
+            for p in pairs {
+                let pair = if p.a <= p.b { (p.a, p.b) } else { (p.b, p.a) };
+                if p.decision != "duplicate" || !safe.contains(&pair) {
+                    return Err(invalid(tr!("Gesammelt bestätigen lassen sich nur sichere Paare als Dublette.")));
+                }
+            }
+        }
         for chunk in pairs.chunks(catalog::MAX_PAIRS) {
             let list: Vec<Value> = chunk
                 .iter()
@@ -1869,9 +1911,34 @@ impl Review {
                     pair
                 })
                 .collect();
-            self.append("DuplicatesResolved", None, json!({ "pairs": list }))?;
+            let mut payload = json!({ "pairs": list });
+            if bulk {
+                payload["bulk"] = json!(true);
+            }
+            self.append("DuplicatesResolved", None, payload)?;
         }
         Ok(pairs.len())
+    }
+
+    /// Die geltenden Regeln für Dublettenvorschläge und ob die Leitung sie festgelegt hat.
+    pub fn duplicate_rules(&self) -> Result<(duplicates::Rules, bool)> {
+        Ok(duplicates::rules(&self.store.events_of_types(&["DuplicateRulesSet"])?))
+    }
+
+    /// Die Leitung legt fest, wie Dubletten vorgeschlagen werden. Gilt für alle im Team, sobald sie das Paket
+    /// haben; schon entschiedene Paare bleiben, wie sie sind. Gleiche Regeln schreiben nichts.
+    pub fn set_duplicate_rules(&self, rules: &duplicates::Rules) -> Result<bool> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        let mut rules = rules.clone();
+        rules.version = duplicates::RULES_VERSION;
+        rules.fields.sort_by_key(|f| duplicates::FIELDS.iter().position(|x| x == f));
+        rules.fields.dedup();
+        rules.check().map_err(invalid)?;
+        if self.duplicate_rules()?.0 == rules {
+            return Ok(false);
+        }
+        self.append("DuplicateRulesSet", None, serde_json::to_value(&rules).map_err(|e| invalid(e.to_string()))?)?;
+        Ok(true)
     }
 
     /// Vermerke über Dubletten, die vor dem Import in einer anderen Anwendung entfernt wurden.

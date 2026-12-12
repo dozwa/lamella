@@ -12,7 +12,11 @@
   beim Einlesen abgewiesen, ebenso ein solcher Konsens; eine Stufe prüft gegen ihre eigene Kriterienversion;
   Filter nach Konflikt, Person und Stimmenzahl sind verblindet auch bei der Leitung gesperrt.
 - **Suche und Dubletten:** Ohne Suche und mit offenen Dublettenpaaren ist der Pilot gesperrt; derselbe Artikel
-  mit und ohne DOI wird vorgeschlagen, Titel mit anderer Zahl nicht; eine entschiedene Dublette fehlt in neuen
+  mit und ohne DOI wird vorgeschlagen, Titel mit anderer Zahl nicht; ein Paar ist nur sicher, wenn ein weiteres
+  Feld bestätigt und nichts widerspricht (andere erste Seite oder einseitiges Erratum machen es zu „prüfen“);
+  Jaro-Winkler trifft die Lehrbuchwerte; Band, Heft und erste Seite werden aus RIS, MEDLINE und BibTeX gelesen;
+  die Regeln legt nur die Leitung fest, sie reisen mit dem Paket, und falsche Schwellen weist der Katalog ab;
+  gesammelt bestätigen lassen sich nur sichere Paare als Dublette, und der Methodentext zählt sie getrennt; eine entschiedene Dublette fehlt in neuen
   Stufen, offene Stufen bleiben; ein Import mit unbekannter Suchversion wird beim Einlesen abgewiesen; Treffer je
   Quelle und Dublettenzahl aus dem Log stimmen auf jedem Rechner mit den Tabellen überein; Dubletten, die vor
   dem Import woanders entfernt wurden, und Treffer je Zeile der Suche stehen im Bericht.
@@ -63,6 +67,27 @@
   (WSS@95 0,841–0,863 gegen 0,844). Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
   `ranking_simulate`. Der Test fürs Aufhören rechnet gegen einen von Hand gerechneten Wert der
   hypergeometrischen Verteilung.
+- **Dubletten gegen ASySD:** Die fünf gelabelten Datensätze von Hair et al. 2023 (OSF c9evs, CC BY 4.0;
+  Diabetes 1.845, Neuroimaging 3.438, Cardiac 8.948, SRSR 53.001, Depression 79.880 Einträge) laufen durch die
+  ganze Kette: exakter Abgleich wie beim Import, dann Vorschläge je Voreinstellung; gezählt wird je Eintrag wie
+  bei ASySD. Der exakte Abgleich nach DOI allein entfernte 445 Studien zu Unrecht (Sammel-DOIs von
+  Supplements, Cochrane-Updates), mit `import::same_work` noch 7. Mit „Standard“ und allen fünf Datensätzen:
+  nur die sicheren Paare bestätigt Sensitivität 0,930, dazu jedes Paar zum Prüfen richtig entschieden 0,993
+  (4.153 Paare zum Prüfen); Spezifität 0,9999 (15 von 114.033 Studien verloren, 7 schon beim Import, 8
+  durch falsche sichere Paare, nach Augenschein meist Fehler im Goldstandard; Versionen eines Cochrane-Reviews
+  aus verschiedenen Jahren sind nie sicher). Hair et al.
+  berichten für ASySD 0,973 und 0,999. Laufzeit 25 ms bis 2,2 s. Wiederholen: Beispiel `dedup_benchmark`
+  (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Mit `--ris` laufen dieselben
+  Einträge als RIS-Datei (ein `AU` je Autor, `SP`/`EP`) durch den echten Import der App: dieselben Zahlen in
+  allen fünf Datensätzen und drei Voreinstellungen; der Import braucht 0,1 s (1.845 Einträge) bis 3,1 s
+  (79.880). Ordnung der Paare zum Prüfen: nach `Candidate::evidence` (Felder dafür +1, dagegen −2) steht eine
+  Dublette mit 94,6–99,8 % Wahrscheinlichkeit vor einem Nicht-Paar (AUC je Datensatz und Voreinstellung), nach
+  der Titelähnlichkeit allein nur mit 32–96 %. Die Voreinstellungen sind an diesen Daten abgestimmt (Raster über
+  120 Kombinationen mit `RASTER=` im Beispiel; sicher ab 95 % ist der Knick, in 4 von 5 Durchgängen einer
+  Kreuzvalidierung ohne je einen Datensatz gewählt, Vorschläge ab 85 % in 3 von 5): vorsichtig 90/97/75,
+  Standard 85/95/75, gründlich 75/95/65; Sensitivität mit geprüften Paaren 0,990, 0,993, 0,994 bei 3.106,
+  4.153 und 6.434 Paaren zum Prüfen. Ergebnisse im Wiki,
+  Seite „Messungen“.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 
 Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe

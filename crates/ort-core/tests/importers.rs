@@ -1,6 +1,6 @@
 //! Import von RIS und BibTeX, portiert aus backend/tests/test_importers.py.
 
-use ort_core::import::{dedup_key, detect_format, parse, Item};
+use ort_core::import::{dedup_key, detect_format, parse, same_work, Item};
 
 const RIS: &str = "TY  - JOUR
 AU  - Miller, Anna
@@ -94,6 +94,32 @@ fn dedup_key_without_doi() {
 }
 
 #[test]
+fn the_same_doi_alone_does_not_make_an_exact_duplicate() {
+    let item = |title: &str, year, pages: &str| Item {
+        title: title.into(),
+        year: Some(year),
+        doi: "10.1007/s00125-017-4350-z".into(),
+        raw: serde_json::json!({"SP": pages}),
+        ..Item::default()
+    };
+    let abstract_a = item("Patterns of glucose-lowering medication use", 2017, "S299");
+    let key = dedup_key(&abstract_a);
+    // ein Supplement, eine DOI für alle Abstracts: verschiedene Titel sind verschiedene Arbeiten
+    assert!(!same_work(
+        &key,
+        &abstract_a,
+        &item("DPP4 inhibition by linagliptin prevents heart failure", 2017, "S259")
+    ));
+    assert!(same_work(&key, &abstract_a, &item("Patterns of Glucose-Lowering Medication Use.", 2017, "S299")));
+    // aktualisiertes Cochrane-Review mit alter DOI, Kongressabstract mit demselben Titel wie der Artikel
+    assert!(!same_work(&key, &abstract_a, &item("Patterns of glucose-lowering medication use", 2020, "S299")));
+    let plain =
+        |pages: &str| Item { doi: String::new(), ..item("Patterns of glucose-lowering medication use", 2017, pages) };
+    assert!(!same_work(&dedup_key(&plain("1289")), &plain("1289"), &plain("S45")));
+    assert!(same_work(&dedup_key(&plain("1289")), &plain("1289"), &plain("")));
+}
+
+#[test]
 fn sample_file_imports_with_duplicate() {
     let review =
         ort_core::Review::create_in_memory(ort_core::Identity::generate("owner").unwrap(), "Beispiel").unwrap();
@@ -167,4 +193,39 @@ fn nbib() {
     assert_eq!((second.doi.as_str(), second.year), ("10.1000/triage2019", Some(2019)));
     // Derselbe Artikel aus RIS und aus PubMed trifft sich über die DOI.
     assert_eq!(dedup_key(first), "doi:10.1000/abc123");
+}
+
+#[test]
+fn safe_pairs_confirmed_together_are_counted_apart_in_the_methods_text() {
+    let review =
+        ort_core::Review::create_in_memory(ort_core::Identity::generate("owner").unwrap(), "Beispiel").unwrap();
+    // Online vorab und gedruckt: ein Jahr auseinander, sonst gleich; dazu ein ähnlicher Titel ohne Bestätigung.
+    let ris = "TY  - JOUR\nTI  - School-based migraine education for children: a cluster randomised trial\n\
+AU  - Garcia, M.\nAU  - Okafor, N.\nPY  - 2020\nJO  - Cephalalgia\nVL  - 22\nSP  - 112\nER  - \n\n\
+TY  - JOUR\nTI  - School-based migraine education for children: a cluster randomised trial\n\
+AU  - Garcia, M.\nAU  - Okafor, N.\nPY  - 2021\nJO  - Cephalalgia\nVL  - 22\nSP  - 112\nER  - \n\n\
+TY  - JOUR\nTI  - School based migraine education in children: a cluster randomized trial\n\
+AU  - Garcia, M.\nPY  - 2021\nER  - \n\n";
+    review.import_file("a.ris", ris, "Beispiel").unwrap();
+    let list = review.duplicate_candidates().unwrap();
+    let safe: Vec<_> = list.pairs.iter().filter(|p| p.level == ort_core::duplicates::Level::Safe).collect();
+    let check: Vec<_> = list.pairs.iter().filter(|p| p.level == ort_core::duplicates::Level::Check).collect();
+    assert_eq!(safe.len(), 1, "{:?}", list.pairs.iter().map(|p| (p.level, p.similarity)).collect::<Vec<_>>());
+    let decide = |p: &ort_core::service::DuplicatePair, decision: &str| ort_core::service::PairDecision {
+        a: p.a.id,
+        b: p.b.id,
+        decision: decision.into(),
+        keep: (decision == "duplicate").then_some(p.keep),
+    };
+    // Gesammelt geht nur ein sicheres Paar als Dublette.
+    assert!(review.resolve_duplicates_with(&[decide(check[0], "duplicate")], true).is_err());
+    assert!(review.resolve_duplicates_with(&[decide(safe[0], "distinct")], true).is_err());
+    review.resolve_duplicates_with(&[decide(safe[0], "duplicate")], true).unwrap();
+    let rest = review.duplicate_candidates().unwrap();
+    review.resolve_duplicates(&rest.pairs.iter().map(|p| decide(p, "distinct")).collect::<Vec<_>>()).unwrap();
+    let text = review.report().unwrap().methods;
+    assert!(
+        text.contains("Als Dubletten entschiedene Paare: 1 (gesammelt als sicher bestätigt: 1, einzeln: 0)"),
+        "{text}"
+    );
 }

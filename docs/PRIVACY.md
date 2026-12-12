@@ -95,9 +95,10 @@ a page in your browser or a draft in your mail program. The app sends nothing in
 there goes to GitHub (GitHub, Inc., USA), to Buy Me a Coffee (USA) or as an
 email to the maker, under those services' terms.
 
-A bug report contains what you write into the dialog, the versions of the app and of macOS, and the page of
-the app you were on, without the ids of reviews. You see the whole text before you send it. An issue on
-GitHub is public.
+A bug report contains what you write into the dialog, the versions of the app and of the operating system,
+and the page of the app you were on, without the ids of reviews; if you tick it, also the last 30 minutes of
+the technical log (see “What is kept on your computer”). You see the whole text before you send it. An issue
+on GitHub is public.
 
 On every tenth start the app asks on the overview whether you would like to support its development. It
 keeps the counter for this in a file on your computer; it is never sent.

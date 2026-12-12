@@ -361,8 +361,8 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     // Öffnen und Schließen prüft, dass es ein Review dieser Person ist, und räumt das Journal auf.
     drop(open(&state, &review_id)?);
     let files = state.data_dir.join("beispiele").join(id.to_string());
-    // Windows: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
-    #[cfg(windows)]
+    // Windows und Linux: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
+    #[cfg(any(windows, target_os = "linux"))]
     if std::env::var_os("ORT_DATA_DIR").is_none() {
         crate::system::to_trash(&path)?;
         if files.exists() {
@@ -599,9 +599,25 @@ pub async fn duplicates_external_set(
     review.record_external_duplicates(entry.as_ref(), &tool, removed, &note).map(|id| id.to_string()).map_err(err)
 }
 
+/// Die Leitung legt die Regeln für Dublettenvorschläge fest; `true`, wenn sich etwas geändert hat.
 #[tauri::command]
-pub async fn duplicates_resolve(state: State<'_, AppState>, review_id: String, pairs: Vec<PairDecision>) -> Res<usize> {
-    open(&state, &review_id)?.resolve_duplicates(&pairs).map_err(err)
+pub async fn duplicates_rules_set(
+    state: State<'_, AppState>,
+    review_id: String,
+    rules: ort_core::duplicates::Rules,
+) -> Res<bool> {
+    open(&state, &review_id)?.set_duplicate_rules(&rules).map_err(err)
+}
+
+/// `bulk`: sichere Paare gesammelt bestätigt.
+#[tauri::command]
+pub async fn duplicates_resolve(
+    state: State<'_, AppState>,
+    review_id: String,
+    pairs: Vec<PairDecision>,
+    bulk: Option<bool>,
+) -> Res<usize> {
+    open(&state, &review_id)?.resolve_duplicates_with(&pairs, bulk.unwrap_or(false)).map_err(err)
 }
 
 // ---------------------------------------------------------------- Volltexte
