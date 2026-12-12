@@ -238,9 +238,9 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
   const rulesGroup = review.n_records > 0 ? <RulesGroup review={review} list={list} run={run} /> : null;
   if (list.total === 0 && list.n_exact + list.n_resolved + list.n_distinct === 0) return <>{rulesGroup}{external}</>;
 
-  const resolve = async (pairs: PairDecision[], done: string) => {
+  const resolve = async (pairs: PairDecision[], done: string, bulk = false) => {
     setCooling(true);
-    await run(async () => void (await api.resolveDuplicates(review.id, pairs)), done);
+    await run(async () => void (await api.resolveDuplicates(review.id, pairs, bulk)), done);
     setTimeout(() => setCooling(false), 700);
   };
   async function confirmSame() {
@@ -249,7 +249,7 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
     const ok = await ask(t("{n} sichere Paare werden als Dubletten entschieden; je Paar bleibt der vorgeschlagene Eintrag.", { n: same.length }) + "\n\n" + shown + more, {
       title: t("Alle bestätigen?"), kind: "warning", okLabel: t("Bestätigen"), cancelLabel: t("Abbrechen"),
     });
-    if (ok) await resolve(same.map((p) => duplicate(p, p.keep)), t("{n} Paare als Dubletten entschieden.", { n: same.length }));
+    if (ok) await resolve(same.map((p) => duplicate(p, p.keep)), t("{n} Paare als Dubletten entschieden.", { n: same.length }), true);
   }
   const duplicate = (p: DuplicatePair, keep: string): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "duplicate", keep });
   const distinct = (p: DuplicatePair): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "distinct" });

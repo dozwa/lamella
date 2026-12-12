@@ -2164,8 +2164,8 @@ export const api = {
   reviewSearch: (reviewId: string, searchId: string, version: number, reviewedOn: string, note: string, reviewer: string | null) =>
     call<void>("search_review", { reviewId, searchId, version, reviewedOn, note, reviewer }),
   duplicates: (reviewId: string) => call<DuplicateList>("duplicates_list", { reviewId }),
-  resolveDuplicates: (reviewId: string, pairs: PairDecision[]) =>
-    call<number>("duplicates_resolve", { reviewId, pairs }),
+  resolveDuplicates: (reviewId: string, pairs: PairDecision[], bulk = false) =>
+    call<number>("duplicates_resolve", { reviewId, pairs, bulk }),
   setDuplicateRules: (reviewId: string, rules: DuplicateRules) => call<boolean>("duplicates_rules_set", { reviewId, rules }),
   setExternalDuplicates: (reviewId: string, entry: string | null, tool: string, removed: number, note: string) =>
     call<string>("duplicates_external_set", { reviewId, entry, tool, removed, note }),

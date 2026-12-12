@@ -15,7 +15,8 @@
   mit und ohne DOI wird vorgeschlagen, Titel mit anderer Zahl nicht; ein Paar ist nur sicher, wenn ein weiteres
   Feld bestätigt und nichts widerspricht (andere erste Seite oder einseitiges Erratum machen es zu „prüfen“);
   Jaro-Winkler trifft die Lehrbuchwerte; Band, Heft und erste Seite werden aus RIS, MEDLINE und BibTeX gelesen;
-  die Regeln legt nur die Leitung fest, sie reisen mit dem Paket, und falsche Schwellen weist der Katalog ab; eine entschiedene Dublette fehlt in neuen
+  die Regeln legt nur die Leitung fest, sie reisen mit dem Paket, und falsche Schwellen weist der Katalog ab;
+  gesammelt bestätigen lassen sich nur sichere Paare als Dublette, und der Methodentext zählt sie getrennt; eine entschiedene Dublette fehlt in neuen
   Stufen, offene Stufen bleiben; ein Import mit unbekannter Suchversion wird beim Einlesen abgewiesen; Treffer je
   Quelle und Dublettenzahl aus dem Log stimmen auf jedem Rechner mit den Tabellen überein; Dubletten, die vor
   dem Import woanders entfernt wurden, und Treffer je Zeile der Suche stehen im Bericht.

@@ -1863,6 +1863,13 @@ impl Review {
     /// Entscheidet Paare: Dublette (mit dem Eintrag, der bleibt) oder keine. Eine spätere Entscheidung
     /// zum selben Paar ersetzt die frühere. Offene und geschlossene Stufen ändern sich nicht.
     pub fn resolve_duplicates(&self, pairs: &[PairDecision]) -> Result<usize> {
+        self.resolve_duplicates_with(pairs, false)
+    }
+
+    /// Wie [`Review::resolve_duplicates`]; mit `bulk` bestätigt die Leitung sichere Paare gesammelt. Dann muss
+    /// jedes Paar nach den geltenden Regeln gerade ein sicherer Vorschlag sein und als Dublette entschieden
+    /// werden; das Ereignis trägt `bulk`, und der Methodentext zählt solche Paare getrennt (#55).
+    pub fn resolve_duplicates_with(&self, pairs: &[PairDecision], bulk: bool) -> Result<usize> {
         let state = self.state()?;
         require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
         if pairs.is_empty() {
@@ -1879,6 +1886,20 @@ impl Review {
                 }
             }
         }
+        if bulk {
+            let safe: BTreeSet<(Uuid, Uuid)> =
+                duplicates::candidates(&self.store.dup_records()?, &self.resolutions()?, &self.duplicate_rules()?.0)
+                    .into_iter()
+                    .filter(|c| c.level == duplicates::Level::Safe)
+                    .map(|c| (c.a, c.b))
+                    .collect();
+            for p in pairs {
+                let pair = if p.a <= p.b { (p.a, p.b) } else { (p.b, p.a) };
+                if p.decision != "duplicate" || !safe.contains(&pair) {
+                    return Err(invalid(tr!("Gesammelt bestätigen lassen sich nur sichere Paare als Dublette.")));
+                }
+            }
+        }
         for chunk in pairs.chunks(catalog::MAX_PAIRS) {
             let list: Vec<Value> = chunk
                 .iter()
@@ -1890,7 +1911,11 @@ impl Review {
                     pair
                 })
                 .collect();
-            self.append("DuplicatesResolved", None, json!({ "pairs": list }))?;
+            let mut payload = json!({ "pairs": list });
+            if bulk {
+                payload["bulk"] = json!(true);
+            }
+            self.append("DuplicatesResolved", None, payload)?;
         }
         Ok(pairs.len())
     }

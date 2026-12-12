@@ -194,3 +194,38 @@ fn nbib() {
     // Derselbe Artikel aus RIS und aus PubMed trifft sich über die DOI.
     assert_eq!(dedup_key(first), "doi:10.1000/abc123");
 }
+
+#[test]
+fn safe_pairs_confirmed_together_are_counted_apart_in_the_methods_text() {
+    let review =
+        ort_core::Review::create_in_memory(ort_core::Identity::generate("owner").unwrap(), "Beispiel").unwrap();
+    // Online vorab und gedruckt: ein Jahr auseinander, sonst gleich; dazu ein ähnlicher Titel ohne Bestätigung.
+    let ris = "TY  - JOUR\nTI  - School-based migraine education for children: a cluster randomised trial\n\
+AU  - Garcia, M.\nAU  - Okafor, N.\nPY  - 2020\nJO  - Cephalalgia\nVL  - 22\nSP  - 112\nER  - \n\n\
+TY  - JOUR\nTI  - School-based migraine education for children: a cluster randomised trial\n\
+AU  - Garcia, M.\nAU  - Okafor, N.\nPY  - 2021\nJO  - Cephalalgia\nVL  - 22\nSP  - 112\nER  - \n\n\
+TY  - JOUR\nTI  - School based migraine education in children: a cluster randomized trial\n\
+AU  - Garcia, M.\nPY  - 2021\nER  - \n\n";
+    review.import_file("a.ris", ris, "Beispiel").unwrap();
+    let list = review.duplicate_candidates().unwrap();
+    let safe: Vec<_> = list.pairs.iter().filter(|p| p.level == ort_core::duplicates::Level::Safe).collect();
+    let check: Vec<_> = list.pairs.iter().filter(|p| p.level == ort_core::duplicates::Level::Check).collect();
+    assert_eq!(safe.len(), 1, "{:?}", list.pairs.iter().map(|p| (p.level, p.similarity)).collect::<Vec<_>>());
+    let decide = |p: &ort_core::service::DuplicatePair, decision: &str| ort_core::service::PairDecision {
+        a: p.a.id,
+        b: p.b.id,
+        decision: decision.into(),
+        keep: (decision == "duplicate").then_some(p.keep),
+    };
+    // Gesammelt geht nur ein sicheres Paar als Dublette.
+    assert!(review.resolve_duplicates_with(&[decide(check[0], "duplicate")], true).is_err());
+    assert!(review.resolve_duplicates_with(&[decide(safe[0], "distinct")], true).is_err());
+    review.resolve_duplicates_with(&[decide(safe[0], "duplicate")], true).unwrap();
+    let rest = review.duplicate_candidates().unwrap();
+    review.resolve_duplicates(&rest.pairs.iter().map(|p| decide(p, "distinct")).collect::<Vec<_>>()).unwrap();
+    let text = review.report().unwrap().methods;
+    assert!(
+        text.contains("Als Dubletten entschiedene Paare: 1 (gesammelt als sicher bestätigt: 1, einzeln: 0)"),
+        "{text}"
+    );
+}

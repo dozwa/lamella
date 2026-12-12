@@ -24,7 +24,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   bestätigen. Die übrigen stehen so geordnet, dass oben steht, was die Felder am meisten stützen, und die
   Tasten 1, 2 und 3 entscheiden das oberste Paar wie die drei Knöpfe. Unter „Regeln für Vorschläge“ wählt die Leitung vorsichtig, Standard oder gründlich; im
   Expertenmodus stellt sie die Schwellen und die verglichenen Felder selbst ein. Die Regeln gelten für das
-  ganze Team und stehen im Methodentext. Paare mit verschiedener DOI werden nicht mehr still übergangen,
+  ganze Team und stehen im Methodentext, ebenso wie viele Paare gesammelt als sicher bestätigt und wie viele
+  einzeln entschieden wurden. Paare mit verschiedener DOI werden nicht mehr still übergangen,
   sondern zur Prüfung vorgelegt.
 - **Der Import legt keine verschiedenen Arbeiten mehr zusammen:** Eine gleiche DOI galt bisher allein als
   exakte Dublette. Kongressbände vergeben aber oft eine DOI für alle Abstracts eines Supplements, und

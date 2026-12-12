@@ -843,6 +843,9 @@ fn search_peer_reviewed(p: &Value) -> Check {
 }
 
 fn duplicates_resolved(p: &Value) -> Check {
+    if p.get("bulk").is_some_and(|b| !b.is_boolean()) {
+        return Err(tr!("Feld „bulk“ ist kein Wahrheitswert."));
+    }
     let pairs =
         p.get("pairs").and_then(Value::as_array).ok_or_else(|| tr!("Feld „pairs“ fehlt oder ist keine Liste."))?;
     if pairs.is_empty() || pairs.len() > MAX_PAIRS {

@@ -609,9 +609,15 @@ pub async fn duplicates_rules_set(
     open(&state, &review_id)?.set_duplicate_rules(&rules).map_err(err)
 }
 
+/// `bulk`: sichere Paare gesammelt bestätigt.
 #[tauri::command]
-pub async fn duplicates_resolve(state: State<'_, AppState>, review_id: String, pairs: Vec<PairDecision>) -> Res<usize> {
-    open(&state, &review_id)?.resolve_duplicates(&pairs).map_err(err)
+pub async fn duplicates_resolve(
+    state: State<'_, AppState>,
+    review_id: String,
+    pairs: Vec<PairDecision>,
+    bulk: Option<bool>,
+) -> Res<usize> {
+    open(&state, &review_id)?.resolve_duplicates_with(&pairs, bulk.unwrap_or(false)).map_err(err)
 }
 
 // ---------------------------------------------------------------- Volltexte

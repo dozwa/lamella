@@ -46,6 +46,10 @@ pub struct Resolutions {
     pub removed: BTreeMap<Uuid, Uuid>,
     /// Paare (kleinere ID zuerst), die ausdrücklich keine Dubletten sind.
     pub distinct: BTreeSet<(Uuid, Uuid)>,
+    /// Als Dublette entschiedene Paare, nach ihrer letzten Entscheidung: gesammelt als sicher bestätigt
+    /// (`bulk` im Ereignis) oder einzeln. Für den Methodentext (#55).
+    pub n_bulk: usize,
+    pub n_single: usize,
 }
 
 /// Vermerk über Dubletten, die vor dem Import in einer anderen Anwendung entfernt wurden.
@@ -97,26 +101,31 @@ impl Resolutions {
     pub fn build(events: &[Event]) -> Resolutions {
         let mut sorted: Vec<&Event> = events.iter().filter(|e| e.event_type == "DuplicatesResolved").collect();
         sorted.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
-        // Paar → behaltener Eintrag bei Dublette, sonst `None`
-        let mut decisions: BTreeMap<(Uuid, Uuid), Option<Uuid>> = BTreeMap::new();
+        // Paar → behaltener Eintrag bei Dublette, sonst `None`; und ob gesammelt bestätigt
+        let mut decisions: BTreeMap<(Uuid, Uuid), (Option<Uuid>, bool)> = BTreeMap::new();
         let id = |pair: &Value, key: &str| pair.get(key).and_then(Value::as_str).and_then(|s| Uuid::parse_str(s).ok());
         for e in sorted {
+            let bulk = e.payload.get("bulk").and_then(Value::as_bool).unwrap_or(false);
             for pair in e.payload.get("pairs").and_then(Value::as_array).into_iter().flatten() {
                 let (Some(a), Some(b)) = (id(pair, "a"), id(pair, "b")) else { continue };
                 let keep = match pair.get("decision").and_then(Value::as_str) {
                     Some("duplicate") => id(pair, "keep").filter(|k| *k == a || *k == b),
                     _ => None,
                 };
-                decisions.insert(pair_key(a, b), keep);
+                decisions.insert(pair_key(a, b), (keep, bulk));
             }
         }
         let mut out = Resolutions::default();
-        for ((a, b), keep) in decisions {
+        for ((a, b), (keep, bulk)) in decisions {
             match keep {
                 None => {
                     out.distinct.insert((a, b));
                 }
                 Some(keep) => {
+                    match bulk {
+                        true => out.n_bulk += 1,
+                        false => out.n_single += 1,
+                    }
                     let loser = if keep == a { b } else { a };
                     // Kein Kreis: Der behaltene Eintrag darf nicht selbst auf den entfernten zurückführen.
                     if out.kept(&keep) != loser {
@@ -309,7 +318,7 @@ pub fn field_label(field: &str) -> String {
 }
 
 /// Satz im Methodentext: wie Vorschläge berechnet wurden (PRISMA-S Punkt 16).
-pub fn methods_text(rules: &Rules) -> String {
+pub fn methods_text(rules: &Rules, resolutions: &Resolutions) -> String {
     let preset = match rules.preset.as_str() {
         "careful" => tr!("vorsichtig"),
         "thorough" => tr!("gründlich"),
@@ -330,7 +339,16 @@ pub fn methods_text(rules: &Rules) -> String {
         rules.author_min,
         rules.title_safe,
         rules.year_tolerance
-    )
+    ) + &match (resolutions.n_bulk, resolutions.n_single, resolutions.distinct.len()) {
+        (0, 0, 0) => String::new(),
+        (bulk, single, distinct) => tr!(
+            "Als Dubletten entschiedene Paare: {} (gesammelt als sicher bestätigt: {}, einzeln: {}); als verschieden entschieden: {}. ",
+            bulk + single,
+            bulk,
+            single,
+            distinct
+        ),
+    }
 }
 
 /// Wie sicher ein Paar ist.
