@@ -1,6 +1,6 @@
 # Lamella privacy statement
 
-Version of 11 December 2026. The German version (`DATENSCHUTZ.md`) is the
+Version of 12 December 2026. The German version (`DATENSCHUTZ.md`) is the
 authoritative one.
 
 ## Who is responsible

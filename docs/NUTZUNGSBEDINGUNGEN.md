@@ -1,6 +1,6 @@
 # Nutzungsbedingungen von Lamella
 
-Fassung vom 11.12.2026.
+Fassung vom 12.12.2026.
 
 ## Wer die App anbietet
 

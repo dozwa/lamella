@@ -1,6 +1,6 @@
 # Lamella terms of use
 
-Version of 11 December 2026. The German version (`NUTZUNGSBEDINGUNGEN.md`) is the
+Version of 12 December 2026. The German version (`NUTZUNGSBEDINGUNGEN.md`) is the
 authoritative one.
 
 ## Who offers the app

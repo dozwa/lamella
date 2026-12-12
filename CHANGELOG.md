@@ -23,6 +23,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Datei (`.ortfiles`), auf Wunsch nur das, was seit der letzten Datei dazugekommen ist. Wer sie einliest, hat
   die Volltexte sofort, ohne eigenen Ordner und ohne Zotero; jede PDF wird gegen die Prüfsumme im Log geprüft.
   Ob das Teilen erlaubt ist, hängt von der Lizenz ab; Lamella verschickt nichts von selbst.
+- **Datenschutzerklärung ergänzt:** Sie beschreibt die Datei mit Volltexten und wo erhaltene Volltexte liegen.
+  Die App bittet deshalb einmal neu um Zustimmung.
 
 ## Versionen
 

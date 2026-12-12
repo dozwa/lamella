@@ -21,7 +21,7 @@ const TERMS_EN: &str = include_str!("../../../docs/TERMS.md");
 /// Die Fassung von Bedingungen und Datenschutzerklärung, der zugestimmt wird: der Tag ihrer letzten Änderung.
 /// Ändert sich einer der beiden Texte in dem, was er sagt, wird dieser Tag neu gesetzt, und alle werden beim
 /// nächsten Start noch einmal gefragt. Die Bedingungen nennen ihn oben.
-pub const VERSION: &str = "2026-12-11";
+pub const VERSION: &str = "2026-12-12";
 
 const STATE_FILE: &str = "terms.json";
 
