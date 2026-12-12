@@ -14,6 +14,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+Noch nichts.
+
+## Versionen
+
+### 0.6.0 (2026-12-12)
+
 - **Lamella gibt es für Linux:** Jede Version erscheint zusätzlich als AppImage und als Paket für Debian und
   Ubuntu (x64). Der Schlüssel liegt im Schlüsselbund des Systems (GNOME-Schlüsselbund oder KWallet),
   gelöschte Reviews kommen in den Papierkorb, und das AppImage aktualisiert sich selbst.
@@ -33,8 +39,6 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   nichts widerspricht (anderer Titel, Jahre mehr als eines auseinander, andere erste Seite); sonst erscheint
   das Paar unter „Mögliche Dubletten“. In den fünf Testdatensätzen von ASySD gingen so beim Import 7 statt
   445 Studien verloren. Schon importierte Einträge bleiben, wie sie sind.
-
-## Versionen
 
 ### 0.5.5 (2026-12-11)
 
