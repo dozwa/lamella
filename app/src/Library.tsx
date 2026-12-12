@@ -8,7 +8,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, canManage, canVote, errorText, FullTextOverview, LibraryStatus, LibraryTool, ReviewDetail, ZoteroLibrary } from "./api";
 import { t, tn, tx } from "./i18n";
 import { WINDOWS } from "./platform";
-import { Banner, Group, Icon, Pill, Segmented, Working } from "./ui";
+import { Banner, Group, Icon, Modal, Pill, Segmented, Working } from "./ui";
 
 type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
 type Choice = "zotero" | LibraryTool | "none";
@@ -140,12 +140,81 @@ function hints(tool: Choice): string[] {
   }
 }
 
+const LOCAL_NOTE = t("Die Verknüpfung gilt nur für diesen Rechner; ins Log und an das Team geht nichts davon. Lamella liest nur und ändert nichts an der Bibliothek.");
+
+/** Die eine Auswahl für jede Literaturverwaltung: Programm wählen, Hinweise lesen, verknüpfen oder lösen. */
+export function LibraryChooser({ review, data, run, none = false }: { review: ReviewDetail; data: FullTextOverview; run: Run; none?: boolean }) {
+  const manage = canManage(review.role);
+  const write = canVote(review.role);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const tool: Choice = choice ?? data.library?.tool ?? (data.zotero ? "zotero" : "endnote");
+  const linkFile = (which: LibraryTool) => run(async () => {
+    const status = await chooseLibrary(review.id, which);
+    return status ? libraryMessage(status) : undefined;
+  });
+  const unlink = () => run(async () => {
+    await api.unlinkLibrary(review.id);
+    if (write) await api.forgetFulltextLinks(review.id);
+  }, t("Verknüpfung gelöst."));
+  const options: { value: Choice; label: string }[] = [
+    { value: "zotero", label: "Zotero" },
+    { value: "endnote", label: "EndNote" },
+    { value: "citavi", label: "Citavi" },
+    { value: "jabref", label: "JabRef" },
+    { value: "export", label: t("Anderes Programm") },
+  ];
+
+  return (
+    <>
+      <div className="ft-filter">
+        <Segmented<Choice> label={t("Programm")} value={tool} onChange={setChoice} options={none ? [...options, { value: "none", label: t("Keines") }] : options} />
+      </div>
+      <ul className="library-hints">
+        {hints(tool).map((hint) => <li key={hint}>{hint}</li>)}
+      </ul>
+      {tool === "zotero" && (
+        <>
+          <p className="ft-folder">
+            {data.zotero
+              ? <><Icon name="file" size={14} /> <strong>Zotero</strong> {data.zotero.name} <Pill>{data.zotero.library_type === "group" ? t("Gruppenbibliothek") : t("eigene Bibliothek")}</Pill></>
+              : <span className="muted">{manage ? t("Keine Bibliothek verknüpft.") : t("Die Zotero-Bibliothek verknüpft die Leitung.")}</span>}
+          </p>
+          {manage && <ZoteroLinker review={review} run={run} />}
+        </>
+      )}
+      {tool !== "zotero" && tool !== "none" && (
+        <p className="ft-folder">
+          {data.library
+            ? <><Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</>
+            : <span className="muted">{t("Auf diesem Rechner ist keine Bibliothek verknüpft.")}</span>}
+          <span className="ft-actions library-actions">
+            <button className="small" onClick={() => linkFile(tool)}>{data.library ? t("Andere Datei wählen …") : t("Datei wählen …")}</button>
+            {data.library && <button className="small" onClick={unlink}>{t("Lösen")}</button>}
+          </span>
+        </p>
+      )}
+      {tool !== "zotero" && tool !== "none" && data.library && !write && (
+        <p className="muted ft-none">{t("Zuordnen kann nur, wer im Review schreiben darf.")}</p>
+      )}
+    </>
+  );
+}
+
+/** Derselbe Dialog für jede Literaturverwaltung, aus dem Reiter „Volltexte“. */
+export function LibraryDialog({ review, data, run, onClose }: { review: ReviewDetail; data: FullTextOverview; run: Run; onClose: () => void }) {
+  return (
+    <Modal title={t("Literaturverwaltung verknüpfen")} onClose={onClose} footer={<button className="primary" onClick={onClose}>{t("Fertig")}</button>}>
+      <LibraryChooser review={review} data={data} run={run} />
+      <p className="muted library-note">{LOCAL_NOTE}</p>
+    </Modal>
+  );
+}
+
+
 /** Schritt „Literaturverwaltung“ im Assistenten: Programm wählen, verknüpfen, Ordner für Volltexte festlegen. */
 export function LibraryStep({ review, run }: { review: ReviewDetail; run: Run }) {
   const manage = canManage(review.role);
-  const write = canVote(review.role);
   const [data, setData] = useState<FullTextOverview | null>(null);
-  const [choice, setChoice] = useState<Choice | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -153,11 +222,6 @@ export function LibraryStep({ review, run }: { review: ReviewDetail; run: Run })
   }, [review]);
 
   if (!data) return error ? <Banner kind="error">{error}</Banner> : null;
-  const tool: Choice = choice ?? data.library?.tool ?? (data.zotero ? "zotero" : "endnote");
-  const linkFile = (which: LibraryTool) => run(async () => {
-    const status = await chooseLibrary(review.id, which);
-    return status ? libraryMessage(status) : undefined;
-  });
   async function chooseFolder() {
     const path = await open({ multiple: false, directory: true, title: t("Ordner mit den Volltexten") });
     if (typeof path === "string") await run(() => api.setFulltextFolder(review.id, path), t("Ordner verknüpft."));
@@ -167,51 +231,10 @@ export function LibraryStep({ review, run }: { review: ReviewDetail; run: Run })
     <>
       <Group
         title={t("Literaturverwaltung")}
-        footer={t("Die Verknüpfung gilt nur für diesen Rechner; ins Log und an das Team geht nichts davon. Lamella liest nur und ändert nichts an der Bibliothek.")}
+        footer={LOCAL_NOTE}
         more={t("Wozu jetzt schon? Die PDFs kommen meist erst nach dem Screening von Titel und Abstract in die Literaturverwaltung. Ist sie verknüpft, liest Lamella sie dann im Reiter „Volltexte“ neu und ordnet die Dateien zu, ohne dass du noch einmal exportierst. Der Schritt lässt sich auch später nachholen.")}
       >
-        <div className="ft-filter">
-          <Segmented<Choice>
-            label={t("Programm")}
-            value={tool}
-            onChange={setChoice}
-            options={[
-              { value: "zotero", label: "Zotero" },
-              { value: "endnote", label: "EndNote" },
-              { value: "citavi", label: "Citavi" },
-              { value: "jabref", label: "JabRef" },
-              { value: "export", label: t("Anderes Programm") },
-              { value: "none", label: t("Keines") },
-            ]}
-          />
-        </div>
-        <ul className="library-hints">
-          {hints(tool).map((hint) => <li key={hint}>{hint}</li>)}
-        </ul>
-        {tool === "zotero" && (
-          <>
-            <p className="ft-folder">
-              {data.zotero
-                ? <>{tx("Verknüpft mit {name}", { name: <strong>{data.zotero.name}</strong> })} <Pill>{data.zotero.library_type === "group" ? t("Gruppenbibliothek") : t("eigene Bibliothek")}</Pill></>
-                : <span className="muted">{manage ? t("Keine Bibliothek verknüpft.") : t("Die Zotero-Bibliothek verknüpft die Leitung.")}</span>}
-            </p>
-            {manage && <ZoteroLinker review={review} run={run} />}
-          </>
-        )}
-        {tool !== "zotero" && tool !== "none" && (
-          <p className="ft-folder">
-            {data.library
-              ? <><Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</>
-              : <span className="muted">{t("Auf diesem Rechner ist keine Bibliothek verknüpft.")}</span>}
-            <span className="ft-actions library-actions">
-              <button className="small" onClick={() => linkFile(tool)}>{data.library ? t("Andere Datei wählen …") : t("Datei wählen …")}</button>
-              {data.library && <button className="small" onClick={() => run(() => api.unlinkLibrary(review.id), t("Verknüpfung gelöst."))}>{t("Lösen")}</button>}
-            </span>
-          </p>
-        )}
-        {tool !== "zotero" && tool !== "none" && data.library && !write && (
-          <p className="muted ft-none">{t("Zuordnen kann nur, wer im Review schreiben darf.")}</p>
-        )}
+        <LibraryChooser review={review} data={data} run={run} none />
       </Group>
 
       <Group

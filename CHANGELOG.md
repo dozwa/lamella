@@ -31,6 +31,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Bibliothek lassen sich unter „Import“ ins Review übernehmen. Lamella ändert nichts an der Bibliothek.
   Geprüft ist das an selbst gebauten Dateien und einem echten Citavi-Projekt ohne Anhänge, noch nicht an einer
   echten EndNote-Bibliothek: Rückmeldungen sind willkommen.
+- **Eine Gruppe „Literaturverwaltung“ im Reiter „Volltexte“:** Zotero, EndNote, Citavi, JabRef und Exporte
+  anderer Programme werden im selben Dialog verknüpft, und „Dateien suchen“ sucht in allem, was verknüpft
+  ist. Ein Export wird wie eine Bibliothek verknüpft und beim Suchen neu gelesen.
 - **Volltexte in den Ordner kopieren:** Liegt eine PDF der Literaturverwaltung außerhalb des verknüpften
   Ordners, kopiert Lamella sie auf Wunsch hinein („Autor - Jahr - Titel.pdf“) und ordnet sie zu.
 - **Neuer Schritt „Literaturverwaltung“ in der Einrichtung:** Vor „Suche und Import“ wählst du das Programm

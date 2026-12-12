@@ -2275,4 +2275,10 @@ export const en = {
   "Sollen die Einträge der Bibliothek ins Review? Im nächsten Schritt „Suche und Import“ gibt es dafür „Aus der verknüpften Bibliothek übernehmen“.": "Should the library's records go into the review? The next step “Search and import” offers “Take over from the linked library” for that.",
   "Verknüpft: {tool}, {file}": "Linked: {tool}, {file}",
   "Aus der verknüpften Bibliothek übernehmen": "Take over from the linked library",
+  "Lamella liest Zotero über dessen lokale Schnittstelle, die Bibliothek von EndNote, Citavi und JabRef als Datei und bei jedem anderen Programm einen Export. Es schreibt nirgends hinein. Datei und Pfade gelten nur für diesen Rechner.": "Lamella reads Zotero through its local API, the library of EndNote, Citavi and JabRef as a file and, for any other program, an export. It writes into none of them. File and paths apply to this computer only.",
+  "„Dateien suchen“ liest das Verknüpfte neu, etwa wenn PDFs dazugekommen sind; EndNote muss dabei geschlossen sein, Zotero laufen. Neue Einträge entstehen dabei nicht. Eine Datei außerhalb des Volltext-Ordners kopiert Lamella auf Wunsch hinein. Eine Zotero-Bibliothek verknüpft die Leitung für das ganze Team.": "“Find files” reads what is linked again, for instance after PDFs were added; EndNote has to be closed for that, Zotero running. No new records are created. A file outside the full-text folder is copied into it on request. A Zotero library is linked by the lead for the whole team.",
+  "Verknüpfung ändern …": "Change link …",
+  "Verknüpfen …": "Link …",
+  "Auf diesem Rechner ist keine Literaturverwaltung verknüpft.": "No reference manager is linked on this computer.",
+  "Literaturverwaltung verknüpfen": "Link reference manager",
 } satisfies Record<string, Entry>;

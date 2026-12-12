@@ -208,7 +208,7 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
   Zotero behält seine Ereignisse. Mendeley hat keinen lesbaren lokalen Bestand mehr und bekommt keinen eigenen
   Weg (nur der Export). Gruppen und Kategorien einer Bibliothek werden nicht gelesen: Übernommen wird immer
   die ganze Bibliothek. Die Verknüpfung steht nicht in den Einstellungen unter „Speicherorte“, sondern im
-  Reiter „Volltexte“ und in der Einrichtung; Zotero bleibt dort eine eigene Gruppe.
+  Reiter „Volltexte“ und in der Einrichtung, für alle Programme im selben Dialog.
 - **Eine Stimme mit Prüfung (`single_verified`):** Die Stufe ist nie verblindet, weil die zweite Person die
   Ausschlüsse sehen muss. Wer was schon bewertet hat, weiß eine Person erst nach dem nächsten Paket.
 - **Gründe:** Ausschlussgründe sind die Kürzel der Ausschlusskriterien. Beim Einlesen werden sie nur in Stufen
