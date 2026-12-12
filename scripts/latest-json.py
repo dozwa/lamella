@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "dozwa/lamella"
 
 # Wofür eine Datei ist, nach dem Ende ihres Namens: das System, wie der Updater es nennt.
-KINDS = [(".app.tar.gz", "darwin"), ("-setup.exe", "windows")]
+KINDS = [(".app.tar.gz", "darwin"), ("-setup.exe", "windows"), (".AppImage", "linux")]
 ARCHITECTURES = [(r"aarch64|arm64", "aarch64"), (r"x86_64|amd64|x64", "x86_64")]
 
 

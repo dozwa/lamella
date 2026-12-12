@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 
 import { api, errorText, UpdateFound, UpdateProgress } from "./api";
 import { formatDate, t } from "./i18n";
-import { WINDOWS } from "./platform";
+import { LINUX, WINDOWS } from "./platform";
 import { saveSettings, useSettings } from "./settings";
 import { Banner, Icon, Modal, More, Row, Working } from "./ui";
 
@@ -207,6 +207,8 @@ function UpdateDialog({ found, onClose }: { found: Newer | null; onClose: () => 
           ) : (
             <p className="muted">{WINDOWS
               ? t("Diese Kopie kann sich nicht selbst aktualisieren. Lade den Installer der neuen Version von der Releases-Seite und führe ihn aus.")
+              : LINUX
+              ? t("Diese Kopie kann sich nicht selbst aktualisieren. Lade die neue Version von der Releases-Seite (AppImage oder .deb) und ersetze die alte.")
               : t("Diese Kopie kann sich nicht selbst aktualisieren. Lade die neue Version von der Releases-Seite und ersetze die App im Ordner „Programme“.")}</p>
           )}
         </>

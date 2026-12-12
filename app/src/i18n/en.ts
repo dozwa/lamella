@@ -2132,4 +2132,8 @@ export const en = {
   "Unterstützen": "Support",
   "Fehler und Wünsche gehen als E-Mail oder Issue an die Entwicklung; das technische Protokoll kannst du anhängen.": "Bugs and wishes go to the developers as an email or an issue; you can attach the technical log.",
   "Wenn dir Lamella hilft: Ein Kaffee oder ein Stern auf GitHub helfen, dass es weitergeht.": "If Lamella helps you, a coffee or a star on GitHub helps it go on.",
+  "Er liegt im Schlüsselbund des Systems (Secret Service, etwa GNOME-Schlüsselbund oder KWallet) unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.": "It is kept in the system keyring (Secret Service, such as GNOME Keyring or KWallet) under “open-review-tool”. The app does not touch any other entry there.",
+  "Im Dateimanager zeigen": "Show in file manager",
+  "Diese Kopie kann sich nicht selbst aktualisieren. Lade die neue Version von der Releases-Seite (AppImage oder .deb) und ersetze die alte.": "This copy cannot update itself. Download the new version from the releases page (AppImage or .deb) and replace the old one.",
+  "Angehängt werden die offene Seite ({page}) und die Versionen von App und Linux, sonst nichts aus deinen Reviews.": "Attached are the open page ({page}) and the versions of the app and of Linux, nothing else from your reviews.",
 } satisfies Record<string, Entry>;

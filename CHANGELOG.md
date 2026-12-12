@@ -14,6 +14,9 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+- **Lamella gibt es für Linux:** Jede Version erscheint zusätzlich als AppImage und als Paket für Debian und
+  Ubuntu (x64). Der Schlüssel liegt im Schlüsselbund des Systems (GNOME-Schlüsselbund oder KWallet),
+  gelöschte Reviews kommen in den Papierkorb, und das AppImage aktualisiert sich selbst.
 Noch nichts.
 
 ## Versionen

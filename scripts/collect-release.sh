@@ -5,6 +5,9 @@
 # Windows: der Installer (NSIS) als `Lamella_<Version>_x64-setup.exe`; ein Update lädt und startet ihn selbst,
 # deshalb gehört seine Signatur daneben.
 #
+# Linux: das AppImage als `Lamella_<Version>_x64.AppImage` mit seiner Signatur (ein Update ersetzt es), dazu das
+# Paket für Debian und Ubuntu als `lamella_<Version>_amd64.deb`, das die Paketverwaltung aktualisiert.
+#
 # Mac: Das Image heißt schon nach Version und Architektur. Das Archiv der App, das ein Update installiert, heißt bei
 # beiden Architekturen gleich und bekommt deshalb Version und Architektur in den Namen; `latest-json.py` liest
 # die Architektur daraus. Signaturen (`.sig`) gibt es nur mit dem Schlüssel für Updates.
@@ -28,6 +31,24 @@ if [[ "$target" == *windows* ]]; then
     echo "::error::Der Installer hat keine Signatur für Updates, obwohl tauri.updater.conf.json einen Schlüssel nennt."
     exit 1
   fi
+  ls -l "$out"
+  exit 0
+fi
+if [[ "$target" == *linux* ]]; then
+  appimages=("$bundle"/appimage/*.AppImage)
+  debs=("$bundle"/deb/*.deb)
+  if [ ${#appimages[@]} -ne 1 ] || [ ${#debs[@]} -ne 1 ]; then
+    echo "::error::genau ein AppImage und ein Paket in $bundle erwartet, gefunden: ${#appimages[@]} und ${#debs[@]}"
+    exit 1
+  fi
+  cp "${appimages[0]}" "$out/Lamella_${version}_${arch}.AppImage"
+  if [ -f "${appimages[0]}.sig" ]; then
+    cp "${appimages[0]}.sig" "$out/Lamella_${version}_${arch}.AppImage.sig"
+  elif [ "$(python3 "$root/scripts/latest-json.py" key)" = yes ]; then
+    echo "::error::Das AppImage hat keine Signatur für Updates, obwohl tauri.updater.conf.json einen Schlüssel nennt."
+    exit 1
+  fi
+  cp "${debs[0]}" "$out/lamella_${version}_amd64.deb"
   ls -l "$out"
   exit 0
 fi

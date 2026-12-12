@@ -361,8 +361,8 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     // Öffnen und Schließen prüft, dass es ein Review dieser Person ist, und räumt das Journal auf.
     drop(open(&state, &review_id)?);
     let files = state.data_dir.join("beispiele").join(id.to_string());
-    // Windows: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
-    #[cfg(windows)]
+    // Windows und Linux: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
+    #[cfg(any(windows, target_os = "linux"))]
     if std::env::var_os("ORT_DATA_DIR").is_none() {
         crate::system::to_trash(&path)?;
         if files.exists() {

@@ -5,8 +5,9 @@ name: Release
 #   1. wird aus der Dev-Version die Version (0.4.0-dev → 0.4.0), die Einträge des Changelogs wandern unter
 #      ihre Überschrift, das wird auf `main` committet und als v0.4.0 getaggt;
 #   2. wird die veröffentlichte App („Lamella“, nicht die Dev-App) für Apple Silicon (Intel-Macs nicht:
-#      niemand kann es dort testen; scripts/build-release.sh kann es noch) und als Installer für Windows (x64,
-#      ohne Signatur von Microsoft) gebaut und in den Entwurf eines Release gelegt;
+#      niemand kann es dort testen; scripts/build-release.sh kann es noch), als Installer für Windows (x64,
+#      ohne Signatur von Microsoft) und für Linux (x64, AppImage und .deb) gebaut und in den Entwurf eines
+#      Release gelegt;
 #   3. wird `main` zurück nach `dev` gemergt und `dev` bekommt die nächste Dev-Version (0.4.1-dev).
 # Veröffentlicht wird nichts: Den Entwurf sieht man an und veröffentlicht ihn von Hand. Ein Push nach `main`,
 # dessen Version schon getaggt ist, veröffentlicht nichts.
@@ -64,6 +65,7 @@ jobs:
         include:
           - { os: macos-latest, target: aarch64-apple-darwin, arch: aarch64, name: Mac }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, arch: x64, name: Windows }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, arch: x64, name: Linux }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -77,6 +79,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
+      - name: Bibliotheken für WebKitGTK, Secret Service und das AppImage
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev patchelf file
       - name: Rust-Werkzeuge
         run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
       - name: npm-Pakete
@@ -91,7 +96,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: App bauen, signiert, wo die Secrets gesetzt sind
-        if: runner.os == 'macOS'
+        if: runner.os != 'Windows'
         working-directory: app
         run: ../scripts/build-release.sh ${{ matrix.target }}
         env:

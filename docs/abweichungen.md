@@ -211,5 +211,7 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
 
 - Signieren und Notarisieren für macOS laufen (Signierprobe vom 10.12.2026, `veroeffentlichen.md`); ein Update
   zwischen zwei veröffentlichten Versionen ist noch nicht erprobt
-- Windows wird mit jedem Release gebaut, ohne Signatur von Microsoft (SmartScreen warnt); Linux (mit Tauri möglich) nicht
+- Windows wird mit jedem Release gebaut und bekommt keine Signatur von Microsoft (SmartScreen warnt; entschieden
+  am 12.12.2026). Linux wird seit 0.5.6 ebenfalls gebaut (AppImage und .deb, x64); noch auf keinem
+  Linux-Rechner von Hand erprobt
 - Peters et al. 2022 und Pollock et al. 2023 (JBI) auswerten

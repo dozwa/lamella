@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { WINDOWS } from "./platform";
+import { LINUX, WINDOWS } from "./platform";
 import { createRoot } from "react-dom/client";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -62,9 +62,11 @@ function KeyNotes({ first }: { first: string }) {
         <Icon name="key" size={14} />
         <span>{first} {WINDOWS
           ? t("Er liegt in der Anmeldeinformationsverwaltung von Windows unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")
+          : LINUX
+          ? t("Er liegt im Schlüsselbund des Systems (Secret Service, etwa GNOME-Schlüsselbund oder KWallet) unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")
           : t("Er liegt im Schlüsselbund dieses Macs unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")}</span>
       </p>
-      {!WINDOWS && (
+      {!WINDOWS && !LINUX && (
         <p className="hint">
           <Icon name="lock" size={14} />
           <span>{t("Nach einem Update der App fragt macOS nach dem Passwort deines Schlüsselbunds (in der Regel dein Anmeldepasswort), bevor die App den Schlüssel wieder lesen darf. Mit „Immer erlauben“ bleibt es bis zum nächsten Update bei dieser einen Abfrage.")}</span>
@@ -145,6 +147,8 @@ function Setup({ onDone }: { onDone: (me: Person) => void }) {
             {t("Dafür erzeugt Lamella einen Schlüssel, mit dem es jede deiner Entscheidungen signiert.")}{" "}
             {WINDOWS
               ? t("Er liegt in der Anmeldeinformationsverwaltung von Windows unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")
+              : LINUX
+              ? t("Er liegt im Schlüsselbund des Systems (Secret Service, etwa GNOME-Schlüsselbund oder KWallet) unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")
               : t("Er liegt im Schlüsselbund dieses Macs unter „open-review-tool“. Auf andere Einträge dort greift die App nicht zu.")}{" "}
             {t("Sichern oder auf einen anderen Computer mitnehmen kannst du ihn später in den Einstellungen.")}
           </>}

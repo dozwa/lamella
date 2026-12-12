@@ -2,7 +2,7 @@
 
 <img src="docs/img/logo/lamella-logo-horizontal.jpg" alt="Lamella" width="420">
 
-> **In English:** Lamella is an open-source desktop app (macOS and Windows) for scoping reviews (JBI),
+> **In English:** Lamella is an open-source desktop app (macOS, Windows and Linux) for scoping reviews (JBI),
 > systematic reviews and related review types. It takes a team from the search through screening, full texts
 > and extraction to the report with flow diagram and reproducibility package. A review needs no server: each
 > person works in their own copy, decisions travel as signed files, and every decision is a signed event in
