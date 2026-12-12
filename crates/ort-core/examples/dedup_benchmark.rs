@@ -169,8 +169,29 @@ fn main() {
             elost
         );
         let mut presets = BTreeMap::new();
-        for preset in ["careful", "standard", "thorough"] {
-            let rules = Rules::preset(preset).unwrap();
+        // `RASTER="85,95,75;80,95,65"` rechnet statt der Voreinstellungen eigene Schwellen (Vorschlag, sicher,
+        // Autoren), zum Abstimmen der Voreinstellungen (#53).
+        let sets: Vec<(String, Rules)> = match std::env::var("RASTER") {
+            Ok(list) => list
+                .split(';')
+                .map(|set| {
+                    let v: Vec<i64> = set.split(',').map(|n| n.trim().parse().expect("Zahl")).collect();
+                    let rules = Rules {
+                        preset: "custom".into(),
+                        title_suggest: v[0],
+                        title_safe: v[1],
+                        author_min: v[2],
+                        ..Rules::default()
+                    };
+                    (set.to_string(), rules)
+                })
+                .collect(),
+            Err(_) => {
+                ["careful", "standard", "thorough"].iter().map(|p| (p.to_string(), Rules::preset(p).unwrap())).collect()
+            }
+        };
+        for (preset, rules) in sets {
+            let preset = preset.as_str();
             let start = Instant::now();
             let found = candidates(&records, &Resolutions::default(), &rules);
             let ms = start.elapsed().as_millis();
@@ -239,7 +260,7 @@ fn main() {
                 check_true,
             );
             presets.insert(
-                preset,
+                preset.to_string(),
                 json!({"ms": ms, "auc_title": auc_title, "auc_evidence": auc_evidence, "safe": safe.len(), "safe_wrong": safe_wrong, "check": check.len(),
                     "check_true": check_true, "safe_sens": ss, "safe_spec": sp, "safe_left": sleft, "safe_lost": slost,
                     "all_sens": cs, "all_spec": cp, "all_left": cleft, "all_lost": clost}),

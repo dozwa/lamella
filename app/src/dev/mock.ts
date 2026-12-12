@@ -510,7 +510,7 @@ let duplicateCounts = { n_resolved: 0, n_distinct: 0 };
 const DUP_FIELDS = ["authors", "journal", "volume", "issue", "pages", "abstract"];
 const dupPreset = (preset: string, title_suggest: number, title_safe: number, author_min: number) =>
   ({ preset, version: 1, title_suggest, title_safe, author_min, year_tolerance: 1, fields: DUP_FIELDS });
-const dupPresets = [dupPreset("careful", 90, 98, 85), dupPreset("standard", 85, 95, 75), dupPreset("thorough", 80, 95, 65)];
+const dupPresets = [dupPreset("careful", 90, 97, 75), dupPreset("standard", 85, 95, 75), dupPreset("thorough", 75, 95, 65)];
 let dupRules = { rules: dupPresets[1], rules_set: false };
 
 // Kleine zweiseitige PDF für die Vorschau, damit Blättern, Zoom und Suche etwas zu zeigen haben.

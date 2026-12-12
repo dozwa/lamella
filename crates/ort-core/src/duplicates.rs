@@ -243,9 +243,12 @@ impl Rules {
     /// vor, „thorough“ mehr.
     pub fn preset(name: &str) -> Option<Rules> {
         let (title_suggest, title_safe, author_min) = match name {
-            "careful" => (90, 98, 85),
+            // abgestimmt an den Datensätzen von ASySD (#53, `docs/pruefung.md`): „sicher“ ab 95 % ist der
+            // Knick (darunter mehr falsche, darüber nur weniger gefundene Paare), Vorschläge ab 85 %;
+            // „vorsichtig“ legt weniger vor und lässt bei „sicher“ Abstand, „gründlich“ findet etwas mehr
+            "careful" => (90, 97, 75),
             "standard" => (85, 95, 75),
-            "thorough" => (80, 95, 65),
+            "thorough" => (75, 95, 65),
             _ => return None,
         };
         Some(Rules {
@@ -743,7 +746,7 @@ pub fn candidates(records: &[DupRecord], resolutions: &Resolutions, rules: &Rule
         }
     }
     // Sichere zuerst, dann was die Felder am meisten stützen: In den Datensätzen von ASySD ordnet das die
-    // Paare zum Prüfen weit besser als die Titelähnlichkeit allein (AUC 0,95–0,998 gegen 0,29–0,95).
+    // Paare zum Prüfen weit besser als die Titelähnlichkeit allein (AUC 0,946–0,998 gegen 0,32–0,96).
     out.sort_by(|x, y| {
         y.level
             .cmp(&x.level)
@@ -917,7 +920,7 @@ mod tests {
         assert!(Rules { title_safe: 80, ..Rules::default() }.check().is_err());
         assert!(Rules { fields: vec!["colour".into()], ..Rules::default() }.check().is_err());
         assert!(Rules { preset: "custom".into(), title_suggest: 70, ..Rules::default() }.check().is_ok());
-        assert_eq!(Rules::preset("careful").unwrap().title_safe, 98);
+        assert_eq!(Rules::preset("careful").unwrap().title_safe, 97);
     }
 
     #[test]

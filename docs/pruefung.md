@@ -81,8 +81,12 @@
   Einträge als RIS-Datei (ein `AU` je Autor, `SP`/`EP`) durch den echten Import der App: dieselben Zahlen in
   allen fünf Datensätzen und drei Voreinstellungen; der Import braucht 0,1 s (1.845 Einträge) bis 3,1 s
   (79.880). Ordnung der Paare zum Prüfen: nach `Candidate::evidence` (Felder dafür +1, dagegen −2) steht eine
-  Dublette mit 95–99,8 % Wahrscheinlichkeit vor einem Nicht-Paar (AUC je Datensatz und Voreinstellung), nach
-  der Titelähnlichkeit allein nur mit 29–95 %. Ergebnisse im Wiki,
+  Dublette mit 94,6–99,8 % Wahrscheinlichkeit vor einem Nicht-Paar (AUC je Datensatz und Voreinstellung), nach
+  der Titelähnlichkeit allein nur mit 32–96 %. Die Voreinstellungen sind an diesen Daten abgestimmt (Raster über
+  120 Kombinationen mit `RASTER=` im Beispiel; sicher ab 95 % ist der Knick, in 4 von 5 Durchgängen einer
+  Kreuzvalidierung ohne je einen Datensatz gewählt, Vorschläge ab 85 % in 3 von 5): vorsichtig 90/97/75,
+  Standard 85/95/75, gründlich 75/95/65; Sensitivität mit geprüften Paaren 0,990, 0,993, 0,994 bei 3.106,
+  4.153 und 6.434 Paaren zum Prüfen. Ergebnisse im Wiki,
   Seite „Messungen“.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 
