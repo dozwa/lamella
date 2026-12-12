@@ -24,6 +24,18 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   „Dateien suchen“ sie im Ordner `<Bibliothek>.Data`.
 - **JabRef:** Lamella sucht die Dateien einer JabRef-Bibliothek auch in den Ordnern, die JabRef in der
   `.bib`-Datei festhält.
+- **Bibliotheken von EndNote, Citavi und JabRef verknüpfen (#43):** Lamella liest die Bibliothek direkt, ohne
+  Export: EndNote (`.enl`, ab X9.3; EndNote dabei schließen), Citavi 6 und 7 (`.ctv6`, auf Mac und Linux und
+  für Cloud-Projekte das Archiv `.ctv6archive`) und JabRef (`.bib`). Die Verknüpfung bleibt auf diesem
+  Rechner; kommen später PDFs dazu, liest „Neu lesen“ im Reiter „Volltexte“ sie nach. Die Einträge der
+  Bibliothek lassen sich unter „Import“ ins Review übernehmen. Lamella ändert nichts an der Bibliothek.
+  Geprüft ist das an selbst gebauten Dateien und einem echten Citavi-Projekt ohne Anhänge, noch nicht an einer
+  echten EndNote-Bibliothek: Rückmeldungen sind willkommen.
+- **Volltexte in den Ordner kopieren:** Liegt eine PDF der Literaturverwaltung außerhalb des verknüpften
+  Ordners, kopiert Lamella sie auf Wunsch hinein („Autor - Jahr - Titel.pdf“) und ordnet sie zu.
+- **Neuer Schritt „Literaturverwaltung“ in der Einrichtung:** Vor „Suche und Import“ wählst du das Programm
+  (Zotero, EndNote, Citavi, JabRef, ein anderes oder keines), verknüpfst die Bibliothek und legst den Ordner
+  für Volltexte fest. Der Schritt ist freiwillig.
 - **Volltexte im Team verteilen (#41):** Die Leitung packt die beschafften Volltexte in eine verschlüsselte
   Datei (`.ortfiles`), auf Wunsch nur das, was seit der letzten Datei dazugekommen ist. Wer sie einliest, hat
   die Volltexte sofort, ohne eigenen Ordner und ohne Zotero; jede PDF wird gegen die Prüfsumme im Log geprüft.

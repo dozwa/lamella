@@ -877,6 +877,9 @@ button.small { height: 26px; padding: 0 10px; }
 .ft-problems li + li { border-top: 1px solid var(--rule); }
 .ft-link { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--rule); }
 .ft-link select { flex: 1; min-width: 160px; }
+/* Hinweise je Programm im Schritt „Literaturverwaltung“ */
+.library-hints { margin: 0; padding: 10px 14px 10px 32px; display: flex; flex-direction: column; gap: 4px; color: var(--ink-soft, inherit); font-size: var(--size-small); }
+.library-actions { margin-left: auto; }
 .ft-query { width: 200px; }
 .ft-filter { padding: 10px 14px; }
 .ft-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0 14px 10px; font-size: var(--size-small); }

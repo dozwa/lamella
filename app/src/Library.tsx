@@ -1,0 +1,240 @@
+// Literaturverwaltung anbinden (#43): der Schritt im Einrichtungsassistenten und die Bausteine, die auch der
+// Reiter „Volltexte“ nutzt. Zotero wird über seine Schnittstelle gelesen, EndNote, Citavi und JabRef über
+// ihre Datei; für alles andere dient ein Export. Die Verknüpfung gilt nur für diesen Rechner.
+
+import React, { useEffect, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+
+import { api, canManage, canVote, errorText, FullTextOverview, LibraryStatus, LibraryTool, ReviewDetail, ZoteroLibrary } from "./api";
+import { t, tn, tx } from "./i18n";
+import { WINDOWS } from "./platform";
+import { Banner, Group, Icon, Pill, Segmented, Working } from "./ui";
+
+type Run = (action: () => Promise<string | void>, done?: string) => Promise<void>;
+type Choice = "zotero" | LibraryTool | "none";
+
+export const TOOL_LABEL: Record<LibraryTool, string> = {
+  endnote: "EndNote",
+  citavi: "Citavi",
+  jabref: "JabRef",
+  export: t("Exportdatei"),
+};
+
+const FILTERS: Record<LibraryTool, { name: string; extensions: string[] }[]> = {
+  endnote: [{ name: t("EndNote-Bibliothek"), extensions: ["enl", "enlp"] }],
+  citavi: [{ name: t("Citavi-Projekt oder -Archiv"), extensions: ["ctv6", "ctv6archive", "ctv5", "ctv5archive"] }],
+  jabref: [{ name: t("BibTeX-Datei"), extensions: ["bib", "bibtex"] }],
+  export: [{ name: t("Export einer Literaturverwaltung"), extensions: ["ris", "bib", "bibtex", "xml", "txt"] }],
+};
+/** Alles, was sich verknüpfen lässt, für den Reiter „Volltexte“. */
+export const LIBRARY_FILTER = [{ name: t("Bibliothek oder Export"), extensions: Array.from(new Set(Object.values(FILTERS).flatMap((f) => f[0].extensions))) }];
+
+/** Was nach dem Lesen einer Bibliothek zu sagen ist. */
+export function libraryMessage(status: LibraryStatus): string {
+  const { preview, matched } = status;
+  const read = t("{tool}: {n} Einträge, {files} mit Datei, {found} davon liegen auf diesem Rechner.", { tool: TOOL_LABEL[preview.tool], n: preview.n_items, files: preview.n_with_files, found: preview.n_found });
+  if (!matched || matched.n_with_files === 0) return read;
+  return read + " " + tn("{n} passt zu einem Eintrag des Reviews.", "{n} passen zu Einträgen des Reviews.", matched.n_matched);
+}
+
+/** Lässt eine Bibliothek wählen und verknüpft sie; `null`, wenn nichts gewählt wurde. */
+export async function chooseLibrary(reviewId: string, tool?: LibraryTool): Promise<LibraryStatus | null> {
+  const path = await open({ multiple: false, directory: false, filters: tool ? FILTERS[tool] : LIBRARY_FILTER, title: t("Bibliothek der Literaturverwaltung") });
+  return typeof path === "string" ? api.linkLibrary(reviewId, path) : null;
+}
+
+/** Zotero-Bibliothek wählen und verknüpfen (nur die Leitung: Die Verknüpfung steht im Log). */
+function ZoteroLinker({ review, run }: { review: ReviewDetail; run: Run }) {
+  const [libraries, setLibraries] = useState<ZoteroLibrary[] | null>(null);
+  const [library, setLibrary] = useState("");
+  const [collection, setCollection] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const idOf = (l: ZoteroLibrary) => `${l.library_type}:${l.library_id}`;
+
+  async function ask() {
+    setBusy(true);
+    setError("");
+    try {
+      const list = await api.zoteroLibraries();
+      setLibraries(list);
+      setLibrary(list[0] ? idOf(list[0]) : "");
+      setCollection("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const link = () => {
+    const lib = libraries?.find((l) => idOf(l) === library);
+    if (!lib) return;
+    const col = lib.collections.find((c) => c.key === collection);
+    setLibraries(null);
+    return run(() => api.linkZotero(review.id, {
+      library_type: lib.library_type, library_id: lib.library_id, collection_key: col?.key ?? null, name: col ? `${lib.name} › ${col.name}` : lib.name,
+    }), t("Zotero verknüpft."));
+  };
+
+  return (
+    <>
+      {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
+      {!libraries && (
+        <p className="ft-folder">
+          {busy ? <Working>{t("Fragt Zotero …")}</Working> : <button className="small" onClick={ask}>{t("Bibliothek wählen")}</button>}
+        </p>
+      )}
+      {libraries && (
+        <div className="ft-link">
+          <select value={library} onChange={(e) => { setLibrary(e.target.value); setCollection(""); }} aria-label={t("Bibliothek")}>
+            {libraries.map((l) => <option key={idOf(l)} value={idOf(l)}>{l.name}</option>)}
+          </select>
+          <select value={collection} onChange={(e) => setCollection(e.target.value)} aria-label={t("Collection")}>
+            <option value="">{t("ganze Bibliothek")}</option>
+            {(libraries.find((l) => idOf(l) === library)?.collections ?? []).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+          </select>
+          <button onClick={() => setLibraries(null)}>{t("Abbrechen")}</button>
+          <button className="primary" onClick={link} disabled={!library}>{t("Verknüpfen")}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Was vor dem Verknüpfen zu wissen ist, je Programm. */
+function hints(tool: Choice): string[] {
+  switch (tool) {
+    case "zotero":
+      return [
+        t("Zotero muss laufen, mit eingeschalteter lokaler Schnittstelle (ab Version 7; Zotero-Einstellungen, „Erweitert“)."),
+        t("Für das Team eignet sich eine Gruppenbibliothek: Dann findet jede Person die Volltexte in ihrem eigenen Zotero."),
+        t("Die Treffer selbst exportierst du in Zotero als RIS oder BibTeX und liest sie im nächsten Schritt ein."),
+      ];
+    case "endnote":
+      return [
+        t("Wähle die Bibliothek (.enl). Der Ordner mit der Endung .Data muss daneben liegen; dort stehen die PDFs."),
+        t("Schließe EndNote, solange Lamella liest: EndNote sperrt die Bibliothek, während es läuft."),
+        t("Gelesen werden Bibliotheken ab EndNote X9.3. Bei älteren hilft der Export als XML („Anderes Programm“)."),
+      ];
+    case "citavi":
+      return [
+        WINDOWS
+          ? t("Wähle das Projekt (.ctv6), meist unter Dokumente, „Citavi 6“ oder „Citavi 7“, „Projects“. Die Anhänge liegen daneben im Ordner „Citavi Attachments“.")
+          : t("Citavi läuft nur unter Windows. Erzeuge dort über Datei, „Dieses Projekt“, „Archivkopie erstellen“ ein Archiv (.ctv6archive) und wähle es hier: Es enthält Projekt und Anhänge."),
+        t("Cloud-Projekte liegen nicht als Datei vor: Speichere in Citavi eine lokale Kopie oder ein Archiv."),
+        t("Ein Archiv ist ein Stand von einem Tag. Kommen PDFs dazu, erzeuge ein neues und verknüpfe es erneut."),
+      ];
+    case "jabref":
+      return [
+        t("Wähle die Bibliothek (.bib). Lamella sucht die Dateien in den Ordnern, die JabRef in der Bibliothek festhält, und neben der Datei."),
+        t("Steht der Ordner nur in den JabRef-Einstellungen dieses Rechners, wähle ihn später im Reiter „Volltexte“."),
+      ];
+    case "export":
+      return [
+        t("Exportiere die Bibliothek als RIS, BibTeX oder EndNote XML, mit Anhängen oder Dateipfaden, und wähle die Datei."),
+        t("Mendeley, Paperpile, Papers und RefWorks nennen im Export keine brauchbaren Pfade. Lege die PDFs dann in den Ordner für Volltexte; Lamella ordnet sie über DOI, Titel oder Autor und Jahr zu."),
+        t("Nach neuen PDFs exportierst du erneut in dieselbe Datei und liest sie im Reiter „Volltexte“ neu."),
+      ];
+    default:
+      return [t("Ohne Literaturverwaltung legst du die PDFs in den Ordner für Volltexte. Lamella ordnet sie über DOI, Titel oder Autor und Jahr zu.")];
+  }
+}
+
+/** Schritt „Literaturverwaltung“ im Assistenten: Programm wählen, verknüpfen, Ordner für Volltexte festlegen. */
+export function LibraryStep({ review, run }: { review: ReviewDetail; run: Run }) {
+  const manage = canManage(review.role);
+  const write = canVote(review.role);
+  const [data, setData] = useState<FullTextOverview | null>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.fulltexts(review.id).then(setData).catch((e) => setError(errorText(e)));
+  }, [review]);
+
+  if (!data) return error ? <Banner kind="error">{error}</Banner> : null;
+  const tool: Choice = choice ?? data.library?.tool ?? (data.zotero ? "zotero" : "endnote");
+  const linkFile = (which: LibraryTool) => run(async () => {
+    const status = await chooseLibrary(review.id, which);
+    return status ? libraryMessage(status) : undefined;
+  });
+  async function chooseFolder() {
+    const path = await open({ multiple: false, directory: true, title: t("Ordner mit den Volltexten") });
+    if (typeof path === "string") await run(() => api.setFulltextFolder(review.id, path), t("Ordner verknüpft."));
+  }
+
+  return (
+    <>
+      <Group
+        title={t("Literaturverwaltung")}
+        footer={t("Die Verknüpfung gilt nur für diesen Rechner; ins Log und an das Team geht nichts davon. Lamella liest nur und ändert nichts an der Bibliothek.")}
+        more={t("Wozu jetzt schon? Die PDFs kommen meist erst nach dem Screening von Titel und Abstract in die Literaturverwaltung. Ist sie verknüpft, liest Lamella sie dann im Reiter „Volltexte“ neu und ordnet die Dateien zu, ohne dass du noch einmal exportierst. Der Schritt lässt sich auch später nachholen.")}
+      >
+        <div className="ft-filter">
+          <Segmented<Choice>
+            label={t("Programm")}
+            value={tool}
+            onChange={setChoice}
+            options={[
+              { value: "zotero", label: "Zotero" },
+              { value: "endnote", label: "EndNote" },
+              { value: "citavi", label: "Citavi" },
+              { value: "jabref", label: "JabRef" },
+              { value: "export", label: t("Anderes Programm") },
+              { value: "none", label: t("Keines") },
+            ]}
+          />
+        </div>
+        <ul className="library-hints">
+          {hints(tool).map((hint) => <li key={hint}>{hint}</li>)}
+        </ul>
+        {tool === "zotero" && (
+          <>
+            <p className="ft-folder">
+              {data.zotero
+                ? <>{tx("Verknüpft mit {name}", { name: <strong>{data.zotero.name}</strong> })} <Pill>{data.zotero.library_type === "group" ? t("Gruppenbibliothek") : t("eigene Bibliothek")}</Pill></>
+                : <span className="muted">{manage ? t("Keine Bibliothek verknüpft.") : t("Die Zotero-Bibliothek verknüpft die Leitung.")}</span>}
+            </p>
+            {manage && <ZoteroLinker review={review} run={run} />}
+          </>
+        )}
+        {tool !== "zotero" && tool !== "none" && (
+          <p className="ft-folder">
+            {data.library
+              ? <><Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</>
+              : <span className="muted">{t("Auf diesem Rechner ist keine Bibliothek verknüpft.")}</span>}
+            <span className="ft-actions library-actions">
+              <button className="small" onClick={() => linkFile(tool)}>{data.library ? t("Andere Datei wählen …") : t("Datei wählen …")}</button>
+              {data.library && <button className="small" onClick={() => run(() => api.unlinkLibrary(review.id), t("Verknüpfung gelöst."))}>{t("Lösen")}</button>}
+            </span>
+          </p>
+        )}
+        {tool !== "zotero" && tool !== "none" && data.library && !write && (
+          <p className="muted ft-none">{t("Zuordnen kann nur, wer im Review schreiben darf.")}</p>
+        )}
+      </Group>
+
+      <Group
+        title={t("Ordner für Volltexte")}
+        footer={t("Hier liegen später die PDFs, die Lamella zuordnet. Was die Literaturverwaltung woanders ablegt, kopiert Lamella auf Wunsch hierher. Wo der Ordner liegt, gilt nur für diesen Rechner.")}
+        more={t("Liegt er in einer geteilten Ablage, verknüpft jede Person ihn bei sich; zugeordnet wird nur einmal. Ohne geteilte Ablage verteilt die Leitung die Volltexte als Datei im Reiter „Volltexte“.")}
+        action={
+          <span className="ft-actions">
+            <button className="small" onClick={chooseFolder}>{data.folder ? t("Anderen Ordner wählen") : t("Ordner wählen")}</button>
+            {data.folder && <button className="small" onClick={() => run(() => api.setFulltextFolder(review.id, null), t("Verknüpfung gelöst."))}>{t("Lösen")}</button>}
+          </span>
+        }
+      >
+        <p className="ft-folder">
+          {data.folder ? <><Icon name="file" size={14} /> <code>{data.folder}</code> {!data.folder_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}</> : <span className="muted">{t("Auf diesem Rechner ist kein Ordner verknüpft.")}</span>}
+        </p>
+      </Group>
+
+      {manage && data.library && (
+        <Banner kind="notice">
+          {t("Sollen die Einträge der Bibliothek ins Review? Im nächsten Schritt „Suche und Import“ gibt es dafür „Aus der verknüpften Bibliothek übernehmen“.")}
+        </Banner>
+      )}
+    </>
+  );
+}

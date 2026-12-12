@@ -6,8 +6,9 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 
 import {
   api, canManage, canVote, errorText, FileProblem, FileSuggestion, FilesPreview, FullTextOverview, FullTextRow,
-  LinkSuggestions, ReviewDetail, safeFileName, ZoteroLibrary, ZoteroSuggestion,
+  LibraryStatus, LinkSuggestions, ReviewDetail, safeFileName, ZoteroLibrary, ZoteroSuggestion,
 } from "./api";
+import { chooseLibrary, libraryMessage, TOOL_LABEL } from "./Library";
 import { formatNumber, formatPercent, t, tn, tx } from "./i18n";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
@@ -72,6 +73,21 @@ function ExportGroup({ review, data, run, confirm }: {
     setBase(path);
     await search(path);
   }
+  // Die Bibliothek lesen und gleich nach ihren Dateien suchen.
+  const withLibrary = (action: () => Promise<LibraryStatus | null>) => run(async () => {
+    const status = await action();
+    if (!status) return;
+    setFound(null);
+    return libraryMessage(status);
+  });
+  const copyOutside = () => {
+    const n = found?.outside ?? 0;
+    setFound(null);
+    return run(async () => {
+      const done = await api.copyFulltextLinks(review.id, [], base);
+      return tn("{n} Volltext in den Ordner kopiert und zugeordnet.", "{n} Volltexte in den Ordner kopiert und zugeordnet.", done.assigned);
+    }, tn("{n} Volltext zugeordnet.", "{n} Volltexte zugeordnet.", n));
+  };
   const linkHint = (hint: string) => {
     setFound(null);
     return run(() => api.setFulltextFolder(review.id, hint), t("Ordner verknüpft. Suche jetzt noch einmal."));
@@ -79,18 +95,26 @@ function ExportGroup({ review, data, run, confirm }: {
 
   return (
     <Group
-      title={t("Aus der Literaturverwaltung")}
-      footer={t("RIS und BibTeX nennen oft die Datei zu einem Eintrag (EndNote, JabRef, Zotero, Mendeley). Lamella merkt sich die Pfade auf diesem Rechner; ins Log und an das Team geht nichts davon.")}
-      more={t("Beim Import geschieht das von selbst. Ein Export lässt sich auch später nur zum Zuordnen einlesen; neue Einträge entstehen dabei nicht. Zugeordnet wird wie beim Ordner: Die Datei muss im verknüpften Ordner liegen.")}
+      title={t("EndNote, Citavi, JabRef und Exporte")}
+      footer={t("Lamella liest die Bibliothek von EndNote (.enl), Citavi (.ctv6, .ctv6archive) und JabRef (.bib) oder einen Export (RIS, BibTeX, EndNote XML) und merkt sich, welche Datei zu welchem Eintrag gehört. Die Pfade bleiben auf diesem Rechner; ins Log und an das Team geht nichts davon.")}
+      more={t("Eine verknüpfte Bibliothek liest du neu, sobald dort PDFs dazugekommen sind; EndNote muss dabei geschlossen sein. Neue Einträge entstehen dabei nicht. Zugeordnet wird wie beim Ordner: Die Datei muss im verknüpften Ordner liegen, sonst kopiert Lamella sie auf Wunsch hinein.")}
       action={
         <span className="ft-actions">
           {data.links > 0 && (busy ? <Working>{t("Sucht die Dateien …")}</Working> : <button className="small" onClick={() => search()}><Icon name="search" size={13} /> {t("Dateien suchen")}</button>)}
+          {data.library && <button className="small" onClick={() => withLibrary(() => api.refreshLibrary(review.id))}>{t("Neu lesen")}</button>}
+          <button className="small" onClick={() => withLibrary(() => chooseLibrary(review.id))}>{data.library ? t("Andere Bibliothek …") : t("Bibliothek verknüpfen …")}</button>
+          {data.library && <button className="small" onClick={() => run(() => api.unlinkLibrary(review.id), t("Verknüpfung gelöst."))}>{t("Lösen")}</button>}
           <button className="small" onClick={readExport}>{t("Export einlesen …")}</button>
           {data.links > 0 && <button className="small" onClick={() => run(() => api.forgetFulltextLinks(review.id), t("Dateiverweise vergessen."))}>{t("Vergessen")}</button>}
         </span>
       }
     >
       {error && <Banner kind="error" onClose={() => setError("")}>{error}</Banner>}
+      {data.library && (
+        <p className="ft-folder">
+          <Icon name="file" size={14} /> <strong>{TOOL_LABEL[data.library.tool]}</strong> <code>{data.library.path}</code> {!data.library_found && <Pill tone="red">{t("nicht erreichbar")}</Pill>}
+        </p>
+      )}
       <p className="ft-folder">
         {data.links > 0
           ? tn("{n} Eintrag mit Dateiverweis.", "{n} Einträge mit Dateiverweis.", data.links)
@@ -103,7 +127,10 @@ function ExportGroup({ review, data, run, confirm }: {
             <Banner kind="notice">
               {tn("{n} Datei liegt außerhalb des verknüpften Ordners.", "{n} Dateien liegen außerhalb des verknüpften Ordners.", found.outside)}{" "}
               {found.folder_hint && !data.folder && <button className="link" onClick={() => linkHint(found.folder_hint!)}>{t("„{folder}“ verknüpfen", { folder: found.folder_hint })}</button>}
-              {found.folder_hint && data.folder && t("Sie liegen unter „{folder}“. Lege sie in den verknüpften Ordner oder verknüpfe einen Ordner, der beide enthält.", { folder: found.folder_hint })}
+              {found.folder_hint && data.folder && t("Sie liegen unter „{folder}“.", { folder: found.folder_hint })}{" "}
+              {data.folder
+                ? <button className="link" onClick={copyOutside}>{t("In den Volltext-Ordner kopieren und zuordnen")}</button>
+                : !found.folder_hint && t("Verknüpfe oben einen Ordner für Volltexte; dann kopiert Lamella sie dorthin.")}
             </Banner>
           )}
           {found.missing > 0 && (

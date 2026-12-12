@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { AgreementGate, api, canVote, errorText, GateCheckSpec, ReviewDetail, SetupStation, SetupView, StationChange, SubsetPlan, SubsetRule } from "./api";
 import { FormsTab } from "./Forms";
 import { t } from "./i18n";
+import { LibraryStep } from "./Library";
 import { CriteriaTab, ImportsTab, MembersTab, Run } from "./ReviewPage";
 import { AgreementInput, RulesGroup } from "./Rules";
 import { SearchTab } from "./Search";
@@ -15,7 +16,7 @@ import { leaveUnsaved, useRefreshSidebar } from "./shared";
 import { SUBSET_RULES } from "./Subsets";
 import { Banner, Group, Icon, PageHeader, Pill, Why } from "./ui";
 
-type StepKey = "workflow" | "rules" | "team" | "criteria" | "subsets" | "search" | "forms" | "overview";
+type StepKey = "workflow" | "rules" | "team" | "criteria" | "subsets" | "library" | "search" | "forms" | "overview";
 
 const STEPS: { key: StepKey; label: string }[] = [
   { key: "workflow", label: t("Ablauf") },
@@ -23,6 +24,7 @@ const STEPS: { key: StepKey; label: string }[] = [
   { key: "team", label: t("Team") },
   { key: "criteria", label: t("Kriterien") },
   { key: "subsets", label: t("Teilmengen") },
+  { key: "library", label: t("Literaturverwaltung") },
   { key: "search", label: t("Suche und Import") },
   { key: "forms", label: t("Formulare") },
   { key: "overview", label: t("Übersicht") },
@@ -354,6 +356,7 @@ export function SetupPage() {
       {current === "team" && <MembersTab review={review} run={run} />}
       {current === "criteria" && <CriteriaTab review={review} run={run} />}
       {current === "subsets" && <SubsetsStep review={review} setup={setup} run={run} />}
+      {current === "library" && <LibraryStep review={review} run={run} />}
       {current === "search" && (
         <>
           {review.n_records > 0 && firstStation && (

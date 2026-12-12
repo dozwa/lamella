@@ -35,7 +35,10 @@ eingerichtet haben.
 - **Volltexte** bleiben, wo Sie sie abgelegt haben: in Ihrem Ordner oder in Zotero. Die App liest sie und
   ändert sie nicht. Volltexte, die Ihnen die Leitung als Datei schickt, legt die App in ihren Datenordner
   (`erhalten`); im Reiter „Volltexte“ lassen sie sich wieder löschen. Dateipfade aus dem Export einer
-  Literaturverwaltung merkt sie sich im Review auf diesem Computer; an Ihr Team gehen sie nicht.
+  Literaturverwaltung merkt sie sich im Review auf diesem Computer; an Ihr Team gehen sie nicht. Dasselbe gilt
+  für eine verknüpfte Bibliothek (EndNote, Citavi, JabRef): Die App liest sie nur auf Ihrem Computer und
+  ändert sie nicht. Ein Citavi-Archiv entpackt sie in ihren Datenordner (`bibliothek`), bis Sie die
+  Verknüpfung lösen.
 
 Die App ist keine Datensicherung. Wer Ihren Computer oder Ihre Sicherung hat, hat diese Dateien.
 

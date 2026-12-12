@@ -464,7 +464,7 @@ export interface SetupStation {
 }
 
 export interface SetupStep {
-  key: "workflow" | "rules" | "team" | "criteria" | "subsets" | "search" | "forms";
+  key: "workflow" | "rules" | "team" | "criteria" | "subsets" | "library" | "search" | "forms";
   done: boolean;
   optional: boolean;
   detail: string;
@@ -1167,7 +1167,38 @@ export interface FullTextOverview {
   received_folder: string | null;
   /** Einträge mit gemerktem Dateiverweis aus einem Export. */
   links: number;
+  /** Bibliothek einer Literaturverwaltung, auf diesem Rechner verknüpft. */
+  library: LibraryLink | null;
+  library_found: boolean;
   rows: FullTextRow[];
+}
+
+export type LibraryTool = "endnote" | "citavi" | "jabref" | "export";
+
+export interface LibraryLink {
+  tool: LibraryTool;
+  path: string;
+}
+
+/** Eine gelesene Bibliothek: was sie enthält und was davon zu Einträgen des Reviews passt. */
+export interface LibraryStatus {
+  link: LibraryLink;
+  preview: { tool: LibraryTool; name: string; n_items: number; n_with_files: number; n_found: number };
+  matched: LinksRead | null;
+}
+
+/** Eine gefundene Datei außerhalb des verknüpften Ordners. */
+export interface OutsideFile {
+  record_id: string;
+  title: string;
+  path: string;
+  size: number;
+}
+
+export interface LinksCopied {
+  copied: number;
+  reused: number;
+  assigned: number;
 }
 
 /** Ein Export nur zum Zuordnen der Dateien eingelesen. */
@@ -1185,6 +1216,7 @@ export interface LinkSuggestions {
   missing: number;
   outside: number;
   folder_hint: string | null;
+  outside_files: OutsideFile[];
 }
 
 /** Was in eine Datei mit Volltexten soll; ohne Empfängerinnen alle anderen im Team. */
@@ -2307,6 +2339,13 @@ export const api = {
   fulltextLinkSuggestions: (reviewId: string, base: string | null) =>
     call<LinkSuggestions>("fulltext_link_suggestions", { reviewId, base }),
   forgetFulltextLinks: (reviewId: string) => call<void>("fulltext_links_forget", { reviewId }),
+  /** Kopiert gefundene Dateien in den verknüpften Ordner und ordnet sie zu; ohne Einträge alle. */
+  copyFulltextLinks: (reviewId: string, recordIds: string[], base: string | null) =>
+    call<LinksCopied>("fulltext_links_copy", { reviewId, recordIds, base }),
+  linkLibrary: (reviewId: string, path: string) => call<LibraryStatus>("library_link", { reviewId, path }),
+  refreshLibrary: (reviewId: string) => call<LibraryStatus>("library_refresh", { reviewId }),
+  unlinkLibrary: (reviewId: string) => call<void>("library_unlink", { reviewId }),
+  importLibrary: (reviewId: string, from: ImportSource) => call<ImportBatch>("library_import", { reviewId, from }),
   fulltextFilesPreview: (reviewId: string) => call<FilesPreview>("fulltext_files_preview", { reviewId }),
   exportFulltextFiles: (reviewId: string, spec: FilesSpec, path: string) =>
     call<FilesWritten>("fulltext_files_export", { reviewId, spec, path }),
