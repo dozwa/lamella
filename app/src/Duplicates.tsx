@@ -2,12 +2,13 @@
 // Darüber die Regeln, nach denen die App sie vorschlägt (Voreinstellung oder, im Expertenmodus, eigene Schwellen
 // und Felder); darunter die Vermerke über Dubletten, die schon vor dem Import woanders entfernt wurden.
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 
 import { api, canManage, DuplicateList, DuplicatePair, DuplicateRules, errorText, ExternalDuplicates, PairDecision, RecordItem, ReviewDetail } from "./api";
 import { formatNumber, t, tn } from "./i18n";
-import { Banner, Group, Icon, Pill, Row, Segmented } from "./ui";
+import { typing } from "./shortcuts";
+import { Banner, Group, Icon, Kbd, Pill, Row, Segmented } from "./ui";
 
 /** Namen der Felder des Abgleichs. */
 const FIELD_LABEL: Record<string, string> = {
@@ -213,10 +214,23 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
   // Nach einer Entscheidung rückt das nächste Paar an dieselbe Stelle; kurz gesperrte Knöpfe fangen einen
   // zweiten Klick ab, der sonst schon das neue Paar entschiede.
   const [cooling, setCooling] = useState(false);
+  // Tasten 1, 2 und 3 entscheiden das oberste Paar wie die drei Knöpfe darunter (#52).
+  const pressed = useRef<(key: string) => void>(() => {});
 
   useEffect(() => {
     api.duplicates(review.id).then(setList).catch((e) => setError(errorText(e)));
   }, [review]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (typing(event) || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (["1", "2", "3"].includes(event.key)) {
+        event.preventDefault();
+        pressed.current(event.key);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!list) return null;
@@ -240,6 +254,19 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
   const duplicate = (p: DuplicatePair, keep: string): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "duplicate", keep });
   const distinct = (p: DuplicatePair): PairDecision => ({ a: p.a.id, b: p.b.id, decision: "distinct" });
   const same = list.pairs.filter((p) => p.level === "safe");
+  /** Die drei Entscheidungen zu einem Paar; der vorgeschlagene Eintrag steht immer links. */
+  const sides = (p: DuplicatePair) => (p.keep === p.b.id ? [p.b, p.a] : [p.a, p.b]);
+  const choices = (p: DuplicatePair): [PairDecision, string][] => [
+    [duplicate(p, sides(p)[0].id), t("Als Dublette entschieden.")],
+    [duplicate(p, sides(p)[1].id), t("Als Dublette entschieden.")],
+    [distinct(p), t("Als verschieden entschieden.")],
+  ];
+  pressed.current = (key) => {
+    const top = list.pairs[0];
+    if (!manage || cooling || !top) return;
+    const [decision, done] = choices(top)[Number(key) - 1];
+    void resolve([decision], done);
+  };
 
   const counts = [
     t("{n} beim Import erkannt", { n: list.n_exact }),
@@ -254,7 +281,7 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
       title={list.total > 0 ? t("Mögliche Dubletten ({n})", { n: list.total }) : t("Dubletten")}
       footer={
         list.total > 0
-          ? t("{counts}. Sicher heißt: Titel, Autoren und ein weiteres Feld passen, nichts spricht dagegen. Wer als Dublette entschieden ist, fehlt in neuen Stufen; offene Stufen ändern sich nicht.", { counts })
+          ? t("{counts}. Sicher heißt: Titel, Autoren und ein weiteres Feld passen, nichts spricht dagegen. Oben steht, was die Felder am meisten stützen; die Tasten 1, 2 und 3 entscheiden das oberste Paar. Wer als Dublette entschieden ist, fehlt in neuen Stufen; offene Stufen ändern sich nicht.", { counts })
           : t("{counts}. Keine offenen Paare.", { counts })
       }
       action={manage && same.length > 0 && (
@@ -263,10 +290,12 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
         </button>
       )}
     >
-      {list.pairs.map((p) => {
+      {list.pairs.map((p, index) => {
         // Der vorgeschlagene Eintrag steht immer links.
         const flip = p.keep === p.b.id;
-        const [left, right] = flip ? [p.b, p.a] : [p.a, p.b];
+        const [left, right] = sides(p);
+        const [take, keepRight, differ] = choices(p);
+        const key = (n: string) => index === 0 && <Kbd>{n}</Kbd>;
         const [leftSource, rightSource] = flip ? [p.b_source, p.a_source] : [p.a_source, p.b_source];
         return (
           <div className="dup-pair" key={`${p.a.id}-${p.b.id}`}>
@@ -281,9 +310,9 @@ export function Duplicates({ review, run }: { review: ReviewDetail; run: Run }) 
             </div>
             {manage && (
               <div className="dup-actions">
-                <button className="small primary" disabled={cooling} onClick={() => resolve([duplicate(p, left.id)], t("Als Dublette entschieden."))}><Icon name="check" size={13} /> {t("Vorschlag übernehmen")}</button>
-                <button className="small" disabled={cooling} onClick={() => resolve([duplicate(p, right.id)], t("Als Dublette entschieden."))}>{t("Dublette, rechten behalten")}</button>
-                <button className="small" disabled={cooling} onClick={() => resolve([distinct(p)], t("Als verschieden entschieden."))}><Icon name="x" size={13} /> {t("Keine Dublette")}</button>
+                <button className="small primary" disabled={cooling} onClick={() => resolve([take[0]], take[1])}><Icon name="check" size={13} /> {t("Vorschlag übernehmen")} {key("1")}</button>
+                <button className="small" disabled={cooling} onClick={() => resolve([keepRight[0]], keepRight[1])}>{t("Dublette, rechten behalten")} {key("2")}</button>
+                <button className="small" disabled={cooling} onClick={() => resolve([differ[0]], differ[1])}><Icon name="x" size={13} /> {t("Keine Dublette")} {key("3")}</button>
               </div>
             )}
           </div>

@@ -197,6 +197,29 @@ fn main() {
                 }
             }
             let check_true = check.iter().filter(|c| same(c)).count();
+            // Wie gut ordnet eine Reihenfolge die Paare zum Prüfen? AUC: Anteil der Paare (Dublette, keine), in
+            // denen die Dublette vorn steht; Gleichstand zählt halb.
+            let auc = |key: &dyn Fn(&ort_core::duplicates::Candidate) -> (i64, i64)| {
+                let (mut hit, mut n) = (0.0, 0.0);
+                for t in check.iter().filter(|c| same(c)) {
+                    for f in check.iter().filter(|c| !same(c)) {
+                        n += 1.0;
+                        hit += match key(t).cmp(&key(f)) {
+                            std::cmp::Ordering::Greater => 1.0,
+                            std::cmp::Ordering::Equal => 0.5,
+                            _ => 0.0,
+                        };
+                    }
+                }
+                if n > 0.0 {
+                    hit / n
+                } else {
+                    1.0
+                }
+            };
+            let auc_title = auc(&|c| (c.similarity, 0));
+            let auc_evidence = auc(&|c| (c.evidence(), c.similarity));
+            println!("    Ordnung der Paare zum Prüfen ({preset}): AUC nach Titel {auc_title:.3}, nach Feldern {auc_evidence:.3}");
             let mut g = Groups(exact.0.clone());
             for c in &safe {
                 g.join(index(&c.a), index(&c.b));
@@ -217,7 +240,7 @@ fn main() {
             );
             presets.insert(
                 preset,
-                json!({"ms": ms, "safe": safe.len(), "safe_wrong": safe_wrong, "check": check.len(),
+                json!({"ms": ms, "auc_title": auc_title, "auc_evidence": auc_evidence, "safe": safe.len(), "safe_wrong": safe_wrong, "check": check.len(),
                     "check_true": check_true, "safe_sens": ss, "safe_spec": sp, "safe_left": sleft, "safe_lost": slost,
                     "all_sens": cs, "all_spec": cp, "all_left": cleft, "all_lost": clost}),
             );

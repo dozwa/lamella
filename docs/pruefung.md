@@ -79,7 +79,9 @@
   (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Mit `--ris` laufen dieselben
   Einträge als RIS-Datei (ein `AU` je Autor, `SP`/`EP`) durch den echten Import der App: dieselben Zahlen in
   allen fünf Datensätzen und drei Voreinstellungen; der Import braucht 0,1 s (1.845 Einträge) bis 3,1 s
-  (79.880). Ergebnisse im Wiki,
+  (79.880). Ordnung der Paare zum Prüfen: nach `Candidate::evidence` (Felder dafür +1, dagegen −2) steht eine
+  Dublette mit 95–99,8 % Wahrscheinlichkeit vor einem Nicht-Paar (AUC je Datensatz und Voreinstellung), nach
+  der Titelähnlichkeit allein nur mit 29–95 %. Ergebnisse im Wiki,
   Seite „Messungen“.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 
