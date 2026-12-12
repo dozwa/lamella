@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/ort-core", "crates/ort-verify", "app/src-tauri"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1-dev"
 edition = "2021"
 license = "MIT"
 rust-version = "1.85"
