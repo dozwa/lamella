@@ -1351,7 +1351,7 @@ impl Review {
             ));
         }
         out.push_str(&tr!(
-            "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ",
+            "Beim Import als exakte Dubletten erkannt (gleiche DOI, sonst gleicher Titel und gleiches Jahr; nur wenn Titel, Jahr und erste Seite nicht widersprachen): {}. Mögliche weitere Dubletten wurden paarweise geprüft; davon entfernt: {}. Verbleibend: {}. ",
             flow.exact_duplicates,
             flow.resolved_duplicates,
             count(flow.unique, &flow.record_term, records)
