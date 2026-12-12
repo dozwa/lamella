@@ -25,6 +25,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   Expertenmodus stellt sie die Schwellen und die verglichenen Felder selbst ein. Die Regeln gelten für das
   ganze Team und stehen im Methodentext. Paare mit verschiedener DOI werden nicht mehr still übergangen,
   sondern zur Prüfung vorgelegt.
+- **Der Import legt keine verschiedenen Arbeiten mehr zusammen:** Eine gleiche DOI galt bisher allein als
+  exakte Dublette. Kongressbände vergeben aber oft eine DOI für alle Abstracts eines Supplements, und
+  aktualisierte Cochrane-Reviews behalten ihre DOI. Jetzt gilt ein Eintrag beim Import nur als Dublette, wenn
+  nichts widerspricht (anderer Titel, Jahre mehr als eines auseinander, andere erste Seite); sonst erscheint
+  das Paar unter „Mögliche Dubletten“. In den fünf Testdatensätzen von ASySD gingen so beim Import 7 statt
+  445 Studien verloren. Schon importierte Einträge bleiben, wie sie sind.
 
 ## Versionen
 

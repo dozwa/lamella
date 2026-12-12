@@ -11,8 +11,11 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
   Paare schlägt die App vor; jedes entscheidet die Leitung. Die Vorschläge sind berechnet und stehen nicht im
   Log, nur die Entscheidungen und die Regeln (`DuplicateRulesSet`: Voreinstellung, Schwellen, Felder,
   Verfahrensversion). Der Abgleich folgt ASySD (Hair et al. 2023) über mehrere Felder mit Jaro-Winkler, ist
-  aber eine eigene Umsetzung und nicht gegen dessen Datensätze gemessen; „sicher“ heißt nur, dass die Leitung
-  solche Paare gesammelt bestätigen kann, entfernt wird nie ohne ihre Entscheidung. Eine spätere Version mit
+  aber eine eigene Umsetzung mit eigenen Regeln, gemessen an dessen fünf Datensätzen (`docs/pruefung.md`);
+  „sicher“ heißt nur, dass die Leitung solche Paare gesammelt bestätigen kann, entfernt wird nie ohne ihre
+  Entscheidung. Der exakte Abgleich beim Import legt seit Dezember 2026 nur zusammen, wenn nichts widerspricht
+  (`import::same_work`); früher importierte Einträge behalten ihr `duplicate_of`, weil es in Prüfsummen und
+  Paketen steht. Eine spätere Version mit
   anderem Abgleich kann neue Paare zeigen; die Verfahrensversion steht deshalb im Methodentext.
   Wer schon vor dem Import in einer anderen Anwendung (etwa Zotero) Dubletten entfernt hat, trägt Anwendung
   und Anzahl im Reiter „Import“ ein. Die App hat diese Einträge nie gesehen: Die Zahl ist eine Angabe der

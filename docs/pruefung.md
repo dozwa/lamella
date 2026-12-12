@@ -66,6 +66,18 @@
   (WSS@95 0,841–0,863 gegen 0,844). Wiederholen: `scripts/ranking-compare.py u4|u5` mit dem Beispiel
   `ranking_simulate`. Der Test fürs Aufhören rechnet gegen einen von Hand gerechneten Wert der
   hypergeometrischen Verteilung.
+- **Dubletten gegen ASySD:** Die fünf gelabelten Datensätze von Hair et al. 2023 (OSF c9evs, CC BY 4.0;
+  Diabetes 1.845, Neuroimaging 3.438, Cardiac 8.948, SRSR 53.001, Depression 79.880 Einträge) laufen durch die
+  ganze Kette: exakter Abgleich wie beim Import, dann Vorschläge je Voreinstellung; gezählt wird je Eintrag wie
+  bei ASySD. Der exakte Abgleich nach DOI allein entfernte 445 Studien zu Unrecht (Sammel-DOIs von
+  Supplements, Cochrane-Updates), mit `import::same_work` noch 7. Mit „Standard“ und allen fünf Datensätzen:
+  nur die sicheren Paare bestätigt Sensitivität 0,930, dazu jedes Paar zum Prüfen richtig entschieden 0,993
+  (4.149 Paare zum Prüfen); Spezifität 0,9999 (17 von 114.033 Studien verloren, 7 schon beim Import, 10
+  durch 12 falsche sichere Paare: Versionen eines Cochrane-Reviews und, nach Augenschein, Fehler im
+  Goldstandard). Hair et al.
+  berichten für ASySD 0,973 und 0,999. Laufzeit 25 ms bis 2,2 s. Wiederholen: Beispiel `dedup_benchmark`
+  (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Ergebnisse im Wiki,
+  Seite „Messungen“.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
 
 Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe

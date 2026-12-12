@@ -1515,12 +1515,13 @@ impl Review {
         };
         let tx = self.store.conn().unchecked_transaction()?;
         self.store.insert_batch(&batch)?;
-        let mut known: BTreeMap<String, Uuid> = self
-            .store
-            .records_where("WHERE duplicate_of IS NULL", &[])?
-            .into_iter()
-            .map(|r| (r.dedup_key, r.id))
-            .collect();
+        // Je Schlüssel alle Einträge, die bleiben, mit ihrem Titel: Unter einer DOI können verschiedene
+        // Artikel stehen (`import::same_work`).
+        let mut known: BTreeMap<String, Vec<(Uuid, import::Item)>> = BTreeMap::new();
+        for r in self.store.records_where("WHERE duplicate_of IS NULL", &[])? {
+            let item = import::Item { title: r.title, year: r.year, raw: r.raw, ..import::Item::default() };
+            known.entry(r.dedup_key).or_default().push((r.id, item));
+        }
         let mut ids = Vec::new();
         let mut n_duplicates = 0;
         for item in items {
@@ -1529,12 +1530,13 @@ impl Review {
                 k if k.is_empty() => format!("id:{id}"),
                 k => k,
             };
-            let original = known.get(&key).copied();
+            let original = known
+                .get(&key)
+                .and_then(|list| list.iter().find(|(_, other)| import::same_work(&key, other, &item)))
+                .map(|(id, _)| *id);
             match original {
                 Some(_) => n_duplicates += 1,
-                None => {
-                    known.insert(key.clone(), id);
-                }
+                None => known.entry(key.clone()).or_default().push((id, item.clone())),
             }
             self.store.insert_record(&RecordRow {
                 id,

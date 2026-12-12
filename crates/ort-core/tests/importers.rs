@@ -1,6 +1,6 @@
 //! Import von RIS und BibTeX, portiert aus backend/tests/test_importers.py.
 
-use ort_core::import::{dedup_key, detect_format, parse, Item};
+use ort_core::import::{dedup_key, detect_format, parse, same_work, Item};
 
 const RIS: &str = "TY  - JOUR
 AU  - Miller, Anna
@@ -91,6 +91,32 @@ fn dedup_key_without_doi() {
     assert_eq!(dedup_key(&a), dedup_key(&b));
     assert_ne!(dedup_key(&a), "");
     assert_eq!(dedup_key(&item("Kurz", Some(2019))), "");
+}
+
+#[test]
+fn the_same_doi_alone_does_not_make_an_exact_duplicate() {
+    let item = |title: &str, year, pages: &str| Item {
+        title: title.into(),
+        year: Some(year),
+        doi: "10.1007/s00125-017-4350-z".into(),
+        raw: serde_json::json!({"SP": pages}),
+        ..Item::default()
+    };
+    let abstract_a = item("Patterns of glucose-lowering medication use", 2017, "S299");
+    let key = dedup_key(&abstract_a);
+    // ein Supplement, eine DOI für alle Abstracts: verschiedene Titel sind verschiedene Arbeiten
+    assert!(!same_work(
+        &key,
+        &abstract_a,
+        &item("DPP4 inhibition by linagliptin prevents heart failure", 2017, "S259")
+    ));
+    assert!(same_work(&key, &abstract_a, &item("Patterns of Glucose-Lowering Medication Use.", 2017, "S299")));
+    // aktualisiertes Cochrane-Review mit alter DOI, Kongressabstract mit demselben Titel wie der Artikel
+    assert!(!same_work(&key, &abstract_a, &item("Patterns of glucose-lowering medication use", 2020, "S299")));
+    let plain =
+        |pages: &str| Item { doi: String::new(), ..item("Patterns of glucose-lowering medication use", 2017, pages) };
+    assert!(!same_work(&dedup_key(&plain("1289")), &plain("1289"), &plain("S45")));
+    assert!(same_work(&dedup_key(&plain("1289")), &plain("1289"), &plain("")));
 }
 
 #[test]
