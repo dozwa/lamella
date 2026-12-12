@@ -322,7 +322,7 @@ pub fn methods_text(rules: &Rules) -> String {
         .map(field_label)
         .collect();
     tr!(
-        "Die Vorschläge berechnete die App über mehrere Felder ({}) nach dem Vorbild von ASySD (Verfahren Version {}, Einstellung „{}“): Vorgeschlagen wurden Paare ab {} % Titelähnlichkeit (Jaro-Winkler), wenn ein weiteres Feld dafür sprach, etwa Autoren ab {} %; als sicher galten Paare ab {} % Titelähnlichkeit mit passenden Autoren, die ein weiteres Feld bestätigte und gegen die nichts sprach (verschiedene DOI, PMID, Band oder erste Seite, Erratum oder Kommentar). Jahre durften höchstens {} auseinanderliegen. Über jedes Paar entschied die Leitung. ",
+        "Die Vorschläge berechnete die App über mehrere Felder ({}) nach dem Vorbild von ASySD (Verfahren Version {}, Einstellung „{}“): Vorgeschlagen wurden Paare ab {} % Titelähnlichkeit (Jaro-Winkler), wenn ein weiteres Feld dafür sprach, etwa Autoren ab {} %; als sicher galten Paare ab {} % Titelähnlichkeit mit passenden Autoren, die ein weiteres Feld bestätigte und gegen die nichts sprach (verschiedene DOI, PMID, Band oder erste Seite, Erratum oder Kommentar, verschiedene Jahre eines Cochrane-Reviews). Jahre durften höchstens {} auseinanderliegen. Über jedes Paar entschied die Leitung. ",
         fields.join(", "),
         rules.version,
         preset,
@@ -527,6 +527,11 @@ fn years_close(a: Option<i64>, b: Option<i64>, tolerance: i64) -> bool {
     }
 }
 
+/// Ein Review aus der Cochrane Library: DOI unter 10.1002/14651858 oder „Cochrane“ im Namen der Zeitschrift.
+fn is_cochrane(r: &DupRecord) -> bool {
+    r.doi.starts_with("10.1002/14651858") || r.journal.to_lowercase().contains("cochrane")
+}
+
 /// Bewertet ein Paar nach den Regeln. `None`: kein Vorschlag.
 fn judge(x: &Entry, y: &Entry, rules: &Rules) -> Option<(i64, Level, Vec<FieldMatch>)> {
     if !years_close(x.rec.year, y.rec.year, rules.year_tolerance) || x.digits != y.digits {
@@ -570,11 +575,15 @@ fn judge(x: &Entry, y: &Entry, rules: &Rules) -> Option<(i64, Level, Vec<FieldMa
     }
     let pages_differ = volume == Some(0) || pages == Some(0);
     let marked = x.markers != y.markers;
+    // Ein Cochrane-Review behält bei jeder Aktualisierung Titel, Autoren und Nummer; ein anderes Jahr heißt
+    // meist eine andere Version (#54).
+    let versions = years == Some(0) && (is_cochrane(x.rec) || is_cochrane(y.rec));
     let confirmed = id_equal
         || [volume, issue, pages].iter().filter(|s| **s == Some(100)).count() >= 2
         || abstract_.is_some_and(|s| s >= 90)
         || (journal.is_some_and(|s| s >= 90) && years == Some(100));
     let safe = !id_differs
+        && !versions
         && !pages_differ
         && !marked
         && title >= rules.title_safe
@@ -878,6 +887,24 @@ mod tests {
         for r in [ris, nbib, bib] {
             assert_eq!((r.volume.as_str(), r.issue.as_str(), r.pages.as_str()), ("22", "3", "112"));
         }
+    }
+
+    #[test]
+    fn versions_of_a_cochrane_review_are_never_safe() {
+        let version = |n: u128, year: i64| DupRecord {
+            id: Uuid::from_u128(n),
+            title: "Air versus oxygen for resuscitation of infants at birth".into(),
+            authors: "Tan, A.; Schulze, A.; O'Donnell, C. P.; Davis, P. G.".into(),
+            year: Some(year),
+            journal: "Cochrane Database of Systematic Reviews".into(),
+            doi: "10.1002/14651858.cd002273".into(),
+            pages: "2273".into(),
+            ..Default::default()
+        };
+        let found = find(&[version(1, 2004), version(2, 2005)], &Resolutions::default());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].level, Level::Check);
+        assert_eq!(find(&[version(1, 2005), version(2, 2005)], &Resolutions::default())[0].level, Level::Safe);
     }
 
     #[test]

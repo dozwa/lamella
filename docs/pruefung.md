@@ -72,9 +72,9 @@
   bei ASySD. Der exakte Abgleich nach DOI allein entfernte 445 Studien zu Unrecht (Sammel-DOIs von
   Supplements, Cochrane-Updates), mit `import::same_work` noch 7. Mit „Standard“ und allen fünf Datensätzen:
   nur die sicheren Paare bestätigt Sensitivität 0,930, dazu jedes Paar zum Prüfen richtig entschieden 0,993
-  (4.149 Paare zum Prüfen); Spezifität 0,9999 (17 von 114.033 Studien verloren, 7 schon beim Import, 10
-  durch 12 falsche sichere Paare: Versionen eines Cochrane-Reviews und, nach Augenschein, Fehler im
-  Goldstandard). Hair et al.
+  (4.153 Paare zum Prüfen); Spezifität 0,9999 (15 von 114.033 Studien verloren, 7 schon beim Import, 8
+  durch falsche sichere Paare, nach Augenschein meist Fehler im Goldstandard; Versionen eines Cochrane-Reviews
+  aus verschiedenen Jahren sind nie sicher). Hair et al.
   berichten für ASySD 0,973 und 0,999. Laufzeit 25 ms bis 2,2 s. Wiederholen: Beispiel `dedup_benchmark`
   (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Mit `--ris` laufen dieselben
   Einträge als RIS-Datei (ein `AU` je Autor, `SP`/`EP`) durch den echten Import der App: dieselben Zahlen in
