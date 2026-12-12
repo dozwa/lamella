@@ -27,7 +27,7 @@ const BASIS: Record<string, string> = {
   export: t("Datei im Export"),
 };
 const PROBLEM: Record<string, string> = { missing: t("Datei fehlt"), changed: t("Datei wurde ersetzt oder geändert") };
-const EXPORT_FILTER = [{ name: t("Export einer Literaturverwaltung"), extensions: ["ris", "bib", "bibtex", "txt"] }];
+const EXPORT_FILTER = [{ name: t("Export einer Literaturverwaltung"), extensions: ["ris", "bib", "bibtex", "xml", "txt"] }];
 const FILES_FILTER = [{ name: t("Volltexte"), extensions: ["ortfiles"] }];
 
 function megabytes(bytes: number): string {

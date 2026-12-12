@@ -4,7 +4,7 @@
 //! Alle Entscheidungen werden als Ereignisse angehängt; gelesen wird aus den Projektionen.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rand::seq::index::sample;
 use rand::{Rng, SeedableRng};
@@ -169,6 +169,16 @@ pub struct ImportView {
     pub origin: String,
     pub search_id: Option<Uuid>,
     pub search_version: Option<i64>,
+}
+
+/// Gelesene Einträge vor dem Anlegen: woher sie stammen und wo ihre Dateien zu suchen sind.
+pub(crate) struct ImportRead<'a> {
+    pub filename: &'a str,
+    /// Steht im Ereignis: `ris`, `bibtex`, `nbib`, `endnote-xml`, bei einer Bibliothek `endnote`, `citavi`, `jabref`.
+    pub format: &'a str,
+    pub sha256: String,
+    pub items: Result<Vec<import::Item>>,
+    pub bases: Vec<PathBuf>,
 }
 
 /// Woher die Treffer eines Imports stammen. Mit Suche kommen Quelle und Herkunft von dort.
@@ -1472,9 +1482,25 @@ impl Review {
         self.import_file_with(filename, text, &from)
     }
 
-    /// Liest eine Datei in RIS, BibTeX oder dem PubMed-Format ein. Fehler in der Datei landen im
-    /// Importstatus. Mit Suchversion übernimmt der Import Quelle und Herkunft von dort.
+    /// Liest eine Datei in RIS, BibTeX, EndNote XML oder dem PubMed-Format ein. Fehler in der Datei landen
+    /// im Importstatus. Mit Suchversion übernimmt der Import Quelle und Herkunft von dort.
     pub fn import_file_with(&self, filename: &str, text: &str, from: &ImportSource) -> Result<BatchRow> {
+        require(&self.state()?, &self.me.actor_id, &MANAGE_ROLES)?;
+        let format = import::detect_format(filename, text)?;
+        let read = ImportRead {
+            filename,
+            format,
+            sha256: sha256_hex(text.as_bytes()),
+            items: import::parse(format, text),
+            bases: import::file_bases(format, text, from.dir.as_deref()),
+        };
+        self.import_items(read, from)
+    }
+
+    /// Legt schon gelesene Einträge als Import an: aus einer Datei oder aus der Bibliothek einer
+    /// Literaturverwaltung ([`crate::library`]).
+    pub(crate) fn import_items(&self, read: ImportRead, from: &ImportSource) -> Result<BatchRow> {
+        let ImportRead { filename, format, sha256, items, bases } = read;
         let state = self.state()?;
         require(&state, &self.me.actor_id, &MANAGE_ROLES)?;
         let (source, origin, search) = match from.search_id {
@@ -1498,13 +1524,12 @@ impl Review {
             }
         };
         let source = source.as_str();
-        let format = import::detect_format(filename, text)?;
         let mut batch = BatchRow {
             id: Uuid::new_v4(),
             filename: filename.chars().take(255).collect(),
             format: format.into(),
             source: source.chars().take(255).collect(),
-            sha256: sha256_hex(text.as_bytes()),
+            sha256,
             status: "running".into(),
             n_records: 0,
             n_duplicates: 0,
@@ -1512,7 +1537,7 @@ impl Review {
             created_by: self.me.actor_id,
             created_at: now_timestamp(),
         };
-        let items = match import::parse(format, text) {
+        let items = match items {
             Ok(items) if !items.is_empty() => items,
             Ok(_) => return self.fail_batch(batch, "Die Datei enthält keine Einträge."),
             Err(e) => return self.fail_batch(batch, &e.to_string()),
@@ -1582,7 +1607,7 @@ impl Review {
         }
         self.append("RecordsImported", None, payload)?;
         self.store.finish_batch(&batch)?;
-        self.remember_links(files, from.dir.as_deref())?;
+        self.remember_links(files, &bases)?;
         tx.commit()?;
         Ok(batch)
     }

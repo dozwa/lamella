@@ -1,11 +1,13 @@
-//! Import von RIS, BibTeX und dem PubMed-Format (nbib) sowie der Schlüssel für exakte Dubletten.
+//! Import von RIS, BibTeX, dem PubMed-Format (nbib) und EndNote XML sowie der Schlüssel für exakte Dubletten.
 //!
 //! Verhalten wie im früheren `importers.py` (rispy, bibtexparser): Listen werden mit „; “ verbunden,
 //! Leerraum wird zusammengefasst, DOIs werden kleingeschrieben und ohne `https://doi.org/` gespeichert.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use quick_xml::events::Event as Xml;
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -42,6 +44,15 @@ pub fn detect_format(filename: &str, text: &str) -> Result<&'static str> {
     if name.ends_with(".nbib") || head.starts_with("PMID- ") {
         return Ok("nbib");
     }
+    if head.starts_with('<') {
+        let start: String = text.chars().take(2000).collect();
+        if start.contains("<xml>") && start.contains("<record") {
+            return Ok("endnote-xml");
+        }
+        return Err(invalid(tr!(
+            "Diese XML-Datei ist kein EndNote-Export. In EndNote: Datei, Exportieren, Dateityp XML."
+        )));
+    }
     if name.ends_with(".ris") || name.ends_with(".txt") {
         return Ok("ris");
     }
@@ -51,7 +62,7 @@ pub fn detect_format(filename: &str, text: &str) -> Result<&'static str> {
     if text.lines().any(|l| l.starts_with("TY  - ")) {
         return Ok("ris");
     }
-    Err(invalid(tr!("Format nicht erkannt. Unterstützt werden RIS, BibTeX und das PubMed-Format (nbib).")))
+    Err(invalid(tr!("Format nicht erkannt. Unterstützt werden RIS, BibTeX, EndNote XML und das PubMed-Format (nbib).")))
 }
 
 pub fn parse(format: &str, text: &str) -> Result<Vec<Item>> {
@@ -59,6 +70,7 @@ pub fn parse(format: &str, text: &str) -> Result<Vec<Item>> {
         "ris" => Ok(parse_ris(text)),
         "bibtex" => parse_bibtex(text),
         "nbib" => Ok(parse_nbib(text)),
+        "endnote-xml" => parse_endnote_xml(text),
         other => Err(invalid(tr!("Unbekanntes Format: {}", other))),
     }
 }
@@ -145,6 +157,8 @@ fn is_local_ref(value: &str) -> bool {
 
 /// Die Dateien eines BibTeX-Felds `file`. JabRef und Zotero schreiben `Beschreibung:Pfad:Typ`, mehrere
 /// durch `;` getrennt, mit `\:` für einen Doppelpunkt im Pfad; Better BibTeX und andere nur den Pfad.
+/// JabRef hängt manchmal die Adresse an, von der die Datei stammt (`…:Typ:https\://…`), und schreibt
+/// Sonderzeichen als `&#44;`.
 pub fn bibtex_files(value: &str) -> Vec<String> {
     fn split(text: &str, at: char) -> Vec<String> {
         let (mut out, mut part, mut chars) = (Vec::new(), String::new(), text.chars().peekable());
@@ -152,6 +166,9 @@ pub fn bibtex_files(value: &str) -> Vec<String> {
             if c == '\\' && chars.peek().is_some_and(|n| *n == at || *n == '\\') {
                 part.push('\\');
                 part.push(chars.next().unwrap_or_default());
+            } else if c == ';' && part.rfind("&#").is_some_and(|i| part[i + 2..].chars().all(char::is_alphanumeric)) {
+                // Das Ende von `&#44;` trennt keine Dateien.
+                part.push(c);
             } else if c == at {
                 out.push(std::mem::take(&mut part));
             } else {
@@ -164,17 +181,74 @@ pub fn bibtex_files(value: &str) -> Vec<String> {
     let unescape = |text: &str| text.replace("\\:", ":").replace("\\;", ";").replace("\\\\", "\\");
     let mut out = Vec::new();
     for entry in split(value, ';') {
-        let parts = split(entry.trim(), ':');
+        let mut parts = split(entry.trim(), ':');
+        if parts.len() >= 4 && !is_local_ref(&unescape(parts[parts.len() - 1].trim())) {
+            parts.pop();
+        }
         let path = match parts.len() {
             // Beschreibung:Pfad:Typ; ein ungeschützter Doppelpunkt im Pfad (C:\…) bleibt Teil des Pfads.
             n if n >= 3 => parts[1..n - 1].join(":"),
             _ => entry.trim().to_string(),
         };
-        let path = unescape(path.trim());
+        let path = numeric_entities(&unescape(path.trim()));
         if is_local_ref(&path) {
             out.push(path);
         }
     }
+    out
+}
+
+/// `&#44;` und `&#x2C;` als Zeichen.
+fn numeric_entities(text: &str) -> String {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});").unwrap());
+    re.replace_all(text, |c: &regex::Captures| {
+        let code = match c[1].strip_prefix('x') {
+            Some(hex) => u32::from_str_radix(hex, 16).ok(),
+            None => c[1].parse().ok(),
+        };
+        code.and_then(char::from_u32).map(String::from).unwrap_or_else(|| c[0].to_string())
+    })
+    .into_owned()
+}
+
+/// Ordner, die eine JabRef-Bibliothek für ihre Dateien nennt (`@Comment{jabref-meta: fileDirectory:…;}`):
+/// zuerst die je Person und Rechner (`fileDirectory-<name>-<rechner>`), dann der der Bibliothek. Der Ordner
+/// für LaTeX gehört nicht dazu.
+pub fn jabref_dirs(text: &str) -> Vec<String> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r"(?s)@[Cc]omment\s*\{\s*jabref-meta:\s*(fileDirectory(?:-[^:]*)?):(.*?);\s*\}").unwrap()
+    });
+    let mut found: Vec<(bool, String)> = Vec::new();
+    for caps in re.captures_iter(text) {
+        let dir = clean_text(&caps[2]).replace("\\:", ":").replace("\\;", ";").replace("\\\\", "\\");
+        if !dir.is_empty() {
+            found.push((&caps[1] == "fileDirectory", dir));
+        }
+    }
+    found.sort_by_key(|(general, _)| *general);
+    found.into_iter().map(|(_, dir)| dir).collect()
+}
+
+/// Ordner, in denen die Dateien eines Exports zu suchen sind: bei BibTeX die von JabRef genannten (relativ
+/// zum Ordner der Datei), dann der Ordner der Datei selbst.
+pub fn file_bases(format: &str, text: &str, dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if format == "bibtex" {
+        for named in jabref_dirs(text) {
+            // Ordner eines Windows-Rechners (`D:\…`) sind auf einem anderen System keine relativen Pfade.
+            let windows = named.as_bytes().get(1) == Some(&b':') || named.starts_with('\\');
+            let path = PathBuf::from(&named);
+            match dir {
+                _ if path.is_absolute() => out.push(path),
+                Some(dir) if !windows => out.push(dir.join(named.trim_start_matches("./").trim_start_matches('.'))),
+                _ => {}
+            }
+        }
+    }
+    out.extend(dir.map(Path::to_path_buf));
+    out.dedup();
     out
 }
 
@@ -349,6 +423,124 @@ fn nbib_item(entry: BTreeMap<String, Vec<String>>) -> Item {
         keywords: keywords.join("; "),
         raw: Value::Object(raw),
         files: Vec::new(),
+    }
+}
+
+// ---------------------------------------------------------------- EndNote XML
+
+/// Felder eines EndNote-Eintrags, die nicht in den Eintrag gehören: `database` nennt den Pfad der Bibliothek
+/// auf dem Rechner der Person.
+const ENDNOTE_SKIP: &[&str] = &["database", "source-app", "foreign-keys"];
+
+/// EndNote XML (Datei, Exportieren, Dateityp XML). Der Text eines Felds steckt in `<style>`-Elementen; die
+/// Anhänge stehen unter `urls/pdf-urls` als `internal-pdf://…`, relativ zu `<Bibliothek>.Data/PDF`.
+pub fn parse_endnote_xml(text: &str) -> Result<Vec<Item>> {
+    let mut xml = quick_xml::Reader::from_str(text.trim_start_matches('\u{feff}'));
+    let bad = |e: quick_xml::Error| invalid(tr!("Die EndNote-Datei lässt sich nicht lesen: {}", e));
+    let mut path: Vec<String> = Vec::new();
+    let mut value = String::new();
+    let mut out = Vec::new();
+    let mut entry: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    loop {
+        match xml.read_event().map_err(bad)? {
+            Xml::Start(e) => {
+                let name = e.local_name().as_ref().to_string();
+                if name == "style" {
+                    continue;
+                }
+                if name == "ref-type" && path.last().is_some_and(|p| p == "record") {
+                    if let Some(kind) = e.try_get_attribute("name").ok().flatten() {
+                        entry.insert("type".into(), vec![kind.value.to_string()]);
+                    }
+                }
+                path.push(name);
+                value.clear();
+            }
+            Xml::Text(e) => value.push_str(&e.xml10_content()),
+            Xml::CData(e) => value.push_str(&e.xml10_content()),
+            Xml::GeneralRef(e) => match e.resolve_char_ref() {
+                Ok(Some(c)) => value.push(c),
+                _ => value.push_str(match &*e {
+                    "amp" => "&",
+                    "lt" => "<",
+                    "gt" => ">",
+                    "quot" => "\"",
+                    "apos" => "'",
+                    _ => "",
+                }),
+            },
+            Xml::End(e) => {
+                if e.local_name().as_ref() == "style" {
+                    continue;
+                }
+                let inside = path.iter().position(|p| p == "record").map(|at| path[at + 1..].to_vec());
+                match inside.as_deref() {
+                    Some([]) => out.push(endnote_item(std::mem::take(&mut entry))),
+                    Some(parts) if !ENDNOTE_SKIP.contains(&parts[0].as_str()) && !value.trim().is_empty() => {
+                        // Der Schlüssel ist der Pfad im Eintrag ohne bloße Hüllen: `titles/title` → `title`.
+                        let key = match parts {
+                            [.., group, last] if last == "url" && group.ends_with("-urls") => group.clone(),
+                            [.., last] => last.clone(),
+                            [] => String::new(),
+                        };
+                        if key != "ref-type" {
+                            entry.entry(key).or_default().push(value.trim().replace('\r', "\n"));
+                        }
+                    }
+                    _ => {}
+                }
+                path.pop();
+                value.clear();
+            }
+            Xml::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+fn endnote_item(mut entry: BTreeMap<String, Vec<String>>) -> Item {
+    let (local, web): (Vec<String>, Vec<String>) =
+        entry.remove("pdf-urls").unwrap_or_default().into_iter().partition(|v| is_local_ref(v));
+    if !web.is_empty() {
+        entry.insert("pdf-urls".into(), web);
+    }
+    let first = |keys: &[&str]| -> String {
+        keys.iter()
+            .filter_map(|k| entry.get(*k))
+            .map(|values| clean_text(&values.join("; ")))
+            .find(|v| !v.is_empty())
+            .unwrap_or_default()
+    };
+    // `accession-num` ist nur bei Treffern aus PubMed die PMID; Embase und andere zählen dort selbst.
+    let provider = first(&["remote-database-provider", "remote-database-name"]).to_lowercase();
+    let accession = first(&["accession-num"]);
+    let from_pubmed = ["nlm", "pubmed", "medline"].iter().any(|p| provider.contains(p));
+    let pmid = if from_pubmed && accession.chars().all(|c| c.is_ascii_digit()) { accession } else { String::new() };
+    let raw: Map<String, Value> = entry
+        .iter()
+        .map(|(key, values)| {
+            let value = match values.as_slice() {
+                [one] if !["author", "keyword"].contains(&key.as_str()) && !key.ends_with("-urls") => {
+                    Value::String(one.clone())
+                }
+                many => Value::Array(many.iter().cloned().map(Value::String).collect()),
+            };
+            (key.clone(), value)
+        })
+        .collect();
+    Item {
+        title: first(&["title"]),
+        abstract_text: first(&["abstract"]),
+        authors: first(&["author"]),
+        year: year_of(&first(&["year", "date"])),
+        journal: first(&["secondary-title", "full-title", "alt-title"]),
+        doi: normalize_doi(&first(&["electronic-resource-num"])),
+        pmid,
+        url: entry.get("related-urls").or(entry.get("web-urls")).and_then(|v| v.first()).cloned().unwrap_or_default(),
+        keywords: first(&["keyword"]),
+        raw: Value::Object(raw),
+        files: local.into_iter().map(|v| v.trim().to_string()).collect(),
     }
 }
 

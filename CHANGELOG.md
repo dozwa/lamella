@@ -19,6 +19,11 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
   „Volltexte“ schlägt „Dateien suchen“ die Zuordnung vor. Ein Export lässt sich auch später nur dafür
   einlesen. Die Pfade bleiben auf diesem Rechner; ins Log und an das Team gehen sie nicht mehr, auch nicht in
   den Daten des Eintrags.
+- **EndNote XML importieren (#43):** Der Import liest jetzt auch den XML-Export von EndNote (Datei,
+  Exportieren, Dateityp XML), samt der angehängten PDFs. Liegt die XML-Datei neben der Bibliothek, findet
+  „Dateien suchen“ sie im Ordner `<Bibliothek>.Data`.
+- **JabRef:** Lamella sucht die Dateien einer JabRef-Bibliothek auch in den Ordnern, die JabRef in der
+  `.bib`-Datei festhält.
 - **Volltexte im Team verteilen (#41):** Die Leitung packt die beschafften Volltexte in eine verschlüsselte
   Datei (`.ortfiles`), auf Wunsch nur das, was seit der letzten Datei dazugekommen ist. Wer sie einliest, hat
   die Volltexte sofort, ohne eigenen Ordner und ohne Zotero; jede PDF wird gegen die Prüfsumme im Log geprüft.

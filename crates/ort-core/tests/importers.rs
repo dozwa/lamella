@@ -271,3 +271,64 @@ ER  -
     assert_eq!(items[2].files, vec!["pdfs/b.pdf"]);
     assert!(items.iter().all(|i| i.raw.get("file").is_none()));
 }
+
+#[test]
+fn endnote_xml_is_read_with_its_attachments() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8" ?><xml><records><record><database name="Review.enl" path="C:\Users\anna\Documents\Review.enl">Review.enl</database><source-app name="EndNote" version="20.4">EndNote</source-app><rec-number>7</rec-number><foreign-keys><key app="EN" db-id="x">7</key></foreign-keys><ref-type name="Journal Article">17</ref-type><contributors><authors><author><style face="normal" font="default" size="100%">Meyer, Anna</style></author><author><style face="normal" font="default" size="100%">Schulz, B.</style></author></authors></contributors><titles><title><style face="normal" font="default" size="100%">Telemedicine </style><style face="italic" font="default" size="100%">in rural</style><style face="normal" font="default" size="100%"> care &amp; beyond</style></title><secondary-title><style face="normal" font="default" size="100%">Rural Health</style></secondary-title></titles><pages><style face="normal" font="default" size="100%">233-5</style></pages><volume><style face="normal" font="default" size="100%">88</style></volume><keywords><keyword><style face="normal" font="default" size="100%">Telemedicine</style></keyword><keyword><style face="normal" font="default" size="100%">Rural Health</style></keyword></keywords><dates><year><style face="normal" font="default" size="100%">2020</style></year></dates><accession-num><style face="normal" font="default" size="100%">31248886</style></accession-num><abstract><style face="normal" font="default" size="100%">Line one.&#xD;Line two.</style></abstract><urls><related-urls><url><style face="normal" font="default" size="100%">https://example.org/a</style></url></related-urls><pdf-urls><url>internal-pdf://0123456789/Meyer-2020.pdf</url></pdf-urls></urls><electronic-resource-num><style face="normal" font="default" size="100%">https://doi.org/10.1000/ABC</style></electronic-resource-num><remote-database-provider><style face="normal" font="default" size="100%">NLM</style></remote-database-provider></record><record><ref-type name="Book">6</ref-type><titles><title>Ohne Stil</title></titles><accession-num>20201234</accession-num><remote-database-name>Embase</remote-database-name><urls></urls></record></records></xml>"#;
+    assert_eq!(detect_format("export.xml", xml).unwrap(), "endnote-xml");
+    assert_eq!(detect_format("My EndNote Library.txt", xml).unwrap(), "endnote-xml");
+    assert!(detect_format("other.xml", "<?xml version=\"1.0\"?><CitaviExchangeData/>").is_err());
+    let items = parse("endnote-xml", xml).unwrap();
+    assert_eq!(items.len(), 2);
+    let item = &items[0];
+    assert_eq!(item.title, "Telemedicine in rural care & beyond");
+    assert_eq!(item.authors, "Meyer, Anna; Schulz, B.");
+    assert_eq!(item.year, Some(2020));
+    assert_eq!(item.journal, "Rural Health");
+    assert_eq!(item.doi, "10.1000/abc");
+    assert_eq!(item.pmid, "31248886");
+    assert_eq!(item.abstract_text, "Line one. Line two.");
+    assert_eq!(item.keywords, "Telemedicine; Rural Health");
+    assert_eq!(item.url, "https://example.org/a");
+    assert_eq!(item.files, vec!["internal-pdf://0123456789/Meyer-2020.pdf"]);
+    // Band und Seiten stehen dort, wo der Dublettenabgleich sie sucht.
+    assert_eq!(item.raw["volume"], "88");
+    assert_eq!(item.raw["pages"], "233-5");
+    assert_eq!(item.raw["type"], "Journal Article");
+    // Weder der Pfad der Bibliothek noch der Anhang gehören zum Eintrag.
+    let raw = item.raw.to_string();
+    assert!(!raw.contains("anna") && !raw.contains("internal-pdf") && !raw.contains("Review.enl"), "{raw}");
+    // Die Nummer aus Embase ist keine PMID.
+    assert_eq!(items[1].title, "Ohne Stil");
+    assert_eq!(items[1].pmid, "");
+}
+
+#[test]
+fn jabref_names_the_folders_of_its_files() {
+    let bib = r"@Article{a, title = {A}, file = {:paper.pdf:PDF}}
+@Article{b, title = {B}, file = {Volltext:sub/b.pdf:PDF:https\://example.org/b.pdf;:C\:\\x&#44;y.pdf:PDF}}
+
+@Comment{jabref-meta: databaseType:bibtex;}
+
+@Comment{jabref-meta: fileDirectory:pdfs;}
+
+@Comment{jabref-meta: fileDirectory-anna-laptop:/Users/anna/Papers;}
+
+@Comment{jabref-meta: fileDirectory-bert-pc:D\:\\Documents;}
+
+@Comment{jabref-meta: fileDirectoryLatex-anna-laptop:/Users/anna/tex;}
+";
+    use ort_core::import::{file_bases, jabref_dirs};
+    assert_eq!(jabref_dirs(bib), vec!["/Users/anna/Papers", r"D:\Documents", "pdfs"]);
+    let dir = std::path::Path::new("/tmp/lib");
+    let bases = file_bases("bibtex", bib, Some(dir));
+    assert_eq!(bases.first().unwrap(), std::path::Path::new("/Users/anna/Papers"));
+    assert_eq!(bases.last().unwrap(), dir);
+    assert!(bases.contains(&dir.join("pdfs")));
+    assert!(!bases.iter().any(|b| b.to_string_lossy().contains("Documents")), "{bases:?}");
+    // Ohne Angabe und in anderen Formaten bleibt der Ordner der Datei.
+    assert_eq!(file_bases("ris", bib, Some(dir)), vec![dir.to_path_buf()]);
+    let items = parse("bibtex", bib).unwrap();
+    assert_eq!(items[0].files, vec!["paper.pdf"]);
+    assert_eq!(items[1].files, vec!["sub/b.pdf", r"C:\x,y.pdf"]);
+}

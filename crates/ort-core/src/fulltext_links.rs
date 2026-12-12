@@ -32,8 +32,18 @@ const EXTRA: [&str; 6] = ["supplement", "suppl", "appendix", "anhang", "zusatz",
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Linked {
     files: Vec<String>,
-    #[serde(default)]
+    /// Ordner der Datei, aus der die Verweise stammen (bis 0.6.0 der einzige).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
+    /// Ordner, in denen relative Verweise gesucht werden, in dieser Reihenfolge.
+    #[serde(default)]
+    bases: Vec<String>,
+}
+
+impl Linked {
+    fn folders(&self) -> Vec<PathBuf> {
+        self.bases.iter().chain(self.base.iter()).map(PathBuf::from).collect()
+    }
 }
 
 type Links = BTreeMap<Uuid, Linked>;
@@ -168,16 +178,16 @@ impl Review {
     }
 
     /// Merkt sich Dateiverweise je Eintrag; ein neuer Verweis ersetzt den alten desselben Eintrags.
-    pub(crate) fn remember_links(&self, found: Vec<(Uuid, Vec<String>)>, base: Option<&Path>) -> Result<usize> {
+    pub(crate) fn remember_links(&self, found: Vec<(Uuid, Vec<String>)>, bases: &[PathBuf]) -> Result<usize> {
         if found.is_empty() {
             return Ok(0);
         }
         let mut links = self.links()?;
-        let base = base.map(|b| b.to_string_lossy().to_string());
+        let bases: Vec<String> = bases.iter().map(|b| b.to_string_lossy().to_string()).collect();
         let n = found.len();
         for (id, files) in found {
             let files: Vec<String> = files.into_iter().take(MAX_FILES_PER_RECORD).collect();
-            links.insert(id, Linked { files, base: base.clone() });
+            links.insert(id, Linked { files, base: None, bases: bases.clone() });
         }
         self.store.set_meta(LINKS_KEY, &serde_json::to_string(&links)?)?;
         Ok(n)
@@ -187,7 +197,13 @@ impl Review {
     /// keine Einträge und kein Ereignis; `dir` ist der Ordner der Datei.
     pub fn read_fulltext_links(&self, filename: &str, text: &str, dir: Option<&Path>) -> Result<LinksRead> {
         require(&self.state()?, &self.me.actor_id, &WRITE_ROLES)?;
-        let items = import::parse(import::detect_format(filename, text)?, text)?;
+        let format = import::detect_format(filename, text)?;
+        let items = import::parse(format, text)?;
+        self.link_items(&items, &import::file_bases(format, text, dir))
+    }
+
+    /// Ordnet die Dateiverweise schon gelesener Einträge (Export oder Bibliothek) den Einträgen des Reviews zu.
+    pub(crate) fn link_items(&self, items: &[import::Item], bases: &[PathBuf]) -> Result<LinksRead> {
         let records = self.store.records_where("WHERE duplicate_of IS NULL", &[])?;
         let matcher = Matcher::new(&records);
         let mut found = Vec::new();
@@ -201,7 +217,7 @@ impl Review {
             }
         }
         let n_matched = found.len();
-        self.remember_links(found, dir)?;
+        self.remember_links(found, bases)?;
         Ok(LinksRead { n_items: items.len(), n_with_files: with_files.len(), n_matched, unmatched })
     }
 
@@ -224,12 +240,13 @@ impl Review {
             id
         };
         // Je offenem Eintrag die Verweise, auch die einer als Dublette entfernten Fassung.
-        let mut wanted: BTreeMap<Uuid, Vec<(String, Option<String>)>> = BTreeMap::new();
+        let mut wanted: BTreeMap<Uuid, Vec<(String, Vec<PathBuf>)>> = BTreeMap::new();
         for (id, linked) in self.links()? {
             let target = kept(id);
             if open.contains_key(&target) {
                 let refs = wanted.entry(target).or_default();
-                refs.extend(linked.files.into_iter().map(|f| (f, linked.base.clone())));
+                let folders = linked.folders();
+                refs.extend(linked.files.into_iter().map(|f| (f, folders.clone())));
             }
         }
         let folder = self.fulltext_folder()?.and_then(|f| f.canonicalize().ok());
@@ -239,8 +256,7 @@ impl Review {
         for (id, refs) in &wanted {
             let mut found = Vec::new();
             for (reference, from) in refs {
-                let bases: Vec<PathBuf> =
-                    base.map(Path::to_path_buf).into_iter().chain(from.as_ref().map(PathBuf::from)).collect();
+                let bases: Vec<PathBuf> = base.map(Path::to_path_buf).into_iter().chain(from.iter().cloned()).collect();
                 if let Some(path) = candidates(reference, &bases).into_iter().find(|p| p.is_file()) {
                     found.extend(path.canonicalize().ok());
                 }

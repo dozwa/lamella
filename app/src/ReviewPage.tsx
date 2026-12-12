@@ -1034,7 +1034,7 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
     const path = await open({
       multiple: false,
       directory: false,
-      filters: [{ name: t("RIS, BibTeX oder PubMed"), extensions: ["ris", "bib", "bibtex", "nbib", "txt"] }],
+      filters: [{ name: t("RIS, BibTeX, EndNote XML oder PubMed"), extensions: ["ris", "bib", "bibtex", "nbib", "xml", "txt"] }],
     });
     if (typeof path !== "string") return;
     await run(async () => {
@@ -1083,7 +1083,7 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
             </>
           )}
           <Row>
-            <span className="muted">{t("RIS, BibTeX oder PubMed (nbib)")}</span>
+            <span className="muted">{t("RIS, BibTeX, EndNote XML oder PubMed (nbib)")}</span>
             <button className="primary" onClick={choose}><Icon name="upload" size={14} /> {t("Datei wählen …")}</button>
           </Row>
         </Group>
