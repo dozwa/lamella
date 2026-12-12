@@ -501,8 +501,11 @@ fn duplicate_rules_are_set_by_the_lead_and_travel_with_the_package() {
     let forged = json!({"preset": "standard", "version": 1, "title_suggest": 95, "title_safe": 85, "author_min": 75,
         "year_tolerance": 1, "fields": []});
     assert!(ort_core::catalog::validate("DuplicateRulesSet", 1, None, &forged).is_err());
-    let pair = json!({"a": Uuid::from_u128(1).to_string(), "b": Uuid::from_u128(2).to_string(), "decision": "distinct"});
-    assert!(ort_core::catalog::validate("DuplicatesResolved", 1, None, &json!({"pairs": [pair], "bulk": "ja"})).is_err());
+    let pair =
+        json!({"a": Uuid::from_u128(1).to_string(), "b": Uuid::from_u128(2).to_string(), "decision": "distinct"});
+    assert!(
+        ort_core::catalog::validate("DuplicatesResolved", 1, None, &json!({"pairs": [pair], "bulk": "ja"})).is_err()
+    );
     assert!(ort_core::catalog::validate("DuplicatesResolved", 1, None, &json!({"pairs": [pair], "bulk": true})).is_ok());
 }
 
