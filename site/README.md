@@ -46,6 +46,13 @@ done
 E
 ```
 
+## Suchmaschinen
+
+`sitemap.xml` nennt beide Startseiten, `robots.txt` verweist darauf (Cloudflare setzt eigene Regeln für KI-Crawler davor).
+Im Kopf jeder Startseite stehen die Angaben für geteilte Links (`og:…`, Bild `img/vorschau-<Sprache>.jpg`, 1200 × 630)
+und für Suchmaschinen (`application/ld+json`). Wer Titel oder Beschreibung ändert, ändert sie dort mit. Impressum und
+Datenschutz stehen auf `noindex` und deshalb nicht in der Sitemap.
+
 ## Datenschutz
 
 Cloudflare verschleiert sonst E-Mail-Adressen mit einem Skript, das die Seite nicht zulässt; `<!--email_off-->`

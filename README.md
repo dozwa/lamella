@@ -26,6 +26,9 @@ Bericht mit Flussdiagramm und Reproduktionspaket.
 - **Verblindet:** Was eine Person während einer verblindeten Stufe nicht sehen soll, steht nicht in ihrer Datei.
 - **Zweisprachig:** Oberfläche, Vorlagen, Leitlinien und Bericht gibt es auf Deutsch und Englisch.
 
+**Webseite mit Downloads:** [lamella.dorianzwanzig.de](https://lamella.dorianzwanzig.de/)
+([English](https://lamella.dorianzwanzig.de/en/))
+
 Wie man mit Lamella arbeitet, beschreibt das [Handbuch im Wiki](https://github.com/dozwa/lamella/wiki) mit
 Bildschirmfotos.
 
