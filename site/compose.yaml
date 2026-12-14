@@ -1,0 +1,37 @@
+# Landingpage von Lamella: ein nginx, der nur die fertigen Dateien ausliefert.
+#
+# Der Container ist vom übrigen Server getrennt:
+# - kein root, keine Sonderrechte, nichts beschreibbar, kein Zugriff auf Docker, keine Geheimnisse
+# - kein Port am Server; nur der Cloudflare-Tunnel (/root/mein-server) hängt im selben Netz und ruft
+#   http://lamella-site-web-1:8080 auf
+# - das Netz ist geschlossen: kein Weg ins Internet, zu anderen Diensten oder zum Server selbst
+name: lamella-site
+services:
+  web:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    restart: unless-stopped
+    # Eine Nummer, die auf dem Server kein Benutzer hat.
+    user: "10101:10101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./html:/usr/share/nginx/html:ro
+    networks: [edge]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.5
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "1" }
+networks:
+  edge:
+    name: lamella-site-edge
+    internal: true
+    driver_opts:
+      # Ohne diese Zeile hätte der Server in diesem Netz eine Adresse, und sein SSH-Port wäre erreichbar.
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

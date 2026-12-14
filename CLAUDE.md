@@ -10,6 +10,8 @@ Open-source screening tool for scoping reviews (JBI) and systematic reviews, bui
 
 `docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). `CHANGELOG.md` says what changed for users. `docs/abweichungen.md` lists deviations from the plan and open decisions, `docs/pruefung.md` what the tests cover; the README stays short and points to the wiki and these files.
 
+The website https://lamella.dorianzwanzig.de is the folder `site/` (fixed files plus an isolated nginx container on the server); `site/README.md` says how to deploy it and how to check the isolation.
+
 ## Branches and releases
 
 Work happens on the branch **`dev`**; `main` is the state of the released version and is never committed to directly. `docs/entwickeln.md` (day to day, making a version) and `docs/veroeffentlichen.md` (secrets, signing, updates, rehearsal) are the references.
