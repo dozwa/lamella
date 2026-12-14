@@ -21,6 +21,8 @@ jobs:
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - name: Eine Version in allen Dateien
         run: python3 scripts/set-version.py --check
+      - name: Landingpage nennt eine Version, und ihre Downloads passen dazu
+        run: python3 scripts/website.py check
       - name: Formatierung
         run: cargo fmt --all --check
       - name: Clippy

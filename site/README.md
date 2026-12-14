@@ -3,20 +3,32 @@
 Die Webseite https://lamella.dorianzwanzig.de: feste Dateien in `html/` (deutsch, englisch unter `html/en/`),
 ausgeliefert von einem nginx in einem Container. Hier ist die Quelle; auf dem Server wird nichts von Hand geändert.
 
-## Ausrollen
+## Wie eine Änderung auf die Seite kommt
 
-Der Ordner liegt auf dem Server unter `/root/lamella-site` (`hetzner` ist der Name in der SSH-Konfiguration). Aus dem
-Hauptordner des Repos:
+1. **Bei einem Release von selbst.** Wird der Entwurf veröffentlicht, trägt `.github/workflows/website.yml` auf `dev`
+   Versionsnummer, Datum und Downloads ein (`scripts/website.py`; fehlt dem Release eine der Dateien, bricht er ab)
+   und legt `site/html` auf den Branch `website`. Mit hinaus geht, was auf `dev` sonst an den Seiten geändert ist.
+2. **Geänderte Texte ohne Release:** auf `dev` committen und pushen, dann Actions ▸ Webseite ▸ Run workflow, oder aus
+   einem Klon `scripts/publish-website.sh`.
+
+Der Server holt den Branch alle zehn Minuten ab (`server/fetch.sh`). GitHub hat keinen Zugang zum Server: Es gibt
+weder einen Schlüssel noch einen offenen Port dafür. Der Abruf läuft als eigener Benutzer `lamella-site`, der nur
+`/srv/lamella-site/html` und `/srv/lamella-site/repo` schreiben darf, und nimmt nur gewöhnliche Dateien an. Ob er lief: `journalctl -t lamella-site`.
+
+Steht irgendwann nicht mehr „eine Alpha“ auf der Seite, ist das ein Text wie jeder andere und wird von Hand geändert.
+
+## Den Container ändern
+
+`compose.yaml`, `nginx.conf` und `server/` kommen nicht von selbst auf den Server (`hetzner` ist der Name in der
+SSH-Konfiguration). Aus dem Hauptordner des Repos:
 
 ```bash
-rsync -rtp --delete --exclude README.md site/ hetzner:/root/lamella-site/
-ssh hetzner 'cd /root/lamella-site && docker compose pull -q && docker compose up -d --force-recreate'
+rsync -rtp --delete --exclude README.md --exclude html site/ hetzner:/root/lamella-site/
+ssh hetzner sh /root/lamella-site/server/install.sh
 ```
 
-Sind nur Seiten geändert, genügt der erste Befehl.
-
-Updates von nginx holt `update.sh` auf dem Server, sonntags um 04:10 (`/etc/cron.d/update-lamella-site`, Protokoll in
-`/var/log/update-lamella-site.log`).
+`install.sh` legt den Benutzer an, richtet `/srv/lamella-site` und `/etc/cron.d/lamella-site` ein und startet den
+Container neu. Updates von nginx holt `server/update.sh` sonntags um 04:10.
 
 ## Trennung vom Server
 
@@ -33,10 +45,6 @@ for z in 1.1.1.1:443 157.90.29.50:22 172.17.0.1:22 172.18.0.1:22 169.254.169.254
 done
 E
 ```
-
-## Bei einer neuen Version von Lamella
-
-In `html/index.html` und `html/en/index.html` stehen Versionsnummer, Datum und die Adressen der Downloads.
 
 ## Datenschutz
 

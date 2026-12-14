@@ -19,7 +19,8 @@ services:
     tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./html:/usr/share/nginx/html:ro
+      # füllt server/fetch.sh vom Branch `website`
+      - /srv/lamella-site/html:/usr/share/nginx/html:ro
     networks: [edge]
     mem_limit: 64m
     memswap_limit: 64m

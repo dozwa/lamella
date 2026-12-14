@@ -1,0 +1,3 @@
+# Landingpage von Lamella, siehe site/README.md im Repo dozwa/lamella
+*/10 * * * * lamella-site /srv/lamella-site/fetch.sh 2>&1 | logger -t lamella-site
+10 4 * * 0 root /root/lamella-site/server/update.sh 2>&1 | logger -t lamella-site
