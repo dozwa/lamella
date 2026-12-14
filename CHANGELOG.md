@@ -16,6 +16,8 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 - Lamella ist als Alpha gekennzeichnet: Unten in der Seitenleiste steht neben der Version „Alpha“. Die App ist
   eine frühe Fassung und noch an wenigen Reviews erprobt.
+- Das Handbuch gibt es auf Englisch: Ist die App auf Englisch gestellt, öffnen ihre Verweise ins Handbuch die
+  englischen Seiten mit englischen Bildschirmfotos.
 
 ## Versionen
 

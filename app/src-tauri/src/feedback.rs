@@ -16,24 +16,27 @@ const ISSUES: &str = "https://github.com/dozwa/lamella/issues/new";
 const REPOSITORY: &str = "https://github.com/dozwa/lamella";
 /// Wo man der Entwicklung einen Kaffee spendieren kann.
 const COFFEE: &str = "https://buymeacoffee.com/dzwanzig";
-/// Seiten des Handbuchs im Wiki, mit den Namen, die sie dort tragen. Die Oberfläche nennt eine Seite, nie eine Adresse.
-pub const GUIDE_PAGES: &[&str] = &[
-    "Erste-Schritte",
-    "Installieren-und-erster-Start",
-    "Ein-Review-einrichten",
-    "Suche-Import-und-Dubletten",
-    "Screening",
-    "Volltexte",
-    "Extraktion-und-Bewertung",
-    "Im-Team-arbeiten",
-    "KI-einrichten-und-nutzen",
-    "Bericht-Registrierung-und-Reproduktionspaket",
-    "Nachweis",
-    "Datenschutz",
-    "Fragen-und-Fehler",
-    "Glossar",
-    "Kennzahlen-verstehen",
+/// Seiten des Handbuchs im Wiki: der deutsche Name, den die Oberfläche nennt, und der Name der englischen Seite.
+/// Die Oberfläche nennt eine Seite, nie eine Adresse.
+pub const GUIDE_PAGES: &[(&str, &str)] = &[
+    ("Erste-Schritte", "First-steps"),
+    ("Installieren-und-erster-Start", "Installing-and-first-start"),
+    ("Ein-Review-einrichten", "Setting-up-a-review"),
+    ("Suche-Import-und-Dubletten", "Search-import-and-duplicates"),
+    ("Screening", "Screening-records"),
+    ("Volltexte", "Full-texts"),
+    ("Extraktion-und-Bewertung", "Extraction-and-appraisal"),
+    ("Im-Team-arbeiten", "Working-in-a-team"),
+    ("KI-einrichten-und-nutzen", "Setting-up-and-using-AI"),
+    ("Bericht-Registrierung-und-Reproduktionspaket", "Report-registration-and-reproduction-package"),
+    ("Nachweis", "Audit-trail"),
+    ("Datenschutz", "Privacy"),
+    ("Fragen-und-Fehler", "Questions-and-problems"),
+    ("Glossar", "Glossary"),
+    ("Kennzahlen-verstehen", "Understanding-the-measures"),
 ];
+/// Startseite des englischen Handbuchs; die deutsche ist die Startseite des Wikis.
+const GUIDE_HOME_EN: &str = "User-guide";
 
 /// Die Adresse hinter einem festen Ziel: `coffee`, `star`, `guide` (Startseite des Handbuchs), `guide:<Seite>`,
 /// `releases` (wo die Versionen liegen),
@@ -43,7 +46,8 @@ pub fn target(which: &str, lang: &str) -> Option<String> {
     Some(match which {
         "coffee" => COFFEE.to_string(),
         "star" => REPOSITORY.to_string(),
-        "guide" => format!("{REPOSITORY}/wiki"),
+        "guide" if german => format!("{REPOSITORY}/wiki"),
+        "guide" => format!("{REPOSITORY}/wiki/{GUIDE_HOME_EN}"),
         "releases" => format!("{REPOSITORY}/releases"),
         "privacy" => format!("{REPOSITORY}/blob/main/docs/{}", if german { "DATENSCHUTZ.md" } else { "PRIVACY.md" }),
         "terms" => {
@@ -51,7 +55,8 @@ pub fn target(which: &str, lang: &str) -> Option<String> {
         }
         _ => {
             let page = which.strip_prefix("guide:")?;
-            return GUIDE_PAGES.contains(&page).then(|| format!("{REPOSITORY}/wiki/{page}"));
+            let (de, en) = GUIDE_PAGES.iter().find(|(de, _)| *de == page)?;
+            return Some(format!("{REPOSITORY}/wiki/{}", if german { de } else { en }));
         }
     })
 }
@@ -155,6 +160,9 @@ mod tests {
         assert!(target("terms", "en").unwrap().ends_with("/docs/TERMS.md"));
         assert_eq!(target("guide:Screening", "de").unwrap(), "https://github.com/dozwa/lamella/wiki/Screening");
         assert!(target("guide:../../evil", "de").is_none());
+        assert_eq!(target("guide:Screening", "en").unwrap(), "https://github.com/dozwa/lamella/wiki/Screening-records");
+        assert_eq!(target("guide", "en").unwrap(), "https://github.com/dozwa/lamella/wiki/User-guide");
+        assert_eq!(target("guide", "de").unwrap(), "https://github.com/dozwa/lamella/wiki");
         assert!(target("https://example.org", "de").is_none());
     }
 

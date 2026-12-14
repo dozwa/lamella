@@ -7,8 +7,8 @@
 > and extraction to the report with flow diagram and reproducibility package. A review needs no server: each
 > person works in their own copy, decisions travel as signed files, and every decision is a signed event in
 > an append-only log. What a person must not see during a blinded stage is not in their file. The interface,
-> templates, guidance and report come in German and English; this README, the changelog and the
-> [user guide in the wiki](https://github.com/dozwa/lamella/wiki) are in German. Lamella is an **alpha**: an
+> templates, guidance and report come in German and English, and so does the
+> [user guide in the wiki](https://github.com/dozwa/lamella/wiki/User-guide); this README and the changelog are in German. Lamella is an **alpha**: an
 > early version that has been tried on few reviews so far.
 
 > **Alpha:** Lamella ist eine frühe Fassung und noch an wenigen Reviews erprobt. Die App nennt den Stand unten

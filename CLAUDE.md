@@ -68,7 +68,7 @@ End-to-end in a browser against the real core: the development bridge (feature `
 - **Payload numbers are integers** (percent ×100, values ×10000, rectangles in ten-thousandths).
 - A new event type is one entry in `catalog.rs`; a new parameter set of the ranking is a new version; a new template is one JSON file plus its entry in `workflow::BUILTIN` and a guideline file in `guidance::BUILTIN`.
 - Every user-facing text is German in the source with an English entry: `crates/ort-core/i18n/en.json` for `tr!`, `app/src/i18n/en.ts` for `t` (a missing key fails `npm run typecheck`).
-- Every change a user would notice gets a line in `CHANGELOG.md`; a renamed wiki page needs its name in `GUIDE_PAGES`.
+- Every change a user would notice gets a line in `CHANGELOG.md`; a renamed wiki page needs its name in `GUIDE_PAGES`, and a changed wiki page the same change in its English counterpart.
 
 **Map of the core** (`crates/ort-core/src`): foundations `event`, `canonical`, `error`, `store`, `catalog`, `projection`, `service`, `i18n`, `settings`, `agreement`, `import`; workflow `workflow`, `setup`, `subsets`, `guidance`, `demo`; records and terms `criteria`, `search`, `duplicates`, `matching`, `thesaurus`, `vocab`; screening and AI `ai`, `ranking`, `prior`, `embeddings`, `ai_eval`, `sensitivity`; full texts and forms `fulltext`, `fulltext_links`, `library`, `fulltext_files`, `highlights`, `sources`, `forms`, `extraction`, `synthesis`, `appraisal`, `instruments`; report and proof `report`, `registration`, `protocol`, `publication`, `retractions`, `tsp`, `timestamp`; exchange `exchange`, `sealed`, `shared`, `backup`. `crates/ort-verify` is the command-line verification tool.
 
