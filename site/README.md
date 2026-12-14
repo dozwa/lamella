@@ -13,8 +13,10 @@ rsync -rtp --delete --exclude README.md site/ hetzner:/root/lamella-site/
 ssh hetzner 'cd /root/lamella-site && docker compose pull -q && docker compose up -d --force-recreate'
 ```
 
-Sind nur Seiten geändert, genügt der erste Befehl. Der zweite holt auch Updates von nginx und sollte deshalb
-regelmäßig laufen.
+Sind nur Seiten geändert, genügt der erste Befehl.
+
+Updates von nginx holt `update.sh` auf dem Server, sonntags um 04:10 (`/etc/cron.d/update-lamella-site`, Protokoll in
+`/var/log/update-lamella-site.log`).
 
 ## Trennung vom Server
 
