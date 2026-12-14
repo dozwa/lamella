@@ -286,10 +286,11 @@ function AppVersion() {
   }, []);
   if (!version) return null;
   // `npm run tauri dev` läuft über den Vite-Entwicklungsserver; ein Build nie.
+  // „Alpha“ steht da, bis die Kriterien für eine Beta festgelegt und erfüllt sind.
   const text = import.meta.env.DEV
-    ? t("Lamella {version} · Entwicklungsstand", { version })
-    : t("Lamella {version}", { version });
-  return <p className="app-version">{text}</p>;
+    ? t("Lamella {version} · Alpha · Entwicklungsstand", { version })
+    : t("Lamella {version} · Alpha", { version });
+  return <p className="app-version" title={t("Alpha: eine frühe Fassung, die noch an wenigen Reviews erprobt ist. Fehler bitte über „Fehler melden“ mitteilen.")}>{text}</p>;
 }
 
 /** Auswahl der Beispiel-Reviews, die die App für die eigene Person anlegt. */

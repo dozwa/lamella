@@ -7,8 +7,14 @@
 > and extraction to the report with flow diagram and reproducibility package. A review needs no server: each
 > person works in their own copy, decisions travel as signed files, and every decision is a signed event in
 > an append-only log. What a person must not see during a blinded stage is not in their file. The interface,
-> templates, guidance and report come in German and English; this README, the changelog and the
-> [user guide in the wiki](https://github.com/dozwa/lamella/wiki) are in German.
+> templates, guidance and report come in German and English, and so does the
+> [user guide in the wiki](https://github.com/dozwa/lamella/wiki/User-guide); this README and the changelog are in German. Lamella is an **alpha**: an
+> early version that has been tried on few reviews so far.
+
+> **Alpha:** Lamella ist eine frühe Fassung und noch an wenigen Reviews erprobt. Die App nennt den Stand unten
+> in der Seitenleiste. Fehler bitte über „Fehler melden“ in der App oder als
+> [Issue](https://github.com/dozwa/lamella/issues) mitteilen. Was die Stufen bedeuten und woran der Wechsel zur
+> Beta hängt, steht in [docs/reifegrad.md](docs/reifegrad.md).
 
 Lamella ist ein Open-Source-Werkzeug für Scoping Reviews (JBI), Systematic Reviews und verwandte Review-Typen,
 gebaut als native Mac-App. Es führt ein Team von der Suche über Screening, Volltexte und Extraktion bis zum
@@ -19,6 +25,9 @@ Bericht mit Flussdiagramm und Reproduktionspaket.
 - **Nachprüfbar:** Jede Entscheidung ist ein signiertes Ereignis in einem Log, das sich nur fortschreiben lässt.
 - **Verblindet:** Was eine Person während einer verblindeten Stufe nicht sehen soll, steht nicht in ihrer Datei.
 - **Zweisprachig:** Oberfläche, Vorlagen, Leitlinien und Bericht gibt es auf Deutsch und Englisch.
+
+**Webseite mit Downloads:** [lamella.dorianzwanzig.de](https://lamella.dorianzwanzig.de/)
+([English](https://lamella.dorianzwanzig.de/en/))
 
 Wie man mit Lamella arbeitet, beschreibt das [Handbuch im Wiki](https://github.com/dozwa/lamella/wiki) mit
 Bildschirmfotos.

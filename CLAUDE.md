@@ -8,7 +8,9 @@ The app is called **Lamella** (until December 2026 „Open Review Tool“). The 
 
 Open-source screening tool for scoping reviews (JBI) and systematic reviews, built as a native desktop app for macOS, Windows and Linux (Rust core + Tauri 2 + React). There is no server: team members exchange signed files. All project prose is **German**: code comments, docstrings, UI strings, error messages, docs, CI step names and commit messages. Keep new text German. The app itself is bilingual (German, English): the German text in the source is the key, translations live in catalogues (see `i18n.rs` below), and every new user-facing text needs its English entry.
 
-`docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). `CHANGELOG.md` says what changed for users. `docs/abweichungen.md` lists deviations from the plan and open decisions, `docs/pruefung.md` what the tests cover; the README stays short and points to the wiki and these files.
+`docs/umsetzungsplan.md` is the current plan (milestones 0–11, all done except writing back to Zotero, #22) and `docs/review-workflow.md` the workflow it implements. `docs/anforderungsanalyse.md` holds requirements, the stage model, the event catalogue and the plan, including the decision for the Mac app (section "Entscheidung: native Mac-App mit Austauschdateien"). `CHANGELOG.md` says what changed for users. `docs/abweichungen.md` lists deviations from the plan and open decisions, `docs/pruefung.md` what the tests cover, `docs/reifegrad.md` what Alpha, Beta and 1.0 mean, the criteria for moving on and the schedule (the app is an Alpha and says so in the sidebar); the README stays short and points to the wiki and these files.
+
+The website https://lamella.dorianzwanzig.de is the folder `site/` (fixed files plus an isolated nginx container on the server); `site/README.md` says how to deploy it and how to check the isolation.
 
 ## Branches and releases
 
@@ -66,7 +68,7 @@ End-to-end in a browser against the real core: the development bridge (feature `
 - **Payload numbers are integers** (percent ×100, values ×10000, rectangles in ten-thousandths).
 - A new event type is one entry in `catalog.rs`; a new parameter set of the ranking is a new version; a new template is one JSON file plus its entry in `workflow::BUILTIN` and a guideline file in `guidance::BUILTIN`.
 - Every user-facing text is German in the source with an English entry: `crates/ort-core/i18n/en.json` for `tr!`, `app/src/i18n/en.ts` for `t` (a missing key fails `npm run typecheck`).
-- Every change a user would notice gets a line in `CHANGELOG.md`; a renamed wiki page needs its name in `GUIDE_PAGES`.
+- Every change a user would notice gets a line in `CHANGELOG.md`; a renamed wiki page needs its name in `GUIDE_PAGES`, and a changed wiki page the same change in its English counterpart.
 
 **Map of the core** (`crates/ort-core/src`): foundations `event`, `canonical`, `error`, `store`, `catalog`, `projection`, `service`, `i18n`, `settings`, `agreement`, `import`; workflow `workflow`, `setup`, `subsets`, `guidance`, `demo`; records and terms `criteria`, `search`, `duplicates`, `matching`, `thesaurus`, `vocab`; screening and AI `ai`, `ranking`, `prior`, `embeddings`, `ai_eval`, `sensitivity`; full texts and forms `fulltext`, `fulltext_links`, `library`, `fulltext_files`, `highlights`, `sources`, `forms`, `extraction`, `synthesis`, `appraisal`, `instruments`; report and proof `report`, `registration`, `protocol`, `publication`, `retractions`, `tsp`, `timestamp`; exchange `exchange`, `sealed`, `shared`, `backup`. `crates/ort-verify` is the command-line verification tool.
 

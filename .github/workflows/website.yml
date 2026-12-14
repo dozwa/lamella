@@ -1,0 +1,45 @@
+name: Webseite
+
+# Bringt die Landingpage (site/html) auf https://lamella.dorianzwanzig.de. Wird ein Release veröffentlicht,
+# trägt der Workflow Versionsnummer, Datum und Downloads auf `dev` ein und legt die fertigen Dateien auf den
+# Branch `website`. Der Server holt sie dort alle zehn Minuten ab (site/server/fetch.sh); GitHub hat keinen
+# Zugang zum Server. Ein Entwurf ändert nichts.
+# Von Hand (Actions ▸ Webseite ▸ Run workflow): dasselbe mit dem neuesten Release, um geänderte Texte von `dev`
+# hinauszubringen.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: site/html auf den Branch website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Version, Datum und Downloads eintragen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # ohne Tag: das neueste Release, auch wenn gerade ein älteres veröffentlicht wurde
+          gh release view --json tagName,publishedAt,isDraft,assets > "$RUNNER_TEMP/release.json"
+          version=$(python3 scripts/website.py set "$RUNNER_TEMP/release.json")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- site/html; then
+            git commit -m "Landingpage nennt Version $version" -- site/html
+            # dev kann sich inzwischen bewegt haben
+            git push origin HEAD:dev || { git pull --rebase origin dev && git push origin HEAD:dev; }
+          fi
+      - name: Auf den Branch website legen
+        run: scripts/publish-website.sh

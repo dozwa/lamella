@@ -69,7 +69,8 @@ Der Merge startet `.github/workflows/release.yml`. Der Workflow erledigt den Res
 
 **Bevor der Entwurf veröffentlicht wird:** die App aus dem Entwurf laden und starten, und das Handbuch im
 Wiki auf den Stand dieser Version bringen (`../lamella-wiki`, gegen die Einträge des Changelogs prüfen).
-Erst das Veröffentlichen sagt es den installierten Apps (`updates.yml`). Danach `git pull` auf `dev`: Der
+Erst das Veröffentlichen sagt es den installierten Apps (`updates.yml`) und bringt Versionsnummer, Datum und
+Downloads auf die Landingpage (`website.yml`, siehe `site/README.md`). Danach `git pull` auf `dev`: Der
 Workflow hat dort Commits ergänzt.
 
 Die Nummer ist die, die `dev` trägt. Für einen größeren Schritt vor dem Pull Request auf `dev` setzen:
