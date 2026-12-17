@@ -88,7 +88,13 @@ function minutes(seconds: number): string {
 
 // ---------------------------------------------------------------- Tabelle
 
+/** Je Stufe eine eigene Seite: Was zur vorigen geladen war, steht sonst noch da, wenn die neue schon gilt. */
 export function FormStagePage() {
+  const { stageId = "" } = useParams();
+  return <FormStage key={stageId} />;
+}
+
+function FormStage() {
   const { reviewId = "", stageId = "" } = useParams();
   const navigate = useNavigate();
   const [view, setView] = useState<FormStageView | null>(null);
@@ -531,7 +537,16 @@ function CellCompare({ field, cell, mayResolve, onResolve }: {
   );
 }
 
+/**
+ * Je Quelle eine eigene Seite. Ohne den Schlüssel bliebe der Zustand beim Blättern stehen, und die Antwort auf
+ * das Speichern der vorigen Quelle schriebe ihren Wert ins Formular der nächsten.
+ */
 export function FormEntryPage() {
+  const { stageId = "", recordId = "" } = useParams();
+  return <FormEntry key={`${stageId}/${recordId}`} />;
+}
+
+function FormEntry() {
   const { reviewId = "", stageId = "", recordId = "" } = useParams();
   const navigate = useNavigate();
   const [entry, setEntry] = useState<FormEntryView | null>(null);
@@ -664,11 +679,18 @@ export function FormEntryPage() {
     setError("");
     const place = slot(field.key, index);
     const from = value === null ? null : source === undefined ? (sources[place] ?? null) : source;
+    // Der Wert gilt hier sofort, nicht erst nach der Antwort: Zwei schnell gesetzte Häkchen bauen aufeinander
+    // auf, und „Fertig melden“ ist nicht gesperrt, solange die letzte Pflichtangabe noch gespeichert wird.
+    // Scheitert das Speichern, steht wieder der alte Wert da.
+    let before: FormValue | undefined;
+    setValues((old) => {
+      before = old[place];
+      return { ...old, [place]: value };
+    });
     const run = queue.current.then(async () => {
       try {
         if (await api.formValue(reviewId, stageId, recordId, field.key, value, from, index)) {
           setSavedAt(new Date());
-          setValues((old) => ({ ...old, [place]: value }));
           setSources((old) => {
             const next = { ...old };
             if (from) next[place] = from;
@@ -677,6 +699,12 @@ export function FormEntryPage() {
           });
         }
       } catch (e) {
+        setValues((old) => {
+          const next = { ...old };
+          if (before === undefined) delete next[place];
+          else next[place] = before;
+          return next;
+        });
         setError(errorText(e));
       }
     });
@@ -777,6 +805,8 @@ export function FormEntryPage() {
   async function complete() {
     setError("");
     try {
+      // Erst wenn der letzte Wert gespeichert ist: Der Abschluss stünde sonst vor ihm im Log.
+      await queue.current;
       // Die Zeit zählt nur beim ersten Abschluss; späteres Nachtragen würde sie verfälschen.
       const seconds = entry!.completed ? null : Math.round((Date.now() - started.current) / 1000);
       await api.completeEntry(reviewId, stageId, recordId, seconds);
@@ -1044,6 +1074,7 @@ export function FormEntryPage() {
           )}
           {reading !== "abstract" ? (
             <PdfView
+              key={reading}
               ref={pdf}
               reviewId={reviewId}
               load={loadFulltext}

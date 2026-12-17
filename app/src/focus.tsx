@@ -52,7 +52,7 @@ export function useFocusMode(): [boolean, (on: boolean) => void] {
       if (event.key === "Escape" && on) set(false);
       else if (hits(event, shortcut)) {
         event.preventDefault();
-        set(!on);
+        if (!event.repeat) set(!on);
       }
     }
     // Im Browser beendet Esc das Vollbild selbst; der Fokusmodus endet dann mit.

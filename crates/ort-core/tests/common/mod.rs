@@ -106,6 +106,42 @@ pub fn person(name: &str) -> Identity {
     Identity::generate(name).unwrap()
 }
 
+/// Ein Ereignis, wie es jemand an der App vorbei schreibt: frei gewählte Zeit, Stelle in der Kette und Person,
+/// gültig gehasht und mit `key` signiert.
+#[allow(clippy::too_many_arguments, dead_code)]
+pub fn forged(
+    key: &Identity,
+    actor: uuid::Uuid,
+    review: uuid::Uuid,
+    stage: Option<uuid::Uuid>,
+    (seq, prev): (i64, Option<String>),
+    event_type: &str,
+    at: &str,
+    payload: serde_json::Value,
+) -> ort_core::Event {
+    use base64::Engine;
+    use ed25519_dalek::Signer;
+    let mut e = ort_core::Event {
+        event_id: uuid::Uuid::new_v4(),
+        review_id: review,
+        actor_id: actor,
+        stream: stage.map_or("main".to_string(), |s| format!("stage:{s}")),
+        seq,
+        event_type: event_type.into(),
+        schema_version: 1,
+        occurred_at: at.into(),
+        stage_instance_id: stage,
+        payload,
+        prev_hash: prev,
+        hash: String::new(),
+        signature: String::new(),
+    };
+    e.hash = e.compute_hash().unwrap();
+    let signature = ed25519_dalek::SigningKey::from_bytes(&key.secret_bytes()).sign(&hex::decode(&e.hash).unwrap());
+    e.signature = base64::engine::general_purpose::STANDARD.encode(signature.to_bytes());
+    e
+}
+
 /// Über JSON schicken, wie beim echten Austausch.
 pub fn wire(bundle: &Bundle) -> Bundle {
     Bundle::from_json(&bundle.to_json().unwrap()).unwrap()

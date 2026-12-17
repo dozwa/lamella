@@ -12,8 +12,9 @@
 //! Ist eine Prüfsumme oder Signatur falsch, wird die ganze Datei abgewiesen. Fachlich
 //! unzulässige Ereignisse (z. B. Voten nach Abschluss) werden einzeln abgewiesen, mit Grund.
 //!
-//! Grenze: Die Rollenprüfung nutzt die Rollen nach dem Zusammenführen, nicht den Stand zum
-//! Zeitpunkt des Ereignisses.
+//! Rechte gelten an der Stelle des Ereignisses im Log ([`Membership`]): Wer später herabgestuft wurde, hat seine
+//! früheren Ereignisse zu Recht geschrieben. Grenze: Die Stelle bestimmt die Zeit, die das Ereignis selbst
+//! nennt; sie darf nur nicht hinter die eigene Kette zurück und nicht weit in die Zukunft.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -25,13 +26,20 @@ use uuid::Uuid;
 use crate::catalog::{self, is_blindable, StageRule, Writer};
 use crate::criteria::{check_reasons, Criteria};
 use crate::error::{conflict, forbidden, integrity, invalid, not_found, Error, Result};
-use crate::event::{now_timestamp, parse_public_key, stream_for, Event, Identity, PublicIdentity, MAIN_STREAM};
+use crate::event::{
+    now_timestamp, parse_public_key, parse_timestamp, stream_for, timestamp_text, Event, Identity, PublicIdentity,
+    MAIN_STREAM,
+};
 use crate::forms::{check_value, normal, Forms};
-use crate::projection::{order_key, string_list, ReviewState, StageState};
+use crate::projection::{string_list, Membership, ReviewState, StageState};
 use crate::search::Searches;
 use crate::service::{require, stage_criteria, Review, MANAGE_ROLES, ROLES, WRITE_ROLES};
 use crate::store::{AssignmentRow, BatchRow, Head, RecordRow, Store};
 use crate::tr;
+
+/// So weit darf die Zeit eines fremden Ereignisses der eigenen Uhr voraus sein. Ein Ereignis aus der Zukunft
+/// gewänne sonst jedes „das letzte gilt“ auf Dauer.
+pub const FUTURE_HOURS: i64 = 24;
 
 pub const BUNDLE_FORMAT: &str = "ort-bundle";
 pub const IDENTITY_FORMAT: &str = "ort-identity";
@@ -275,54 +283,23 @@ pub fn create_from_package(path: &Path, me: Identity, bundle: &Bundle) -> Result
     result
 }
 
-/// Schlüssel und Rollen aus `ReviewCreated` und `MemberRoleSet`, in zeitlicher Ordnung angewandt.
-/// Ein `MemberRoleSet` zählt nur, wenn es von einem Owner oder Admin stammt und gültig signiert ist.
-fn keys_and_roles(events: &[&Event]) -> Result<(HashMap<Uuid, VerifyingKey>, HashMap<Uuid, String>)> {
-    let mut list: Vec<&Event> =
-        events.iter().copied().filter(|e| matches!(e.event_type.as_str(), "ReviewCreated" | "MemberRoleSet")).collect();
-    list.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
-    let mut seen = BTreeSet::new();
-    let mut keys = HashMap::new();
-    let mut roles = HashMap::new();
-    let mut created = false;
-    for e in list {
-        if !seen.insert(e.event_id) {
-            continue;
-        }
-        match e.event_type.as_str() {
-            "ReviewCreated" => {
-                if created {
-                    continue;
-                }
-                let owner = e.payload_str("owner").and_then(|s| Uuid::parse_str(s).ok());
-                if owner != Some(e.actor_id) || e.stream != MAIN_STREAM || e.seq != 1 {
-                    return Err(integrity(tr!("Das Ereignis ReviewCreated ist ungültig.")));
-                }
-                let key = parse_public_key(e.payload_str("public_key").unwrap_or_default())?;
-                e.verify(&key)?;
-                keys.insert(e.actor_id, key);
-                roles.insert(e.actor_id, "owner".to_string());
-                created = true;
-            }
-            _ => {
-                let Some(author_key) = keys.get(&e.actor_id) else { continue };
-                if !roles.get(&e.actor_id).is_some_and(|r| MANAGE_ROLES.contains(&r.as_str())) {
-                    continue;
-                }
-                e.verify(author_key)?;
-                let target = e.payload_str("actor_id").and_then(|s| Uuid::parse_str(s).ok());
-                let role = e.payload_str("role").filter(|r| ROLES.contains(r));
-                let key = e.payload_str("public_key").map(parse_public_key).transpose()?;
-                if let (Some(target), Some(role)) = (target, role) {
-                    if let Some(key) = key {
-                        keys.insert(target, key);
-                    }
-                    roles.insert(target, role.to_string());
-                }
-            }
-        }
+/// Mitglieder, ihre Rollen im Lauf der Zeit und ihre Schlüssel aus lokalem und eingehendem Log
+/// ([`Membership`]). Das eigene `ReviewCreated` ist der Anker: Ein zweites in einer Datei zählt nie. Ohne
+/// eigenes (erstes Einlesen, Prüfwerkzeug) muss die Datei genau eines enthalten.
+fn membership(local: &[Event], all: &[&Event]) -> Result<(Membership, HashMap<Uuid, VerifyingKey>)> {
+    let anchor = local.iter().find(|e| e.event_type == "ReviewCreated").map(|e| e.event_id);
+    let membership = Membership::build(all.iter().copied(), anchor.as_ref());
+    if anchor.is_none() && membership.creations > 1 {
+        return Err(integrity(tr!("Die Datei enthält mehr als ein Ereignis, das das Review anlegt.")));
     }
-    Ok((keys, roles))
+    if membership.creations > 0 && membership.creator.is_none() {
+        return Err(integrity(tr!("Das Ereignis ReviewCreated ist ungültig.")));
+    }
+    let mut keys = HashMap::new();
+    for member in membership.members.values() {
+        keys.insert(member.actor_id, parse_public_key(&member.public_key)?);
+    }
+    Ok((membership, keys))
 }
 
 /// Liest ein Paket oder eine Rückmeldung in ein bestehendes Review ein.
@@ -365,7 +342,7 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
     // 2. Schlüssel und Rollen aus lokalem und eingehendem Log
     let local = store.events()?;
     let all: Vec<&Event> = local.iter().chain(bundle.events.iter()).collect();
-    let (keys, roles) = keys_and_roles(&all)?;
+    let (membership, keys) = membership(&local, &all)?;
 
     // 3. Signaturen
     for e in &bundle.events {
@@ -391,7 +368,7 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
     let merged_stages: Vec<StageState> =
         merged_state.stage_ids.iter().filter_map(|id| StageState::build(id, &all_owned)).collect();
     let context = MergeContext {
-        roles: &roles,
+        membership: &membership,
         has_created: local.iter().any(|e| e.event_type == "ReviewCreated"),
         known_stages: merged_state.stage_ids.iter().copied().collect(),
         closed_before,
@@ -413,6 +390,7 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
     };
 
     let mut report = MergeReport::default();
+    let latest = timestamp_text(time::OffsetDateTime::now_utc() + time::Duration::hours(FUTURE_HOURS));
     let tx = store.conn().unchecked_transaction()?;
 
     // 4. Ketten einzeln, Verwaltung zuerst
@@ -431,6 +409,10 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
                 .unwrap_or_else(|| actor.to_string()[..8].to_string())
         });
         let mut head: Option<Head> = store.head(&actor, &stream)?;
+        let mut last_at: Option<String> = match &head {
+            Some(h) => store.event_at(&actor, &stream, h.seq)?.map(|e| e.occurred_at),
+            None => None,
+        };
         let mut stopped = false;
         let mut skipped = 0;
         for e in chain {
@@ -468,12 +450,23 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
                 stopped = true;
                 continue;
             }
-            if let Err(reason) = authorize(e, &context) {
+            // Die Zeit ordnet Ereignisse über Personen hinweg; sie kommt vom Rechner, der das Ereignis schrieb.
+            let time = if parse_timestamp(&e.occurred_at).is_none() {
+                Err(tr!("Die Zeitangabe hat nicht die Schreibweise des Logs."))
+            } else if last_at.as_ref().is_some_and(|last| e.occurred_at < *last) {
+                Err(tr!("Die Zeitangabe liegt vor dem vorigen Ereignis derselben Kette."))
+            } else if e.occurred_at > latest {
+                Err(tr!("Die Zeitangabe liegt in der Zukunft. Geht die Uhr des anderen Rechners falsch? Nach dem Stellen der Uhr lässt sich die Datei später noch einmal einlesen."))
+            } else {
+                Ok(())
+            };
+            if let Err(reason) = time.and_then(|()| authorize(e, &context)) {
                 reject(reason, &mut report);
                 stopped = true;
                 continue;
             }
             store.insert(e)?;
+            last_at = Some(e.occurred_at.clone());
             head = Some(Head { seq: e.seq, hash: e.hash.clone() });
             report.accepted += 1;
         }
@@ -491,12 +484,21 @@ pub(crate) fn merge_any(review: &Review, bundle: &Bundle) -> Result<MergeReport>
     }
 
     // 5. Stammdaten
+    // Namen und Importe sind nicht signiert. Eine Rückmeldung nennt deshalb nur den eigenen Namen, und ein
+    // Import zählt nur mit seinem signierten Ereignis.
+    let own_only = bundle.kind == BundleKind::Return;
     for p in &bundle.people {
-        if roles.contains_key(&p.actor_id) && !p.name.trim().is_empty() {
+        let allowed = membership.members.contains_key(&p.actor_id) && (!own_only || p.actor_id == bundle.created_by);
+        if allowed && !p.name.trim().is_empty() {
             store.set_person(&p.actor_id, p.name.trim())?;
         }
     }
-    for b in &bundle.batches {
+    let imports: BTreeSet<String> = store
+        .events_of_types(&["RecordsImported"])?
+        .iter()
+        .filter_map(|e| e.payload_str("batch_id").map(str::to_string))
+        .collect();
+    for b in bundle.batches.iter().filter(|b| !own_only && imports.contains(&b.id.to_string())) {
         store.insert_batch(b)?;
     }
     let mut touched_batches = BTreeSet::new();
@@ -579,7 +581,7 @@ fn late_work(review: &Review, bundle: &Bundle) -> Result<Vec<LateWork>> {
 
 /// Was beim Einlesen über das Review bekannt sein muss, um ein einzelnes Ereignis zu prüfen.
 struct MergeContext<'a> {
-    roles: &'a HashMap<Uuid, String>,
+    membership: &'a Membership,
     has_created: bool,
     known_stages: BTreeSet<Uuid>,
     closed_before: BTreeSet<Uuid>,
@@ -598,7 +600,7 @@ struct MergeContext<'a> {
 /// Prüft ein einzelnes fremdes Ereignis gegen das Register: Rolle, Kette, Stufe und Payload.
 fn authorize(e: &Event, context: &MergeContext) -> std::result::Result<(), String> {
     let MergeContext {
-        roles,
+        membership,
         has_created,
         known_stages,
         closed_before,
@@ -610,16 +612,19 @@ fn authorize(e: &Event, context: &MergeContext) -> std::result::Result<(), Strin
         forms,
     } = context;
     let has_created = *has_created;
-    let role = roles.get(&e.actor_id).map(String::as_str).unwrap_or("");
     let t = e.event_type.as_str();
     let spec = catalog::spec(t).ok_or_else(|| tr!("Unbekannter Ereignistyp {}.", t))?;
     match spec.writer {
         Writer::Creator if has_created => return Err(tr!("Das Review ist hier schon angelegt.")),
         Writer::Creator => {}
-        Writer::Manage if !MANAGE_ROLES.contains(&role) => return Err(tr!("Nur Leitung und Admins dürfen das.")),
+        Writer::Manage if !membership.may(e, &MANAGE_ROLES) => return Err(tr!("Nur Leitung und Admins dürfen das.")),
         Writer::Manage => {}
-        Writer::Write if !WRITE_ROLES.contains(&role) => return Err(tr!("Diese Person darf nicht abstimmen.")),
+        Writer::Write if !membership.may(e, &WRITE_ROLES) => return Err(tr!("Diese Person darf nicht abstimmen.")),
         Writer::Write => {}
+    }
+    // Eine Rollenvergabe, die nicht gilt: anderer Schlüssel für ein Mitglied, die letzte Leitung herabgestuft.
+    if t == "MemberRoleSet" && !membership.applied(&e.event_id) {
+        return Err(tr!("Diese Rollenvergabe gilt nicht: Der Schlüssel eines Mitglieds ändert sich nicht, und ein Review braucht eine Leitung."));
     }
     catalog::validate_event(e)?;
     if stream_for(t, e.stage_instance_id.as_ref()).ok().as_deref() != Some(e.stream.as_str()) {
@@ -699,7 +704,12 @@ fn authorize(e: &Event, context: &MergeContext) -> std::result::Result<(), Strin
         if t == "ConsensusRecorded" && own_votes.contains(&(stage, record, e.actor_id)) {
             return Err(tr!("Dritt-Entscheid: Diese Person hat zu dem Eintrag selbst abgestimmt."));
         }
-        if let (Some(criteria), Some(decision)) = (reason_rules.get(&stage), e.payload_str("decision")) {
+        // Nur Stimmen und Konsens tragen Gründe. Andere Ereignisse nennen „decision“ in anderem Sinn
+        // (eine erweiterte Prüfmenge: „nur Einträge mit dieser Stimme“).
+        let decides = matches!(t, "VoteCast" | "VoteRevised" | "ConsensusRecorded");
+        if let (Some(criteria), Some(decision)) =
+            (reason_rules.get(&stage).filter(|_| decides), e.payload_str("decision"))
+        {
             let reasons = string_list(e.payload.get("reasons"));
             check_reasons(criteria, true, decision, e.payload_str("primary_reason"), &reasons)?;
         }
@@ -740,23 +750,22 @@ mod tests {
     #[test]
     fn authorize_follows_the_catalog() {
         let (stage, actor) = (Uuid::new_v4(), Uuid::new_v4());
-        let roles = HashMap::from([(actor, "reviewer".to_string())]);
+        let roles = Membership::with_role(actor, "reviewer");
         let known = BTreeSet::from([stage]);
         let none = BTreeSet::new();
-        let context =
-            |roles: &'static HashMap<Uuid, String>, closed: &BTreeSet<Uuid>, blind: &BTreeSet<Uuid>| MergeContext {
-                roles,
-                has_created: true,
-                known_stages: known.clone(),
-                closed_before: closed.clone(),
-                blind_after: blind.clone(),
-                own_votes: BTreeSet::new(),
-                reason_rules: BTreeMap::new(),
-                searches: BTreeSet::new(),
-                form_stages: BTreeMap::new(),
-                forms: Forms::default(),
-            };
-        let roles: &'static HashMap<Uuid, String> = Box::leak(Box::new(roles));
+        let context = |roles: &'static Membership, closed: &BTreeSet<Uuid>, blind: &BTreeSet<Uuid>| MergeContext {
+            membership: roles,
+            has_created: true,
+            known_stages: known.clone(),
+            closed_before: closed.clone(),
+            blind_after: blind.clone(),
+            own_votes: BTreeSet::new(),
+            reason_rules: BTreeMap::new(),
+            searches: BTreeSet::new(),
+            form_stages: BTreeMap::new(),
+            forms: Forms::default(),
+        };
+        let roles: &'static Membership = Box::leak(Box::new(roles));
         let check =
             |e: &Event, closed: &BTreeSet<Uuid>, blind: &BTreeSet<Uuid>| authorize(e, &context(roles, closed, blind));
         let good = vote(stage, actor);
@@ -780,8 +789,7 @@ mod tests {
         let mut third = context(roles, &none, &none);
         third.own_votes.insert((stage, record, actor));
         assert!(authorize(&consensus, &third).unwrap_err().contains("Dritt-Entscheid"));
-        let viewer: &'static HashMap<Uuid, String> =
-            Box::leak(Box::new(HashMap::from([(actor, "viewer".to_string())])));
+        let viewer: &'static Membership = Box::leak(Box::new(Membership::with_role(actor, "viewer")));
         assert!(authorize(&good, &context(viewer, &none, &none)).unwrap_err().contains("nicht abstimmen"));
     }
 }

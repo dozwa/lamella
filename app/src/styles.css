@@ -1277,6 +1277,7 @@ button.primary .icon-ai { color: inherit; }
 .row input.mono, .row textarea.mono { font-size: var(--size-small); }
 .test-ok { color: var(--c-inc); }
 .test-failed { color: var(--c-exc); overflow-wrap: anywhere; }
+.address-warning { color: var(--marker); }
 .row > .inline-actions input:not(.switch) { width: 260px; }
 
 /* Teilmengen einer Stufe */

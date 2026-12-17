@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{person, search, send_package, send_return, wire, Team, SECOND_SOURCE};
+use common::{forged, person, search, send_package, send_return, wire, Team, SECOND_SOURCE};
 use ort_core::error::Error;
 use ort_core::exchange::{
     create_from_package, export_package, export_return, identity_file, merge, read_identity_file, Bundle,
@@ -217,6 +217,152 @@ fn reviewer_cannot_grant_roles_by_editing_the_log() {
     assert_eq!(report.accepted, 0);
     assert!(report.rejected[0].contains("Leitung und Admins"), "{:?}", report.rejected);
     assert!(t.owner.state().unwrap().role_of(&friend.actor_id).is_none());
+}
+
+/// Eine Datei bringt ihr eigenes, zurückdatiertes „Review angelegt“ mit und will darüber zwei Fremde zur
+/// Leitung machen. Angelegt hat das Review, wer es hier angelegt hat; die Datei wird ganz abgewiesen.
+#[test]
+fn a_file_with_its_own_creation_makes_nobody_a_member() {
+    let t = Team::new();
+    let review = t.owner.id().unwrap();
+    let (x, a) = (person("x"), person("mallory"));
+    let owner_role = |who: &ort_core::Identity| json!({"actor_id": who.actor_id.to_string(), "role": "owner", "public_key": who.public_key()});
+    let created = json!({"title": "x", "owner": x.actor_id.to_string(), "public_key": x.public_key()});
+    let e1 = forged(&x, x.actor_id, review, None, (1, None), "ReviewCreated", "0001-01-01T00:00:00.000000Z", created);
+    let e2 = forged(
+        &x,
+        x.actor_id,
+        review,
+        None,
+        (2, Some(e1.hash.clone())),
+        "MemberRoleSet",
+        "0001-01-01T00:00:01.000000Z",
+        owner_role(&a),
+    );
+    let a1 =
+        forged(&a, a.actor_id, review, None, (1, None), "MemberRoleSet", "2026-12-16T00:00:00.000000Z", owner_role(&a));
+    let a2 = forged(
+        &a,
+        a.actor_id,
+        review,
+        None,
+        (2, Some(a1.hash.clone())),
+        "ReviewRenamed",
+        "2026-12-16T00:00:01.000000Z",
+        json!({"title": "Übernommen"}),
+    );
+    let mut file = wire(&export_return(&t.r1).unwrap());
+    file.created_by = a.actor_id;
+    file.events = vec![e1, e2, a1, a2];
+    let err = merge(&t.owner, &wire(&file)).unwrap_err();
+    assert!(matches!(err, Error::Forbidden(_)), "{err}");
+    let state = t.owner.state().unwrap();
+    assert_eq!(state.role_of(&a.actor_id), None);
+    assert_eq!(state.title, "Testreview");
+    assert!(export_package(&t.owner, &a.actor_id).is_err());
+    // Die echten Mitglieder lesen die Pakete der Leitung weiter.
+    assert!(send_package(&t.owner, &t.r1).rejected.is_empty());
+}
+
+/// Ein Admin vergibt einem Mitglied einen anderen Schlüssel und unterschreibt damit in dessen Namen.
+#[test]
+fn an_admin_cannot_replace_a_members_key() {
+    let t = Team::new();
+    let review = t.owner.id().unwrap();
+    let admin = person("admin");
+    t.owner.set_member(&admin.public(), "admin").unwrap();
+    let (r1, other) = (t.r1.me().actor_id, person("anderer Schlüssel"));
+    let now = ort_core::event::now_timestamp();
+    let swap = json!({"actor_id": r1.to_string(), "role": "reviewer", "public_key": other.public_key()});
+    let swap = forged(&admin, admin.actor_id, review, None, (1, None), "MemberRoleSet", &now, swap);
+    let before = t.owner.store().n_events_of(&r1).unwrap();
+    let mut file = wire(&export_return(&t.r1).unwrap());
+    file.events = vec![swap.clone()];
+    let report = merge(&t.owner, &wire(&file)).unwrap();
+    assert_eq!(report.accepted, 0);
+    assert!(report.rejected[0].contains("Rollenvergabe gilt nicht"), "{:?}", report.rejected);
+    // Mit einem Ereignis unter dem neuen Schlüssel fällt die ganze Datei durch: Die Signatur passt nicht zu r1.
+    let status = json!({"record_id": Uuid::new_v4().to_string(), "status": "unavailable", "reason": "gefälscht"});
+    let fake = forged(&other, r1, review, None, (1, None), "FullTextStatusSet", &now, status);
+    file.events = vec![swap, fake];
+    assert!(merge(&t.owner, &wire(&file)).is_err());
+    assert_eq!(t.owner.store().n_events_of(&r1).unwrap(), before);
+    let key = t.owner.state().unwrap().members[&r1].public_key.clone();
+    assert_eq!(key, t.r1.me().public_key());
+}
+
+/// Rechte gelten an der Stelle des Ereignisses: Was ein Admin tat, bevor er herabgestuft wurde, bleibt gültig,
+/// auch für jemanden, der das Log erst danach bekommt. Was er danach tut, nicht.
+#[test]
+fn what_an_admin_did_before_being_demoted_still_counts() {
+    let t = Team::new();
+    let admin = person("admin");
+    t.owner.set_member(&admin.public(), "admin").unwrap();
+    let dir = tempfile::TempDir::new().unwrap();
+    let pkg = wire(&export_package(&t.owner, &admin.actor_id).unwrap());
+    let admin = create_from_package(&dir.path().join("admin.sqlite"), admin, &pkg).unwrap().0;
+    admin.rename("Titel vom Admin").unwrap();
+    assert!(send_return(&admin, &t.owner).rejected.is_empty());
+    t.owner.set_member(&admin.me().public(), "reviewer").unwrap();
+    // neu dabei: bekommt das ganze Log auf einmal
+    let newcomer = person("neu");
+    t.owner.set_member(&newcomer.public(), "reviewer").unwrap();
+    let pkg = wire(&export_package(&t.owner, &newcomer.actor_id).unwrap());
+    let (joined, report) = create_from_package(&dir.path().join("neu.sqlite"), newcomer, &pkg).unwrap();
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    assert_eq!(joined.state().unwrap().title, "Titel vom Admin");
+    // Der frühere Admin weiß noch nichts davon und verwaltet weiter.
+    admin.rename("Titel nach der Herabstufung").unwrap();
+    let report = merge(&t.owner, &wire(&export_return(&admin).unwrap())).unwrap();
+    assert!(report.rejected[0].contains("Leitung und Admins"), "{:?}", report.rejected);
+    assert_eq!(t.owner.state().unwrap().title, "Titel vom Admin");
+}
+
+/// Die Zeit eines Ereignisses nennt der Rechner, der es schrieb. Sie darf nicht weit voraus sein (ein Ereignis
+/// aus der Zukunft gewänne jedes „das letzte gilt“) und nicht hinter die eigene Kette zurück.
+#[test]
+fn an_event_from_the_future_or_dated_back_is_rejected() {
+    let (t, stage) = screened();
+    let review = t.owner.id().unwrap();
+    let ret = wire(&export_return(&t.r1).unwrap());
+    let last = ret.events[*votes_of(&ret).last().unwrap()].clone();
+    let me = t.r1.me();
+    let vote = |at: &str| {
+        let payload = json!({"record_id": last.payload["record_id"], "decision": "exclude"});
+        let next = (last.seq + 1, Some(last.hash.clone()));
+        let mut file = ret.clone();
+        file.events.push(forged(me, me.actor_id, review, Some(stage), next, "VoteRevised", at, payload));
+        wire(&file)
+    };
+    let report = merge(&t.owner, &vote("2999-01-01T00:00:00.000000Z")).unwrap();
+    assert_eq!(report.accepted, 2, "die echten Stimmen");
+    assert!(report.rejected[0].contains("Zukunft"), "{:?}", report.rejected);
+    let report = merge(&t.owner, &vote("2001-01-01T00:00:00.000000Z")).unwrap();
+    assert!(report.rejected[0].contains("vor dem vorigen"), "{:?}", report.rejected);
+    let report = merge(&t.owner, &vote("gestern")).unwrap();
+    assert!(report.rejected[0].contains("Schreibweise"), "{:?}", report.rejected);
+    let report = merge(&t.owner, &vote(&ort_core::event::now_timestamp())).unwrap();
+    assert_eq!((report.accepted, report.rejected.len()), (1, 0), "{:?}", report.rejected);
+}
+
+/// Namen und Importe sind nicht signiert: Eine Rückmeldung benennt nur die Person, die sie schickt, und bringt
+/// keinen Import mit.
+#[test]
+fn a_return_renames_nobody_else_and_brings_no_import() {
+    let (t, _) = screened();
+    let owner = t.owner.me().actor_id;
+    let name = t.owner.store().person_name(&owner).unwrap();
+    let n_batches = t.owner.store().batches().unwrap().len();
+    let mut ret = wire(&export_return(&t.r1).unwrap());
+    ret.people.push(ort_core::exchange::PersonRow { actor_id: owner, name: "Jemand anderes".into() });
+    ret.people.iter_mut().find(|p| p.actor_id == t.r1.me().actor_id).unwrap().name = "Rita Eins".into();
+    let mut batch = t.owner.store().batches().unwrap()[0].clone();
+    batch.id = Uuid::new_v4();
+    ret.batches.push(batch);
+    assert!(merge(&t.owner, &wire(&ret)).unwrap().rejected.is_empty());
+    assert_eq!(t.owner.store().person_name(&owner).unwrap(), name);
+    assert_eq!(t.owner.store().person_name(&t.r1.me().actor_id).unwrap().as_deref(), Some("Rita Eins"));
+    assert_eq!(t.owner.store().batches().unwrap().len(), n_batches);
 }
 
 #[test]

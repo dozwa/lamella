@@ -46,14 +46,16 @@ pub fn body(access: &Ai, messages: &[Message]) -> Value {
     body
 }
 
-/// Liest den Antworttext an der eingestellten Stelle der Antwort.
+/// Liest den Antworttext an der eingestellten Stelle der Antwort. Was die KI geantwortet hat, steht in einer
+/// Fehlermeldung immer in einem eigenen Absatz: Das technische Protokoll behält nur den ersten.
 pub fn answer(access: &Ai, response: &str) -> Result<String, String> {
     let value: Value = serde_json::from_str(response)
-        .map_err(|_| tr!("Die Antwort der KI ist kein JSON: {}", excerpt(response, 300)))?;
+        .map_err(|_| format!("{}\n\n{}", tr!("Die Antwort der KI ist kein JSON."), excerpt(response, 300)))?;
     match value.pointer(&access.answer_path).and_then(Value::as_str) {
         Some(text) => Ok(text.to_string()),
         None => {
-            Err(tr!("In der Antwort der KI steht unter {} kein Text: {}", access.answer_path, excerpt(response, 300)))
+            let said = tr!("In der Antwort der KI steht unter {} kein Text.", access.answer_path);
+            Err(format!("{said}\n\n{}", excerpt(response, 300)))
         }
     }
 }

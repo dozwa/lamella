@@ -74,7 +74,10 @@ fn start(
     }
     let key = key.to_string();
     std::thread::spawn(move || {
-        let result = work(cancel);
+        // Bricht das Lesen einer Datei ab (ein Fehler im Leser), endet der Auftrag als Fehler. Sonst bliebe er
+        // „wird geladen“, und der Thesaurus ließe sich bis zum Neustart nicht noch einmal laden.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(cancel)))
+            .unwrap_or_else(|_| Err(tr!("Die Datei ließ sich nicht lesen: Der Leser brach ab.")));
         finish(&key, result);
     });
     Ok(())

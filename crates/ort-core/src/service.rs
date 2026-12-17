@@ -1866,11 +1866,19 @@ impl Review {
                 + 2 * i64::from(!r.doi.is_empty())
                 + i64::from(!r.pmid.is_empty())
         };
+        // Wer schon in einer Stufe ist, bleibt: An ihm hängen Stimmen und Entscheidungen.
+        let assigned: BTreeSet<Uuid> = self.store.assignments(None)?.into_iter().map(|a| a.record_id).collect();
         let mut pairs = Vec::new();
         for c in found.iter().take(PAIR_LIMIT) {
             let (Some(a), Some(b)) = (self.store.record(&c.a)?, self.store.record(&c.b)?) else { continue };
+            let keep = match (assigned.contains(&a.id), assigned.contains(&b.id)) {
+                (true, false) => a.id,
+                (false, true) => b.id,
+                _ if weight(&b) > weight(&a) => b.id,
+                _ => a.id,
+            };
             pairs.push(DuplicatePair {
-                keep: if weight(&b) > weight(&a) { b.id } else { a.id },
+                keep,
                 a_source: source_of(&a),
                 b_source: source_of(&b),
                 similarity: c.similarity,
@@ -2306,18 +2314,26 @@ impl Review {
                     None => vec![&source],
                 };
                 sources.sort_by_key(|s| s.config.round);
-                let mut decided: BTreeMap<String, bool> = BTreeMap::new();
+                // Die Zuweisungen der neuen Stufe gehen an alle: Sie verrieten, was die Quellstufe einschloss.
+                if let Some(blind) = sources.iter().find(|s| s.blind_active()) {
+                    return Err(conflict(tr!(
+                        "„{}“ ist noch verblindet. Entblinde die Stufe, bevor eine weitere aus ihren Einschlüssen entsteht.",
+                        blind.config.name
+                    )));
+                }
+                let mut decided: BTreeMap<Uuid, bool> = BTreeMap::new();
                 for stage in sources {
                     for (id, d) in stage.final_decisions() {
+                        let Ok(id) = Uuid::parse_str(&id) else { continue };
                         decided.insert(id, d.decision.as_deref() == Some("include"));
                     }
                 }
-                decided
+                // Was inzwischen als Dublette entschieden ist, geht als der Eintrag in die Folgestufe, der bleibt.
+                resolutions
+                    .carry_to_kept(decided)
                     .into_iter()
                     .filter(|(_, included)| *included)
-                    .map(|(id, _)| id)
-                    // Was inzwischen als Dublette entschieden ist, geht nicht in die Folgestufe.
-                    .filter(|id| !Uuid::parse_str(id).is_ok_and(|id| resolutions.is_removed(&id)))
+                    .map(|(id, _)| id.to_string())
                     .collect()
             }
             "all" | "sample" => {
@@ -3358,8 +3374,13 @@ impl Review {
             if stage.blind_active() && s.by != self.me.actor_id {
                 continue;
             }
-            let flagged =
-                s.decisions.iter().filter(|(record, d)| *d == "include" && first_excluded(stage, record)).count();
+            // In einer verblindeten Stufe sagt die Zahl etwas über die Stimmen der anderen.
+            let flagged = match stage.blind_active() {
+                true => 0,
+                false => {
+                    s.decisions.iter().filter(|(record, d)| *d == "include" && first_excluded(stage, record)).count()
+                }
+            };
             out.push(AiScreeningView {
                 entry: s.entry,
                 model: s.model.clone(),
@@ -3462,8 +3483,10 @@ impl Review {
         report.n_records = decisions.len();
         report.runs = runs.values().map(|(_, all)| *all).max().unwrap_or(0);
         report.n_include = decisions.values().filter(|d| *d == "include").count();
-        report.n_flagged =
-            decisions.iter().filter(|(record, d)| *d == "include" && first_excluded(&stage, record)).count();
+        report.n_flagged = match stage.blind_active() {
+            true => 0,
+            false => decisions.iter().filter(|(record, d)| *d == "include" && first_excluded(&stage, record)).count(),
+        };
         if apply {
             if decisions.is_empty() {
                 return Err(invalid(tr!("Keine Zeile passt zu einem Eintrag dieser Stufe.")));

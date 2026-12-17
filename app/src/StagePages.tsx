@@ -65,7 +65,13 @@ function ci(e: Estimate, percent = false): string {
     : t("95-%-KI {low}–{high}", { low: fmt(e.ci_low), high: fmt(e.ci_high) });
 }
 
+/** Je Stufe eine eigene Seite: Notizen und Gründe zu einem Eintrag gehören zu der Stufe, in der sie getippt wurden. */
 export function StagePage() {
+  const { stageId = "" } = useParams();
+  return <Stage key={stageId} />;
+}
+
+function Stage() {
   const { reviewId = "", stageId = "" } = useParams();
   const { glossary } = useThesaurus(reviewId);
   const [detail, setDetail] = useState<StageDetail | null>(null);

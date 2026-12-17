@@ -26,6 +26,7 @@ export const mockReport = {
         "key": "title_abstract",
         "label": core("Titel/Abstract"),
         "not_assigned": 0,
+        "revised": 0,
         "open": 0,
         "reasons": [
           {
@@ -50,6 +51,7 @@ export const mockReport = {
         "key": "fulltext",
         "label": core("Volltext-Screening"),
         "not_assigned": 0,
+        "revised": 0,
         "open": 3,
         "reasons": [
           {

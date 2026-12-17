@@ -668,7 +668,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
         {scope === "sample" && (
           <Row>
             <label htmlFor="stage-sample">{isForm ? t("{sources} je Quellenart", { sources }) : t("Größe der Stichprobe")}</label>
-            <input id="stage-sample" className="narrow-input" type="number" min={1} value={sampleSize} onChange={(e) => setSampleSize(Number(e.target.value))} />
+            <input id="stage-sample" className="narrow-input" type="number" min={1} value={sampleSize} onChange={(e) => setSampleSize(Math.trunc(Number(e.target.value)) || 0)} />
             {!isForm && <span className="muted">{t("von {n} {records}", { n: formatNumber(available), records })}</span>}
           </Row>
         )}
@@ -712,7 +712,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
               </select>
               {verifyScope === "sample" && (
                 <>
-                  <input className="narrow-input" type="number" min={1} max={100} value={verifyPercent} onChange={(e) => setVerifyPercent(Number(e.target.value))} aria-label={t("Anteil in Prozent")} /> %
+                  <input className="narrow-input" type="number" min={1} max={100} value={verifyPercent} onChange={(e) => setVerifyPercent(Math.trunc(Number(e.target.value)) || 0)} aria-label={t("Anteil in Prozent")} /> %
                 </>
               )}
             </span>
@@ -755,7 +755,7 @@ function StageForm({ review, station, defaults, onSubmit, onCancel, onForms }: {
               {isForm ? t("Personen je Quelle") : t("Stimmen je Eintrag")}
               {decisionRule === "liberal" && <small>{t("Ein Ausschluss braucht mindestens zwei")}</small>}
             </label>
-            <input id="stage-min" className="narrow-input" type="number" min={1} value={minReviewers} onChange={(e) => setMinReviewers(Number(e.target.value))} disabled={!rules.min_reviewers.editable} />
+            <input id="stage-min" className="narrow-input" type="number" min={1} value={minReviewers} onChange={(e) => setMinReviewers(Math.trunc(Number(e.target.value)) || 0)} disabled={!rules.min_reviewers.editable} />
           </Row>
         )}
         {!isForm && <><Row>

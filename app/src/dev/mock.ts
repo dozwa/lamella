@@ -1139,6 +1139,8 @@ export function installMock() {
       }
       case "return_export":
         return wait([{ actor_id: "leitung", name: "Mira Brandt", events: 12 }], 300);
+      // Listen antworten wie der Kern leer, nie mit null.
+      case "form_carry_sources": case "votes_carry_sources": return [];
       default: return null;
     }
   });

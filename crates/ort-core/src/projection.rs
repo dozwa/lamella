@@ -40,6 +40,152 @@ pub struct Member {
     pub public_key: String,
 }
 
+/// Stelle eines Ereignisses in der Ordnung des Logs, als eigener Wert.
+type Position = (String, Uuid, String, i64);
+
+fn position(e: &Event) -> Position {
+    (e.occurred_at.clone(), e.actor_id, e.stream.clone(), e.seq)
+}
+
+/// So lange vor ihrer Zeit gilt eine neue Rolle schon: Uhren zweier Rechner gehen nie ganz gleich, und ein
+/// Ereignis, das nach der Uhr seines Rechners kurz vor der Rollenvergabe liegt, ist trotzdem danach entstanden.
+pub const ROLE_GRACE_HOURS: i64 = 24;
+
+const ALL_ROLES: [&str; 4] = ["owner", "admin", "reviewer", "viewer"];
+const MANAGING: [&str; 2] = ["owner", "admin"];
+
+/// Wer Mitglied ist, mit welchem Schlüssel und wann mit welcher Rolle. Die eine Rechnung für Projektion,
+/// Einlesen und Prüfung:
+/// - Angelegt hat das Review, wer das verankerte `ReviewCreated` schrieb (`anchor`: das des eigenen Logs), sonst
+///   das erste in der Ordnung. Ein weiteres zählt nie.
+/// - Ein `MemberRoleSet` gilt nur, wenn es an seiner Stelle von Leitung oder Admin stammt. Wer die Rolle erst
+///   bis zu [`ROLE_GRACE_HOURS`] später bekam, dessen Ereignis gilt ab dann.
+/// - Der Schlüssel eines Mitglieds ändert sich nie, und die letzte Leitung bleibt Leitung.
+#[derive(Clone, Debug, Default)]
+pub struct Membership {
+    pub creator: Option<Uuid>,
+    /// Das Ereignis, mit dem das Review angelegt wurde.
+    pub created_by: Option<Uuid>,
+    /// Wie viele verschiedene `ReviewCreated` vorlagen.
+    pub creations: usize,
+    pub members: BTreeMap<Uuid, Member>,
+    history: BTreeMap<Uuid, Vec<(Position, String)>>,
+    applied: BTreeSet<Uuid>,
+}
+
+impl Membership {
+    pub fn build<'a>(events: impl IntoIterator<Item = &'a Event>, anchor: Option<&Uuid>) -> Membership {
+        let mut seen = BTreeSet::new();
+        let mut list: Vec<&Event> = events
+            .into_iter()
+            .filter(|e| matches!(e.event_type.as_str(), "ReviewCreated" | "MemberRoleSet"))
+            .filter(|e| seen.insert(e.event_id))
+            .collect();
+        list.sort_by(|a, b| order_key(a).cmp(&order_key(b)));
+        let mut out = Membership::default();
+        let creations: Vec<&Event> = list.iter().copied().filter(|e| e.event_type == "ReviewCreated").collect();
+        out.creations = creations.len();
+        let created = match anchor {
+            Some(id) => creations.iter().copied().find(|e| e.event_id == *id),
+            None => creations.first().copied(),
+        };
+        if let Some(e) = created {
+            let owner = e.payload_str("owner").and_then(|s| Uuid::parse_str(s).ok());
+            let key = e.payload_str("public_key").unwrap_or_default();
+            if owner == Some(e.actor_id) && e.stream == crate::event::MAIN_STREAM && e.seq == 1 && !key.is_empty() {
+                out.creator = Some(e.actor_id);
+                out.created_by = Some(e.event_id);
+                out.applied.insert(e.event_id);
+                out.set(e.actor_id, "owner", key.to_string(), position(e));
+            }
+        }
+        // Ereignisse, deren Verfasser an ihrer Stelle (noch) nicht verwalten durfte
+        let mut waiting: Vec<&Event> = Vec::new();
+        for e in list.into_iter().filter(|e| e.event_type == "MemberRoleSet") {
+            if !out.manages_now(&e.actor_id) {
+                waiting.push(e);
+                continue;
+            }
+            let mut due = vec![(e, position(e))];
+            while let Some((event, at)) = due.pop() {
+                let Some(promoted) = out.apply(event, at.clone()) else { continue };
+                let (now_due, later): (Vec<&Event>, Vec<&Event>) = waiting.into_iter().partition(|w| {
+                    w.actor_id == promoted && crate::event::within_hours(&w.occurred_at, &at.0, ROLE_GRACE_HOURS)
+                });
+                waiting = later;
+                // in der Ordnung des Logs, das älteste zuerst (der Stapel gibt das letzte zuerst)
+                due.extend(now_due.into_iter().rev().map(|w| (w, at.clone())));
+            }
+        }
+        out
+    }
+
+    fn manages_now(&self, actor: &Uuid) -> bool {
+        self.members.get(actor).is_some_and(|m| MANAGING.contains(&m.role.as_str()))
+    }
+
+    fn set(&mut self, actor: Uuid, role: &str, public_key: String, at: Position) {
+        self.members.insert(actor, Member { actor_id: actor, role: role.to_string(), public_key });
+        self.history.entry(actor).or_default().push((at, role.to_string()));
+    }
+
+    /// Wendet ein `MemberRoleSet` an, wenn nichts dagegen spricht. Gibt die Person zurück, wenn sie damit
+    /// verwalten darf.
+    fn apply(&mut self, e: &Event, at: Position) -> Option<Uuid> {
+        if !self.manages_now(&e.actor_id) {
+            return None;
+        }
+        let target = e.payload_str("actor_id").and_then(|s| Uuid::parse_str(s).ok())?;
+        let role = e.payload_str("role").filter(|r| ALL_ROLES.contains(r))?;
+        let named = e.payload_str("public_key").filter(|k| !k.is_empty());
+        let key = match (self.members.get(&target), named) {
+            (Some(known), Some(named)) if known.public_key != named => return None,
+            (Some(known), _) => known.public_key.clone(),
+            (None, Some(named)) => named.to_string(),
+            (None, None) => return None,
+        };
+        let owners = self.members.values().filter(|m| m.role == "owner").count();
+        if self.members.get(&target).is_some_and(|m| m.role == "owner") && role != "owner" && owners == 1 {
+            return None;
+        }
+        self.applied.insert(e.event_id);
+        self.set(target, role, key, at);
+        MANAGING.contains(&role).then_some(target)
+    }
+
+    /// Für Tests: eine Person, die von Anfang an diese Rolle hat.
+    #[cfg(test)]
+    pub(crate) fn with_role(actor: Uuid, role: &str) -> Membership {
+        let mut out = Membership::default();
+        out.set(actor, role, String::new(), (String::new(), actor, String::new(), 0));
+        out
+    }
+
+    /// Ob dieses `ReviewCreated` oder `MemberRoleSet` gilt.
+    pub fn applied(&self, event_id: &Uuid) -> bool {
+        self.applied.contains(event_id)
+    }
+
+    pub fn role_now(&self, actor: &Uuid) -> Option<&str> {
+        self.members.get(actor).map(|m| m.role.as_str())
+    }
+
+    /// Ob die Person an der Stelle dieses Ereignisses eine der Rollen hatte. Es zählt die Rolle, die dort galt;
+    /// dazu die erste, die sie je bekam (vorher war sie nicht dabei), und eine, die sie bis zu
+    /// [`ROLE_GRACE_HOURS`] danach bekam.
+    pub fn may(&self, e: &Event, allowed: &[&str]) -> bool {
+        let Some(history) = self.history.get(&e.actor_id) else { return false };
+        let at = position(e);
+        let before = history.iter().rfind(|(p, _)| *p < at);
+        let held = before.or(history.first()).is_some_and(|(_, role)| allowed.contains(&role.as_str()));
+        held || history.iter().any(|(p, role)| {
+            *p > at
+                && allowed.contains(&role.as_str())
+                && crate::event::within_hours(&e.occurred_at, &p.0, ROLE_GRACE_HOURS)
+        })
+    }
+}
+
 /// Zustand eines Reviews aus den Verwaltungsereignissen.
 #[derive(Clone, Debug, Default)]
 pub struct ReviewState {
@@ -67,22 +213,13 @@ impl ReviewState {
     pub fn build(events: &[Event]) -> ReviewState {
         let mut state = ReviewState::default();
         let mut seen_stages = BTreeSet::new();
+        let membership = Membership::build(events, None);
+        state.owner = membership.creator;
+        state.members = membership.members.clone();
         for e in sorted(events) {
             match e.event_type.as_str() {
-                "ReviewCreated" if state.owner.is_none() => {
+                "ReviewCreated" if membership.created_by == Some(e.event_id) => {
                     state.title = e.payload_str("title").unwrap_or_default().to_string();
-                    state.owner = Some(e.actor_id);
-                }
-                "MemberRoleSet" => {
-                    let actor = e.payload_str("actor_id").and_then(|s| Uuid::parse_str(s).ok());
-                    if let (Some(actor), Some(role)) = (actor, e.payload_str("role")) {
-                        let public_key = e
-                            .payload_str("public_key")
-                            .map(str::to_string)
-                            .or_else(|| state.members.get(&actor).map(|m| m.public_key.clone()))
-                            .unwrap_or_default();
-                        state.members.insert(actor, Member { actor_id: actor, role: role.to_string(), public_key });
-                    }
                 }
                 "CriteriaVersionPublished" => {
                     // sortiert nach Ordnung: bei gleicher Nummer gilt die später veröffentlichte
@@ -867,11 +1004,18 @@ impl StageState {
     }
 
     /// Ob die Person zu diesem Eintrag noch abstimmen soll. Grundlage sind die Stimmen, die auf
-    /// diesem Rechner vorliegen; in einer verblindeten Stufe sind das nur die eigenen. In einer
+    /// diesem Rechner vorliegen; in einer verblindeten Stufe nur die der Person selbst. In einer
     /// geteilten Stufe nur zu Einträgen ihrer Teilmengen.
     pub fn wants_vote_from(&self, record_id: &str, actor: &Uuid) -> bool {
-        let votes: Vec<(&Uuid, &VoteInfo)> =
-            self.votes.iter().filter(|((r, _), _)| r == record_id).map(|((_, a), v)| (a, v)).collect();
+        // Solange die Stufe verblindet ist, zählen nur die eigenen Stimmen, auch dort, wo fremde vorliegen (bei
+        // der Leitung): Sonst verriete die Liste der offenen Einträge, was andere schon eingeschlossen haben.
+        let blind = self.blind_active();
+        let votes: Vec<(&Uuid, &VoteInfo)> = self
+            .votes
+            .iter()
+            .filter(|((r, a), _)| r == record_id && (!blind || a == actor))
+            .map(|((_, a), v)| (a, v))
+            .collect();
         // Bei „eine Stimme, zweite Person prüft“ verteilen Teilmengen nur die erste Stimme; prüfen kann jede
         // Person, die abstimmt, auch aus einer anderen Teilmenge.
         let checking = self.config.decision_rule == "single_verified" && !votes.is_empty();

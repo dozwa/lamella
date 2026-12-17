@@ -60,6 +60,11 @@ fi
 cp "${images[0]}" "$out/Lamella_${version}_${arch}.dmg"
 for file in "$bundle"/macos/*.app.tar.gz; do
   cp "$file" "$out/Lamella_${version}_${arch}.app.tar.gz"
-  if [ -f "$file.sig" ]; then cp "$file.sig" "$out/Lamella_${version}_${arch}.app.tar.gz.sig"; fi
+  if [ -f "$file.sig" ]; then
+    cp "$file.sig" "$out/Lamella_${version}_${arch}.app.tar.gz.sig"
+  elif [ "$(python3 "$root/scripts/latest-json.py" key)" = yes ]; then
+    echo "::error::Das Archiv der App hat keine Signatur für Updates, obwohl tauri.updater.conf.json einen Schlüssel nennt."
+    exit 1
+  fi
 done
 ls -l "$out"

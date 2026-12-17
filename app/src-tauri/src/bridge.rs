@@ -24,6 +24,8 @@ use tauri::{WebviewWindow, WebviewWindowBuilder};
 
 /// Nur die Vorschau von Vite darf die Brücke ansprechen.
 const ORIGIN: &str = "http://127.0.0.1:5173";
+/// Mehr schickt die Oberfläche in keinem Befehl.
+const MAX_BODY: usize = 64 << 20;
 
 pub fn run(port: u16) {
     let data_dir = PathBuf::from(std::env::var_os("ORT_DATA_DIR").expect("Die Brücke braucht ORT_DATA_DIR"));
@@ -59,6 +61,7 @@ fn serve(webview: &WebviewWindow<MockRuntime>, out: &std::path::Path, mut stream
     let mut line = String::new();
     reader.read_line(&mut line)?;
     let mut length = 0;
+    let (mut origin, mut host) = (String::new(), String::new());
     loop {
         let mut header = String::new();
         reader.read_line(&mut header)?;
@@ -69,8 +72,19 @@ fn serve(webview: &WebviewWindow<MockRuntime>, out: &std::path::Path, mut stream
         if let Some((name, value)) = header.split_once(':') {
             if name.eq_ignore_ascii_case("content-length") {
                 length = value.trim().parse().unwrap_or(0);
+            } else if name.eq_ignore_ascii_case("origin") {
+                origin = value.trim().to_string();
+            } else if name.eq_ignore_ascii_case("host") {
+                host = value.trim().to_string();
             }
         }
+    }
+    // Die Brücke führt Befehle aus, die Dateien schreiben und löschen. Jede Seite im Browser kann eine Anfrage
+    // an 127.0.0.1 schicken; angenommen wird sie nur von der Vorschau, und nur unter dem eigenen Namen (eine
+    // fremde Domain, die auf 127.0.0.1 zeigt, nennt sich selbst als Host).
+    let local = host.strip_prefix("127.0.0.1:").or_else(|| host.strip_prefix("localhost:")).is_some();
+    if origin != ORIGIN || !local || length > MAX_BODY {
+        return write!(stream, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;

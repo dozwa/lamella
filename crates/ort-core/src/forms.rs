@@ -1703,7 +1703,8 @@ impl Review {
                 parts.values.completed.iter().filter(|((r, a), c)| *r == record && !c.verify && (!blind || *a == me));
             for seconds in timed.filter_map(|(_, c)| c.seconds) {
                 let entry = times.entry(source_type.clone()).or_default();
-                *entry = (entry.0 + 1, entry.1 + seconds);
+                // Die Zahl kommt aus dem Ereignis eines anderen Rechners und ist nach oben nicht begrenzt.
+                *entry = (entry.0 + 1, entry.1.saturating_add(seconds));
             }
             let cells = match blind {
                 true => parts.values.own_cells(&record, &me, parts.fields()),
@@ -1903,7 +1904,10 @@ impl Review {
             if compared.status != "done" {
                 continue;
             }
-            if target.values.values.contains_key(&(record.clone(), me)) || target.verifies(&record, &me) {
+            // Ein Eintrag, dessen Werte alle wieder geleert wurden, ist kein Eintrag.
+            let filled =
+                target.values.values.get(&(record.clone(), me)).is_some_and(|own| own.values().any(|v| !v.is_null()));
+            if filled || target.verifies(&record, &me) {
                 out.skipped += 1;
                 continue;
             }

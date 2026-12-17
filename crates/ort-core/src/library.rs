@@ -230,7 +230,7 @@ pub fn read(path: &Path, unpack: Option<&Path>) -> Result<LibraryRead> {
         "citavi" => citavi(path)?,
         _ => {
             let bytes = std::fs::read(path)?;
-            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let text = import::decode(&bytes);
             let format = import::detect_format(&name, &text)?;
             LibraryRead {
                 tool,

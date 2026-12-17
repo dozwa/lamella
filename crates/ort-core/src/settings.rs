@@ -379,9 +379,16 @@ impl Settings {
     /// unlesbare Datei oder ein Wert, den diese Version nicht kennt, sperrt die App nicht aus: Der
     /// einzelne Wert fällt auf den Standard zurück.
     pub fn load(data_dir: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(data_dir.join(FILE)) else {
+        let file = data_dir.join(FILE);
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        // Eine Datei, die sich gar nicht lesen lässt, überschriebe das nächste Speichern mit Standardwerten.
+        // Sie bleibt daneben liegen, damit Adresse, Prompts und Kürzel nicht verloren sind.
+        if file.is_file() && !serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|v| v.is_object()) {
+            let _ = std::fs::copy(&file, data_dir.join(format!("{FILE}.broken")));
+        }
+        if text.is_empty() {
             return Self::default();
-        };
+        }
         let mut settings: Self = lenient(&text);
         let standard = Self::default();
         let known = |value: &mut String, allowed: &[&str], fallback: &str| {
@@ -431,7 +438,13 @@ impl Settings {
         let mut settings = self.clone();
         settings.version = VERSION;
         let tmp = data_dir.join(format!("{FILE}.tmp"));
-        std::fs::write(&tmp, serde_json::to_string_pretty(&settings)?)?;
+        {
+            use std::io::Write;
+            let mut file = std::fs::File::create(&tmp)?;
+            file.write_all(serde_json::to_string_pretty(&settings)?.as_bytes())?;
+            // erst auf der Platte, dann umbenennen: Sonst kann nach einem Absturz eine leere Datei dastehen
+            file.sync_all()?;
+        }
         std::fs::rename(tmp, data_dir.join(FILE))?;
         Ok(())
     }
@@ -638,6 +651,22 @@ mod tests {
         assert_eq!(plain.output_language, "en");
         assert_eq!(plain.export_dir, "/a");
         assert_eq!(plain.screening, Screening::default());
+    }
+
+    /// Eine Datei, die kein JSON mehr ist, bleibt neben der neuen liegen, statt spurlos ersetzt zu werden.
+    #[test]
+    fn a_broken_file_is_kept_beside_the_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), "{\"ai\": {\"url\": \"http://localhost:11434/v1\"").unwrap();
+        assert_eq!(Settings::load(dir.path()), Settings::default());
+        Settings::default().save(dir.path()).unwrap();
+        let kept = std::fs::read_to_string(dir.path().join(format!("{FILE}.broken"))).unwrap();
+        assert!(kept.contains("localhost:11434"));
+        // eine lesbare Datei hinterlässt nichts
+        let other = tempfile::tempdir().unwrap();
+        Settings::default().save(other.path()).unwrap();
+        Settings::load(other.path());
+        assert!(!other.path().join(format!("{FILE}.broken")).exists());
     }
 
     #[test]

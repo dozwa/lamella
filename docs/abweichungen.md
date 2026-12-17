@@ -224,6 +224,20 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
 - **Begriffsverzeichnis:** Schlagwörter treffen nur ganze Wörter (`*` kürzt ab); „review“ trifft „reviews“ nicht
   mehr. Standard-Thesauri liegen als lokaler Index auf dem Rechner; ins Log kommen nur übernommene Begriffe. GEMET
   lädt die App nicht selbst herunter, weil die EEA keine feste Adresse nennt; die Datei wird gewählt.
+- **Mitglieder und Rechte:** Wer Mitglied ist und mit welcher Rolle, rechnen Einlesen, Projektion und
+  `ort-verify` seit Dezember 2026 auf dieselbe Weise aus (`projection::Membership`): Eine Rollenvergabe gilt
+  nur, wenn ihre Autorin an dieser Stelle Leitung oder Admin war, der Schlüssel eines Mitglieds ändert sich
+  nie, und die Rechte eines Ereignisses richten sich nach der Rolle an seiner Stelle. Weil die Stelle der
+  Zeitstempel ist und Uhren abweichen, gilt eine Frist von 24 Stunden (`ROLE_GRACE_HOURS`). Restrisiko: Ein
+  abgesetzter Admin kann ein neues Ereignis auf sein letztes vor der Absetzung zurückdatieren; das schließen
+  erst kausale Verweise in den Ereignissen (Formatänderung). Ältere App-Versionen prüfen nach den alten,
+  laxeren Regeln, bis sie aktualisiert sind. Ein Ereignis, das mehr als 24 Stunden in der Zukunft liegt
+  (`exchange::FUTURE_HOURS`), wird nicht gespeichert; die Datei lässt sich später erneut einlesen.
+- **KI über `http://`:** Der Schlüssel geht auch an eine unverschlüsselte Adresse, weil KI-Server im eigenen
+  Netz oft nur http sprechen. Liegt die Adresse nicht im eigenen Netz (localhost, `.local`, Name ohne Punkt,
+  private Adressbereiche), warnen die Einstellungen (entschieden am 17.12.2026). Dieselbe Versionsnummer zweimal
+  zu veröffentlichen verhindert `scripts/release.py`, das ein vorhandenes Tag ablehnt; der Updater prüft es
+  nicht eigens.
 - **Reihenfolge über Personen hinweg:** nach Zeitstempel; falsch gehende Uhren können die Reihenfolge von Konsens
   oder Rollenwechseln verschieben.
 
@@ -234,4 +248,13 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
 - Windows wird mit jedem Release gebaut und bekommt keine Signatur von Microsoft (SmartScreen warnt; entschieden
   am 12.12.2026). Linux wird seit 0.5.6 ebenfalls gebaut (AppImage und .deb, x64); noch auf keinem
   Linux-Rechner von Hand erprobt
+- Ob eine Stufe geschlossen ist, beurteilt jeder Rechner nach den Ereignissen, die er hat: Eine Stimme, die
+  vor dem Schließen abgegeben und erst danach eingelesen wird, kann abgewiesen werden. Offen ist, was der Stand
+  beim Schließen festhält (Prüfung vom 16.12.2026; am 17.12.2026 entschieden, es so zu lassen: Nähme die App
+  solche Stimmen an, stimmte das beim Schließen festgehaltene Ergebnis des Tors nicht mehr, und ältere Versionen
+  wiesen sie weiter ab)
+- Zeitstempel und Bestätigung des Reproduktionspakets nennen auch die Kettenenden verblindeter Stufen; wer die
+  Ketten nicht hat, kann sie nicht prüfen (`n_unchecked`). Offen ist, ob verblindete Ketten in die Prüfsumme
+  gehören; eine Änderung bräche bestehende Bestätigungen (am 17.12.2026 entschieden, es so zu lassen; ungeprüfte
+  Ketten werden genannt)
 - Peters et al. 2022 und Pollock et al. 2023 (JBI) auswerten

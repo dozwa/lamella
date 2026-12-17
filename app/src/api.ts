@@ -1609,6 +1609,8 @@ export interface FlowLevel {
   input: number;
   retrieval: { sought: number; unavailable: number; open: number; waiting: number } | null;
   not_assigned: number;
+  /** Hier geprüft, obwohl die Ebene davor sie nachträglich anders entschieden hat; zählt zum Eingang. */
+  revised: number;
   assessed: number;
   included: number;
   excluded: number;

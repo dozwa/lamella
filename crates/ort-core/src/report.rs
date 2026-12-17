@@ -89,6 +89,9 @@ pub struct Level {
     pub retrieval: Option<Retrieval>,
     /// Im Eingang, aber keiner Stufe zugeteilt (nur ohne Beschaffung).
     pub not_assigned: i64,
+    /// Hier geprüft, obwohl die Ebene davor sie heute nicht (mehr) einschließt: Dort wurde anders entschieden,
+    /// nachdem diese Stufe ihre Einträge schon hatte. Sie zählen zum Eingang.
+    pub revised: i64,
     pub assessed: i64,
     pub included: i64,
     pub excluded: i64,
@@ -193,7 +196,7 @@ impl Flow {
                 Some(key) => self.levels.iter().find(|l| &l.key == key).map(|l| l.included),
             };
             if let Some(from) = from {
-                expect(tr!("Eingang von „{}“", name), level.input, from);
+                expect(tr!("Eingang von „{}“", name), level.input, from + level.revised);
             }
             let aside = match &level.retrieval {
                 Some(r) => {
@@ -595,7 +598,8 @@ impl Review {
                 let blind = stage.blind_active();
                 let finals = if blind { BTreeMap::new() } else { stage.final_decisions() };
                 for assignment in self.store.assignments(Some(&stage.config.id))? {
-                    if !active.contains(&assignment.record_id) {
+                    // Eine entfernte Dublette zählt unten als der Eintrag, der bleibt.
+                    if !active.contains(&assignment.record_id) && !resolutions.is_removed(&assignment.record_id) {
                         continue;
                     }
                     let id = assignment.record_id.to_string();
@@ -609,11 +613,17 @@ impl Review {
                     latest.insert(assignment.record_id, outcome);
                 }
             }
+            // Erst nach der Entscheidung als Dublette erkannt: Das Ergebnis gilt für den Eintrag, der bleibt,
+            // wenn dieser in der Station kein eigenes hat (#12).
+            let mut latest = resolutions.carry_to_kept(latest);
+            latest.retain(|id, _| active.contains(id));
 
             let feeding = unit.from.as_ref().and_then(|key| included_of.get(key));
             // Was geprüft wurde, ist auch hineingegangen, selbst wenn die Vorstufe es heute anders sieht.
             let mut input: BTreeSet<Uuid> = feeding.cloned().unwrap_or_else(|| active.clone());
+            let revised = input.len();
             input.extend(latest.keys().copied());
+            let revised = (input.len() - revised) as i64;
             let is_fulltext = unit.requires_fulltext
                 || unit.stages.iter().any(|s| s.config.reason_required || s.config.kind == "fulltext");
 
@@ -650,6 +660,7 @@ impl Review {
                 input: input.len() as i64,
                 retrieval,
                 not_assigned,
+                revised,
                 assessed: latest.len() as i64,
                 included: 0,
                 excluded: 0,
@@ -1604,6 +1615,11 @@ impl Review {
                 let n = config.min_reviewers.max(if rule == "liberal" { 2 } else { 1 });
                 out.push_str(&match (n, config.blind) {
                     (1, _) => tr!("Jeder Eintrag wurde von einer Person bewertet. "),
+                    // Sichtbare Stimmen und „ein Einschluss genügt“: Was eingeschlossen war, sah niemand mehr.
+                    (n, false) if rule == "liberal" => tr!(
+                        "Jeder Eintrag wurde bewertet, bis eine Person ihn einschloss oder {} Personen ihn ausschlossen; die Stimmen waren gegenseitig sichtbar. ",
+                        n
+                    ),
                     (n, true) => tr!(
                         "Jeder Eintrag wurde von mindestens {} Personen unabhängig bewertet; die Stimmen der anderen waren bis zum Entblinden nicht sichtbar. ",
                         n
@@ -2716,6 +2732,8 @@ fn decimal(value: f64, digits: usize) -> String {
     // Halbe kaufmännisch aufrunden wie die Oberfläche (0,125 → 0,13); `format!` rundet zur geraden Ziffer.
     let scale = 10f64.powi(digits as i32);
     let rounded = (value * scale + value.signum() * 1e-9).round() / scale;
+    // keine „-0,00“ für einen kleinen negativen Wert
+    let rounded = if rounded == 0.0 { 0.0 } else { rounded };
     let text = format!("{rounded:.digits$}");
     match i18n::current() == i18n::SOURCE {
         true => text.replace('.', ","),
@@ -3028,6 +3046,7 @@ fn rows(flow: &Flow) -> Vec<(TextBox, Side)> {
                 level.retrieval.as_ref().is_some_and(|r| r.waiting > 0),
                 tr!("beschafft, noch nicht zugeteilt: {}", level.retrieval.as_ref().map_or(0, |r| r.waiting)),
             )
+            .line_if(level.revised > 0, tr!("davor nachträglich anders entschieden: {}", level.revised))
             .line_if(level.open > 0, tr!("noch offen: {}", level.open))
             .line_if(level.unscreened > 0, tr!("nicht gesichtet (Sichtung beendet): {}", level.unscreened))
             .line_if(level.blinded > 0, tr!("davon in verblindeter Stufe: {}", level.blinded))
@@ -3153,6 +3172,7 @@ mod tests {
             input,
             retrieval: None,
             not_assigned: input - assessed,
+            revised: 0,
             assessed,
             included,
             excluded,

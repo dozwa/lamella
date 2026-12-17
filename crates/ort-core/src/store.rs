@@ -228,6 +228,25 @@ impl Store {
         stage_instance_id: Option<Uuid>,
         payload: Value,
     ) -> Result<Event> {
+        // Kopf lesen und anhängen gehören zusammen: Zwei Befehle zur selben Zeit (jeder mit eigener Verbindung)
+        // läsen sonst denselben Kopf, und der zweite scheiterte an der Eindeutigkeit der Kette. So wartet er.
+        if self.conn.is_autocommit() {
+            self.conn.execute_batch("BEGIN IMMEDIATE")?;
+            let result = self.append_now(me, event_type, stage_instance_id, payload);
+            let end = if result.is_ok() { "COMMIT" } else { "ROLLBACK" };
+            self.conn.execute_batch(end)?;
+            return result;
+        }
+        self.append_now(me, event_type, stage_instance_id, payload)
+    }
+
+    fn append_now(
+        &self,
+        me: &Identity,
+        event_type: &str,
+        stage_instance_id: Option<Uuid>,
+        payload: Value,
+    ) -> Result<Event> {
         let review_id = self.review_id()?;
         let stream = stream_for(event_type, stage_instance_id.as_ref())?;
         let head = self.head(&me.actor_id, &stream)?;

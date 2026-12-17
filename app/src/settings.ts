@@ -300,7 +300,10 @@ export function useProjectSettings(reviewId: string): ProjectView | null {
  */
 export function useScreeningLayout(reviewId: string): [ScreeningLayout, (patch: Partial<ScreeningLayout>) => void] {
   const own = useProjectSettings(reviewId)?.project.screening ?? null;
-  const layout = own ?? useSettings().screening;
+  // Der Hook läuft immer, auch wenn das Projekt einen eigenen Aufbau hat: Sonst änderte sich die Zahl der
+  // Hooks, sobald der eigene Aufbau erst nachgeladen ist, und React bräche die Seite ab.
+  const program = useSettings().screening;
+  const layout = own ?? program;
   const set = (patch: Partial<ScreeningLayout>) => {
     const next = { ...layout, ...patch };
     const done = own ? saveProjectSettings(reviewId, { screening: next }) : saveSettings({ screening: next });

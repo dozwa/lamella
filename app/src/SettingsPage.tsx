@@ -302,6 +302,27 @@ function ApiKeySetting({ onError }: { onError: (text: string) => void }) {
   );
 }
 
+/** Ob eine Adresse unverschlüsselt (http://) an einen Rechner außerhalb des eigenen Netzes geht. Dann reisen
+ *  Schlüssel und Texte lesbar durchs Netz; gesperrt wird sie nicht, weil KI-Server im eigenen Netz oft nur
+ *  http sprechen. Eigenes Netz: localhost, `.local`, Loopback und private Adressbereiche. */
+export function plainHttpOutside(address: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(address.trim());
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:") return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || (!host.includes(".") && !host.includes(":"))) return false;
+  const v4 = host.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return !(a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127));
+  }
+  return !(host === "::1" || /^f[cd]/.test(host) || host.startsWith("fe80:"));
+}
+
 /** Zugang zur KI: Adresse, Modell, Schlüssel und Prompt, darunter die Abweichungen vom Muster der API. */
 function AiRows({ value, onChange, onError }: { value: Ai; onChange: (next: Ai) => void; onError: (text: string) => void }) {
   const [advanced, setAdvanced] = useState(false);
@@ -314,7 +335,10 @@ function AiRows({ value, onChange, onError }: { value: Ai; onChange: (next: Ai) 
   return (
     <>
       <Switch label={t("KI-Vorschläge")} hint={t("Zeigt auf der Screening-Seite den Knopf „KI-Vorschlag“ und bei der Eingabe im Formular „KI-Vorschlag aus dem Volltext“.")} checked={value.enabled} onChange={(enabled) => set({ enabled })} />
-      <TextSetting label={t("Adresse")} hint={t("Bis vor den Pfad, etwa http://localhost:11434/v1 für Ollama.")} value={value.url} placeholder="http://localhost:11434/v1" mono onSave={(url) => set({ url })} />
+      <TextSetting
+        label={t("Adresse")}
+        hint={plainHttpOutside(value.url) ? <span className="address-warning">{t("Die Adresse ist unverschlüsselt (http://) und liegt nicht im eigenen Netz: Schlüssel und Texte gingen lesbar durchs Internet. Nimm https://, wenn der Dienst es kann.")}</span> : t("Bis vor den Pfad, etwa http://localhost:11434/v1 für Ollama.")}
+        value={value.url} placeholder="http://localhost:11434/v1" mono onSave={(url) => set({ url })} />
       <TextSetting label={t("Modell")} hint={t("Name, wie ihn die API erwartet.")} value={value.model} placeholder="llama3.1" mono onSave={(model) => set({ model })} />
       <ApiKeySetting onError={onError} />
       {/* Die Probe steht bei Adresse, Modell und Schlüssel, die sie prüft. */}

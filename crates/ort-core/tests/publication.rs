@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{person, send_package, wire, Team};
+use common::{forged, person, send_package, wire, Team};
 use ort_core::exchange::{merge, Bundle};
 use ort_core::publication::{self, Details, BUNDLE_FILE, EVENT, METADATA_FILE, README_FILE};
 use ort_core::report::ReportFile;
@@ -266,4 +266,33 @@ fn package_lists_the_keys_of_all_members() {
     let source = publication::Source { bundle: bundle_of(&files), review_file: false };
     let checked = publication::verify_source(&source, None, &keys);
     assert!(checked.ok && checked.members.iter().all(|m| m.named), "{:#?}", checked.checks);
+}
+
+/// Jemand hängt an das echte Paket eine eigene Kette: ein zurückdatiertes „Review angelegt“, die echte Leitung
+/// als Mitglied, eine Änderung und eine neue Bestätigung. Das Paket legt genau eine Person an.
+#[test]
+fn a_package_with_a_second_creation_fails() {
+    let (_dir, review) = finished();
+    let key = publication::fingerprint(&review.me().public_key());
+    let mut bundle = bundle_of(&review.export_publication(&Details::default()).unwrap());
+    assert!(publication::verify(&bundle, Some(&key)).ok);
+    let attested = bundle.events.iter().find(|e| e.event_type == EVENT).unwrap().payload.clone();
+    let (id, owner, x) = (bundle.review_id, review.me(), person("x"));
+    let mut chain: Vec<ort_core::Event> = Vec::new();
+    let mut add = |bundle: &mut Bundle, event_type: &str, at: &str, payload: serde_json::Value| {
+        let next = (chain.len() as i64 + 1, chain.last().map(|e| e.hash.clone()));
+        chain.push(forged(&x, x.actor_id, id, None, next, event_type, at, payload));
+        bundle.events.push(chain.last().unwrap().clone());
+    };
+    let created = json!({"title": "x", "owner": x.actor_id.to_string(), "public_key": x.public_key()});
+    add(&mut bundle, "ReviewCreated", "0001-01-01T00:00:00.000000Z", created);
+    let role = json!({"actor_id": owner.actor_id.to_string(), "role": "owner", "public_key": owner.public_key()});
+    add(&mut bundle, "MemberRoleSet", "0001-01-01T00:00:01.000000Z", role);
+    add(&mut bundle, "ReviewRenamed", "2026-01-01T00:00:00.000000Z", json!({"title": "Gefälschtes Ergebnis"}));
+    let heads = publication::heads_digest(&bundle.events, None).unwrap();
+    let again = json!({"records_sha256": attested["records_sha256"], "n_records": attested["n_records"],
+        "heads_sha256": heads, "n_events": bundle.events.len() as i64});
+    add(&mut bundle, EVENT, "2026-01-02T00:00:00.000000Z", again);
+    let checked = publication::verify(&wire(&bundle), Some(&key));
+    assert!(!checked.ok, "{:?}", checked.checks);
 }

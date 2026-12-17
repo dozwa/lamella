@@ -332,3 +332,66 @@ fn jabref_names_the_folders_of_its_files() {
     assert_eq!(items[0].files, vec!["paper.pdf"]);
     assert_eq!(items[1].files, vec!["sub/b.pdf", r"C:\x,y.pdf"]);
 }
+
+#[test]
+fn a_doi_is_read_out_of_whatever_surrounds_it() {
+    use ort_core::import::normalize_doi;
+    for (given, doi) in [
+        ("https://doi.org/10.1000/ABC.", "10.1000/abc"),
+        ("https://www.doi.org/10.1000/abc", "10.1000/abc"),
+        ("DOI 10.1000/abc", "10.1000/abc"),
+        ("doi: 10.1000/abc", "10.1000/abc"),
+        ("10.1002/abc [doi]", "10.1002/abc"),
+        ("10.1000/a; 10.1000/b", "10.1000/a"),
+        (
+            "10.1002/(SICI)1097-4571(199205)43:4<284::AID-ASI3>3.0.CO;2-0",
+            "10.1002/(sici)1097-4571(199205)43:4<284::aid-asi3>3.0.co;2-0",
+        ),
+        ("10.1016%2Fj.x.2020.01", "10.1016/j.x.2020.01"),
+        ("", ""),
+    ] {
+        assert_eq!(normalize_doi(given), doi, "{given}");
+    }
+}
+
+/// Derselbe Titel und dasselbe Jahr machen noch nicht dieselbe Arbeit.
+#[test]
+fn the_same_title_by_someone_else_is_no_exact_duplicate() {
+    let item = |title: &str, authors: &str| Item {
+        title: title.into(),
+        authors: authors.into(),
+        year: Some(2020),
+        ..Item::default()
+    };
+    let lancet = item("Letter to the Editor", "Smith, John");
+    let key = dedup_key(&lancet);
+    assert_eq!(key, dedup_key(&item("Letter to the editor.", "Okafor, Ngozi")));
+    assert!(!same_work(&key, &lancet, &item("Letter to the editor.", "Okafor, Ngozi")));
+    assert!(same_work(&key, &lancet, &item("Letter to the editor.", "Smith J")));
+    assert!(same_work(&key, &lancet, &item("Letter to the editor.", "")));
+    // Der Schlüssel kennt nur ASCII; der Vergleich den ganzen Titel.
+    let a = item("Влияние SARS-CoV-2 на течение COVID-19 у детей", "");
+    let b = item("Вакцинация против SARS-CoV-2 и COVID-19 у взрослых", "");
+    assert_eq!(dedup_key(&a), dedup_key(&b));
+    assert!(!same_work(&dedup_key(&a), &a, &b));
+    assert!(same_work(&dedup_key(&a), &a, &a.clone()));
+}
+
+/// Exporte aus Windows-Programmen sind oft nicht UTF-8. Umlaute kommen trotzdem an.
+#[test]
+fn files_in_windows_1252_and_utf_16_keep_their_letters() {
+    use ort_core::import::decode;
+    let ris = "TY  - JOUR\nAU  - Müller, Jörg\nTI  - Kopfschmerz – „Migräne“ bei Kindern\nER  - \n";
+    let latin: Vec<u8> = "TY  - JOUR\nAU  - M\u{fc}ller, J\u{f6}rg\nER  - \n".chars().map(|c| c as u8).collect();
+    assert_eq!(decode(&latin), "TY  - JOUR\nAU  - Müller, Jörg\nER  - \n");
+    assert_eq!(decode(&[0x93, b'a', 0x94, 0x96, 0x80]), "“a”–€");
+    assert_eq!(decode(ris.as_bytes()), ris);
+    let mut utf16 = vec![0xFF, 0xFE];
+    utf16.extend(ris.encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(decode(&utf16), ris);
+    let mut big = vec![0xFE, 0xFF];
+    big.extend(ris.encode_utf16().flat_map(u16::to_be_bytes));
+    assert_eq!(decode(&big), ris);
+    let items = parse("ris", &decode(&latin)).unwrap();
+    assert_eq!(items[0].authors, "Müller, Jörg");
+}
