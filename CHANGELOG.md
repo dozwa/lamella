@@ -14,6 +14,12 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
+Noch nichts.
+
+## Versionen
+
+### 0.6.3 (2026-12-17)
+
 - **Sicherheit beim Einlesen:** Eine Datei von außen kann niemanden mehr zur Leitung machen, keinen Schlüssel
   eines Mitglieds austauschen und kein zweites „Review angelegt“ unterschieben. Eine Rollenvergabe gilt nur,
   wenn sie von jemandem stammt, der zu diesem Zeitpunkt Leitung oder Admin war; das prüfen das Einlesen, die
@@ -59,8 +65,6 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 - **Updates:** „Installieren“ wird nur angeboten, wenn es die neue Version für dieses Betriebssystem gibt.
 - **KI:** Ausschnitte aus der Antwort der KI stehen nicht mehr im technischen Protokoll.
 - **Beenden:** Die App wartet beim Beenden höchstens etwa zwei Sekunden auf das Senden der Nutzungszahlen.
-
-## Versionen
 
 ### 0.6.2 (2026-12-14)
 
