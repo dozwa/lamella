@@ -68,6 +68,14 @@ def release():
     released = held.removesuffix("-dev")
     tag = f"v{released}"
     if git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode == 0:
+        if released != held:
+            # main trägt wieder eine Dev-Version, deren Nummer schon veröffentlicht ist: dev hat main nach dem
+            # letzten Release nicht zurückgeholt (Job „dev holt main zurück“). Still nichts zu tun hieße, dass
+            # diese Änderungen nie in einer Version landen.
+            sys.exit(
+                f"{tag} gibt es schon, aber main trägt {held}. dev hat nach dem letzten Release die nächste "
+                "Dev-Version nicht bekommen: `scripts/release.py dev` auf dev nachholen, dann neu mergen."
+            )
         print(f"{tag} gibt es schon: nichts zu veröffentlichen.")
         out(tag=tag, version=released, is_new="false")
         return

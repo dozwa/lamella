@@ -145,6 +145,21 @@ pub fn files_are_ours(answer: &Value, trial: Option<&str>) -> bool {
     answer["platforms"].as_object().is_some_and(|platforms| !platforms.is_empty() && platforms.values().all(is_ours))
 }
 
+/// Ob die Antwort eine Datei für diesen Rechner nennt (`darwin-aarch64`, `windows-x86_64`, `linux-x86_64`, auch
+/// mit der Art des Installers dahinter). Ohne sie scheiterte „Installieren“ erst nach dem Klick.
+pub fn names_this_platform(answer: &Value) -> bool {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    let target = format!("{os}-{}", std::env::consts::ARCH);
+    answer["platforms"].as_object().is_some_and(|platforms| {
+        platforms
+            .keys()
+            .any(|key| key == &target || key.strip_prefix(&target).is_some_and(|rest| rest.starts_with('-')))
+    })
+}
+
 fn kept(data_dir: &Path) -> Value {
     std::fs::read_to_string(data_dir.join(STATE_FILE))
         .ok()
@@ -243,7 +258,9 @@ async fn look<R: Runtime>(app: &AppHandle<R>, state: &AppState) -> Res<Found> {
                 notes: release.notes.clone(),
                 date: release.date.clone(),
                 is_news,
-                can_install: can_update_itself(app) && files_are_ours(&release.answer, trial().as_deref()),
+                can_install: can_update_itself(app)
+                    && files_are_ours(&release.answer, trial().as_deref())
+                    && names_this_platform(&release.answer),
                 changes_format: release.changes_format,
             };
             *state.newer.lock().map_err(|e| e.to_string())? = Some(release);

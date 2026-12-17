@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{address}}{{path}}">
+<link rel="alternate" hreflang="de" href="{{address}}/">
+<link rel="alternate" hreflang="en" href="{{address}}/en/">
+<link rel="icon" href="{{root}}img/favicon.png">
+<link rel="stylesheet" href="{{root}}style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="{{home}}"><img src="{{root}}img/lamella.svg" alt="" width="36" height="36">Lamella</a>
+  <nav aria-label="{{nav_label}}">
+    <a href="{{guide}}">{{nav_guide}}</a>
+    <a href="{{repository}}">GitHub</a>
+    <a href="{{other_home}}" hreflang="{{other_lang}}" lang="{{other_lang}}">{{other_name}}</a>
+  </nav>
+</header>
+
+<main>
+<section class="wrap hero">
+  <h1>{{hero_title}}</h1>
+  <p class="lead">{{hero_lead}}</p>
+  <div class="downloads" id="laden">
+    <a class="button main" href="{{url_mac}}">{{get_mac}}</a>
+    <a class="button" href="{{url_windows}}">{{get_windows}}</a>
+    <a class="button" href="{{url_linux}}">{{get_linux}}</a>
+  </div>
+  <p class="version">{{version_line}}</p>
+  <figure class="lamellae">
+    {{lamellae}}
+    <figcaption>{{lamellae_caption}}</figcaption>
+  </figure>
+</section>
+
+<section class="part desk">
+  <div class="wrap">
+    <h2>{{traits_title}}</h2>
+    <dl class="traits">
+      <div><dt>{{t1}}</dt><dd>{{t1_text}}</dd></div>
+      <div><dt>{{t2}}</dt><dd>{{t2_text}}</dd></div>
+      <div><dt>{{t3}}</dt><dd>{{t3_text}}</dd></div>
+      <div><dt>{{t4}}</dt><dd>{{t4_text}}</dd></div>
+      <div><dt>{{t5}}</dt><dd>{{t5_text}}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>{{shots_title}}</h2>
+    <figure class="shot">
+      <img src="{{root}}img/screening.png" alt="{{shot1_alt}}" width="1600" height="1025" loading="lazy">
+      <figcaption>{{shot1}}</figcaption>
+    </figure>
+    <div class="shots">
+      <figure class="shot">
+        <img src="{{root}}img/ablauf.png" alt="{{shot2_alt}}" width="1600" height="1025" loading="lazy">
+        <figcaption>{{shot2}}</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="{{root}}img/volltexte.png" alt="{{shot3_alt}}" width="1600" height="1025" loading="lazy">
+        <figcaption>{{shot3}}</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="part desk">
+  <div class="wrap">
+    <h2>{{steps_title}}</h2>
+    <ol class="steps">
+      <li><h3>{{s1}}</h3><p>{{s1_text}}</p></li>
+      <li><h3>{{s2}}</h3><p>{{s2_text}}</p></li>
+      <li><h3>{{s3}}</h3><p>{{s3_text}}</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>{{plan_title}}</h2>
+    <p class="intro">{{plan_intro}}</p>
+    <table class="systems plan">
+      <tr><th scope="row">{{p1}}</th><td>{{p1_when}}</td><td>{{p1_text}}</td></tr>
+      <tr><th scope="row">{{p2}}</th><td>{{p2_when}}</td><td>{{p2_text}}</td></tr>
+      <tr><th scope="row">{{p3}}</th><td>{{p3_when}}</td><td>{{p3_text}}</td></tr>
+    </table>
+    <p class="intro"><a href="{{repository}}/blob/main/docs/reifegrad.md">{{plan_more}}</a></p>
+  </div>
+</section>
+
+<section class="part desk">
+  <div class="wrap">
+    <h2>{{install_title}}</h2>
+    <p class="intro">{{install_intro}}</p>
+    <table class="systems">
+      <tr><th scope="row">macOS</th><td>{{mac_note}}</td><td><a href="{{url_mac}}">{{file_mac}}</a></td></tr>
+      <tr><th scope="row">Windows</th><td>{{windows_note}}</td><td><a href="{{url_windows}}">{{file_windows}}</a></td></tr>
+      <tr><th scope="row">Linux</th><td>{{linux_note}}</td><td><a href="{{url_linux}}">AppImage</a>, <a href="{{url_deb}}">.deb</a></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>{{links_title}}</h2>
+    <div class="links">
+      <div>
+        <h3>{{l_use}}</h3>
+        <ul>
+          <li><a href="{{guide}}">{{l_guide}}</a></li>
+          <li><a href="{{guide}}/Erste-Schritte">{{l_first}}</a></li>
+          <li><a href="{{guide}}/Fragen-und-Fehler">{{l_faq}}</a></li>
+          <li><a href="{{repository}}/blob/main/CHANGELOG.md">{{l_changes}}</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>{{l_project}}</h3>
+        <ul>
+          <li><a href="{{repository}}">{{l_source}}</a></li>
+          <li><a href="{{repository}}/issues">{{l_issues}}</a></li>
+          <li><a href="{{repository}}/releases">{{l_releases}}</a></li>
+          <li><a href="{{coffee}}">{{l_support}}</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>{{l_trust}}</h3>
+        <ul>
+          <li><a href="{{app_privacy}}">{{l_app_privacy}}</a></li>
+          <li><a href="{{app_terms}}">{{l_app_terms}}</a></li>
+          <li><a href="{{guide}}/Nachweis">{{l_proof}}</a></li>
+          <li><a href="{{guide}}/Dateien-im-Ueberblick">{{l_files}}</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>{{foot}}</p>
+    <a href="{{imprint_page}}">{{imprint}}</a>
+    <a href="{{privacy_page}}">{{privacy}}</a>
+  </div>
+</footer>
+</body>
+</html>

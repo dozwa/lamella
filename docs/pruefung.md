@@ -1,10 +1,15 @@
 # Wie Lamella geprüft ist
 
-- **Kern:** 261 Tests, dazu 9 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung, Antworten von Crossref). Die Prüfung der Zeitstempel läuft gegen echte Zeitstempel von fünf Diensten (RSA und ECDSA). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
+- **Kern:** 333 Tests, dazu 30 in der App (Lesen der Zotero-Antworten, Anfrage und Antwort der KI, Link der Rückmeldung, Kennung einer OSF-Registrierung, Antworten von Crossref). Die Prüfung der Zeitstempel läuft gegen echte Zeitstempel von fünf Diensten (RSA und ECDSA). Darunter die Referenzwerte der früheren SQL-Tests (Cohen's Kappa gegen scikit-learn,
   Fleiss' Kappa am Wikipedia-Beispiel, Krippendorffs Alpha am publizierten Beispiel mit 0,743, PABAK, Prozent,
   sechs `final_decision`-Szenarien, Maybe-Regel). Die Werte erzeugt `crates/ort-core/tests/fixtures/make_agreement_fixtures.py`.
 - **Austausch:** veränderte Datei, nachträglich neu gehashte Datei ohne Signatur, Außenstehende, Lücken in einer
-  Kette, doppeltes Einlesen, Paket für eine andere Person, untergeschobene Records, selbst vergebene Rollen.
+  Kette, doppeltes Einlesen, Paket für eine andere Person, untergeschobene Records, selbst vergebene Rollen;
+  eine Datei mit eigenem „Review angelegt“ macht niemanden zur Leitung, ein Admin tauscht keinen Schlüssel,
+  Ereignisse eines später abgesetzten Admins nimmt auch ein neues Mitglied an, ein Ereignis aus der Zukunft
+  oder vor dem vorigen derselben Kette wird abgewiesen, eine Rückgabe benennt niemanden um; ein
+  Reproduktionspaket mit zweitem Anlegen fällt durch. Erweiterte Prüfmenge bei Pflichtgrund, die verblindete
+  Stufe in der Liste der Leitung und keine Folgestufe aus einer verblindeten Stufe.
 - **Vorlagen und Gates:** Pilot unter 75 % sperrt Titel/Abstract, eine neue Runde oder ein Übersteuern mit
   Begründung öffnet es; `liberal` und `single_verified` gegen Handrechnung; die Prüfstichprobe lässt sich aus Seed
   und ID nachrechnen; Dritt-Entscheid wird auch beim Einlesen erzwungen; derselbe Durchlauf mit allen Vorlagen, ohne dass im Test ein Schlüssel einer Station steht.
@@ -17,7 +22,7 @@
   Jaro-Winkler trifft die Lehrbuchwerte; Band, Heft und erste Seite werden aus RIS, MEDLINE und BibTeX gelesen;
   die Regeln legt nur die Leitung fest, sie reisen mit dem Paket, und falsche Schwellen weist der Katalog ab;
   gesammelt bestätigen lassen sich nur sichere Paare als Dublette, und der Methodentext zählt sie getrennt; eine entschiedene Dublette fehlt in neuen
-  Stufen, offene Stufen bleiben; ein Import mit unbekannter Suchversion wird beim Einlesen abgewiesen; Treffer je
+  Stufen, offene Stufen bleiben, und ihr Einschluss gilt für den Eintrag, der bleibt (Folgestufe und Bericht); ein Import mit unbekannter Suchversion wird beim Einlesen abgewiesen; Treffer je
   Quelle und Dublettenzahl aus dem Log stimmen auf jedem Rechner mit den Tabellen überein; Dubletten, die vor
   dem Import woanders entfernt wurden, und Treffer je Zeile der Suche stehen im Bericht.
 - **Volltexte:** Die Volltext-Stufe enthält nur beschaffte Einträge, ein Nachzügler läuft allein als zweite
@@ -99,7 +104,13 @@
   durch falsche sichere Paare, nach Augenschein meist Fehler im Goldstandard; Versionen eines Cochrane-Reviews
   aus verschiedenen Jahren sind nie sicher). Hair et al.
   berichten für ASySD 0,973 und 0,999. Laufzeit 25 ms bis 2,2 s. Wiederholen: Beispiel `dedup_benchmark`
-  (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Mit `--ris` laufen dieselben
+  (Eingabe JSON aus den CSV der Datensätze; Autoren in RIS-Form gebracht). Nachgemessen am 17.12.2026 nach den Änderungen an `same_work`,
+  `normalize_doi` und den Initialen (Regeln Version 2), alter und neuer Stand auf derselben Eingabe (eigene
+  Umwandlung der CSV, deshalb nicht dieselben absoluten Zahlen wie oben): Mit „Standard“ gehen 5 statt 9
+  Studien verloren, beim Import 2 statt 7; die Sensitivität ändert sich je Datensatz um höchstens 0,004, nur beim
+  exakten Abgleich in Depression sinkt sie von 0,351 auf 0,344, weil diese Paare nun zum Prüfen kommen; zum Prüfen
+  kommen 1 % mehr Paare (4.138 statt 4.068), die Ordnung nach Feldern wird besser (AUC 0,958–0,998). In
+  Depression ist ein falsches sicheres Paar mehr (2 statt 1). Mit `--ris` laufen dieselben
   Einträge als RIS-Datei (ein `AU` je Autor, `SP`/`EP`) durch den echten Import der App: dieselben Zahlen in
   allen fünf Datensätzen und drei Voreinstellungen; der Import braucht 0,1 s (1.845 Einträge) bis 3,1 s
   (79.880). Ordnung der Paare zum Prüfen: nach `Candidate::evidence` (Felder dafür +1, dagegen −2) steht eine
@@ -111,6 +122,12 @@
   4.153 und 6.434 Paaren zum Prüfen. Ergebnisse im Wiki,
   Seite „Messungen“.
 - **App:** Typprüfung, Clippy und unsignierter Build auf macOS in der CI.
+
+Ohne eigenen Test, nur gelesen (Fehlerdurchsicht vom 16.12.2026): das Anhängen zweier Befehle zugleich
+(`Store::append`), das Lesen des PDF-Endes, die Entwicklungsbrücke (Origin und Host), die Plattformprüfung
+des Updaters, der Schutz des Thesaurus-Auftrags, die CSP, die Wartezeit beim Beenden und die Release-Skripte;
+die Korrekturen an der Oberfläche (gehaltene Taste, Wechsel von Eintrag und Stufe, Kommentar einer Markierung)
+sind nur durch die Typprüfung gedeckt.
 
 Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe
 (20.000 Einträge) und der Schlüsselbund in der CI.

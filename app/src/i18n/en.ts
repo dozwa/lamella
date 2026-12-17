@@ -1070,6 +1070,7 @@ export const en = {
   "Die KI antwortet: {answer}": "The AI answers: {answer}",
   "Adresse": "Address",
   "Bis vor den Pfad, etwa http://localhost:11434/v1 für Ollama.": "Up to the path, for example http://localhost:11434/v1 for Ollama.",
+  "Die Adresse ist unverschlüsselt (http://) und liegt nicht im eigenen Netz: Schlüssel und Texte gingen lesbar durchs Internet. Nimm https://, wenn der Dienst es kann.": "The address is unencrypted (http://) and outside your own network: the key and texts would travel across the internet in readable form. Use https:// if the service supports it.",
   "Modell": "Model",
   "Name, wie ihn die API erwartet.": "Name as the API expects it.",
   "Publikationsangaben mitsenden": "Send publication details",

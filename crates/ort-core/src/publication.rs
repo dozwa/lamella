@@ -32,7 +32,7 @@ use crate::canonical::to_canonical;
 use crate::error::{conflict, invalid, Error, Result};
 use crate::event::{now_timestamp, sha256_hex, Event, Identity, MAIN_STREAM};
 use crate::exchange::{merge_any, read_identity_file, Bundle, BundleKind, BUNDLE_FORMAT, FORMAT_VERSION};
-use crate::projection::{order_key, ReviewState};
+use crate::projection::{order_key, Membership, ReviewState};
 use crate::protocol::{Deviation, Registration};
 use crate::report::{Flow, ReportFile, REPORT_FILES};
 use crate::service::{require, Review, MANAGE_ROLES};
@@ -158,8 +158,11 @@ pub struct Details {
     pub description: String,
 }
 
+/// Wer das Review angelegt hat, mit Schlüssel: dieselbe Rechnung wie beim Einlesen ([`Membership`]), damit
+/// der verglichene Fingerabdruck zu dem Ereignis gehört, von dem alle Rollen ausgehen.
 fn owner_key(events: &[Event]) -> Option<(Uuid, String)> {
-    let created = events.iter().find(|e| e.event_type == "ReviewCreated")?;
+    let membership = Membership::build(events, None);
+    let created = events.iter().find(|e| Some(e.event_id) == membership.created_by)?;
     Some((created.actor_id, created.payload_str("public_key")?.to_string()))
 }
 

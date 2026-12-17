@@ -84,17 +84,58 @@ fn clean_text(value: &str) -> String {
     spaces().replace_all(value, " ").trim().to_string()
 }
 
+/// Der Text einer Datei aus einem anderen Programm. UTF-8 ist die Regel; UTF-16 erkennt die Marke am Anfang,
+/// und was kein gültiges UTF-8 ist, wird als Windows-1252 gelesen (EndNote und ältere Datenbanken unter
+/// Windows), statt jeden Umlaut durch ein Ersatzzeichen zu ersetzen.
+pub fn decode(bytes: &[u8]) -> String {
+    let utf16 = |rest: &[u8], big: bool| {
+        let units: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|c| if big { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes {
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, false),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, true),
+        _ => match std::str::from_utf8(bytes) {
+            Ok(text) => text.to_string(),
+            Err(_) => bytes.iter().map(|b| windows_1252(*b)).collect(),
+        },
+    }
+}
+
+/// Windows-1252: wie Latin-1, nur stehen zwischen 0x80 und 0x9F Zeichen wie „€“ und Anführungszeichen.
+fn windows_1252(byte: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘',
+        '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    ];
+    match byte {
+        0x80..=0x9F => HIGH[(byte - 0x80) as usize],
+        _ => byte as char,
+    }
+}
+
 pub fn year_of(value: &str) -> Option<i64> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"\b(1[5-9]\d\d|20\d\d)\b").unwrap());
     re.captures(value).and_then(|c| c[1].parse().ok())
 }
 
+/// Die DOI aus einer Angabe: ohne Adresse, „doi:“ oder „[doi]“ davor und dahinter, ohne Satzzeichen am Ende,
+/// bei mehreren die erste. Was nicht wie eine DOI aussieht, bleibt bis auf die Vorsilbe stehen.
 pub fn normalize_doi(value: &str) -> String {
     static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^(https?://(dx\.)?doi\.org/|doi:\s*)").unwrap());
-    let doi = clean_text(value).to_lowercase();
-    re.replace(&doi, "").chars().take(255).collect()
+    static PREFIX: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"10\.\d{4,9}/\S+").unwrap());
+    let prefix = PREFIX.get_or_init(|| Regex::new(r"^(https?://(dx\.|www\.)?doi\.org/|doi:?\s*)").unwrap());
+    let text = clean_text(value).to_lowercase().replace("%2f", "/");
+    let doi = match re.find(&text) {
+        Some(found) => found.as_str().trim_end_matches(['.', ',', ';', '"', '\'']).to_string(),
+        None => prefix.replace(&text, "").to_string(),
+    };
+    doi.chars().take(255).collect()
 }
 
 /// Schlüssel für exakte Dubletten: DOI, sonst normalisierter Titel plus Jahr. Leer = keine Prüfung.
@@ -119,6 +160,7 @@ pub fn title_key(title: &str) -> String {
 /// Sind zwei Einträge mit demselben Schlüssel wirklich derselbe Artikel? Nein, wenn etwas widerspricht:
 /// bei gleicher DOI ein anderer Titel (Kongressbände vergeben oft eine DOI für alle Abstracts eines
 /// Supplements; im Diabetes-Datensatz von ASySD legte die DOI allein 24 Mal verschiedene Studien zusammen),
+/// beim Titelschlüssel ein anderer Titel in voller Schreibung oder ein anderer erster Autor,
 /// Jahre mehr als eines auseinander (aktualisierte Cochrane-Reviews behalten ihre DOI) oder eine andere
 /// erste Seite (ein Kongressabstract mit demselben Titel wie der spätere Artikel). Solche Paare prüft danach
 /// der Abgleich über mehrere Felder ([`crate::duplicates`]).
@@ -126,6 +168,18 @@ pub fn same_work(key: &str, a: &Item, b: &Item) -> bool {
     let (ta, tb) = (title_key(&a.title), title_key(&b.title));
     if key.starts_with("doi:") && ta.len() >= 10 && tb.len() >= 10 && ta != tb {
         return false;
+    }
+    if key.starts_with("ty:") {
+        // Der Schlüssel kennt nur ASCII: Zwei Titel in anderer Schrift, die dieselben lateinischen Wörter
+        // enthalten, sind nicht derselbe Titel. Und derselbe Titel („Letter to the Editor“) von verschiedenen
+        // ersten Autoren ist nicht dieselbe Arbeit.
+        if crate::duplicates::normalize_title(&a.title) != crate::duplicates::normalize_title(&b.title) {
+            return false;
+        }
+        let (fa, fb) = (crate::duplicates::first_author(&a.authors), crate::duplicates::first_author(&b.authors));
+        if !fa.is_empty() && !fb.is_empty() && fa != fb {
+            return false;
+        }
     }
     if let (Some(x), Some(y)) = (a.year, b.year) {
         if (x - y).abs() > 1 {

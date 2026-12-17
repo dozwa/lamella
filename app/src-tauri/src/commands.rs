@@ -570,7 +570,7 @@ pub async fn records_import(
     from: ImportSource,
 ) -> Res<BatchRow> {
     let bytes = std::fs::read(&path).map_err(err)?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = ort_core::import::decode(&bytes);
     // Relative Dateiverweise im Export gelten vom Ordner der Datei aus; er bleibt auf diesem Rechner.
     let from = ImportSource { dir: Path::new(&path).parent().map(Path::to_path_buf), ..from };
     open(&state, &review_id)?.import_file_with(&file_name(Path::new(&path)), &text, &from).map_err(err)
@@ -583,7 +583,7 @@ pub async fn records_import(
 #[tauri::command]
 pub async fn records_match(state: State<'_, AppState>, review_id: String, path: String) -> Res<RecordMatch> {
     let bytes = std::fs::read(&path).map_err(err)?;
-    open(&state, &review_id)?.match_records(&String::from_utf8_lossy(&bytes)).map_err(err)
+    open(&state, &review_id)?.match_records(&ort_core::import::decode(&bytes)).map_err(err)
 }
 
 #[tauri::command]
@@ -817,10 +817,18 @@ pub async fn record_add(
 /// Übernimmt die Einträge der verknüpften Zotero-Bibliothek oder Collection als Import.
 #[tauri::command]
 pub async fn zotero_import(state: State<'_, AppState>, review_id: String, from: ImportSource) -> Res<BatchRow> {
-    let review = open(&state, &review_id)?;
-    let link = linked_zotero(&review)?;
-    let answer = zotero::raw_items(&link)?;
-    review.import_zotero(&link.name, &answer, &from).map_err(err)
+    let link = linked_zotero(&open(&state, &review_id)?)?;
+    let asked = link.clone();
+    let answer = off_thread(move || zotero::raw_items(&asked)).await?;
+    open(&state, &review_id)?.import_zotero(&link.name, &answer, &from).map_err(err)
+}
+
+/// Eine Anfrage, die auf ein anderes Programm oder das Netz wartet, auf einem eigenen Thread: Antwortet Zotero
+/// nicht, bleiben sonst die Threads stehen, auf denen alle Befehle der App laufen. Die Review-Datei ist dabei
+/// nicht geöffnet.
+async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    let lang = i18n::current();
+    tauri::async_runtime::spawn_blocking(move || i18n::with(lang, work)).await.map_err(err)?
 }
 
 #[tauri::command]
@@ -847,7 +855,7 @@ pub async fn fulltext_verify(state: State<'_, AppState>, review_id: String) -> R
 #[tauri::command]
 pub async fn fulltext_links_read(state: State<'_, AppState>, review_id: String, path: String) -> Res<LinksRead> {
     let bytes = std::fs::read(&path).map_err(err)?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = ort_core::import::decode(&bytes);
     let file = Path::new(&path);
     open(&state, &review_id)?.read_fulltext_links(&file_name(file), &text, file.parent()).map_err(err)
 }
@@ -950,7 +958,8 @@ pub async fn fulltext_files_preview(state: State<'_, AppState>, review_id: Strin
     open(&state, &review_id)?.fulltext_files_preview().map_err(err)
 }
 
-/// Schreibt die Volltexte versiegelt in eine Datei. Anhänge aus Zotero sucht die App über Zotero.
+/// Schreibt die Volltexte versiegelt in eine Datei. Anhänge aus Zotero sucht die App über Zotero, auf einem
+/// eigenen Thread wie alle Anfragen an Zotero.
 #[tauri::command]
 pub async fn fulltext_files_export(
     state: State<'_, AppState>,
@@ -958,10 +967,14 @@ pub async fn fulltext_files_export(
     spec: FilesSpec,
     path: String,
 ) -> Res<FilesWritten> {
-    let review = open(&state, &review_id)?;
-    let link = review.fulltext_overview().map_err(err)?.zotero;
-    let zotero_path = |key: &str| link.as_ref().and_then(|l| zotero::file_path(l, key).ok());
-    review.write_fulltext_files(&spec, Path::new(&path), &zotero_path).map_err(err)
+    let (file, me) = (review_path(&state, &uuid(&review_id)?), me(&state)?);
+    off_thread(move || {
+        let review = Review::open(&file, me).map_err(err)?;
+        let link = review.fulltext_overview().map_err(err)?.zotero;
+        let zotero_path = |key: &str| link.as_ref().and_then(|l| zotero::file_path(l, key).ok());
+        review.write_fulltext_files(&spec, Path::new(&path), &zotero_path).map_err(err)
+    })
+    .await
 }
 
 /// Liest eine Datei mit Volltexten ein; zu welchem Review sie gehört, sagt ihre Kopfzeile.
@@ -986,17 +999,18 @@ pub async fn fulltext_received_remove(state: State<'_, AppState>, review_id: Str
     review.forget_received_folder().map_err(err)
 }
 
-/// Pfad eines Volltexts aus Zotero auf diesem Rechner; bei Volltexten aus dem Ordner `None`.
-fn zotero_file(review: &Review, record_id: &Uuid) -> Res<Option<PathBuf>> {
-    match review.fulltext_location(record_id).map_err(err)? {
-        Location::Folder(_) => Ok(None),
-        Location::Zotero(key) => {
-            let link = review.fulltext_overview().map_err(err)?.zotero;
-            let link =
-                link.ok_or_else(|| tr!("Der Volltext liegt in Zotero, aber es ist keine Bibliothek verknüpft."))?;
-            zotero::file_path(&link, &key).map(Some)
+/// Pfad eines Volltexts aus Zotero auf diesem Rechner; bei Volltexten aus dem Ordner `None`. Die Anfrage an
+/// Zotero läuft auf einem eigenen Thread, die Review-Datei ist dabei nicht geöffnet.
+async fn zotero_file(state: &State<'_, AppState>, review_id: &str, record_id: &Uuid) -> Res<Option<PathBuf>> {
+    let (link, key) = {
+        let review = open(state, review_id)?;
+        match review.fulltext_location(record_id).map_err(err)? {
+            Location::Folder(_) => return Ok(None),
+            Location::Zotero(key) => (review.fulltext_overview().map_err(err)?.zotero, key),
         }
-    }
+    };
+    let link = link.ok_or_else(|| tr!("Der Volltext liegt in Zotero, aber es ist keine Bibliothek verknüpft."))?;
+    off_thread(move || zotero::file_path(&link, &key)).await.map(Some)
 }
 
 /// Bytes des Volltexts für die Vorschau. Der Kern prüft Pfad und Prüfsumme; die Oberfläche bekommt
@@ -1007,18 +1021,18 @@ pub async fn fulltext_read(
     review_id: String,
     record_id: String,
 ) -> Res<tauri::ipc::Response> {
-    let review = open(&state, &review_id)?;
     let record = uuid(&record_id)?;
-    let file = zotero_file(&review, &record)?;
+    let file = zotero_file(&state, &review_id, &record).await?;
+    let review = open(&state, &review_id)?;
     Ok(tauri::ipc::Response::new(review.read_fulltext(&record, file.as_deref()).map_err(err)?))
 }
 
 /// Öffnet den Volltext im Standardprogramm, nach derselben Prüfung wie die Vorschau.
 #[tauri::command]
 pub async fn fulltext_open_external(state: State<'_, AppState>, review_id: String, record_id: String) -> Res<()> {
-    let review = open(&state, &review_id)?;
     let record = uuid(&record_id)?;
-    let file = zotero_file(&review, &record)?;
+    let file = zotero_file(&state, &review_id, &record).await?;
+    let review = open(&state, &review_id)?;
     review.read_fulltext(&record, file.as_deref()).map_err(err)?;
     let path = match (review.fulltext_location(&record).map_err(err)?, file) {
         (Location::Folder(path), _) => path,
@@ -1030,7 +1044,7 @@ pub async fn fulltext_open_external(state: State<'_, AppState>, review_id: Strin
 
 #[tauri::command]
 pub async fn zotero_libraries() -> Res<Vec<zotero::Library>> {
-    zotero::libraries()
+    off_thread(zotero::libraries).await
 }
 
 #[tauri::command]
@@ -1046,9 +1060,9 @@ fn linked_zotero(review: &Review) -> Res<ZoteroLink> {
 /// Liest die verknüpfte Bibliothek und schlägt Zuordnungen für die offenen Einträge vor.
 #[tauri::command]
 pub async fn zotero_suggestions(state: State<'_, AppState>, review_id: String) -> Res<Vec<ZoteroSuggestion>> {
-    let review = open(&state, &review_id)?;
-    let items = zotero::items(&linked_zotero(&review)?)?;
-    review.zotero_suggestions(&items).map_err(err)
+    let link = linked_zotero(&open(&state, &review_id)?)?;
+    let items = off_thread(move || zotero::items(&link)).await?;
+    open(&state, &review_id)?.zotero_suggestions(&items).map_err(err)
 }
 
 /// Bestätigt Zuordnungen. Den Pfad der PDF fragt die App bei Zotero ab; die Oberfläche nennt nur Schlüssel.
@@ -1059,17 +1073,20 @@ pub async fn zotero_confirm(
     review_id: String,
     list: Vec<ZoteroConfirm>,
 ) -> Res<ZoteroConfirmed> {
-    let review = open(&state, &review_id)?;
-    let link = linked_zotero(&review)?;
-    let mut confirmed = Vec::new();
-    for mut item in list {
-        item.file = match &item.attachment_key {
-            Some(key) => zotero::local_file(&link, key)?,
-            None => None,
-        };
-        confirmed.push(item);
-    }
-    review.confirm_zotero(&confirmed).map_err(err)
+    let link = linked_zotero(&open(&state, &review_id)?)?;
+    let confirmed = off_thread(move || {
+        let mut confirmed = Vec::new();
+        for mut item in list {
+            item.file = match &item.attachment_key {
+                Some(key) => zotero::local_file(&link, key)?,
+                None => None,
+            };
+            confirmed.push(item);
+        }
+        Ok(confirmed)
+    })
+    .await?;
+    open(&state, &review_id)?.confirm_zotero(&confirmed).map_err(err)
 }
 
 // ---------------------------------------------------------------- Stufen
@@ -1201,7 +1218,7 @@ pub async fn votes_import(
     let bytes = std::fs::read(&path).map_err(err)?;
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     open(&state, &review_id)?
-        .import_votes(&uuid(&stage_id)?, &name, &String::from_utf8_lossy(&bytes), only.as_deref(), apply)
+        .import_votes(&uuid(&stage_id)?, &name, &ort_core::import::decode(&bytes), only.as_deref(), apply)
         .map_err(err)
 }
 
@@ -1219,7 +1236,7 @@ pub async fn ai_screening_import(
     let bytes = std::fs::read(&path).map_err(err)?;
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     open(&state, &review_id)?
-        .import_ai_screening(&uuid(&stage_id)?, &name, &String::from_utf8_lossy(&bytes), &meta, apply)
+        .import_ai_screening(&uuid(&stage_id)?, &name, &ort_core::import::decode(&bytes), &meta, apply)
         .map_err(err)
 }
 

@@ -112,7 +112,7 @@ export function mockForms(cmd: string, a: Record<string, unknown>, context: { me
         values: mine[s.record_id] ?? {}, sources: sourcesOf[s.record_id] ?? {}, instances: {}, completed: completed.has(s.record_id) ? { form_version: 2, seconds: 700, verify: false } : null,
         missing: [], compared: compare(s.record_id), ai: { allowed: true, suggestion: extractions[s.record_id] ?? null }, position: index + 1, total: sources.length,
         previous: sources[index - 1]?.record_id ?? null, next: sources[index + 1]?.record_id ?? null, next_open: open?.record_id ?? null,
-        source_types: context.sourceTypes, terms: context.terms,
+        source_types: context.sourceTypes, terms: context.terms, hits: {},
       };
     }
     case "form_value": {

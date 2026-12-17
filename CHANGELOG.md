@@ -14,7 +14,51 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+- **Sicherheit beim Einlesen:** Eine Datei von außen kann niemanden mehr zur Leitung machen, keinen Schlüssel
+  eines Mitglieds austauschen und kein zweites „Review angelegt“ unterschieben. Eine Rollenvergabe gilt nur,
+  wenn sie von jemandem stammt, der zu diesem Zeitpunkt Leitung oder Admin war; das prüfen das Einlesen, die
+  Anzeige und das Prüfwerkzeug `ort-verify` jetzt auf dieselbe Weise. Ereignisse mit einem Zeitstempel, der
+  mehr als 24 Stunden in der Zukunft oder vor dem vorigen Ereignis derselben Person liegt, werden abgewiesen.
+  Alle im Team sollten auf diese Version aktualisieren: Ältere Versionen prüfen weiter nach den alten Regeln.
+- **Verblindung:** Während eine Stufe verblindet ist, verrät die Liste der Leitung nicht mehr, zu welchen
+  Einträgen andere schon gestimmt haben, und aus einer verblindeten Stufe lässt sich keine Folgestufe öffnen.
+- **Einlesen:** Ein Paket mit einer erweiterten Prüfmenge oder einem KI-Vorschlag wird in Stufen mit
+  Pflichtgrund nicht mehr abgewiesen. Eine Rückgabe kann die Namen anderer Mitglieder nicht mehr ändern.
+- **Import:** DOIs werden auch aus Angaben wie „doi: 10.…“ oder einer Adresse mit Zusätzen richtig gelesen.
+  Zwei verschiedene Arbeiten mit gleichem Titel in nicht lateinischer Schrift oder von anderen Autoren gelten
+  beim Import nicht mehr als dieselbe. Dateien in UTF-16 oder Windows-1252 (ältere EndNote- und Citavi-Exporte)
+  werden mit richtigen Umlauten gelesen.
+- **Dubletten:** Autoren in der Schreibweise „Müller AB“ werden richtig verglichen. Ist einer der beiden
+  Einträge schon einer Stufe zugeteilt, schlägt die App vor, diesen zu behalten. Wird eine Dublette erst nach
+  dem Screening erkannt und der andere Eintrag behalten, gilt die Entscheidung für ihn: Ein Einschluss geht nicht
+  mehr verloren, weder in der nächsten Stufe noch beim Volltext oder im Bericht. Der Methodentext nennt das
+  Verfahren der Vorschläge jetzt als Version 2. Im Expertenmodus lassen sich die Schwellen wieder eintippen; die
+  Grenzen gelten erst, wenn das Feld verlassen oder Enter gedrückt wird.
+- **Bericht:** Wird eine Entscheidung geändert, nachdem der Eintrag schon in die nächste Stufe gegangen ist,
+  geht das Flussdiagramm weiter auf und nennt die Zahl („davor nachträglich anders entschieden“). Der
+  Methodentext beschreibt die Regel „ein Einschluss genügt“ richtig; „-0,00“ erscheint nicht mehr.
+- **Pilot:** Die Übereinstimmung wird nicht mehr aufgerundet, bevor sie mit der Schwelle verglichen wird. Sind
+  alle Stimmen gleich und Cohens Kappa deshalb nicht bestimmbar, gilt die Schwelle als erreicht.
+- **Rückzüge:** Hat eine Quelle mehrere Hinweise, zählt der schwerste (ein Rückzug vor einer Korrektur).
+- **Entscheidungen aus anderen Programmen:** Eine reine Nummer in der Datei ordnet einen Eintrag nur noch zu,
+  wenn DOI, PMID oder Titel nicht widersprechen.
+- **Volltexte:** Die Suche nach der DOI in einer PDF liest nur noch das Ende großer Dateien und erkennt DOIs
+  mit Klammern.
+- **Standard-Thesauri:** Dateien mit BOM oder Umlauten am Anfang lassen sich einlesen.
+- **Screening:** Eine gehaltene Taste gibt nur noch eine Stimme ab. Beim Wechsel zum nächsten Eintrag bleiben
+  weder der Volltext des vorigen noch eine begonnene Entscheidung der Leitung stehen. Wird ein KI-Vorschlag
+  übernommen und die Stimme scheitert, gilt der Vorschlag nicht als übernommen.
+- **Formulare:** Beim Wechsel der Quelle oder Stufe bleiben keine Werte der vorigen stehen; „Abschließen“
+  wartet, bis der letzte Wert gespeichert ist. Ein Kommentar zu einer Markierung bleibt erhalten, wenn das
+  Feld per Klick oder Escape geschlossen wird.
+- **Einstellungen:** Eine unlesbare Einstellungsdatei wird als `settings.json.broken` aufgehoben, statt
+  stillschweigend ersetzt zu werden. Geht die KI-Adresse unverschlüsselt (`http://`) an einen Rechner außerhalb
+  des eigenen Netzes, warnen die Einstellungen.
+- **Zotero:** Die App friert nicht mehr ein, während sie auf Zotero wartet (Import, Bibliotheken, Vorschläge,
+  Volltexte ansehen, öffnen und versiegelt weitergeben).
+- **Updates:** „Installieren“ wird nur angeboten, wenn es die neue Version für dieses Betriebssystem gibt.
+- **KI:** Ausschnitte aus der Antwort der KI stehen nicht mehr im technischen Protokoll.
+- **Beenden:** Die App wartet beim Beenden höchstens etwa zwei Sekunden auf das Senden der Nutzungszahlen.
 
 ## Versionen
 

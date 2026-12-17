@@ -40,7 +40,7 @@ EOF
     echo "== baue $version"
     (cd "$ROOT/app" && TAURI_SIGNING_PRIVATE_KEY="$(cat "$WORK/key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=probe \
       npx tauri build --config src-tauri/tauri.release.conf.json --config "$WORK/conf-$version.json" --bundles app)
-    local bundle="$ROOT/target/release/bundle/macos"
+    local bundle="${CARGO_TARGET_DIR:-$ROOT/target}/release/bundle/macos"
     if [ "$version" = "$OLD" ]; then
       ditto "$bundle/Lamella.app" "$WORK/Applications/Lamella.app"
     else

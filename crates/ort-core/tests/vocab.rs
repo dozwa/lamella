@@ -198,3 +198,23 @@ fn catalog_addresses_answer() {
         assert!(ok, "{}", entry.key);
     }
 }
+
+/// Eine Byte-Order-Marke am Anfang und ein Umlaut genau dort, wo der Anfang der Datei geprüft wird, stören nicht.
+#[test]
+fn a_byte_order_mark_and_letters_beyond_ascii_do_not_break_loading() {
+    let dir = TempDir::new().unwrap();
+    let plain = load(dir.path(), &fixture("agrovoc-mini.ttl"), "plain", &["en", "de"]).info.n_concepts;
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend(std::fs::read(fixture("agrovoc-mini.ttl")).unwrap());
+    let file = dir.path().join("mit-marke.ttl");
+    std::fs::write(&file, &bytes).unwrap();
+    assert_eq!(load(dir.path(), &file, "marke", &["en", "de"]).info.n_concepts, plain);
+    // Zeichen aus zwei Bytes ab Byte 4095: Byte 4096 liegt mitten in einem Zeichen.
+    let mut text = format!("#{}", "x".repeat(4094));
+    text.push_str(&"é".repeat(8));
+    text.push('\n');
+    text.push_str(&std::fs::read_to_string(fixture("agrovoc-mini.ttl")).unwrap());
+    let file = dir.path().join("mit-umlaut.ttl");
+    std::fs::write(&file, text).unwrap();
+    assert_eq!(load(dir.path(), &file, "umlaut", &["en", "de"]).info.n_concepts, plain);
+}

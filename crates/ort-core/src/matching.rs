@@ -134,6 +134,8 @@ pub struct Matcher {
     pmids: BTreeMap<String, Vec<Uuid>>,
     titles: BTreeMap<(String, Option<i64>), Vec<Uuid>>,
     titles_only: BTreeMap<String, Vec<Uuid>>,
+    /// Titel je Eintrag, um eine durchgezählte Kennung gegenzuprüfen.
+    title_of: BTreeMap<Uuid, String>,
 }
 
 fn title_key(title: &str) -> String {
@@ -148,6 +150,7 @@ impl Matcher {
             pmids: BTreeMap::new(),
             titles: BTreeMap::new(),
             titles_only: BTreeMap::new(),
+            title_of: BTreeMap::new(),
         };
         for r in records {
             m.keys.entry(r.id.to_string()).or_default().push(r.id);
@@ -161,6 +164,7 @@ impl Matcher {
                 m.pmids.entry(r.pmid.trim().to_string()).or_default().push(r.id);
             }
             let title = title_key(&r.title);
+            m.title_of.insert(r.id, title.clone());
             if title.chars().count() >= 10 {
                 m.titles.entry((title.clone(), r.year)).or_default().push(r.id);
                 m.titles_only.entry(title).or_default().push(r.id);
@@ -178,7 +182,8 @@ impl Matcher {
         if let Some(id) = table.get(row, &["identifier"]) {
             return self.find_identifier(id);
         }
-        let key = table.get(row, &KEY_COLUMNS).and_then(|k| Self::one(self.keys.get(&k.to_lowercase())));
+        let own = table.get(row, &KEY_COLUMNS);
+        let key = own.and_then(|k| Self::one(self.keys.get(&k.to_lowercase())));
         let doi = || table.get(row, &["doi"]).and_then(|d| Self::one(self.dois.get(&normalize_doi(d))));
         let pmid = || table.get(row, &["pmid", "pubmed_id"]).and_then(|p| Self::one(self.pmids.get(p)));
         let title = || {
@@ -189,6 +194,13 @@ impl Matcher {
                 Some(_) => None,
             })
         };
+        // Eine Kennung nur aus Ziffern zählt oft bloß durch, in jeder Datei anders. Sie gilt erst nach DOI,
+        // PMID und Titel, und nie gegen den Titel der Zeile: Sonst landeten Stimmen beim falschen Eintrag.
+        if own.is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())) {
+            let named = table.get(row, &["title"]).map(title_key).filter(|t| t.chars().count() >= 10);
+            let fits = |id: &Uuid| named.as_ref().is_none_or(|t| self.title_of.get(id) == Some(t));
+            return doi().or_else(pmid).or_else(title).or_else(|| key.filter(fits));
+        }
         key.or_else(doi).or_else(pmid).or_else(title)
     }
 
@@ -257,5 +269,44 @@ mod tests {
         let plain = read_table("10.1/abc\n\n12345\n");
         assert_eq!(plain.columns, ["identifier"]);
         assert_eq!(plain.rows.len(), 2);
+    }
+
+    /// Zwei Programme zählen ihre Einträge durch, jedes in seiner Reihenfolge. Die Nummer allein ordnet dann
+    /// falsch zu; DOI und Titel gehen vor, und gegen den Titel der Zeile gilt die Nummer nie.
+    #[test]
+    fn a_number_that_only_counts_yields_to_doi_and_title() {
+        let record = |n: u128, key: &str, title: &str, doi: &str| RecordRow {
+            id: Uuid::from_u128(n),
+            batch_id: Uuid::nil(),
+            title: title.into(),
+            abstract_text: String::new(),
+            authors: String::new(),
+            year: Some(2020),
+            journal: String::new(),
+            doi: doi.into(),
+            pmid: String::new(),
+            url: String::new(),
+            keywords: String::new(),
+            raw: serde_json::json!({"ID": key}),
+            dedup_key: String::new(),
+            duplicate_of: None,
+        };
+        let records = [
+            record(1, "1", "Migraine in children and adolescents", "10.1000/one"),
+            record(2, "2", "Tension-type headache in adults", "10.1000/two"),
+            record(3, "smith2020", "Cluster headache and oxygen", ""),
+        ];
+        let m = Matcher::new(&records);
+        let find = |text: &str| {
+            let t = read_table(text);
+            m.find(&t, &t.rows[0])
+        };
+        // die Nummer des anderen Programms zeigt auf Eintrag 1, DOI und Titel auf Eintrag 2
+        assert_eq!(find("record_id,doi\n1,10.1000/two\n"), Some(Uuid::from_u128(2)));
+        assert_eq!(find("record_id,title\n1,Tension-type headache in adults\n"), Some(Uuid::from_u128(2)));
+        assert_eq!(find("record_id,title\n1,Something else entirely here\n"), None);
+        // ohne weitere Angabe bleibt die Nummer (Export und Stimmen aus demselben Programm)
+        assert_eq!(find("record_id,decision\n1,include\n"), Some(Uuid::from_u128(1)));
+        assert_eq!(find("record_id,title\nsmith2020,Something else entirely here\n"), Some(Uuid::from_u128(3)));
     }
 }

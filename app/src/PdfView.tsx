@@ -378,6 +378,22 @@ function MarkEditor({ mark, at, marks, take, onClose }: {
     await marks.onUpdate(mark, color, note);
   }
 
+  // Ein Klick daneben oder Escape schließt das Fenster, bevor das Feld den Fokus verliert: Der Kommentar wird
+  // deshalb auch beim Schließen gespeichert, sonst ginge er ohne Meldung verloren.
+  const latest = useRef(note);
+  latest.current = note;
+  useEffect(
+    () => () => {
+      const text = latest.current;
+      if (!mark.editable || text.trim() === saved.current) return;
+      saved.current = text.trim();
+      void Promise.resolve(marks.onUpdate(mark, mark.color, text)).catch(() => undefined);
+    },
+    // nur beim Schließen; Markierung und Befehle bleiben, solange das Fenster offen ist
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   return (
     <div className="mark-editor" style={place(at.x, at.y + 10, 300, 260)} role="dialog" aria-label={t("Markierung")}>
       <p className="mark-who">

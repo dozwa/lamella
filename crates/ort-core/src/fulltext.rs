@@ -9,7 +9,7 @@
 //! Aufruf neu berechnet, im Log steht nur die bestätigte Zuordnung.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -208,23 +208,35 @@ pub fn doi_in_pdf(path: &Path) -> String {
     if file.by_ref().take(HEAD_BYTES as u64).read_to_end(&mut head).is_err() {
         return String::new();
     }
-    let mut rest = Vec::new();
-    let _ = file.read_to_end(&mut rest);
-    let tail = &rest[rest.len().saturating_sub(TAIL_BYTES)..];
-    doi_in_bytes(&head).or_else(|| doi_in_bytes(tail)).unwrap_or_default()
+    if let Some(doi) = doi_in_bytes(&head) {
+        return doi;
+    }
+    // nur das Ende, ohne den Rest der Datei zu lesen
+    let mut tail = Vec::new();
+    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let from = size.saturating_sub(TAIL_BYTES as u64).max(head.len() as u64);
+    if file.seek(std::io::SeekFrom::Start(from)).is_err() || file.read_to_end(&mut tail).is_err() {
+        return String::new();
+    }
+    doi_in_bytes(&tail).unwrap_or_default()
 }
 
 fn doi_in_bytes(data: &[u8]) -> Option<String> {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     let pattern = PATTERN.get_or_init(|| {
         Regex::new(
-            r#"(?i-u)doi[^0-9A-Za-z]{0,24}?(?:https?://(?:dx\.)?doi\.org/)?(10\.[0-9]{4,9}/[^\s<>"'\\\]\[)(]{2,120})"#,
+            r#"(?i-u)doi[^0-9A-Za-z]{0,24}?(?:https?://(?:dx\.)?doi\.org/)?(10\.[0-9]{4,9}/[^\s<>"'\\\]\[]{2,120})"#,
         )
         .expect("fester Ausdruck")
     });
     let found = pattern.captures(data)?.get(1)?;
     let text = String::from_utf8_lossy(found.as_bytes());
-    Some(normalize_doi(text.trim_end_matches(['.', ',', ';'])))
+    // Klammern gehören zu manchen DOIs („10.1016/S0140-6736(20)30183-5“); eine, die nur schließt, zum Satz darum.
+    let mut text = text.trim_end_matches(['.', ',', ';']);
+    while text.ends_with(')') && text.matches(')').count() > text.matches('(').count() {
+        text = text[..text.len() - 1].trim_end_matches(['.', ',', ';']);
+    }
+    Some(normalize_doi(text))
 }
 
 /// Vorschlag, eine Datei einem Eintrag zuzuordnen.
@@ -322,8 +334,9 @@ pub fn suggest(records: &[RecordRow], files: &[FolderFile]) -> Vec<Suggestion> {
                 found.push((0, 100, f, r, "doi_metadata"));
             } else if key.doi.len() >= 8 && plain.contains(&key.doi) {
                 found.push((1, 100, f, r, "doi_filename"));
-            } else if !file_doi.is_empty() && !key.doi.is_empty() {
-                // Zwei verschiedene DOIs: Der Titel allein überzeugt dann nicht.
+            } else if !file_doi.is_empty() && !key.doi.is_empty() && !key.doi.starts_with(&file_doi) {
+                // Zwei verschiedene DOIs: Der Titel allein überzeugt dann nicht. Eine DOI, die in der Datei
+                // nur abgeschnitten steht (PDF maskiert Klammern), widerspricht nicht.
             } else if let Some(percent) = title_match(name, &key.title) {
                 found.push((2, percent, f, r, "title"));
             } else if !key.author_year.is_empty()
@@ -550,13 +563,14 @@ impl Review {
         for stage in sources.into_iter().filter(|s| !s.blind_active()) {
             for (id, decision) in stage.final_decisions() {
                 let Ok(id) = Uuid::parse_str(&id) else { continue };
-                let included = decision.decision.as_deref() == Some("include") && !resolutions.is_removed(&id);
+                let included = decision.decision.as_deref() == Some("include");
                 // Ohne Vorlage zählt ein Einschluss in irgendeiner Stufe, wie bisher.
                 let entry = decided.entry(id).or_insert(false);
                 *entry = if source.is_some_and(|i| i.station.is_some()) { included } else { *entry || included };
             }
         }
-        Ok(decided.into_iter().filter(|(_, included)| *included).map(|(id, _)| id).collect())
+        // Eine erst danach erkannte Dublette braucht den Volltext des Eintrags, der bleibt.
+        Ok(resolutions.carry_to_kept(decided).into_iter().filter(|(_, included)| *included).map(|(id, _)| id).collect())
     }
 
     pub(crate) fn scope_now(&self) -> Result<BTreeSet<Uuid>> {
@@ -945,6 +959,10 @@ mod tests {
         let url = b"<dc:identifier>doi: https://doi.org/10.5555/abc.def</dc:identifier>";
         assert_eq!(doi_in_bytes(url).as_deref(), Some("10.5555/abc.def"));
         assert_eq!(doi_in_bytes(b"Version 10.1234 ohne Kennung"), None);
+        // Klammern gehören zur DOI, eine schließende um die Angabe herum nicht
+        let lancet = b"<prism:doi>10.1016/S0140-6736(20)30183-5</prism:doi>";
+        assert_eq!(doi_in_bytes(lancet).as_deref(), Some("10.1016/s0140-6736(20)30183-5"));
+        assert_eq!(doi_in_bytes(b"(doi: 10.5555/abc.def).").as_deref(), Some("10.5555/abc.def"));
     }
 
     #[test]

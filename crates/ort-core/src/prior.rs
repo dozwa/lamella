@@ -44,12 +44,18 @@ fn format_block() -> String {
     tr!("Antworte nur mit einer ganzen Zahl von 0 (sicher nicht relevant) bis {} (sicher relevant), ohne weiteren Text.", SCALE)
 }
 
-/// Liest die Bewertung: die erste ganze Zahl nach einem Denkblock, wenn sie auf der Skala liegt.
+/// Liest die Bewertung: Nach einem Denkblock nennt die Antwort genau eine ganze Zahl, und die liegt auf der
+/// Skala. Aus mehreren wird keine gewählt („von 0 bis 19: 17“ wäre sonst 0), und ein Minus macht keine 5 aus −5.
 pub fn parse(text: &str) -> Option<i64> {
     let thinking = Regex::new(r"(?s)<think>.*?</think>").expect("fester Ausdruck");
     let text = thinking.replace_all(text, "");
     let number = Regex::new(r"\d+").expect("fester Ausdruck");
-    let value: i64 = number.find(&text)?.as_str().parse().ok()?;
+    let mut found = number.find_iter(&text);
+    let (only, more) = (found.next()?, found.next());
+    if more.is_some() || text[..only.start()].ends_with(['-', '−']) {
+        return None;
+    }
+    let value: i64 = only.as_str().parse().ok()?;
     (0..=SCALE).contains(&value).then_some(value)
 }
 
@@ -141,5 +147,9 @@ mod tests {
         assert_eq!(parse("<think>vielleicht 3</think>\n Bewertung: 12"), Some(12));
         assert_eq!(parse("20"), None);
         assert_eq!(parse("keine Ahnung"), None);
+        assert_eq!(parse("**17**"), Some(17));
+        assert_eq!(parse("Auf der Skala von 0 bis 19: 17"), None, "mehrere Zahlen: keine wird geraten");
+        assert_eq!(parse("-5"), None);
+        assert_eq!(parse("12.5"), None);
     }
 }

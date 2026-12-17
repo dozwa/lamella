@@ -1657,7 +1657,8 @@ fn new_stages_leave_out_decided_duplicates_and_open_stages_stay() {
     assert_eq!(ids.len(), 6, "vier von vorher, drei neue, einer entfernt");
     assert!(ids.contains(&new.to_string()) && !ids.contains(&old.to_string()));
 
-    // Auch die Folgestufe lässt den entfernten Eintrag weg, obwohl er in der Quellstufe eingeschlossen wurde.
+    // Auch die Folgestufe lässt den entfernten Eintrag weg, obwohl er in der Quellstufe eingeschlossen wurde;
+    // sein Einschluss gilt für den Eintrag, der bleibt (#12).
     vote_all(&t, &first.id, &["include"; 4], &["include"; 4]);
     if first.blind_active {
         t.owner.unblind_stage(&first.id).unwrap();
@@ -1666,8 +1667,8 @@ fn new_stages_leave_out_decided_duplicates_and_open_stages_stay() {
         (p.name, p.scope, p.source_stage) = ("Volltext".into(), "from_stage".into(), Some(first.id));
     });
     let ids = order_of(&t.owner, &follow.id);
-    assert_eq!(ids.len(), 3);
-    assert!(!ids.contains(&old.to_string()));
+    assert_eq!(ids.len(), 4);
+    assert!(!ids.contains(&old.to_string()) && ids.contains(&new.to_string()));
     assert_eq!(t.owner.final_decisions(&first.id).unwrap().len(), 4, "die Stimmen der ersten Stufe bleiben");
 }
 
@@ -5459,4 +5460,182 @@ fn subsets_split_the_first_vote_when_a_second_person_verifies() {
             .map(|i| i.id.to_string())
             .collect();
     assert!(offered.contains(&record), "den Ausschluss aus der anderen Teilmenge prüft r2");
+}
+
+/// Wo Ausschlüsse einen Grund brauchen, erweitert die Leitung die Prüfmenge um „alle Ausschlüsse“. Das Ereignis
+/// nennt „exclude“ als Auswahl, nicht als Entscheidung: Bei den anderen kommt es an, und was die Leitung danach
+/// verwaltet, auch.
+#[test]
+fn an_extended_verification_set_reaches_everyone_where_reasons_are_required() {
+    let t = Team::with_template(Some("free"));
+    t.owner.publish_criteria(&criteria("")).unwrap();
+    let ids: Vec<Uuid> = t.owner.records(None, false).unwrap().iter().map(|r| r.id).collect();
+    let stage = open(&t, "screening", |p| {
+        p.decision_rule = Some("single_verified".into());
+        p.blind = false;
+        p.reason_required = Some(true);
+        let records = vec![ids[0].to_string()];
+        p.verify = Some(Verify { scope: "list".into(), percent: None, seed: None, records, origin: String::new() });
+    });
+    for record in order(&t, &stage.id) {
+        t.r1.cast_vote(&stage.id, &record, "exclude", Some("E1"), &[], "").unwrap();
+    }
+    send_return(&t.r1, &t.owner);
+    let spec = ExtendSpec { source: "all".into(), decision: Some("exclude".into()), ..Default::default() };
+    t.owner.extend_verification(&stage.id, &spec, true).unwrap();
+    t.owner.rename("Neuer Titel").unwrap();
+    assert_eq!(send_package(&t.owner, &t.r2).rejected, Vec::<String>::new());
+    assert_eq!(t.r2.state().unwrap().title, "Neuer Titel");
+    assert_eq!(t.r2.stage_detail(&stage.id).unwrap().extensions.len(), 1);
+}
+
+/// Bei der Leitung liegen auch in einer verblindeten Stufe die Stimmen der anderen. Was sie selbst noch
+/// bewerten soll, hängt trotzdem nur an ihren eigenen: Sonst fehlte in ihrer Liste, was andere einschlossen.
+#[test]
+fn a_blind_stage_stays_blind_in_the_leads_own_list() {
+    let t = Team::with_template(Some("free"));
+    let stage = open(&t, "screening", |p| {
+        p.decision_rule = Some("liberal".into());
+        p.min_reviewers = 2;
+        p.blind = true;
+    });
+    let all = order_of(&t.owner, &stage.id);
+    vote(&t.r1, &stage.id, &all[0], "include");
+    vote(&t.r1, &stage.id, &all[1], "exclude");
+    send_return(&t.r1, &t.owner);
+    let todo = RecordFilter { decision: Some("todo".into()), ..Default::default() };
+    let list = t.owner.stage_records(&stage.id, &todo).unwrap();
+    assert_eq!(list.items.len(), all.len(), "auch der Eintrag, den r1 eingeschlossen hat");
+    assert!(list.items.iter().all(|i| i.wants_my_vote));
+    let progress = t.owner.next_record(&stage.id).unwrap().progress;
+    assert_eq!((progress.done, progress.total), (0, all.len()));
+    // Entblindet gilt die Regel wieder mit allen Stimmen: Ein Einschluss genügt.
+    t.owner.unblind_stage(&stage.id).unwrap();
+    let list = t.owner.stage_records(&stage.id, &todo).unwrap();
+    assert_eq!(list.items.len(), all.len() - 1);
+}
+
+/// Eine Stufe aus den Einschlüssen einer verblindeten Stufe verriete diese Einschlüsse allen.
+#[test]
+fn no_stage_is_built_from_a_stage_that_is_still_blind() {
+    let t = Team::with_template(Some("free"));
+    let first = open(&t, "screening", |p| p.blind = true);
+    vote_all(
+        &t,
+        &first.id,
+        &["include", "include", "exclude", "exclude"],
+        &["include", "include", "exclude", "exclude"],
+    );
+    let mut next = t.owner.stage_defaults("screening").unwrap();
+    next.name = "Volltext".into();
+    next.scope = "from_stage".into();
+    next.source_stage = Some(first.id);
+    let err = t.owner.open_stage(&next).unwrap_err();
+    assert!(matches!(err, Error::Conflict(_)) && err.to_string().contains("verblindet"), "{err}");
+    t.owner.unblind_stage(&first.id).unwrap();
+    assert_eq!(t.owner.open_stage(&next).unwrap().n_records, 2);
+}
+
+/// Die Folgestufe hat ihre Einträge schon, da wird einer in der Stufe davor doch noch ausgeschlossen. Er ist in
+/// der Folgestufe geprüft worden und zählt dort zum Eingang; das Diagramm sagt es, und die Rechnung geht auf.
+#[test]
+fn a_decision_revised_after_the_next_stage_opened_still_adds_up() {
+    let t = Team::with_template(Some("free"));
+    let first = open(&t, "screening", |p| p.blind = false);
+    vote_all(&t, &first.id, &["include"; 4], &["include"; 4]);
+    let follow = open(&t, "screening", |p| {
+        (p.name, p.scope, p.source_stage) = ("Volltext".into(), "from_stage".into(), Some(first.id));
+        p.blind = false;
+    });
+    assert_eq!(follow.n_records, 4);
+    let record = order(&t, &first.id)[0].clone();
+    for reviewer in [&t.r1, &t.r2] {
+        vote(reviewer, &first.id, &record, "exclude");
+        send_return(reviewer, &t.owner);
+    }
+    let report = t.owner.report().unwrap();
+    assert_eq!(report.flow.check(), Vec::<String>::new());
+    let (before, after) = (&report.flow.levels[0], &report.flow.levels[1]);
+    assert_eq!((before.included, after.input, after.revised, after.assessed), (3, 4, 1, 4));
+    assert!(report.svg.contains("davor nachträglich anders entschieden: 1"), "{}", report.svg);
+}
+
+/// Von zwei Dubletten bleibt als Vorschlag, wer schon in einer Stufe ist: An ihm hängen die Stimmen.
+#[test]
+fn the_record_already_in_a_stage_is_the_one_suggested_to_keep() {
+    let t = Team::new();
+    let first = open(&t, "screening", |_| {});
+    let assigned = order_of(&t.owner, &first.id);
+    t.owner.import_file("embase.ris", SECOND_SOURCE, "Embase").unwrap();
+    let list = t.owner.duplicate_candidates().unwrap();
+    let mut seen = 0;
+    for pair in &list.pairs {
+        let (a, b) = (assigned.contains(&pair.a.id.to_string()), assigned.contains(&pair.b.id.to_string()));
+        if a != b {
+            seen += 1;
+            assert_eq!(pair.keep, if a { pair.a.id } else { pair.b.id });
+        }
+    }
+    assert!(seen > 0);
+}
+
+/// Crossref nennt denselben Hinweis erst als Korrektur, dann als Rückzug: Es gilt der Rückzug, und er braucht
+/// eine Entscheidung. Auch eine spätere Prüfung macht aus der bekannten Korrektur den Rückzug.
+#[test]
+fn of_two_kinds_for_one_notice_the_more_serious_counts() {
+    use ort_core::retractions::Update;
+    let t = walk_to(JBI.unwrap(), Some("retractions"));
+    let dois = t.owner.retraction_request("included").unwrap().dois;
+    let update = |kind: &str, n: &str| Update {
+        doi: format!("10.1000/hinweis.{n}"),
+        kind: kind.into(),
+        label: kind.into(),
+        source: "retraction-watch".into(),
+        date: "2025-03-04".into(),
+    };
+    let both = [(dois[0].as_str(), update("correction", "1")), (dois[0].as_str(), update("retraction", "1"))];
+    common::check_retractions(&t.owner, "included", &both);
+    let view = t.owner.retractions().unwrap();
+    assert_eq!((view.rows.len(), view.rows[0].notice.kind.as_str(), view.open), (1, "retraction", 1));
+    let first = [(dois[1].as_str(), update("correction", "2"))];
+    common::check_retractions(&t.owner, "included", &first);
+    assert_eq!(t.owner.retractions().unwrap().open, 1);
+    let later = [(dois[1].as_str(), update("retraction", "2"))];
+    common::check_retractions(&t.owner, "included", &later);
+    assert_eq!(t.owner.retractions().unwrap().open, 2);
+}
+
+/// Erst nach dem Screening als Dublette erkannt, und die Leitung behält den Eintrag, der in keiner Stufe war:
+/// Der Einschluss geht nicht verloren, sondern gilt für ihn, in der Folgestufe wie im Bericht (#12).
+#[test]
+fn an_include_passes_to_the_record_kept_when_the_duplicate_is_found_later() {
+    let t = Team::with_template(Some("free"));
+    let first = open(&t, "screening", |p| p.blind = false);
+    let assigned = order_of(&t.owner, &first.id);
+    vote_all(&t, &first.id, &["include"; 4], &["include"; 4]);
+    t.owner.import_file("embase.ris", SECOND_SOURCE, "Embase").unwrap();
+    let list = t.owner.duplicate_candidates().unwrap();
+    let pair = list
+        .pairs
+        .iter()
+        .find(|p| assigned.contains(&p.a.id.to_string()) != assigned.contains(&p.b.id.to_string()))
+        .expect("ein Paar aus einem geprüften und einem neuen Eintrag");
+    let (screened, newer) =
+        if assigned.contains(&pair.a.id.to_string()) { (pair.a.id, pair.b.id) } else { (pair.b.id, pair.a.id) };
+    let keep_newer = PairDecision { a: pair.a.id, b: pair.b.id, decision: "duplicate".into(), keep: Some(newer) };
+    t.owner.resolve_duplicates(&[keep_newer]).unwrap();
+
+    let follow = open(&t, "screening", |p| {
+        (p.name, p.scope, p.source_stage) = ("Volltext".into(), "from_stage".into(), Some(first.id));
+        p.blind = false;
+    });
+    let records = order_of(&t.owner, &follow.id);
+    assert_eq!(records.len(), 4);
+    assert!(records.contains(&newer.to_string()) && !records.contains(&screened.to_string()));
+
+    let report = t.owner.report().unwrap();
+    assert_eq!(report.flow.check(), Vec::<String>::new());
+    let level = &report.flow.levels[0];
+    assert_eq!((level.assessed, level.included), (4, 4));
+    assert_eq!(report.flow.levels[1].input, 4);
 }

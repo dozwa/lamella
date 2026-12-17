@@ -152,6 +152,20 @@ impl Resolutions {
         }
         current
     }
+
+    /// Ergebnisse je Eintrag, auf die behaltenen Einträge übertragen: Ein entfernter Eintrag gibt sein
+    /// Ergebnis an den Eintrag, der bleibt, wenn dieser selbst keines hat; sein eigenes geht immer vor.
+    /// Haben mehrere entfernte Einträge eines, gilt das des ersten nach ID. Ohne diese Übertragung ginge ein
+    /// Einschluss verloren, wenn die Dublette erst nach der Entscheidung erkannt wurde.
+    pub fn carry_to_kept<T>(&self, results: BTreeMap<Uuid, T>) -> BTreeMap<Uuid, T> {
+        let (own, removed): (BTreeMap<Uuid, T>, BTreeMap<Uuid, T>) =
+            results.into_iter().partition(|(id, _)| !self.is_removed(id));
+        let mut out = own;
+        for (id, value) in removed {
+            out.entry(self.kept(&id)).or_insert(value);
+        }
+        out
+    }
 }
 
 /// Ein Eintrag, wie der Abgleich ihn braucht: die bibliografischen Felder, Band, Heft und Seiten aus den
@@ -210,8 +224,10 @@ fn first_page(text: &str) -> String {
 pub const FIELDS: [&str; 6] = ["authors", "journal", "volume", "issue", "pages", "abstract"];
 /// Voreinstellungen der Regeln; „custom“ heißt eigene Werte.
 pub const PRESETS: [&str; 4] = ["careful", "standard", "thorough", "custom"];
-/// Version des Verfahrens; eine andere Rechnung bekommt eine neue Nummer.
-pub const RULES_VERSION: i64 = 1;
+/// Version des Verfahrens; eine andere Rechnung bekommt eine neue Nummer. 2 (Dezember 2026): Initialen nach
+/// dem Nachnamen („Müller AB“) gelten nicht mehr als Nachname; der exakte Abgleich beim Import vergleicht den
+/// ganzen Titel und die erste Autorin.
+pub const RULES_VERSION: i64 = 2;
 
 /// Die Regeln, nach denen Paare vorgeschlagen und als sicher eingestuft werden. Ähnlichkeiten sind Prozent
 /// (Jaro-Winkler für Titel, Zeitschrift und Namen, Anteil gemeinsamer Wörter für das Abstract).
@@ -410,16 +426,27 @@ pub fn first_author(authors: &str) -> String {
     surnames(authors).into_iter().next().unwrap_or_default()
 }
 
-/// Die Nachnamen einer Autorenliste („Müller, Anna; Schmidt, Ben“ oder „Anna Müller; Ben Schmidt“).
+/// Ob eine Angabe nur Initialen sind: ein bis drei Großbuchstaben, mit oder ohne Punkt und Bindestrich.
+fn initials(token: &str) -> bool {
+    let letters: Vec<char> = token.chars().filter(|c| !matches!(c, '.' | '-')).collect();
+    (1..=3).contains(&letters.len()) && letters.iter().all(|c| c.is_uppercase())
+}
+
+/// Die Nachnamen einer Autorenliste („Müller, Anna; Schmidt, Ben“, „Anna Müller; Ben Schmidt“ oder
+/// „Müller A; Schmidt B“).
 fn surnames(authors: &str) -> Vec<String> {
     authors
         .split(';')
         .map(str::trim)
         .filter(|a| !a.is_empty())
         .map(|one| {
-            let surname = match one.split_once(',') {
-                Some((surname, _)) => surname,
-                None => one.rsplit(char::is_whitespace).next().unwrap_or_default(),
+            let tokens: Vec<&str> = one.split_whitespace().collect();
+            let surname = match (one.split_once(','), tokens.split_last()) {
+                (Some((surname, _)), _) => surname.to_string(),
+                // „Smith J“, „Jones AB“, „van der Berg C.“: Am Ende stehen Initialen, davor der Nachname.
+                (None, Some((last, before))) if !before.is_empty() && initials(last) => before.join(" "),
+                (None, Some((last, _))) => last.to_string(),
+                (None, None) => String::new(),
             };
             surname.chars().flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect::<String>()
         })
@@ -797,6 +824,12 @@ mod tests {
         assert_eq!(first_author("Anna Müller; Ben Schmidt"), "müller");
         assert_eq!(first_author("van der Berg, C."), "vanderberg");
         assert_eq!(first_author(""), "");
+        // Vancouver-Schreibweise: Nachname, dann Initialen
+        assert_eq!(first_author("Smith J; Jones AB"), "smith");
+        assert_eq!(first_author("van der Berg C."), "vanderberg");
+        assert_eq!(first_author("Lindqvist P-O"), "lindqvist");
+        assert_eq!(surnames("Garcia M; Okafor N"), surnames("Garcia, Maria; Okafor, Ngozi"));
+        assert_ne!(surnames("Garcia M; Okafor N"), surnames("Zhang M; Li N"));
     }
 
     #[test]

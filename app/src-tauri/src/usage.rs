@@ -499,8 +499,12 @@ fn take_waiting(data_dir: &Path, name: &str) -> Option<Value> {
 
 /// Gibt die Nachricht versiegelt an den Dienst. Wartet höchstens einige Sekunden.
 pub fn send(server: &str, key: &PublicKey, message: &Value) -> Res<()> {
+    send_within(server, key, message, Duration::from_secs(4))
+}
+
+fn send_within(server: &str, key: &PublicKey, message: &Value, patience: Duration) -> Res<()> {
     let sealed = seal(message, key)?;
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
+    let agent = ureq::AgentBuilder::new().timeout(patience).build();
     agent
         .post(server)
         .set("User-Agent", "open-review-tool")
@@ -535,7 +539,7 @@ pub fn at_start(data_dir: &Path) {
 }
 
 /// Beim Schließen: die Zahlen der Sitzung und die benutzten Funktionen, jeweils nur mit ihrer Einwilligung.
-/// Was nicht ankommt, wartet auf den nächsten Start. Wartet höchstens einige Sekunden je Nachricht.
+/// Was nicht ankommt, wartet auf den nächsten Start.
 pub fn at_exit(data_dir: &Path, counted: &Counted) {
     let Some((server, key)) = target_here() else { return };
     let Some(installation) = installation(data_dir) else { return };
@@ -548,12 +552,19 @@ pub fn at_exit(data_dir: &Path, counted: &Counted) {
     if consents.features && !counted.used.is_empty() {
         messages.push(features_message(&sender, &counted.used));
     }
+    // Das Schließen wartet auf alle Nachrichten zusammen nur kurz; was nicht mehr hinausgeht, wartet auf den
+    // nächsten Start.
+    let until = std::time::Instant::now() + AT_EXIT;
     for message in messages {
-        if send(&server, &key, &message).is_err() {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        if left < Duration::from_millis(200) || send_within(&server, &key, &message, left).is_err() {
             keep_waiting(data_dir, &message);
         }
     }
 }
+
+/// So lange hält das Senden der Zahlen das Schließen der App höchstens auf.
+const AT_EXIT: Duration = Duration::from_secs(2);
 
 /// Ein Befehl der Oberfläche wurde aufgerufen: Steht er auf der Liste, wird er gezählt.
 pub fn called(app: &tauri::AppHandle<impl tauri::Runtime>, command: &str) {

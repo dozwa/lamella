@@ -234,7 +234,12 @@ pub fn load(input: &Path, dir: &Path, opts: &LoadOptions, progress: &mut dyn FnM
         let langs = Langs::new(&opts.languages);
         let edition = with_input(input, |reader, name| {
             let mut reader = BufReader::with_capacity(1 << 20, reader);
-            let head = String::from_utf8_lossy(reader.fill_buf()?).to_string();
+            let start = reader.fill_buf()?;
+            let head = String::from_utf8_lossy(start).to_string();
+            // Die Byte-Order-Marke gehört nicht zum Inhalt: Der RDF-Leser verlöre an ihr das erste Tripel.
+            if start.starts_with(&[0xEF, 0xBB, 0xBF]) {
+                reader.consume(3);
+            }
             match detect(&head, name) {
                 Format::Mesh => load_mesh(&conn, reader, progress),
                 Format::Rdf(format) => load_skos(&conn, reader, format, &langs, progress),
@@ -357,7 +362,9 @@ fn with_input<T>(path: &Path, run: impl FnOnce(&mut dyn Read, &str) -> Result<T>
 
 fn detect(head: &str, name: &str) -> Format {
     let head = head.trim_start_matches('\u{feff}').trim_start();
-    if head.starts_with('<') && head[..head.len().min(4096)].contains("DescriptorRecordSet") {
+    // der Anfang, zeichenweise gekürzt: Byte 4096 kann mitten in einem Zeichen liegen
+    let start: String = head.chars().take(4096).collect();
+    if head.starts_with('<') && start.contains("DescriptorRecordSet") {
         return Format::Mesh;
     }
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();

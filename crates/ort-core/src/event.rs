@@ -36,7 +36,11 @@ pub fn stream_for(event_type: &str, stage_id: Option<&Uuid>) -> Result<String> {
 
 /// UTC-Zeitstempel mit fester Länge (Mikrosekunden), damit der Textvergleich die Zeitordnung ergibt.
 pub fn now_timestamp() -> String {
-    let t = time::OffsetDateTime::now_utc();
+    timestamp_text(time::OffsetDateTime::now_utc())
+}
+
+/// Ein Zeitpunkt in der festen Schreibweise des Logs.
+pub fn timestamp_text(t: time::OffsetDateTime) -> String {
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}Z",
         t.year(),
@@ -47,6 +51,36 @@ pub fn now_timestamp() -> String {
         t.second(),
         t.microsecond()
     )
+}
+
+/// Liest einen Zeitstempel des Logs. Nur die feste Schreibweise von [`now_timestamp`] gilt: Der Textvergleich
+/// ordnet Ereignisse, und eine andere Schreibweise käme an die falsche Stelle.
+pub fn parse_timestamp(text: &str) -> Option<time::OffsetDateTime> {
+    let b = text.as_bytes();
+    let shape = b"0000-00-00T00:00:00.000000Z";
+    if b.len() != shape.len() || !b.iter().zip(shape).all(|(c, s)| if *s == b'0' { c.is_ascii_digit() } else { c == s })
+    {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| text[range].parse::<u32>().ok();
+    let month = time::Month::try_from(number(5..7)? as u8).ok()?;
+    let date = time::Date::from_calendar_date(number(0..4)? as i32, month, number(8..10)? as u8).ok()?;
+    let clock = time::Time::from_hms_micro(
+        number(11..13)? as u8,
+        number(14..16)? as u8,
+        number(17..19)? as u8,
+        number(20..26)?,
+    )
+    .ok()?;
+    Some(date.with_time(clock).assume_utc())
+}
+
+/// Ob `later` höchstens `hours` Stunden nach `earlier` liegt (und nicht davor).
+pub fn within_hours(earlier: &str, later: &str, hours: i64) -> bool {
+    match (parse_timestamp(earlier), parse_timestamp(later)) {
+        (Some(a), Some(b)) => b >= a && b - a <= time::Duration::hours(hours),
+        _ => false,
+    }
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {

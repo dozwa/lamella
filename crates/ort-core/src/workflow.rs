@@ -787,7 +787,8 @@ fn agreement_check(g: &GateCheck, stage: &StageState) -> CheckResult {
     };
     let value = value.filter(|v| v.is_finite());
     let threshold = g.threshold_x10000();
-    let x10000 = |v: f64| (v * 10_000.0).round() as i64;
+    // abgerundet: 0,79996 erreicht 0,80 nicht (die kleine Zugabe fängt nur den Rechenfehler der Gleitkommazahl)
+    let x10000 = |v: f64| (v * 10_000.0 + 1e-6).floor() as i64;
     let mut result = CheckResult {
         metric: (metric != "percent").then(|| metric.to_string()),
         value_x10000: value.map(x10000),
@@ -808,7 +809,10 @@ fn agreement_check(g: &GateCheck, stage: &StageState) -> CheckResult {
     } else {
         result.value_x10000
     };
-    result.passed = n > 0 && tested.is_some_and(|v| v >= threshold);
+    // Sind alle Stimmen gleich, ist Cohens Kappa nicht bestimmbar (kein Zufallsanteil zu trennen). Volle
+    // Übereinstimmung erfüllt die Schwelle trotzdem: Ein Pilot nur aus Ausschlüssen bliebe sonst gesperrt.
+    let unanimous = metric == "cohen" && value.is_none() && agree == n;
+    result.passed = n > 0 && (unanimous || tested.is_some_and(|v| v >= threshold));
     result
 }
 
@@ -823,6 +827,9 @@ fn agreement_detail(r: &CheckResult, records: &str) -> String {
     let value = match (r.metric.as_deref(), r.percent_x100.or(r.value_x10000)) {
         (None, Some(v)) => show(v),
         (Some(m), Some(v)) => tr!("{} {}", metric_name(m), show(v)),
+        (Some("cohen"), None) if r.numerator == r.denominator => {
+            tr!("{} nicht bestimmbar (alle Stimmen gleich, volle Übereinstimmung)", metric_name("cohen"))
+        }
         (m, None) => tr!("{} nicht bestimmbar", metric_name(m.unwrap_or("percent"))),
     };
     let mut text = tr!("{} bei {} doppelt bewerteten {}n", value, r.denominator, records);

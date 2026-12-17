@@ -39,6 +39,35 @@ function FieldLine({ pair }: { pair: DuplicatePair }) {
   );
 }
 
+/**
+ * Eine Schwelle der Regeln. Während des Tippens steht da, was getippt ist; erst beim Verlassen oder mit Enter
+ * wird die Zahl ganz gemacht und in die Grenzen gesetzt. Sonst sprang schon die erste Ziffer von „87“ auf das
+ * Minimum, und keine Zahl ließ sich eintippen.
+ */
+function RuleNumber({ id, min, max, disabled, value, onChange }: {
+  id: string;
+  min: number;
+  max: number;
+  disabled: boolean;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const parsed = Math.trunc(Number(text));
+    const next = text.trim() === "" || Number.isNaN(parsed) ? value : Math.max(min, Math.min(max, parsed));
+    setText(String(next));
+    if (next !== value) onChange(next);
+  };
+  return (
+    <input id={id} className="narrow-input" type="number" min={min} max={max} step={1} disabled={disabled} value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()} />
+  );
+}
+
 /** Die Regeln für Vorschläge: Voreinstellung für alle, Schwellen und Felder im Expertenmodus. Nur die Leitung ändert sie. */
 function RulesGroup({ review, list, run }: { review: ReviewDetail; list: DuplicateList; run: Run }) {
   const manage = canManage(review.role);
@@ -59,8 +88,7 @@ function RulesGroup({ review, list, run }: { review: ReviewDetail; list: Duplica
   const number = (key: "title_suggest" | "title_safe" | "author_min" | "year_tolerance", label: string, hint: string, min: number, max: number) => (
     <Row>
       <label htmlFor={`dup-${key}`}>{label} <small>{hint}</small></label>
-      <input id={`dup-${key}`} className="narrow-input" type="number" min={min} max={max} disabled={!manage} value={draft[key]}
-        onChange={(e) => set(key, Math.max(min, Math.min(max, Number(e.target.value) || 0)))} />
+      <RuleNumber id={`dup-${key}`} min={min} max={max} disabled={!manage} value={draft[key]} onChange={(value) => set(key, value)} />
     </Row>
   );
 

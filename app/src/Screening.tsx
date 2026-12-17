@@ -309,9 +309,11 @@ function Screening() {
   const acceptAi = useCallback((found: Suggestion) => {
     const excluded = found.suggested === "exclude";
     setAi(null);
+    // Erst die Stimme, dann der Vermerk: Scheitert die Stimme (Stufe inzwischen geschlossen, Grund ungültig),
+    // steht sonst „übernommen“ im Log, ohne dass es eine Stimme gibt.
     send(async (id) => {
-      await api.aiResolve(reviewId, stageId, id, found.id, "accepted");
       await api.vote(reviewId, stageId, id, found.suggested, excluded && required ? found.reason : null, excluded && !required && found.reason ? [found.reason] : [], note);
+      await api.aiResolve(reviewId, stageId, id, found.id, "accepted");
     }, t("{label} (KI-Vorschlag übernommen)", { label: suggestionLabel(found) }));
   }, [send, reviewId, stageId, required, note]);
 
@@ -338,11 +340,15 @@ function Screening() {
       const choice = hits(event, keys.include) ? "include" : hits(event, keys.exclude) ? "exclude" : hits(event, keys.maybe) ? "maybe" : null;
       if (choice) {
         event.preventDefault();
+        // Eine gehaltene Taste wiederholt sich: Ohne diese Zeile stimmte sie nach dem Speichern gleich über
+        // den nächsten Eintrag ab, den noch niemand gelesen hat.
+        if (event.repeat) return;
         if (canVote(detail.role) && !detail.stage.closed) vote(choice);
         return;
       }
       if (hits(event, keys.ai)) {
         event.preventDefault();
+        if (event.repeat) return;
         if (aiOn && canVote(detail.role) && !detail.stage.closed) askAi();
         return;
       }
@@ -548,7 +554,7 @@ function Screening() {
                   recordId={record.id}
                   reasons={reasonList.map((r) => r.code)}
                   required={stage.reason_required}
-                  onDone={() => advance(record.id)}
+                  onDone={() => void advance(record.id).catch((e) => setError(errorText(e)))}
                 />
               )}
               {foreignSubset !== null && (
@@ -560,7 +566,7 @@ function Screening() {
               </div>
               {fulltext?.status === "unavailable" && <p className="reading-note">{t("Volltext nicht beschaffbar: {reason}", { reason: fulltext.reason ?? "" })}</p>}
               {showFulltext ? (
-                <PdfView reviewId={reviewId} load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
+                <PdfView key={record.id} reviewId={reviewId} load={loadFulltext} marks={marks} terms={pdfTerms} onExternal={() => api.openFulltext(reviewId, record.id).catch((e) => setError(errorText(e)))} />
               ) : (
                 <div className="reading">
                   <RecordView record={record} hits={termHits} glossary={glossary} large showSource={showSource} />
@@ -654,6 +660,8 @@ function LeadDecision({ reviewId, stageId, recordId, reasons, required, onDone }
   const [error, setError] = useState("");
   useEffect(() => {
     setOpen(false);
+    setDecision("include");
+    setReason("");
     setNote("");
     setError("");
   }, [recordId]);

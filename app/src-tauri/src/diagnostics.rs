@@ -156,11 +156,10 @@ impl Diagnostics {
             match entry.kind.as_str() {
                 "call" if !name.is_empty() => {
                     let times = if entry.count > 1 { format!(" ×{}", entry.count) } else { String::new() };
-                    let said = if entry.ok || entry.message.trim().is_empty() {
-                        String::new()
-                    } else {
-                        format!(": {}", entry.message)
-                    };
+                    // Nur der erste Absatz: Dahinter zitiert eine Meldung, was die KI geantwortet hat, und
+                    // darin steht, was sie über einen Eintrag des Reviews sagt.
+                    let first = entry.message.trim().split("\n\n").next().unwrap_or_default();
+                    let said = if entry.ok || first.is_empty() { String::new() } else { format!(": {first}") };
                     let outcome = if entry.ok { "ok" } else { "failed" };
                     self.note("call", &format!("{name} {outcome}{times} {}ms{said}", entry.ms));
                 }
@@ -449,6 +448,13 @@ mod tests {
                 count: 1,
                 message: "Datei „a.ris“ kaputt".into(),
             },
+            Seen {
+                kind: "call".into(),
+                name: "ai_suggest".into(),
+                ok: false,
+                message: "In der Antwort steht keine Entscheidung.\n\nDie Studie untersucht Migräne bei Kindern".into(),
+                ..Seen::default()
+            },
             Seen { kind: "view".into(), name: "tab:screening".into(), ..Seen::default() },
             Seen { kind: "view".into(), name: "Mein Review über Kopfschmerz".into(), ..Seen::default() },
             Seen { kind: "error".into(), message: "TypeError: x is undefined".into(), ..Seen::default() },
@@ -457,6 +463,8 @@ mod tests {
         assert!(!recent.contains("alt"));
         assert!(recent.contains("call vote_cast ok ×3 12ms"), "{recent}");
         assert!(recent.contains("call records_import failed 40ms: Datei <quoted> kaputt"), "{recent}");
+        assert!(recent.contains("call ai_suggest failed 0ms: In der Antwort steht keine Entscheidung."), "{recent}");
+        assert!(!recent.contains("Migräne"), "was die KI geantwortet hat, steht nicht im Protokoll");
         assert!(recent.contains("view tab:screening"));
         assert!(
             !recent.contains("Kopfschmerz") && !recent.contains("Mein"),

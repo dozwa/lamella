@@ -165,16 +165,25 @@ impl Retractions {
             for n in notices {
                 let Ok(record_id) = Uuid::parse_str(&text(n, "record_id")) else { continue };
                 let notice_doi = text(n, "notice_doi");
-                out.notices.entry((record_id, notice_doi.clone())).or_insert(Notice {
+                let notice = Notice {
                     record_id,
                     doi: text(n, "doi"),
-                    notice_doi,
+                    notice_doi: notice_doi.clone(),
                     kind: text(n, "type"),
                     label: text(n, "label"),
                     source: text(n, "source"),
                     date: text(n, "date"),
                     found_at: e.occurred_at.clone(),
-                });
+                };
+                // Der erste Hinweis bleibt, außer ein späterer wiegt schwerer: Aus einer Korrektur kann ein
+                // Rückzug werden, und der braucht eine Entscheidung.
+                match out.notices.get_mut(&(record_id, notice_doi.clone())) {
+                    Some(known) if is_serious(&notice.kind) && !is_serious(&known.kind) => *known = notice,
+                    Some(_) => {}
+                    None => {
+                        out.notices.insert((record_id, notice_doi), notice);
+                    }
+                }
             }
             out.checks.push(Check {
                 id,
@@ -361,7 +370,10 @@ impl Review {
                 continue;
             }
             let mut seen = BTreeSet::new();
-            for update in &answer.updates {
+            // Nennt die Antwort einen Hinweis zweimal, gilt die schwerere Art.
+            let mut updates: Vec<&Update> = answer.updates.iter().collect();
+            updates.sort_by_key(|u| !is_serious(&kind_key(&u.kind)));
+            for update in updates {
                 let (notice_doi, kind) = (normalize_doi(&update.doi), kind_key(&update.kind));
                 if notice_doi.is_empty() || kind.is_empty() || !seen.insert(notice_doi.clone()) {
                     continue;

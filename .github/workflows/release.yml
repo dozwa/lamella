@@ -52,8 +52,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          git push origin HEAD:main "$TAG"
+          # Branch und Tag zusammen oder gar nicht: Ein Tag ohne seinen Commit auf main ließe jeden späteren
+          # Lauf glauben, die Version sei schon veröffentlicht.
+          git push --atomic origin HEAD:main "$TAG"
           gh release create "$TAG" --draft --title "Lamella ${TAG#v}" --notes-file release-notes.md
+      - name: Zum Tag gehört ein Release
+        # Der Tag steht, das Release fehlt: Ein früherer Lauf brach nach dem Pushen ab. Dann baut niemand die
+        # Version, und das soll nicht grün aussehen.
+        if: steps.release.outputs.is_new != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::Den Tag $TAG gibt es, ein Release dazu nicht. Tag löschen (git push origin :refs/tags/$TAG) und den Lauf wiederholen."
+            exit 1
+          fi
 
   build:
     name: App (${{ matrix.name }})
@@ -169,6 +183,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          python3 scripts/release.py dev
-          git push origin HEAD:dev
+          # dev kann sich bewegen, während der Lauf rechnet: dann von vorn, auf dem neuen Stand
+          for attempt in 1 2 3; do
+            git fetch origin main dev
+            git reset --hard origin/dev
+            python3 scripts/release.py dev
+            if git push origin HEAD:dev; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::dev ließ sich nicht pushen. Ohne diesen Schritt trägt dev die alte Version, und das nächste Release scheitert."
+          exit 1

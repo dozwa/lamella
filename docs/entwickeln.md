@@ -24,6 +24,14 @@ Dev-Version folgen von selbst.
 
 ## Tag für Tag: auf `dev`
 
+**Bauen auf einem externen Laufwerk.** `scripts/build-extern.sh <Befehl …>` lässt einen Befehl mit
+`CARGO_TARGET_DIR` auf dem Laufwerk aus `ORT_BUILD_VOLUME` laufen (Vorgabe „Samsung SSD EVO Plus“), in einem
+eigenen Ordner je Lauf, und löscht den Ordner danach, auch nach einem Fehler oder Abbruch. Fertige Pakete landen
+vorher in `build-output/<Lauf>/` (nicht im Repository). Jeder Lauf baut von vorn (`cargo test -p ort-core` etwa
+anderthalb Minuten); ohne Laufwerk bricht das Skript ab. Etwa
+`scripts/build-extern.sh cargo test -p ort-core` oder
+`scripts/build-extern.sh npm --prefix app run tauri build -- --bundles app`.
+
 ```bash
 git switch dev
 cargo test -p ort-core && cargo test -p open-review-tool      # vor einem Commit
