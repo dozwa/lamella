@@ -1,0 +1,380 @@
+{
+  "key": "scoping",
+  "title": "Scoping Review zu zweit",
+  "minutes": 35,
+  "summary": "Ihr führt ein Scoping Review nach JBI zu zweit durch: 24 erfundene Einträge, ein Pilot, zwei unabhängige Stimmen je Eintrag, Austausch über Dateien und die Klärung der Konflikte. Die zweite Person ist echt, oder die App spielt sie. Der Kern dauert etwa 35 Minuten; Volltexte, Charting und Bericht folgen als Vertiefung im selben Review.",
+  "goals": [
+    "Eine zweite Person aufnehmen und mit ihr Pakete und Rückmeldungen austauschen",
+    "Einen Pilot verblindet durchführen und die Übereinstimmung lesen",
+    "Konflikte nach dem Entblinden klären und eine Stufe schließen",
+    "In der Vertiefung: Volltexte, Charting zu zweit und der Bericht"
+  ],
+  "review_title": "Übung: Peer-Unterstützung für pflegende Angehörige",
+  "partner_name": "Alex Beispiel (Übungspartner)",
+  "change_note": "Gekürzter Ablauf für das Lernmodul: ohne Zitationssuche, Bündeln, Charting-Pilot und Rückzugsprüfung, Pilot mit 12 Einträgen.",
+  "files": {
+    "hits_a": "treffer-pubmed.ris",
+    "hits_b": "treffer-scopus.ris",
+    "hits_c": "handsuche.ris",
+    "query": "suchstring.txt",
+    "fulltexts": "volltexte",
+    "partner": "uebungspartner.ortid",
+    "answer": "antwort-uebungspartner"
+  },
+  "variants": [
+    {
+      "key": "alone",
+      "title": "Allein, mit Übungspartner",
+      "description": "Du leitest das Review. Die zweite Person spielt die App: Sie liest dein Paket und schreibt eine Rückmeldung, die du einliest wie von einem Menschen."
+    },
+    {
+      "key": "lead",
+      "title": "Zu zweit, als Leitung",
+      "description": "Du leitest das Review. Eine zweite Person arbeitet an ihrem Rechner mit; ihr tauscht die Dateien aus, etwa per Mail."
+    },
+    {
+      "key": "member",
+      "title": "Zu zweit, als eingeladenes Mitglied",
+      "joins": true,
+      "description": "Jemand anderes leitet. Speichere deine Identitätsdatei (Einstellungen des Programms, „Identität“), schick sie der Leitung und lies das Paket ein, das du bekommst. Das Lernmodul beginnt dann von selbst."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "team",
+      "title": "Kriterien und Team"
+    },
+    {
+      "id": "records",
+      "title": "Suche und Import"
+    },
+    {
+      "id": "pilot",
+      "title": "Pilot"
+    },
+    {
+      "id": "screening",
+      "title": "Titel und Abstract"
+    },
+    {
+      "id": "deep",
+      "title": "Vertiefung",
+      "optional": true
+    }
+  ],
+  "steps": {
+    "criteria": {
+      "title": "Kriterien lesen und veröffentlichen",
+      "text": [
+        "Öffne den Bereich „Kriterien“. Der Vorschlag folgt dem Schema Population, Concept, Context (PCC) eines Scoping Reviews. Lies ihn und klicke auf „Als Version 1 veröffentlichen“.",
+        "Den Einrichtungsassistenten brauchst du in diesem Modul nicht. Der Ablauf ist für die Übung gekürzt: ohne Zitationssuche, Bündeln, Charting-Pilot und Rückzugsprüfung."
+      ],
+      "why": "Beide Personen entscheiden nach denselben Kriterien. Sie reisen mit dem Paket zur zweiten Person."
+    },
+    "member": {
+      "title": "Die zweite Person aufnehmen",
+      "text": [
+        "Öffne den Bereich „Mitglieder“. Unter „Mitglied hinzufügen“ steht die Rolle schon auf „Reviewer“. Klicke bei „Identitätsdatei“ auf „Wählen …“ und wähle die Datei der zweiten Person; damit ist sie Mitglied."
+      ],
+      "why": "Eine Identitätsdatei enthält nur Namen und öffentlichen Schlüssel. Mit ihm prüft die App später jede Stimme dieser Person, und für ihn verschlüsselt sie jedes Paket.",
+      "only": {
+        "alone": [
+          "Die Identitätsdatei deines Übungspartners heißt „{partner}“ und liegt im Übungsordner; der Dateidialog beginnt dort."
+        ],
+        "lead": [
+          "Die zweite Person speichert ihre Identitätsdatei in den Einstellungen ihres Programms unter „Identität“ und schickt sie dir."
+        ]
+      }
+    },
+    "search": {
+      "title": "Zwei Suchen festhalten",
+      "text": [
+        "Öffne den Bereich „Suche“ und klicke auf „Neue Suche“. Trage Quelle „MEDLINE“, Plattform „PubMed“ und bei „Treffer gesamt“ 16 ein, kopiere den Suchstring aus „{query}“ im Übungsordner und klicke auf „Suche festhalten“.",
+        "Halte genauso eine zweite Suche fest: Quelle „Scopus“, Plattform „Scopus“, 12 Treffer."
+      ],
+      "why": "Suchen stehen mit Datum, Suchstring und Trefferzahl im Log; daraus entsteht der Suchanhang."
+    },
+    "import": {
+      "title": "Drei Dateien einlesen",
+      "text": [
+        "Öffne den Bereich „Import“. Wähle bei „Suche“ die Suche MEDLINE und lies mit „Datei wählen …“ die Datei „{hits_a}“ ein, dann zur Suche Scopus die Datei „{hits_b}“. Vier Einträge stehen in beiden Dateien; die App erkennt sie an der DOI.",
+        "Lies dann „{hits_c}“ ein: Stelle „Suche“ auf „ohne Suchversion“, trage als Quelle „Handsuche“ ein und wähle die Herkunft „Andere Quelle“. Die Datei enthält einen Fund nur mit Titel."
+      ],
+      "why": "Was aus Datenbanken kommt und was aus anderen Wegen, zählt der Bericht getrennt, wie PRISMA es verlangt."
+    },
+    "duplicates": {
+      "title": "Die mögliche Dublette entscheiden",
+      "text": [
+        "Der Fund aus der Handsuche hat weder DOI noch Jahr. Die App hält ihn deshalb nicht für sicher gleich und legt ihn dir im Bereich „Import“ unter „Mögliche Dubletten“ vor. Vergleiche die beiden Einträge. Es ist eine Dublette, und die App schlägt vor, den Eintrag mit den vollständigen Angaben zu behalten: Klicke auf „Vorschlag übernehmen“."
+      ],
+      "why": "Über unsichere Paare entscheidet ein Mensch, und die Entscheidung steht im Log. Solange ein Paar offen ist, lässt die Vorlage den Pilot nicht beginnen."
+    },
+    "open_pilot": {
+      "title": "Den Pilot öffnen",
+      "text": [
+        "Geh in den Bereich „Ablauf“ und klicke bei der Station „Pilot Titel/Abstract“ auf „Stufe öffnen“. Die Vorgaben stehen schon: eine Zufallsstichprobe von 12 Einträgen, zwei Stimmen je Eintrag, verblindet. Bestätige mit „Stufe öffnen“."
+      ],
+      "why": "Im Pilot prüft ihr an wenigen Einträgen, ob ihr die Kriterien gleich versteht, bevor alle Einträge an die Reihe kommen. Verblindet heißt: Niemand sieht die Stimmen der anderen, bis die Leitung entblindet."
+    },
+    "package_pilot": {
+      "title": "Das Paket für die zweite Person speichern",
+      "text": [
+        "Öffne den Bereich „Austausch“ und klicke bei der zweiten Person auf „Paket speichern“. Das Paket enthält Kriterien, Einträge und die geöffnete Stufe."
+      ],
+      "why": "Es gibt keinen Server: Was die andere Person braucht, bekommt sie als Datei. Das Paket ist nur für sie verschlüsselt; wer es sonst in die Hände bekommt, liest nichts.",
+      "only": {
+        "alone": [
+          "Speichere es im Übungsordner; dein Übungspartner liest es im übernächsten Schritt."
+        ],
+        "lead": [
+          "Schick die Datei der zweiten Person, etwa per Mail. Sie liest sie bei sich mit „Paket einlesen“ ein."
+        ]
+      }
+    },
+    "vote_pilot": {
+      "title": "Die 12 Einträge des Pilots entscheiden",
+      "text": [
+        "Öffne die Stufe und klicke auf „Screenen“. Entscheide jeden Eintrag: I für Include, E für Exclude (vorher den Grund mit einer Ziffer wählen), M für Maybe."
+      ],
+      "why": "Deine Stimmen sind signiert und stehen nur in deiner Datei, bis du ein Paket schickst oder die zweite Person ihre Rückmeldung."
+    },
+    "return_pilot": {
+      "title": "Die Rückmeldung der zweiten Person einlesen",
+      "text": [
+        "Die Datei der zweiten Person heißt Rückmeldung (.ortvotes) und enthält ihre signierten Stimmen. Lies sie links unten mit „Paket einlesen“ ein."
+      ],
+      "why": "Beim Einlesen prüft die App jede Signatur und jede Kette. Eine veränderte Datei oder eine Stimme von jemandem, der nicht Mitglied ist, wird abgelehnt.",
+      "only": {
+        "alone": [
+          "Klicke zuerst hier unten auf „Übungspartner antworten lassen …“ und wähle das Paket, das du gespeichert hast. Dein Übungspartner entscheidet die 12 Einträge und legt seine Rückmeldung als „{answer}-1.ortvotes“ in den Übungsordner."
+        ],
+        "lead": [
+          "Die zweite Person entscheidet die 12 Einträge bei sich, speichert im Bereich „Austausch“ ihre Rückmeldung und schickt sie dir."
+        ]
+      }
+    },
+    "unblind_pilot": {
+      "title": "Entblinden und die Übereinstimmung lesen",
+      "text": [
+        "Auf der Seite der Stufe klickst du auf „Entblinden“. Oben stehen jetzt die Übereinstimmung in Prozent und Krippendorffs Alpha, unter „Paare“ auch Cohens Kappa.",
+        "Unter „Klärung“ stehen die Einträge, bei denen ihr verschieden entschieden habt, mit beiden Stimmen. Sieh sie dir an: Wo habt ihr die Kriterien verschieden gelesen?"
+      ],
+      "why": "Entblinden lässt sich nicht zurücknehmen und steht im Log. Die Vorlage verlangt im Pilot mindestens 75 % Übereinstimmung."
+    },
+    "compare_pilot": {
+      "title": "Mit der Referenz vergleichen",
+      "text": [
+        "Klicke hier auf „Mit der Referenz vergleichen“. Du siehst, wo deine eigenen Stimmen von der Lösung der Übung abweichen, mit Kriterium und einem Satz dazu."
+      ],
+      "why": "Die Referenz gibt es nur in Übungsreviews. Im echten Review sind die Konflikte der Anlass, über die Kriterien zu sprechen und sie zu schärfen."
+    },
+    "close_pilot": {
+      "title": "Den Pilot schließen",
+      "text": [
+        "Klicke auf der Seite der Stufe auf „Schließen“. Die App prüft dabei die Bedingung der Station: mindestens 75 % Übereinstimmung.",
+        "Reicht es nicht, zeigt der Bereich „Ablauf“ zwei Wege: eine neue Runde des Pilots öffnen (im echten Review nach geschärften Kriterien) oder die Bedingung mit einer Begründung übersteuern. Für die Übung genügt das Übersteuern; die Begründung steht später im Bericht."
+      ],
+      "why": "Konflikte im Pilot müssen nicht geklärt werden; dieselben Einträge kommen in der nächsten Stufe noch einmal. Das Ergebnis der Prüfung steht im Log."
+    },
+    "open_title_abstract": {
+      "title": "Stufe „Titel/Abstract“ öffnen",
+      "text": [
+        "Klicke im Bereich „Ablauf“ bei der Station „Titel/Abstract“ auf „Stufe öffnen“ und bestätige die Vorgaben: alle Einträge ohne Dubletten, zwei Stimmen, verblindet."
+      ],
+      "why": "Jetzt entscheiden beide Personen unabhängig über alle 24 Einträge."
+    },
+    "package_title_abstract": {
+      "title": "Ein neues Paket speichern",
+      "text": [
+        "Speichere im Bereich „Austausch“ wieder ein Paket für die zweite Person. Es enthält jetzt auch den geschlossenen Pilot und die neue Stufe."
+      ],
+      "why": "Ein Paket bringt immer den ganzen Stand. Die zweite Person liest es über ihr Review ein; nichts geht doppelt ein.",
+      "only": {
+        "lead": [
+          "Schick es der zweiten Person."
+        ]
+      }
+    },
+    "vote_title_abstract": {
+      "title": "Alle 24 Einträge entscheiden",
+      "text": [
+        "Öffne die Stufe, klicke auf „Screenen“ und entscheide alle Einträge nach Titel und Abstract."
+      ],
+      "why": "Im Zweifel schließt man bei Titel und Abstract ein; entschieden wird am Volltext."
+    },
+    "return_title_abstract": {
+      "title": "Rückmeldung einlesen und entblinden",
+      "text": [
+        "Lies die Rückmeldung der zweiten Person mit „Paket einlesen“ ein und klicke auf der Seite der Stufe auf „Entblinden“."
+      ],
+      "why": "Erst wenn beide fertig sind, wird entblindet. So beeinflusst keine Stimme die andere.",
+      "only": {
+        "alone": [
+          "Vorher: „Übungspartner antworten lassen …“ und das neue Paket wählen."
+        ],
+        "lead": [
+          "Die zweite Person entscheidet bei sich und schickt dir ihre Rückmeldung."
+        ]
+      }
+    },
+    "conflicts_title_abstract": {
+      "title": "Die Konflikte klären",
+      "text": [
+        "Auf der Seite der Stufe stehen unter „Klärung“ die Einträge, bei denen ihr verschieden entschieden habt. Lies bei jedem beide Stimmen und halte in der Zeile „Konsens“ mit „Include“ oder „Exclude“ die gemeinsame Entscheidung fest; eine Notiz dazu ist freiwillig."
+      ],
+      "why": "Die Klärung ist ein eigenes Ereignis im Log: Wer geklärt hat, wie und mit welchem Ergebnis. Die ursprünglichen Stimmen bleiben stehen.",
+      "only": {
+        "alone": [
+          "Dein Übungspartner weicht absichtlich bei einigen Einträgen ab."
+        ],
+        "lead": [
+          "Besprecht die Konflikte am besten gemeinsam; festhalten kann sie die Leitung."
+        ]
+      }
+    },
+    "close_title_abstract": {
+      "title": "Stufe schließen",
+      "text": [
+        "Sind keine Konflikte mehr offen, klicke auf „Schließen“. Damit hast du den Kern des Moduls geschafft. Wer mag, macht mit der Vertiefung weiter."
+      ],
+      "why": "Was eingeschlossen ist, geht zu den Volltexten. Ein letztes Paket bringt den Stand zur zweiten Person."
+    },
+    "fulltexts": {
+      "title": "Volltexte zuordnen",
+      "text": [
+        "Öffne den Bereich „Volltexte“, klicke auf „Ordner wählen“ und wähle „{fulltexts}“ im Übungsordner. Die App schlägt zu jedem eingeschlossenen Eintrag eine Datei vor („Im Ordner suchen“ wiederholt die Suche). Bestätige die Vorschläge mit dem Knopf unter der Liste."
+      ],
+      "why": "Im Log stehen nur Pfad und Prüfsumme. Die zweite Person braucht die Dateien selbst: aus einem gemeinsamen Ordner oder als Datei der Leitung.",
+      "only": {
+        "lead": [
+          "Die zweite Person hat dieselben PDFs schon in ihrem Übungsordner und verknüpft ihn bei sich."
+        ]
+      }
+    },
+    "fulltext": {
+      "title": "Volltext-Screening zu zweit",
+      "text": [
+        "Öffne bei der Station „Volltext-Screening“ eine Stufe und speichere ein Paket. Entscheide jeden Eintrag am Volltext; jeder Ausschluss braucht hier genau einen Hauptgrund.",
+        "Lies die Rückmeldung ein, entblinde, kläre die Konflikte und schließe die Stufe. Für einen Ausschluss in der Klärung wählst du zuerst bei „Hauptgrund …“ den Grund."
+      ],
+      "why": "Die Hauptgründe der Ausschlüsse am Volltext stehen später im Flussdiagramm.",
+      "only": {
+        "alone": [
+          "Für die Rückmeldung: wieder „Übungspartner antworten lassen …“."
+        ]
+      }
+    },
+    "form": {
+      "title": "Charting-Formular veröffentlichen",
+      "text": [
+        "Öffne den Bereich „Formular“ und klicke auf „Mit dem Formular der Vorlage beginnen“. Sieh dir die Felder an und klicke unten auf „Veröffentlichen“."
+      ],
+      "why": "Mit dem Formular halten beide Personen dieselben Angaben aus jeder Quelle fest."
+    },
+    "charting": {
+      "title": "Charting zu zweit",
+      "text": [
+        "Öffne bei der Station „Charting“ eine Stufe und speichere ein Paket. Klicke auf „Extrahieren“ und fülle das Formular für jede Quelle aus; die Angaben stehen im Volltext daneben. Mit „Fertig melden und weiter“ kommt die nächste Quelle.",
+        "Lies die Rückmeldung ein und entblinde. Die Tabelle der Stufe nennt die Quellen mit einer Abweichung. Öffne jede: Unter dem Feld steht „Die Werte weichen ab.“ mit beiden Werten; mit „übernehmen“ gilt einer davon. Ist alles abgeglichen, schließe die Stufe."
+      ],
+      "why": "Auch Extraktionen werden doppelt gemacht und abgeglichen. Erst abgeglichene Werte gehen in die Tabelle des Berichts.",
+      "only": {
+        "alone": [
+          "Dein Übungspartner trägt bei einer Quelle eine andere Stichprobengröße ein."
+        ]
+      }
+    },
+    "report": {
+      "title": "Bericht lesen und Methodentext speichern",
+      "text": [
+        "Öffne den Bereich „Bericht“. Das Flussdiagramm zählt Datenbanken und andere Quellen getrennt und nennt die Hauptgründe der Ausschlüsse am Volltext. Klicke bei „Methodentext“ auf „Speichern“: Der Text nennt den Pilot mit seiner Übereinstimmung und die Klärungen."
+      ],
+      "why": "Der Bericht wird aus dem Log berechnet. Die Checkliste PRISMA-ScR zeigt, was für die Veröffentlichung noch fehlt."
+    },
+    "m_join": {
+      "title": "Paket der Leitung eingelesen",
+      "text": [
+        "Du hast der Leitung deine Identitätsdatei geschickt und ihr Paket eingelesen. Damit liegt das Review mit Kriterien, Einträgen und der geöffneten Stufe auf deinem Rechner.",
+        "Lies im Bereich „Kriterien“, wonach ihr entscheidet."
+      ],
+      "why": "Es gibt keinen Server: Dein Review ist eine Datei auf deinem Rechner. Neues von der Leitung kommt als Paket, deine Arbeit geht als Rückmeldung zurück."
+    },
+    "m_vote_pilot": {
+      "title": "Die Einträge des Pilots entscheiden",
+      "text": [
+        "Öffne im Bereich „Ablauf“ die Stufe „Pilot Titel/Abstract“ und klicke auf „Screenen“. Entscheide jeden Eintrag: I für Include, E für Exclude (vorher den Grund mit einer Ziffer wählen), M für Maybe."
+      ],
+      "why": "Die Stufe ist verblindet: Du siehst die Stimmen der anderen nicht, und sie stehen auch nicht in deinem Paket."
+    },
+    "m_return_pilot": {
+      "title": "Die Rückmeldung speichern und schicken",
+      "text": [
+        "Öffne den Bereich „Austausch“ und klicke auf „Rückmeldung speichern“. Schick die Datei der Leitung."
+      ],
+      "why": "Die Rückmeldung enthält nur deine eigenen signierten Entscheidungen und ist für die Leitung verschlüsselt."
+    },
+    "m_unblind_pilot": {
+      "title": "Das neue Paket einlesen",
+      "text": [
+        "Die Leitung liest deine Rückmeldung ein, entblindet den Pilot und schickt dir ein neues Paket. Lies es links unten mit „Paket einlesen“ ein. Auf der Seite der Stufe siehst du jetzt beide Stimmen, die Konflikte und die Übereinstimmung."
+      ],
+      "why": "Ein Paket bringt immer den ganzen Stand der Leitung; doppelt geht nichts ein."
+    },
+    "m_compare_pilot": {
+      "title": "Mit der Referenz vergleichen",
+      "text": [
+        "Klicke hier auf „Mit der Referenz vergleichen“. Du siehst, wo deine eigenen Stimmen von der Lösung der Übung abweichen."
+      ],
+      "why": "Die Referenz gibt es nur in Übungsreviews; sie steht nicht im Log."
+    },
+    "m_vote_title_abstract": {
+      "title": "Alle Einträge entscheiden",
+      "text": [
+        "Mit dem nächsten Paket kommt die Stufe „Titel/Abstract“. Öffne sie und entscheide alle 24 Einträge."
+      ],
+      "why": "Beide Personen entscheiden unabhängig über jeden Eintrag."
+    },
+    "m_return_title_abstract": {
+      "title": "Rückmeldung speichern und schicken",
+      "text": [
+        "Speichere im Bereich „Austausch“ wieder deine Rückmeldung und schick sie der Leitung."
+      ],
+      "why": "Jede Rückmeldung enthält alle deine Entscheidungen bis jetzt; die Leitung kann sie beliebig oft einlesen."
+    },
+    "m_closed_title_abstract": {
+      "title": "Die Klärung ansehen",
+      "text": [
+        "Die Leitung entblindet, ihr klärt die Konflikte, und sie schließt die Stufe. Lies ihr nächstes Paket ein und sieh dir auf der Seite der Stufe an, wie die Konflikte ausgegangen sind. Damit hast du den Kern des Moduls geschafft."
+      ],
+      "why": "Die Klärung steht mit Ergebnis im Log, die ursprünglichen Stimmen bleiben stehen."
+    },
+    "m_fulltexts": {
+      "title": "Den Ordner mit den Volltexten verknüpfen",
+      "text": [
+        "Öffne den Bereich „Volltexte“ und wähle als Ordner „{fulltexts}“ in deinem Übungsordner („Übungsdateien zeigen“). Die Leitung hat die Dateien schon zugeordnet; die App findet sie bei dir über Namen und Prüfsumme."
+      ],
+      "why": "Volltexte reisen nicht im Paket. Jede Person braucht ihre eigene Kopie."
+    },
+    "m_fulltext": {
+      "title": "Am Volltext entscheiden",
+      "text": [
+        "Öffne die Stufe „Volltext-Screening“ und entscheide jeden Eintrag am Volltext. Jeder Ausschluss braucht genau einen Hauptgrund. Speichere danach deine Rückmeldung."
+      ],
+      "why": "Die Hauptgründe stehen später im Flussdiagramm."
+    },
+    "m_charting": {
+      "title": "Das Formular für jede Quelle ausfüllen",
+      "text": [
+        "Öffne die Stufe „Charting“, klicke auf „Extrahieren“ und fülle das Formular für jede Quelle aus; die Angaben stehen im Volltext daneben. Mit „Fertig melden und weiter“ kommt die nächste Quelle."
+      ],
+      "why": "Auch die Extraktion läuft doppelt und verblindet; abgeglichen wird nach dem Entblinden."
+    },
+    "m_return_charting": {
+      "title": "Die letzte Rückmeldung schicken",
+      "text": [
+        "Speichere im Bereich „Austausch“ deine Rückmeldung und schick sie der Leitung. Sie gleicht ab und erstellt den Bericht; mit ihrem letzten Paket siehst du ihn im Bereich „Bericht“."
+      ],
+      "why": "Den Bericht berechnet jede Kopie des Reviews selbst aus dem Log."
+    }
+  }
+}

@@ -20,6 +20,8 @@ const COFFEE: &str = "https://buymeacoffee.com/dzwanzig";
 /// Die Oberfläche nennt eine Seite, nie eine Adresse.
 pub const GUIDE_PAGES: &[(&str, &str)] = &[
     ("Erste-Schritte", "First-steps"),
+    ("Lernmodul-Schnelles-Review", "Tutorial-Quick-review"),
+    ("Lernmodul-Scoping-Review-zu-zweit", "Tutorial-Scoping-review-for-two"),
     ("Installieren-und-erster-Start", "Installing-and-first-start"),
     ("Ein-Review-einrichten", "Setting-up-a-review"),
     ("Suche-Import-und-Dubletten", "Search-import-and-duplicates"),
@@ -164,6 +166,16 @@ mod tests {
         assert_eq!(target("guide", "en").unwrap(), "https://github.com/dozwa/lamella/wiki/User-guide");
         assert_eq!(target("guide", "de").unwrap(), "https://github.com/dozwa/lamella/wiki");
         assert!(target("https://example.org", "de").is_none());
+    }
+
+    #[test]
+    fn every_page_a_learning_module_names_is_in_the_handbook() {
+        for module in ort_core::learn::list("de") {
+            assert!(target(&format!("guide:{}", module.handbook), "en").is_some(), "{}", module.handbook);
+        }
+        for page in ort_core::learn::handbook_pages() {
+            assert!(target(&format!("guide:{page}"), "en").is_some(), "{page}");
+        }
     }
 
     #[test]

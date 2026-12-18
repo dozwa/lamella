@@ -5,6 +5,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   api,
   BUNDLE_FILTER,
+  LessonView,
   RecordMatch,
   Roles,
   TABLE_FILTER,
@@ -42,7 +43,7 @@ import { FormsTab } from "./Forms";
 import { FullTextTab } from "./FullTexts";
 import { GuidanceTab, HelpButton } from "./Guidance";
 import { capital, formatNumber, t, tn, tx } from "./i18n";
-import { folder, inFolder, saveProjectSettings, useProjectSettings } from "./settings";
+import { folder, inFolder, practiceFolder, saveProjectSettings, useProjectSettings } from "./settings";
 import { ProjectSettingsTab } from "./SettingsPage";
 import { RegistrationTab } from "./Registration";
 import { RolesPicker, RulesGroup } from "./Rules";
@@ -954,7 +955,7 @@ export function MembersTab({ review, run }: { review: ReviewDetail; run: Run }) 
   const [role, setRole] = useState("reviewer");
 
   async function add() {
-    const path = await open({ multiple: false, directory: false, filters: [{ name: t("Identitätsdatei"), extensions: ["ortid"] }] });
+    const path = await open({ multiple: false, directory: false, defaultPath: practiceFolder(), filters: [{ name: t("Identitätsdatei"), extensions: ["ortid"] }] });
     if (typeof path !== "string") return;
     await run(async () => t("{name} ist jetzt Mitglied. Schick unter „Austausch“ ein Paket.", { name: await api.addMember(review.id, path, role) }));
   }
@@ -1036,6 +1037,7 @@ export function ImportsTab({ review, run, wantedOrigin }: { review: ReviewDetail
     const path = await open({
       multiple: false,
       directory: false,
+      defaultPath: practiceFolder(),
       filters: [{ name: t("RIS, BibTeX, EndNote XML oder PubMed"), extensions: ["ris", "bib", "bibtex", "nbib", "xml", "txt"] }],
     });
     if (typeof path !== "string") return;
@@ -1144,6 +1146,17 @@ export function CriteriaTab({ review, run }: { review: ReviewDetail; run: Run })
   const c = review.criteria;
   const schema = review.workflow.criteria_schema;
   const { view } = useThesaurus(review.id);
+  // In einem Übungsreview ohne Kriterien schlägt das Lernmodul welche vor; veröffentlicht wird wie immer von Hand.
+  const [draft, setDraft] = useState<LessonView["criteria_draft"]>(null);
+  const empty = c.version === 0 && c.items.length === 0;
+  useEffect(() => {
+    if (!empty) return setDraft(null);
+    let live = true;
+    api.learnProgress(review.id).then((lesson) => live && setDraft(lesson?.criteria_draft ?? null)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [review.id, empty]);
   if (!canManage(review.role)) {
     return (
       <Group title={c.version ? t("Version {version}", { version: c.version }) : t("Kriterien")} footer={c.change_note ? t("Letzte Änderung: {note}", { note: c.change_note }) : undefined}>
@@ -1151,11 +1164,11 @@ export function CriteriaTab({ review, run }: { review: ReviewDetail; run: Run })
       </Group>
     );
   }
-  // Der Schlüssel setzt den Editor nach dem Veröffentlichen auf die neue Version zurück.
+  // Der Schlüssel setzt den Editor nach dem Veröffentlichen auf die neue Version zurück, und auf den Vorschlag, sobald er da ist.
   return (
     <CriteriaEditor
-      key={c.version}
-      criteria={c}
+      key={`${c.version}${draft && empty ? "-vorschlag" : ""}`}
+      criteria={draft && empty ? { ...c, ...draft, change_note: "" } : c}
       schema={schema}
       concepts={view?.concepts ?? []}
       onPublish={(data) => run(async () => { await api.publishCriteria(review.id, data); }, t("Neue Kriterienversion veröffentlicht."))}

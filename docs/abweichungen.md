@@ -240,6 +240,14 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
   nicht eigens.
 - **Reihenfolge über Personen hinweg:** nach Zeitstempel; falsch gehende Uhren können die Reihenfolge von Konsens
   oder Rollenwechseln verschieben.
+- **Lernmodule:** Ein Übungsreview ist ein gewöhnliches Review; dass es eines ist, welche Schritte ohne Spur
+  im Log getan sind und die Referenzentscheidungen stehen nur auf dem Rechner (Kennzeichnung im `meta` der
+  Review-Datei, Referenz im Programm). Es gibt dafür kein Ereignis, und ein Paket verrät es nicht: Das
+  eingeladene Mitglied erkennt die App an Vorlage und DOI-Präfix der erfundenen Einträge. Verteilbare
+  Übungsreviews mit eigener Referenz (#12) sind das nicht und bleiben offen. Das Modul zu zweit kürzt die
+  JBI-Vorlage (Version 2 des Ablaufs mit Begründung im Log). Der Schlüssel des Übungspartners liegt
+  unverschlüsselt im Datenordner (`uebungen/.partner-<id>`): Er signiert nur erfundene Stimmen in einem
+  Übungsreview und wird mit ihm gelöscht.
 
 ## Offene Entscheidungen
 

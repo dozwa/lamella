@@ -1,0 +1,380 @@
+{
+  "key": "scoping",
+  "title": "Scoping review for two",
+  "minutes": 35,
+  "summary": "You carry out a JBI scoping review as a team of two: 24 invented records, a pilot, two independent votes per record, exchange by files and the resolution of conflicts. The second person is real, or the app plays them. The core takes about 35 minutes; full texts, charting and the report follow as a deeper part in the same review.",
+  "goals": [
+    "Add a second person and exchange packages and return files with them",
+    "Run a blinded pilot and read the agreement",
+    "Resolve conflicts after unblinding and close a stage",
+    "In the deeper part: full texts, charting in duplicate and the report"
+  ],
+  "review_title": "Practice: Peer support for family caregivers",
+  "partner_name": "Alex Example (practice partner)",
+  "change_note": "Shortened workflow for the tutorial: without citation search, bundling, charting pilot and retraction check, pilot with 12 records.",
+  "files": {
+    "hits_a": "hits-pubmed.ris",
+    "hits_b": "hits-scopus.ris",
+    "hits_c": "hand-search.ris",
+    "query": "search-string.txt",
+    "fulltexts": "full-texts",
+    "partner": "practice-partner.ortid",
+    "answer": "answer-practice-partner"
+  },
+  "variants": [
+    {
+      "key": "alone",
+      "title": "On your own, with a practice partner",
+      "description": "You lead the review. The app plays the second person: it reads your package and writes a return file that you import as if it came from a human."
+    },
+    {
+      "key": "lead",
+      "title": "As a pair, leading",
+      "description": "You lead the review. A second person works along on their computer; you exchange the files, for example by email."
+    },
+    {
+      "key": "member",
+      "title": "As a pair, as the invited member",
+      "joins": true,
+      "description": "Someone else leads. Save your identity file (program settings, “Identity”), send it to the lead and import the package you receive. The tutorial then starts by itself."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "team",
+      "title": "Criteria and team"
+    },
+    {
+      "id": "records",
+      "title": "Search and import"
+    },
+    {
+      "id": "pilot",
+      "title": "Pilot"
+    },
+    {
+      "id": "screening",
+      "title": "Title and abstract"
+    },
+    {
+      "id": "deep",
+      "title": "Going deeper",
+      "optional": true
+    }
+  ],
+  "steps": {
+    "criteria": {
+      "title": "Read and publish the criteria",
+      "text": [
+        "Open the “Criteria” area. The suggestion follows the scheme population, concept, context (PCC) of a scoping review. Read it and click “Publish as version 1”.",
+        "You do not need the setup wizard in this tutorial. The workflow is shortened for the exercise: without citation search, bundling, charting pilot and retraction check."
+      ],
+      "why": "Both people decide by the same criteria. They travel to the second person with the package."
+    },
+    "member": {
+      "title": "Add the second person",
+      "text": [
+        "Open the “Members” area. Under “Add member” the role is already “Reviewer”. Click “Choose …” next to “Identity file” and choose the second person’s file; that makes them a member."
+      ],
+      "why": "An identity file holds only a name and a public key. The app later checks every vote of this person with it and encrypts every package for it.",
+      "only": {
+        "alone": [
+          "Your practice partner’s identity file is called “{partner}” and is in the practice folder; the file dialog starts there."
+        ],
+        "lead": [
+          "The second person saves their identity file in their program’s settings under “Identity” and sends it to you."
+        ]
+      }
+    },
+    "search": {
+      "title": "Record two searches",
+      "text": [
+        "Open the “Search” area and click “New search”. Enter source “MEDLINE”, platform “PubMed” and 16 under “Total hits”, copy the search string from “{query}” in the practice folder and click “Record search”.",
+        "Record a second search the same way: source “Scopus”, platform “Scopus”, 12 hits."
+      ],
+      "why": "Searches are in the log with date, search string and number of hits; the search appendix is built from them."
+    },
+    "import": {
+      "title": "Import three files",
+      "text": [
+        "Open the “Import” area. Under “Search” choose the MEDLINE search and import the file “{hits_a}” with “Choose file …”, then the file “{hits_b}” for the Scopus search. Four records are in both files; the app recognises them by their DOI.",
+        "Then import “{hits_c}”: set “Search” to “without search version”, enter “Hand search” as the source and choose the origin “Other source”. The file holds one find with a title only."
+      ],
+      "why": "The report counts what comes from databases separately from what comes by other routes, as PRISMA requires."
+    },
+    "duplicates": {
+      "title": "Decide the possible duplicate",
+      "text": [
+        "The find from the hand search has neither DOI nor year. The app therefore does not treat it as certainly the same and puts it to you in the “Import” area under “Possible duplicates”. Compare the two records. It is a duplicate, and the app suggests keeping the record with the complete details: click “Accept suggestion”."
+      ],
+      "why": "A human decides uncertain pairs, and the decision is in the log. While a pair is open, the template does not let the pilot begin."
+    },
+    "open_pilot": {
+      "title": "Open the pilot",
+      "text": [
+        "Go to the “Workflow” area and click “Open stage” at the station “Title/abstract pilot”. The defaults are set: a random sample of 12 records, two votes per record, blinded. Confirm with “Open stage”."
+      ],
+      "why": "In the pilot you check on a few records whether you understand the criteria alike, before all records are screened. Blinded means: nobody sees the others’ votes until the lead unblinds."
+    },
+    "package_pilot": {
+      "title": "Save the package for the second person",
+      "text": [
+        "Open the “Exchange” area and click “Save package” next to the second person. The package holds criteria, records and the open stage."
+      ],
+      "why": "There is no server: the other person receives what they need as a file. The package is encrypted for them alone; anyone else who gets hold of it reads nothing.",
+      "only": {
+        "alone": [
+          "Save it in the practice folder; your practice partner reads it two steps from now."
+        ],
+        "lead": [
+          "Send the file to the second person, for example by email. They import it with “Import package”."
+        ]
+      }
+    },
+    "vote_pilot": {
+      "title": "Decide the 12 records of the pilot",
+      "text": [
+        "Open the stage and click “Screen”. Decide every record: I for Include, E for Exclude (pick the reason with a digit first), M for Maybe."
+      ],
+      "why": "Your votes are signed and are only in your file until you send a package or the second person sends their return file."
+    },
+    "return_pilot": {
+      "title": "Import the second person’s return file",
+      "text": [
+        "The second person’s file is called a return file (.ortvotes) and holds their signed votes. Import it with “Import package” at the bottom left."
+      ],
+      "why": "On import the app checks every signature and every chain. A changed file, or a vote by someone who is not a member, is rejected.",
+      "only": {
+        "alone": [
+          "First click “Let the practice partner answer …” down here and choose the package you saved. Your practice partner decides the 12 records and puts the return file “{answer}-1.ortvotes” into the practice folder."
+        ],
+        "lead": [
+          "The second person decides the 12 records on their computer, saves their return file in the “Exchange” area and sends it to you."
+        ]
+      }
+    },
+    "unblind_pilot": {
+      "title": "Unblind and read the agreement",
+      "text": [
+        "On the page of the stage click “Unblind”. At the top you now see the agreement in percent and Krippendorff’s alpha, and under “Pairs” Cohen’s kappa as well.",
+        "“Resolution” lists the records you decided differently, with both votes. Look at them: where did you read the criteria differently?"
+      ],
+      "why": "Unblinding cannot be undone and is in the log. The template requires at least 75 % agreement in the pilot."
+    },
+    "compare_pilot": {
+      "title": "Compare with the reference",
+      "text": [
+        "Click “Compare with the reference” here. You see where your own votes differ from the solution of the exercise, with the criterion and a sentence about it."
+      ],
+      "why": "The reference exists only in practice reviews. In a real review the conflicts are the occasion to talk about the criteria and sharpen them."
+    },
+    "close_pilot": {
+      "title": "Close the pilot",
+      "text": [
+        "Click “Close” on the page of the stage. The app checks the station’s condition: at least 75 % agreement.",
+        "If that is not met, the “Workflow” area shows two ways on: open a new round of the pilot (in a real review, after sharpening the criteria) or override the condition with a reason. Overriding is enough for the exercise; the reason appears in the report later."
+      ],
+      "why": "Conflicts in the pilot need not be resolved; the same records come up again in the next stage. The result of the check is in the log."
+    },
+    "open_title_abstract": {
+      "title": "Open the “Title/abstract” stage",
+      "text": [
+        "In the “Workflow” area click “Open stage” at the station “Title/abstract” and confirm the defaults: all records without duplicates, two votes, blinded."
+      ],
+      "why": "Now both people decide independently on all 24 records."
+    },
+    "package_title_abstract": {
+      "title": "Save a new package",
+      "text": [
+        "Save a package for the second person again in the “Exchange” area. It now also holds the closed pilot and the new stage."
+      ],
+      "why": "A package always carries the whole state. The second person imports it into their review; nothing is taken in twice.",
+      "only": {
+        "lead": [
+          "Send it to the second person."
+        ]
+      }
+    },
+    "vote_title_abstract": {
+      "title": "Decide all 24 records",
+      "text": [
+        "Open the stage, click “Screen” and decide all records by title and abstract."
+      ],
+      "why": "When in doubt, include at title and abstract; the decision is made on the full text."
+    },
+    "return_title_abstract": {
+      "title": "Import the return file and unblind",
+      "text": [
+        "Import the second person’s return file with “Import package” and click “Unblind” on the page of the stage."
+      ],
+      "why": "Unblinding happens only when both are done. That way no vote influences the other.",
+      "only": {
+        "alone": [
+          "Before that: “Let the practice partner answer …” and choose the new package."
+        ],
+        "lead": [
+          "The second person decides on their computer and sends you their return file."
+        ]
+      }
+    },
+    "conflicts_title_abstract": {
+      "title": "Resolve the conflicts",
+      "text": [
+        "On the page of the stage, “Resolution” lists the records you decided differently. Read both votes for each and record the joint decision in the “Consensus” row with “Include” or “Exclude”; a note is optional."
+      ],
+      "why": "The resolution is an event of its own in the log: who resolved it, how and with what result. The original votes stay.",
+      "only": {
+        "alone": [
+          "Your practice partner deviates on purpose for some records."
+        ],
+        "lead": [
+          "Best discuss the conflicts together; the lead can record them."
+        ]
+      }
+    },
+    "close_title_abstract": {
+      "title": "Close the stage",
+      "text": [
+        "Once no conflicts are open, click “Close”. That completes the core of the tutorial. If you like, carry on with the deeper part."
+      ],
+      "why": "What is included moves on to the full texts. A last package brings the state to the second person."
+    },
+    "fulltexts": {
+      "title": "Assign the full texts",
+      "text": [
+        "Open the “Full texts” area, click “Choose folder” and choose “{fulltexts}” in the practice folder. The app suggests a file for every included record (“Search the folder” repeats the search). Confirm the suggestions with the button below the list."
+      ],
+      "why": "The log only holds path and checksum. The second person needs the files themselves: from a shared folder or as a file from the lead.",
+      "only": {
+        "lead": [
+          "The second person already has the same PDFs in their practice folder and links it on their computer."
+        ]
+      }
+    },
+    "fulltext": {
+      "title": "Full-text screening in duplicate",
+      "text": [
+        "Open a stage at the station “Full-text screening” and save a package. Decide every record on the full text; every exclusion needs exactly one primary reason here.",
+        "Import the return file, unblind, resolve the conflicts and close the stage. To exclude in the resolution, first pick the reason under “Primary reason …”."
+      ],
+      "why": "The primary reasons of the full-text exclusions appear in the flow diagram later.",
+      "only": {
+        "alone": [
+          "For the return file: “Let the practice partner answer …” again."
+        ]
+      }
+    },
+    "form": {
+      "title": "Publish the charting form",
+      "text": [
+        "Open the “Form” area and click “Start with the template’s form”. Look at the fields and click “Publish” at the bottom."
+      ],
+      "why": "With the form both people record the same details from every source."
+    },
+    "charting": {
+      "title": "Charting in duplicate",
+      "text": [
+        "Open a stage at the station “Charting” and save a package. Click “Extract” and fill in the form for every source; the details are in the full text beside it. “Report as completed and continue” brings the next source.",
+        "Import the return file and unblind. The table of the stage names the sources with a difference. Open each one: below the field it says “The values differ.” with both values; “use this value” makes one of them count. Once everything is reconciled, close the stage."
+      ],
+      "why": "Extractions are done in duplicate and reconciled too. Only reconciled values enter the table of the report.",
+      "only": {
+        "alone": [
+          "Your practice partner enters a different sample size for one source."
+        ]
+      }
+    },
+    "report": {
+      "title": "Read the report and save the methods text",
+      "text": [
+        "Open the “Report” area. The flow diagram counts databases and other sources separately and names the primary reasons of the full-text exclusions. Click “Save” next to “Methods text”: the text names the pilot with its agreement and the resolutions."
+      ],
+      "why": "The report is computed from the log. The PRISMA-ScR checklist shows what is still missing for publication."
+    },
+    "m_join": {
+      "title": "The lead’s package is imported",
+      "text": [
+        "You sent the lead your identity file and imported their package. The review with criteria, records and the open stage is now on your computer.",
+        "Read in the “Criteria” area what you decide by."
+      ],
+      "why": "There is no server: your review is a file on your computer. News from the lead arrives as a package, your work goes back as a return file."
+    },
+    "m_vote_pilot": {
+      "title": "Decide the records of the pilot",
+      "text": [
+        "In the “Workflow” area open the stage “Title/abstract pilot” and click “Screen”. Decide every record: I for Include, E for Exclude (pick the reason with a digit first), M for Maybe."
+      ],
+      "why": "The stage is blinded: you do not see the others’ votes, and they are not in your package either."
+    },
+    "m_return_pilot": {
+      "title": "Save and send the return file",
+      "text": [
+        "Open the “Exchange” area and click “Save return file”. Send the file to the lead."
+      ],
+      "why": "The return file holds only your own signed decisions and is encrypted for the lead."
+    },
+    "m_unblind_pilot": {
+      "title": "Import the new package",
+      "text": [
+        "The lead imports your return file, unblinds the pilot and sends you a new package. Import it with “Import package” at the bottom left. On the page of the stage you now see both votes, the conflicts and the agreement."
+      ],
+      "why": "A package always carries the lead’s whole state; nothing is taken in twice."
+    },
+    "m_compare_pilot": {
+      "title": "Compare with the reference",
+      "text": [
+        "Click “Compare with the reference” here. You see where your own votes differ from the solution of the exercise."
+      ],
+      "why": "The reference exists only in practice reviews; it is not in the log."
+    },
+    "m_vote_title_abstract": {
+      "title": "Decide all records",
+      "text": [
+        "The next package brings the stage “Title/abstract”. Open it and decide all 24 records."
+      ],
+      "why": "Both people decide independently on every record."
+    },
+    "m_return_title_abstract": {
+      "title": "Save and send the return file",
+      "text": [
+        "Save your return file again in the “Exchange” area and send it to the lead."
+      ],
+      "why": "Every return file holds all your decisions so far; the lead can import it any number of times."
+    },
+    "m_closed_title_abstract": {
+      "title": "Look at the resolution",
+      "text": [
+        "The lead unblinds, you resolve the conflicts together, and the lead closes the stage. Import their next package and see on the page of the stage how the conflicts turned out. That completes the core of the tutorial."
+      ],
+      "why": "The resolution is in the log with its result; the original votes stay."
+    },
+    "m_fulltexts": {
+      "title": "Link the folder with the full texts",
+      "text": [
+        "Open the “Full texts” area and choose the folder “{fulltexts}” in your practice folder (“Show practice files”). The lead has already assigned the files; the app finds them on your computer by name and checksum."
+      ],
+      "why": "Full texts do not travel in the package. Every person needs their own copy."
+    },
+    "m_fulltext": {
+      "title": "Decide on the full text",
+      "text": [
+        "Open the stage “Full-text screening” and decide every record on the full text. Every exclusion needs exactly one primary reason. Then save your return file."
+      ],
+      "why": "The primary reasons appear in the flow diagram later."
+    },
+    "m_charting": {
+      "title": "Fill in the form for every source",
+      "text": [
+        "Open the stage “Charting”, click “Extract” and fill in the form for every source; the details are in the full text beside it. “Report as completed and continue” brings the next source."
+      ],
+      "why": "Extraction, too, is done in duplicate and blinded; reconciling follows after unblinding."
+    },
+    "m_return_charting": {
+      "title": "Send the last return file",
+      "text": [
+        "Save your return file in the “Exchange” area and send it to the lead. They reconcile and produce the report; with their last package you see it in the “Report” area."
+      ],
+      "why": "Every copy of the review computes the report itself from the log."
+    }
+  }
+}

@@ -65,6 +65,32 @@
 - **Ablauf:** Owner, zwei Reviewer und eine Person mit Leserecht mit getrennten Dateien, nur über Pakete und
   Rückmeldungen: verblindetes Screening, Paket ohne fremde Stimmen, Entblinden, Konflikte, Konsens, Revision,
   CSV, Abschluss mit Snapshot, abgewiesene Nachzügler, Folgestufe, Bericht, Prüfung aller Ketten.
+- **Lernmodule:** Beide Module werden über den Kern bis zum Ende gespielt, und jeder Schritt hakt sich in der
+  vorgesehenen Reihenfolge ab („Schnelles Review allein“ mit 15, „Scoping Review zu zweit“ als Leitung mit
+  23 Schritten). Im Modul zu zweit antwortet der Übungspartner nur über Dateien: Er öffnet das für ihn
+  versiegelte Paket, weicht wie geplant ab (ein Konflikt im Pilot, vier bei Titel/Abstract, einer am
+  Volltext), antwortet ein zweites Mal mit nichts Neuem und öffnet kein Paket für jemand anderen. Beim
+  eingeladenen Mitglied beginnt das Modul mit dem Paket, das die Einträge bringt, nur einmal und nach dem
+  Beenden nicht wieder; seine erzeugten Volltexte passen zur Prüfsumme der Leitung. Der Vergleich mit der
+  Referenz zeigt nur eigene Stimmen, auch entblindet. Kennzeichnung, Merkzettel und Referenz stehen in
+  keinem Ereignis, keinem Paket und keiner Rückmeldung; Kette und Bericht des fertigen Übungsreviews gehen
+  auf. Texte beider Sprachen und die Verweise auf Leitlinie und Handbuch sind vollständig. Der Übungspartner
+  füllt das Formular auch dann mit seinen Werten aus, wenn es in der Oberfläche veröffentlicht wurde (dort
+  entstehen die Schlüssel der Felder aus den Beschriftungen).
+  Von Hand in der App durchgespielt (Entwicklungsbrücke, Dezember 2026, deutsch): Modul 1 vom Anlegen bis
+  zum geprüften Nachweis, 15 von 15 Schritten. Modul 2 allein mit dem Übungspartner, alle 23 Schritte: vier
+  Pakete, vier Rückmeldungen, Pilot mit 83,3 % und erfülltem Gate, vier Konflikte bei Titel/Abstract, drei
+  am Volltext mit Hauptgrund, Abgleich der Formulare (dabei fiel der Fehler mit den Feldschlüsseln auf),
+  Bericht; danach „Lernmodul beenden“. Modul 2 zu zweit mit zwei Programmen nebeneinander bis zum Vergleich
+  mit der Referenz des eingeladenen Mitglieds (Identitätsdatei, Paket, Rückmeldung, Entblinden, neues
+  Paket); die Ansicht des Mitglieds einmal auf Englisch. Für die Bilder des Handbuchs
+  noch einmal mit einem gesteuerten Browser, deutsch und englisch: Modul 1 bis zum Vergleich mit der Referenz
+  (10 von 12, zwei absichtliche Abweichungen), Modul 2 allein bis zur Rückmeldung des Übungspartners (8 von
+  23); dabei fiel auf, dass der umbrochene Knopf „Übungspartner antworten lassen …“ über seinen Rahmen lief.
+  Ein Übungsreview gelöscht: Review und Übungsdateien liegen im Papierkorb, der Ordner des Übungspartners ist
+  weg, und die Startseite bietet wieder „Beginnen …“ an. Nicht von Hand geprüft: der Rest des Wegs zu zweit
+  (ab Titel/Abstract; die Schritte deckt der Test ab), ein nicht bestandener Pilot mit Übersteuern, Windows
+  und Linux.
 - **Reproduktionspaket:** Das Paket eines abgeschlossenen Beispiel-Reviews enthält keinen Namen und kein
   Abstract, und die Prüfung bestätigt es mit denselben Zahlen wie der Bericht. Sie bemerkt einen veränderten
   oder fehlenden Eintrag, ein verändertes Votum, ein weggelassenes letztes Ereignis einer Kette, fehlende

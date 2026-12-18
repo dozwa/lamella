@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation, useMatch, useNavigate } from "react-router-dom";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
-import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, Person, ReviewListItem, safeFileName, Stage, TermsState } from "./api";
+import { api, BUNDLE_FILTER, canVote, Demo, errorText, importSummary, LearnModule, Person, ReviewListItem, safeFileName, Stage, TermsState } from "./api";
 import { ArchivePage } from "./Archive";
 import { FeedbackButton } from "./Feedback";
 import { SupportPrompt } from "./Support";
@@ -13,6 +13,7 @@ import { TermsScreen } from "./Terms";
 import { UsagePrompt, UsageSeen } from "./Usage";
 import { UpdateHint, UpdateWatch } from "./Update";
 import { FormEntryPage, FormStagePage } from "./FormStage";
+import { LearnPanel, LearnStart, minutesText } from "./Learn";
 import { capital, language, t, tn } from "./i18n";
 import { RestoreForm } from "./IdentityBackup";
 import { NewReviewPage } from "./NewReview";
@@ -24,7 +25,7 @@ import { shortcutLabel } from "./shortcuts";
 import { SettingsPage } from "./SettingsPage";
 import { StagePage } from "./StagePages";
 import { inFlowOrder, isReviewTab, progressText, RefreshContext, REVIEW_TABS, ROLE_LABEL, TermsContext, useRefreshSidebar } from "./shared";
-import { Avatar, Banner, Icon, Modal, More, Working } from "./ui";
+import { Avatar, Banner, Icon, Modal, More, Pill, Working } from "./ui";
 
 /** Aktionen, die von überall erreichbar sind. */
 function useGlobalActions(me: Person, onDone: (message: string, reviewId?: string) => void, onError: (e: string) => void) {
@@ -358,27 +359,53 @@ function Examples({ onClose }: { onClose: () => void }) {
 
 function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: ReviewListItem[] | null; onImport: () => void; onIdentity: () => void }) {
   const [examples, setExamples] = useState(false);
+  const [modules, setModules] = useState<LearnModule[]>([]);
+  const [starting, setStarting] = useState<LearnModule | null>(null);
+  const navigate = useNavigate();
+  useEffect(() => {
+    api.learnModules().then(setModules).catch(() => undefined);
+  }, []);
+  const guide = () => void api.openLink("guide:Erste-Schritte").catch(() => {});
+  // Wer noch kein Review hat, sieht den Einstieg oben.
+  const newcomer = reviews !== null && reviews.length === 0;
+  const active = (reviews ?? []).filter((r) => !r.archived);
+  const archived = (reviews?.length ?? 0) - active.length;
+  // Ein begonnenes Modul wird fortgesetzt, nicht noch einmal angelegt.
+  const begun = (key: string) => (reviews ?? []).find((r) => r.lesson === key);
+  const start = (
+    <section className={`home-part${newcomer ? " home-start" : ""}`}>
+      <h2>{t("Lernen")}</h2>
+      <p>{t("Ein Lernmodul führt dich Schritt für Schritt durch ein Übungsreview mit erfundenen Einträgen: Du tust jeden Schritt selbst, und neben der Seite steht, was als Nächstes kommt und wo du mehr dazu findest.")}</p>
+      <ul className="modules">
+        {modules.map((module, i) => {
+          const review = begun(module.key);
+          return (
+            <li key={module.key} className="module">
+              <strong>{module.title}</strong>
+              <small>{minutesText(module.minutes)}</small>
+              <p>{module.summary}</p>
+              <div className="inline-actions">
+                {review
+                  ? <button onClick={() => navigate(`/reviews/${review.id}`)}>{t("Fortsetzen")}</button>
+                  : <button className={newcomer && i === 0 ? "primary" : ""} onClick={() => setStarting(module)}>{t("Beginnen …")}</button>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="home-aside muted">{t("Lieber erst ansehen? Die App legt fertige Beispiel-Reviews in verschiedenen Ständen an, mit erfundenen Einträgen und Teammitgliedern.")}</p>
+      <div className="inline-actions">
+        <button onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
+        <button onClick={guide}><Icon name="help" size={13} /> {t("Rundgang im Handbuch")}</button>
+      </div>
+    </section>
+  );
   const shortcuts = useSettings().shortcuts;
   const keys = {
     include: shortcutLabel(shortcuts.include || "I"),
     exclude: shortcutLabel(shortcuts.exclude || "E"),
     maybe: shortcutLabel(shortcuts.maybe || "M"),
   };
-  const guide = () => void api.openLink("guide:Erste-Schritte").catch(() => {});
-  // Wer noch kein eigenes Review hat (Beispiele zählen nicht), sieht den Einstieg oben.
-  const newcomer = reviews !== null && reviews.length === 0;
-  const active = (reviews ?? []).filter((r) => !r.archived);
-  const archived = (reviews?.length ?? 0) - active.length;
-  const start = (
-    <section className={`home-part${newcomer ? " home-start" : ""}`}>
-      <h2>{t("Zum Kennenlernen")}</h2>
-      <p>{t("Am schnellsten lernst du Lamella an einem Beispiel kennen: Die App legt Reviews in verschiedenen Ständen an, mit erfundenen Einträgen und Teammitgliedern. Im Screening entscheidest du mit {include} (einschließen), {exclude} (ausschließen) und {maybe} (vielleicht).", keys)}</p>
-      <div className="inline-actions">
-        <button className={newcomer ? "primary" : ""} onClick={() => setExamples(true)}>{t("Beispiele anlegen …")}</button>
-        <button onClick={guide}><Icon name="help" size={13} /> {t("Rundgang im Handbuch")}</button>
-      </div>
-    </section>
-  );
   const steps = [
     [t("Identität teilen"), t("Jede Person schickt ihre Identitätsdatei an die Leitung.")],
     [t("Review anlegen"), t("Die Leitung wählt den Review-Typ, importiert die Treffer und öffnet eine Stufe.")],
@@ -401,7 +428,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
       <section className="home-part">
         <h2>{t("Deine Reviews")}</h2>
         {reviews !== null && reviews.length === 0 && (
-          <p className="muted">{t("Noch keines. Lege eines an, lies das Paket einer Leitung ein oder sieh dir zuerst ein Beispiel an.")}</p>
+          <p className="muted">{t("Noch keines. Lege eines an, lies das Paket einer Leitung ein oder beginne mit einem Lernmodul.")}</p>
         )}
         {active.length > 0 && (
           <ul className="review-list">
@@ -410,6 +437,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
                 <NavLink to={`/reviews/${r.id}`}>
                   <span className={r.color ? `tag-dot tag-${r.color}` : "tag-dot tag-none"} />
                   <span className="review-title">{r.title}</span>
+                  {r.lesson && <Pill>{t("Übung")}</Pill>}
                   {r.progress && <span className="review-progress muted">{progressText(r)}</span>}
                   {r.role && <span className="muted">{ROLE_LABEL[r.role]}</span>}
                 </NavLink>
@@ -442,6 +470,7 @@ function Home({ me, reviews, onImport, onIdentity }: { me: Person; reviews: Revi
       </section>
       {!newcomer && start}
       {examples && <Examples onClose={() => setExamples(false)} />}
+      {starting && <LearnStart module={starting} onClose={() => setStarting(null)} onIdentity={onIdentity} onImport={onImport} />}
 
       <section className="home-part">
         <h2>{t("So läuft ein Review")}</h2>
@@ -491,6 +520,8 @@ function Shell({ me }: { me: Person }) {
     };
   }, [openReview, onReviewPage, location.pathname, tick]);
   const known = shared.reviewId === openReview;
+  // Ein Übungsreview bringt sein Lernmodul mit: das Panel steht neben jeder seiner Seiten.
+  const lesson = openReview && reviews?.some((r) => r.id === openReview && r.lesson) ? openReview : null;
 
   // Neu laden lässt auch die Stufen der Seitenleiste neu holen, etwa nach dem Schließen einer Stufe.
   const refresh = useCallback(() => {
@@ -552,6 +583,7 @@ function Shell({ me }: { me: Person }) {
             </Routes>
           </main>
         </div>
+        {lesson && <LearnPanel key={lesson} reviewId={lesson} />}
       </div>
       </TermsContext.Provider>
     </RefreshContext.Provider>

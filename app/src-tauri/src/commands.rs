@@ -326,6 +326,90 @@ pub async fn demo_create(state: State<'_, AppState>, keys: Vec<String>) -> Res<V
     .map_err(err)?
 }
 
+// ---------------------------------------------------------------- Lernmodule
+
+/// Ordner der Übungsdateien aller Übungsreviews im Datenordner.
+fn lessons_dir(state: &AppState) -> PathBuf {
+    state.data_dir.join("uebungen")
+}
+
+/// Die Lernmodule, die die App anbietet, in der Sprache der Oberfläche.
+#[tauri::command]
+pub async fn learn_list() -> Res<Vec<ort_core::learn::Module>> {
+    Ok(ort_core::learn::list(i18n::current()))
+}
+
+/// Beginnt ein Lernmodul: legt das Übungsreview an (die eigene Person leitet es) und schreibt die
+/// Übungsdateien in den Datenordner unter `uebungen/<review_id>`. Gibt die ID des Reviews zurück.
+#[tauri::command]
+pub async fn learn_start(state: State<'_, AppState>, key: String, variant: String) -> Res<String> {
+    let me = me(&state)?;
+    let (reviews, files) = (state.data_dir.join("reviews"), lessons_dir(&state));
+    let lang = i18n::current();
+    tauri::async_runtime::spawn_blocking(move || {
+        ort_core::learn::start(&reviews, &files, &me, &key, &variant, lang).map(|s| s.id.to_string()).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Das Lernmodul eines Übungsreviews mit dem Stand jedes Schritts; nichts bei jedem anderen Review.
+#[tauri::command]
+pub async fn learn_progress(state: State<'_, AppState>, review_id: String) -> Res<Option<ort_core::learn::LessonView>> {
+    open(&state, &review_id)?.lesson_view(&lessons_dir(&state)).map_err(err)
+}
+
+/// Die eigenen Stimmen einer Runde gegen die Referenz des Lernmoduls. Wer sie ansieht, hat den Schritt
+/// „Rückmeldung ansehen“ getan.
+#[tauri::command]
+pub async fn learn_feedback(
+    state: State<'_, AppState>,
+    review_id: String,
+    stage_id: String,
+) -> Res<ort_core::learn::Feedback> {
+    let review = open(&state, &review_id)?;
+    let feedback = review.lesson_feedback(&uuid(&stage_id)?).map_err(err)?;
+    if feedback.ready {
+        review.note_lesson("feedback").map_err(err)?;
+    }
+    Ok(feedback)
+}
+
+/// Der Übungspartner des Lernmoduls zu zweit antwortet auf das Paket, das die lernende Person für ihn
+/// gespeichert hat: Seine Rückmeldung liegt danach im Übungsordner und wird wie jede andere eingelesen.
+#[tauri::command]
+pub async fn learn_partner_answer(
+    state: State<'_, AppState>,
+    review_id: String,
+    path: String,
+) -> Res<ort_core::learn::PartnerAnswer> {
+    let (file, me, files) = (review_path(&state, &uuid(&review_id)?), me(&state)?, lessons_dir(&state));
+    let lang = i18n::current();
+    tauri::async_runtime::spawn_blocking(move || {
+        i18n::with(lang, || {
+            Review::open(&file, me).and_then(|review| review.partner_answer(&files, Path::new(&path))).map_err(err)
+        })
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Beendet das Lernmodul: Das Review und die Übungsdateien bleiben, die Schritte verschwinden.
+#[tauri::command]
+pub async fn learn_end(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    open(&state, &review_id)?.end_lesson().map_err(err)
+}
+
+/// Zeigt den Ordner mit den Übungsdateien eines Übungsreviews im Dateimanager.
+#[tauri::command]
+pub async fn learn_folder(state: State<'_, AppState>, review_id: String) -> Res<()> {
+    let folder = ort_core::learn::folder(&lessons_dir(&state), &uuid(&review_id)?);
+    if !folder.is_dir() {
+        return Err(tr!("Den Übungsordner gibt es auf diesem Rechner nicht."));
+    }
+    crate::system::open(&folder).map_err(err)
+}
+
 /// Benennt das Review um (nur Leitung); der neue Titel steht im Log und geht mit dem nächsten Paket an alle.
 #[tauri::command]
 pub async fn review_rename(state: State<'_, AppState>, review_id: String, title: String) -> Res<()> {
@@ -364,6 +448,10 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     // Öffnen und Schließen prüft, dass es ein Review dieser Person ist, und räumt das Journal auf.
     drop(open(&state, &review_id)?);
     let files = state.data_dir.join("beispiele").join(id.to_string());
+    let lessons = ort_core::learn::folder(&lessons_dir(&state), &id);
+    // Schlüssel und Review-Datei eines Übungspartners sind ohne das Übungsreview nichts wert: Sie werden
+    // gelöscht, nicht in den Papierkorb gelegt.
+    let partner = ort_core::learn::partner_folder(&lessons_dir(&state), &id);
     // Windows und Linux: in den Papierkorb des Systems, der die Datei an ihren Ort zurücklegen kann.
     #[cfg(any(windows, target_os = "linux"))]
     if std::env::var_os("ORT_DATA_DIR").is_none() {
@@ -373,6 +461,8 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
         }
         trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
         trash_folder(&state, &library_dir(&state, &id), &tr!("Entpackte Bibliothek {}", id))?;
+        trash_folder(&state, &lessons, &tr!("Übungsdateien {}", id))?;
+        let _ = std::fs::remove_dir_all(&partner);
         return Ok(());
     }
     let trash = trash_dir(&state)?;
@@ -384,6 +474,8 @@ pub async fn review_delete(state: State<'_, AppState>, review_id: String) -> Res
     trash_folder(&state, &files, &format!("{} {id}", tr!("Volltexte")))?;
     trash_folder(&state, &received_dir(&state, &id), &tr!("Erhaltene Volltexte {}", id))?;
     trash_folder(&state, &library_dir(&state, &id), &tr!("Entpackte Bibliothek {}", id))?;
+    trash_folder(&state, &lessons, &tr!("Übungsdateien {}", id))?;
+    let _ = std::fs::remove_dir_all(&partner);
     Ok(())
 }
 
@@ -1774,7 +1866,9 @@ pub async fn report_export(
 ) -> Res<()> {
     let review = open(&state, &review_id)?;
     let file = in_language(lang.as_deref(), || review.report_file(&kind))?.map_err(err)?;
-    std::fs::write(path, file.content).map_err(err)
+    std::fs::write(path, file.content).map_err(err)?;
+    // In einem Übungsreview ist damit der Schritt „Bericht“ getan; sonst geschieht nichts.
+    review.note_lesson("report").map(|_| ()).map_err(err)
 }
 
 /// Speichert das Flussdiagramm als PNG. Das Bild zeichnet die Oberfläche aus dem SVG des Kerns; hier
@@ -1948,15 +2042,20 @@ pub async fn form_export(
 /// Speichert das Paket für ein Mitglied, für genau diese Person verschlüsselt.
 #[tauri::command]
 pub async fn package_export(state: State<'_, AppState>, review_id: String, actor_id: String, path: String) -> Res<()> {
-    let file = open(&state, &review_id)?.sealed_package(&uuid(&actor_id)?).map_err(err)?;
-    std::fs::write(path, file.text).map_err(err)
+    let review = open(&state, &review_id)?;
+    let file = review.sealed_package(&uuid(&actor_id)?).map_err(err)?;
+    std::fs::write(path, file.text).map_err(err)?;
+    // In einem Übungsreview ist damit der Schritt „Paket speichern“ getan.
+    review.note_lesson("package").map_err(err)?;
+    Ok(())
 }
 
 /// Speichert die eigene Rückmeldung, für die Leitung verschlüsselt. Leiten mehrere Personen, entsteht je Person
 /// eine Datei neben dem gewählten Pfad, mit ihrem Namen dahinter.
 #[tauri::command]
 pub async fn return_export(state: State<'_, AppState>, review_id: String, path: String) -> Res<Vec<SealedFile>> {
-    let files = open(&state, &review_id)?.sealed_returns().map_err(err)?;
+    let review = open(&state, &review_id)?;
+    let files = review.sealed_returns().map_err(err)?;
     let chosen = Path::new(&path);
     for file in &files {
         let target = if files.len() == 1 {
@@ -1969,6 +2068,7 @@ pub async fn return_export(state: State<'_, AppState>, review_id: String, path: 
         };
         std::fs::write(target, &file.text).map_err(err)?;
     }
+    review.note_lesson("return").map_err(err)?;
     Ok(files)
 }
 
@@ -1978,6 +2078,8 @@ pub struct BundleImported {
     title: String,
     created: bool,
     report: MergeReport,
+    /// Mit diesem Paket wurde das Review zum Übungsreview des Lernmoduls zu zweit (eingeladenes Mitglied).
+    lesson: bool,
 }
 
 /// Paket oder Rückmeldung einlesen, auch versiegelt aus dem gemeinsamen Ordner. Ein Paket zu einem
@@ -2002,7 +2104,8 @@ pub async fn bundle_import(state: State<'_, AppState>, path: String) -> Res<Bund
         (true, review, report)
     };
     review.adopt_shared_folder(Path::new(&path)).map_err(err)?;
-    Ok(BundleImported { review_id: bundle.review_id, title: bundle.title, created, report })
+    let lesson = review.adopt_lesson(&lessons_dir(&state)).map_err(err)?;
+    Ok(BundleImported { review_id: bundle.review_id, title: bundle.title, created, report, lesson })
 }
 
 /// Der gemeinsame Ordner dieses Reviews auf diesem Rechner und wann zuletzt abgeglichen wurde.
@@ -2027,14 +2130,20 @@ pub async fn shared_folder_set(state: State<'_, AppState>, review_id: String, pa
 /// Review dauert das einige Sekunden.
 #[tauri::command]
 pub async fn shared_sync(state: State<'_, AppState>, review_id: String) -> Res<SyncReport> {
-    let (path, me) = (review_path(&state, &uuid(&review_id)?), me(&state)?);
+    let (path, me, lessons) = (review_path(&state, &uuid(&review_id)?), me(&state)?, lessons_dir(&state));
     let lang = i18n::current();
     let _running = state.busy.start();
     tauri::async_runtime::spawn_blocking(move || {
         // Nacheinander: Zwei Abgleiche zugleich (beim Öffnen und per Knopf) kämen sich in der Datei in die Quere.
         static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        i18n::with(lang, || Review::open(&path, me).and_then(|review| review.sync_shared()).map_err(err))
+        i18n::with(lang, || {
+            let review = Review::open(&path, me).map_err(err)?;
+            let report = review.sync_shared().map_err(err)?;
+            // Kam das Paket des Lernmoduls zu zweit über den gemeinsamen Ordner, beginnt es auch so.
+            review.adopt_lesson(&lessons).map_err(err)?;
+            Ok(report)
+        })
     })
     .await
     .map_err(err)?
@@ -2042,7 +2151,10 @@ pub async fn shared_sync(state: State<'_, AppState>, review_id: String) -> Res<S
 
 #[tauri::command]
 pub async fn chain_verify(state: State<'_, AppState>, review_id: String) -> Res<ChainReport> {
-    open(&state, &review_id)?.verify_chain().map_err(err)
+    let review = open(&state, &review_id)?;
+    let report = review.verify_chain().map_err(err)?;
+    review.note_lesson("verify").map_err(err)?;
+    Ok(report)
 }
 
 /// Öffnet eine DOI oder einen Link im Standardbrowser. Nur https.

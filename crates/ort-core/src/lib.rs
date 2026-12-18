@@ -46,6 +46,8 @@ pub mod highlights;
 pub mod i18n;
 pub mod import;
 pub mod instruments;
+mod invented;
+pub mod learn;
 pub mod library;
 pub mod matching;
 pub mod prior;

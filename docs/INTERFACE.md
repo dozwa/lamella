@@ -21,6 +21,8 @@ Jede Form ist ein Baustein in `app/src/ui.tsx`. Eine Seite baut keine eigene Fas
 | Gruppe | `Group`, `Row` | Zusammengehörige Einstellungen oder Einträge in einem Kasten. |
 | Marke | `Pill` | Der Zustand einer Sache in einem Wort. |
 | Kennzahl | `Stat` | Eine Zahl, um die es an dieser Stelle geht. |
+| Schritte | `StepList` | Was man der Reihe nach tut: Erledigtes mit Haken, der nächste Schritt aufgeklappt. |
+| Begleiter | `Companion` | Ein Panel rechts neben der Seite, das bleibt, während man in ihr arbeitet (das Lernmodul). Es sperrt nichts und liegt über nichts; eingeklappt ist es ein Streifen mit dem Stand. |
 
 ## Verhalten
 
@@ -42,6 +44,11 @@ Arbeitszeichen: Er sagt „geht nicht“, nicht „arbeitet“.
 **Erklärungen.** Ein Satz, höchstens zwei, sagt, was man zum richtigen Handeln wissen muss: was an wen geht, was
 sich nicht zurücknehmen lässt. Was man einmal wissen oder nachschlagen will, steht hinter „Mehr“. Wozu jemand
 zustimmt, steht nie dahinter. Eine dritte Ebene gibt es nicht; mehr gehört in die Leitlinie („?“).
+
+**Begleiter.** Er steht auf dem Tisch wie die Seitenleiste, ohne Schatten, und gehört zum offenen Review. Was
+er sagt, entscheidet der Kern; er selbst ändert nichts am Review. Auf Seiten, die die ganze Breite brauchen
+(Screening, Formulareintrag), steht er zuerst eingeklappt; wer ihn aufklappt, behält das für diese Art Seite.
+Der Fokus-Modus blendet ihn aus.
 
 **Felder.** Die Bezeichnung steht über dem Feld, der Formhinweis klein und grau darunter (`.field`). Ein falscher
 Eintrag bekommt einen roten Rand und seinen Grund in Rot an derselben Stelle.
@@ -94,6 +101,8 @@ Ein Begriff je Sache, überall gleich:
 | Include, Maybe, Exclude | die drei Entscheidungen, auch in deutscher Oberfläche englisch (`DECISION_LABEL` in `shared.ts`); nie „Vielleicht“ |
 | Konflikt | Stimmen zu einem Eintrag weichen voneinander ab |
 | Nicht entscheidbar | eine Person hat den Eintrag mit „Zur Klärung“ markiert |
+| Rückmeldung | die Datei, die ein Mitglied der Leitung schickt; der Vergleich eigener Entscheidungen mit der Lösung eines Lernmoduls heißt deshalb „Vergleich mit der Referenz“ |
+| Lernmodul, Übungsreview | das Lernmodul ist die Folge der Schritte, das Übungsreview das Review, an dem man sie tut; englisch „tutorial“ und „practice review“ |
 | Klärung | der Bereich auf der Stufenseite, in dem Konflikte und nicht entscheidbare Einträge gelöst werden; „Gründe uneinig“ steht dort getrennt und hält nichts auf |
 | Review | das Projekt in der App („das Review“); als Quellenart eines Umbrella Reviews kommt das Wort nur aus der Vorlage |
 | Eintrag, Quelle | Begriffe der Vorlage (`term`), Einzahl und Mehrzahl getrennt |

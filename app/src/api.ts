@@ -5,12 +5,24 @@ import { invoke } from "@tauri-apps/api/core";
 import { seeCall } from "./diagnostics";
 import { formatNumber, formatPercent, t, tn } from "./i18n";
 
+const afterCall = new Set<(command: string) => void>();
+
+/**
+ * Meldet jeden Befehl, der geklappt hat, mit seinem Namen. So erfährt das Lernmodul (`Learn.tsx`), dass sich
+ * etwas getan haben kann, ohne dass jede Seite es ihm sagen müsste. Gibt die Abmeldung zurück.
+ */
+export function onCommand(listener: (command: string) => void): () => void {
+  afterCall.add(listener);
+  return () => void afterCall.delete(listener);
+}
+
 /** Jeder Befehl geht hier durch; das technische Protokoll notiert Name, Dauer und Ausgang, nie die Daten. */
 async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   const from = performance.now();
   try {
     const result = await invoke<T>(command, args);
     seeCall(command, true, performance.now() - from, "");
+    afterCall.forEach((listener) => listener(command));
     return result;
   } catch (e) {
     seeCall(command, false, performance.now() - from, typeof e === "string" ? e : e instanceof Error ? e.message : "");
@@ -39,6 +51,8 @@ export interface ReviewListItem {
   archived: boolean;
   /** Stand: erledigte Stationen und die nächste; fehlt, wenn er sich nicht bestimmen lässt. */
   progress?: { done: number; total: number; next: string; setup: boolean } | null;
+  /** Schlüssel des Lernmoduls, wenn das Review auf diesem Rechner ein Übungsreview ist (`learn.rs`). */
+  lesson?: string | null;
 }
 
 /** Ein Kriterium. Das Kürzel eines Ausschlusskriteriums ist zugleich der Ausschlussgrund. */
@@ -1389,6 +1403,8 @@ export interface BundleImported {
   title: string;
   created: boolean;
   report: MergeReport;
+  /** Mit diesem Paket begann das Lernmodul zu zweit (eingeladenes Mitglied). */
+  lesson?: boolean;
 }
 
 /** Ein Zeitstempel im Log, geprüft gegen diese Datei. */
@@ -2169,6 +2185,99 @@ export interface Demo {
   description: string;
 }
 
+/** Ein Lernmodul, das die App anbietet (`learn.rs`). */
+export interface LearnModule {
+  key: string;
+  title: string;
+  minutes: number;
+  summary: string;
+  goals: string[];
+  /** Wie man das Modul machen kann, etwa allein oder zu zweit. */
+  variants: { key: string; title: string; description: string; /** Beginnt mit dem Paket der Leitung, nicht mit einem eigenen Review. */ joins?: boolean }[];
+  template: string;
+  /** Seite des Handbuchs zum Modul. */
+  handbook: string;
+}
+
+/** Wo ein Schritt eines Lernmoduls geschieht. */
+export interface LessonPlace {
+  kind: "tab" | "stage" | "form" | "feedback";
+  tab: string | null;
+  stage_id: string | null;
+}
+
+export interface LessonStep {
+  id: string;
+  chapter: string;
+  title: string;
+  /** Was zu tun ist, Absatz für Absatz. */
+  text: string[];
+  why: string;
+  done: boolean;
+  place: LessonPlace;
+  /** Seite des Handbuchs (deutscher Name, wie `LinkTarget` ihn erwartet). */
+  handbook: string;
+  /** Eintrag der Leitlinie, wenn es einen gibt. */
+  guidance: string | null;
+  /** In diesem Schritt antwortet der Übungspartner, wenn es einen gibt. */
+  partner?: boolean;
+}
+
+/** Was der Übungspartner des Lernmoduls zu zweit getan hat. */
+export interface PartnerAnswer {
+  /** Die Rückmeldung im Übungsordner: ganzer Pfad und Dateiname. */
+  file: string;
+  name: string;
+  votes: number;
+  sources: number;
+}
+
+/** Das Lernmodul eines Übungsreviews mit dem Stand jedes Schritts. */
+export interface LessonView {
+  key: string;
+  variant: string;
+  title: string;
+  /** Ordner mit den Übungsdateien auf diesem Rechner. */
+  folder: string;
+  handbook: string;
+  chapters: { id: string; title: string; /** Vertiefung: gehört nicht zu dem, was das Modul verlangt. */ optional?: boolean }[];
+  steps: LessonStep[];
+  /** Der erste Schritt, der noch offen ist. */
+  current: string | null;
+  done: number;
+  total: number;
+  /** Alle Schritte außerhalb der Vertiefung sind getan. */
+  complete: boolean;
+  /** Ob die App die zweite Person spielt. */
+  partner: boolean;
+  /** Kriterien als Vorschlag für den Editor, solange noch keine veröffentlicht sind. */
+  criteria_draft: Pick<Criteria, "items" | "guidance" | "include_keywords" | "exclude_keywords" | "change_note"> | null;
+  /** Runden, zu denen es eine Rückmeldung gibt. */
+  feedback: { stage_id: string; name: string; ready: boolean }[];
+}
+
+/** Eine eigene Stimme gegen die Referenz des Lernmoduls. */
+export interface LessonFeedbackRow {
+  record_id: string;
+  title: string;
+  mine: "include" | "exclude" | "maybe";
+  reference: "include" | "exclude";
+  agrees: boolean;
+  /** Kürzel und Text des Ausschlusskriteriums der Referenz; leer bei einem Einschluss. */
+  code: string;
+  criterion: string;
+  why: string;
+}
+
+export interface LessonFeedback {
+  stage_id: string;
+  stage: string;
+  /** Erst wenn alle eigenen Stimmen abgegeben sind, gibt es Zeilen. */
+  ready: boolean;
+  agree: number;
+  rows: LessonFeedbackRow[];
+}
+
 /** Feste Ziele von `link_open`: Handbuch (auch eine Seite daraus), Rechtstexte, Unterstützen. */
 export type LinkTarget = "guide" | `guide:${string}` | "releases" | "privacy" | "terms" | "coffee" | "star";
 
@@ -2226,6 +2335,20 @@ export const api = {
   demos: () => call<Demo[]>("demo_list"),
   /** Legt die gewählten Beispiele an und gibt die IDs der Reviews zurück. */
   createDemos: (keys: string[]) => call<string[]>("demo_create", { keys }),
+  /** Die Lernmodule, die die App anbietet. */
+  learnModules: () => call<LearnModule[]>("learn_list"),
+  /** Beginnt ein Lernmodul: legt das Übungsreview und die Übungsdateien an und gibt die ID des Reviews zurück. */
+  learnStart: (key: string, variant: string) => call<string>("learn_start", { key, variant }),
+  /** Das Lernmodul eines Übungsreviews mit dem Stand jedes Schritts; nichts bei jedem anderen Review. */
+  learnProgress: (reviewId: string) => call<LessonView | null>("learn_progress", { reviewId }),
+  /** Die eigenen Stimmen einer Runde gegen die Referenz des Lernmoduls. */
+  learnFeedback: (reviewId: string, stageId: string) => call<LessonFeedback>("learn_feedback", { reviewId, stageId }),
+  /** Beendet das Lernmodul; Review und Übungsdateien bleiben. */
+  learnEnd: (reviewId: string) => call<void>("learn_end", { reviewId }),
+  /** Der Übungspartner liest das für ihn gespeicherte Paket und legt seine Rückmeldung in den Übungsordner. */
+  learnPartnerAnswer: (reviewId: string, path: string) => call<PartnerAnswer>("learn_partner_answer", { reviewId, path }),
+  /** Zeigt den Ordner mit den Übungsdateien im Dateimanager. */
+  learnFolder: (reviewId: string) => call<void>("learn_folder", { reviewId }),
   /** Benennt das Review für alle um (nur Leitung). */
   renameReview: (reviewId: string, title: string) => call<void>("review_rename", { reviewId, title }),
   /** Legt die Review-Datei dieses Rechners in den Papierkorb. */
@@ -2578,5 +2701,6 @@ export function importSummary(result: BundleImported): string {
     : t("Eingelesen: {title} ({details}).", { title: result.title, details });
   // Eigene Arbeit, die die Leitung nach dem Schließen nicht mehr annehmen kann, soll niemand übersehen.
   const late = (r.late ?? []).map((l) => tn("In „{stage}“ kam deine Arbeit an {n} Eintrag erst nach dem Schließen der Stufe an und zählt nicht.", "In „{stage}“ kam deine Arbeit an {n} Einträgen erst nach dem Schließen der Stufe an und zählt nicht.", l.n_records, { stage: l.stage }));
-  return [summary, ...late].join(" ");
+  const lesson = result.lesson ? [t("Das ist das Übungsreview des Lernmoduls zu zweit: Die Schritte stehen rechts neben dem Review.")] : [];
+  return [summary, ...late, ...lesson].join(" ");
 }

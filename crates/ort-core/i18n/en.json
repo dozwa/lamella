@@ -2085,5 +2085,15 @@
   "Feld „path“ ist kein Pfad innerhalb der Bibliothek.": "Field “path” is not a path inside the library.",
   "Feld „name“ ist ein Pfad; erwartet wird nur der Name der Datei.": "Field “name” is a path; only the file's name is expected.",
   "Für das Team ist keine Bibliothek verknüpft. Das macht die Leitung.": "No library is linked for the team. The lead does that.",
-  "„{}“ ist kein Pfad innerhalb der Bibliothek.": "“{}” is not a path inside the library."
+  "„{}“ ist kein Pfad innerhalb der Bibliothek.": "“{}” is not a path inside the library.",
+  "Dieses Lernmodul gibt es nicht.": "This tutorial does not exist.",
+  "Diese Art, das Lernmodul zu machen, gibt es nicht.": "This way of doing the tutorial does not exist.",
+  "Dieses Review ist kein Übungsreview.": "This review is not a practice review.",
+  "Den Vergleich mit der Referenz gibt es nur zu Screening-Stufen.": "The comparison with the reference exists only for screening stages.",
+  "Übungsdateien {}": "Practice files {}",
+  "Den Übungsordner gibt es auf diesem Rechner nicht.": "The practice folder does not exist on this computer.",
+  "Als eingeladenes Mitglied legst du kein Review an: Das Lernmodul beginnt mit dem Paket der Leitung.": "As the invited member you do not create a review: the tutorial starts with the lead’s package.",
+  "Zu diesem Übungsreview gibt es keinen Übungspartner.": "This practice review has no practice partner.",
+  "Dieses Paket gehört zu einem anderen Review.": "This package belongs to another review.",
+  "Der Übungspartner antwortet nur der Person, die das Übungsreview leitet.": "The practice partner only answers the person who leads the practice review."
 }

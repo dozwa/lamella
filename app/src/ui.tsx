@@ -6,6 +6,9 @@ import { createPortal } from "react-dom";
 import { formatPercent, LanguageCode, LANGUAGES, t } from "./i18n";
 
 const ICONS: Record<string, React.ReactNode> = {
+  right: <path d="m9 5 7 7-7 7" />,
+  left: <path d="m15 5-7 7 7 7" />,
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
   stack: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></>,
   exchange: <><path d="M7 4 3 8l4 4" /><path d="M3 8h13" /><path d="m17 20 4-4-4-4" /><path d="M21 16H8" /></>,
   people: <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><path d="M16 4.6a3.2 3.2 0 0 1 0 6.3" /><path d="M18 14.8c1.9.7 3 2.6 3 5.2" /></>,
@@ -477,5 +480,98 @@ export function LanguageSelect({ value, onChange, label }: { value: LanguageCode
     <select className="language-select" value={value} aria-label={label} title={label} onChange={(e) => onChange(e.target.value as LanguageCode)}>
       {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
     </select>
+  );
+}
+
+/** Ein Schritt einer [`StepList`]. */
+export interface StepItem {
+  id: string;
+  title: string;
+  done: boolean;
+  /** Gerade erst erledigt: Der Haken zeigt es einmal. */
+  fresh?: boolean;
+  /** Was unter dem aufgeklappten Schritt steht. */
+  children?: React.ReactNode;
+}
+
+/**
+ * Schritte, die man der Reihe nach tut. Erledigte tragen den Haken, der nächste ist hervorgehoben; genau
+ * einer ist aufgeklappt (`open`), und ein Klick auf einen Titel klappt diesen auf. `from` ist die Nummer
+ * des ersten Schritts, wenn die Liste eine längere Folge fortsetzt.
+ */
+export function StepList({ steps, current, open, onOpen, from = 1 }: {
+  steps: StepItem[];
+  /** Der nächste offene Schritt. */
+  current: string | null;
+  open: string | null;
+  onOpen: (id: string | null) => void;
+  from?: number;
+}) {
+  return (
+    <ol className="step-list">
+      {steps.map((step, i) => {
+        const isOpen = step.id === open;
+        const state = step.done ? "done" : step.id === current ? "current" : "ahead";
+        return (
+          <li key={step.id} className={`step-item ${state}${isOpen ? " open" : ""}`} data-step={step.id}>
+            <button type="button" className="step-head" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : step.id)}>
+              <span className={`step-mark${step.fresh ? " fresh" : ""}`} aria-hidden="true">
+                {step.done ? <svg viewBox="0 0 24 24">{TICK}</svg> : from + i}
+              </span>
+              <span className="step-title">{step.title}</span>
+              {step.done && <span className="sr-only">{t("erledigt")}</span>}
+            </button>
+            {isOpen && step.children && <div className="step-body">{step.children}</div>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Begleiter: ein Panel, das rechts neben der Seite steht und bleibt, während man in ihr arbeitet (das
+ * Lernmodul). Es liegt nicht über dem Inhalt und sperrt nichts. Eingeklappt ist es ein schmaler Streifen
+ * mit dem Stand; so steht es auf Seiten, die die ganze Breite brauchen.
+ */
+export function Companion({ label, title, done, total, open, onToggle, children, footer }: {
+  /** Was das Panel ist, in einem Wort („Lernmodul“). */
+  label: string;
+  title: string;
+  done: number;
+  total: number;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  if (!open) {
+    return (
+      <aside className="companion rail focus-hide" aria-label={label}>
+        <button type="button" className="plain" onClick={onToggle} title={t("{label} zeigen", { label })} aria-label={t("{label} zeigen", { label })}>
+          <Icon name="left" size={15} />
+        </button>
+        <span className="companion-count" title={title}>{done}/{total}</span>
+      </aside>
+    );
+  }
+  return (
+    <aside className="companion focus-hide" aria-label={label}>
+      <header>
+        <div>
+          <span className="companion-label">{label}</span>
+          <strong>{title}</strong>
+        </div>
+        <button type="button" className="plain" onClick={onToggle} title={t("Einklappen")} aria-label={t("Einklappen")}>
+          <Icon name="right" size={15} />
+        </button>
+      </header>
+      <div className="companion-progress" role="status">
+        <span className="progress-line"><span style={{ width: `${total ? (100 * done) / total : 0}%` }} /></span>
+        <small>{t("{done} von {total} Schritten erledigt", { done, total })}</small>
+      </div>
+      <div className="companion-body">{children}</div>
+      {footer && <footer>{footer}</footer>}
+    </aside>
   );
 }

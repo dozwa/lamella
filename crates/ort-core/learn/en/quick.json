@@ -1,0 +1,168 @@
+{
+  "key": "quick",
+  "title": "Quick review on your own",
+  "minutes": 20,
+  "summary": "You carry out a small review yourself, from the criteria to the report: twelve invented records, two files of search hits and a folder of full texts. One person, one vote per record.",
+  "goals": [
+    "Publish criteria, record searches and import the hits",
+    "Decide records by title and abstract and on the full text",
+    "Assign full texts and analyse the sources with a form",
+    "Read the flow diagram and the methods text and check the audit trail"
+  ],
+  "review_title": "Practice: Active breaks at the office",
+  "files": {
+    "hits_a": "hits-pubmed.ris",
+    "hits_b": "hits-scopus.ris",
+    "query": "search-string.txt",
+    "fulltexts": "full-texts"
+  },
+  "variants": [
+    {
+      "key": "alone",
+      "title": "On your own",
+      "description": "You lead the review and decide everything yourself."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "setup",
+      "title": "Setting up"
+    },
+    {
+      "id": "screening",
+      "title": "Title and abstract"
+    },
+    {
+      "id": "fulltext",
+      "title": "Full texts"
+    },
+    {
+      "id": "analysis",
+      "title": "Analysis"
+    },
+    {
+      "id": "report",
+      "title": "Report and audit trail"
+    }
+  ],
+  "steps": {
+    "criteria": {
+      "title": "Read and publish the criteria",
+      "text": [
+        "Open the “Criteria” area on the left. The tutorial has entered a suggestion for you: four inclusion criteria (I1 to I4), four exclusion criteria (E1 to E4) and, below them, keywords that will later be highlighted green and red in the text.",
+        "Read the criteria and click “Publish as version 1” at the bottom. You may change them first; the later comparison with the reference refers to the suggestion, though.",
+        "You do not need the setup wizard that the “Workflow” area offers in this tutorial: you go through the areas one by one."
+      ],
+      "why": "You will decide every record by these criteria. Each published text is a version in the log; a stage always applies the version it was opened with."
+    },
+    "search": {
+      "title": "Record two searches",
+      "text": [
+        "Open the “Search” area and click “New search”. Enter: source “MEDLINE”, platform “PubMed” and 8 under “Total hits”. Copy the search string from the file “{query}” in the practice folder; “Show practice files” at the bottom of this panel opens it. Then click “Record search”.",
+        "Add a second search the same way: source “Scopus”, platform “Scopus”, 6 hits, the same search string."
+      ],
+      "why": "A search is in the log with its database, search string, date and number of hits. The search appendix and the first figure of the flow diagram come from it."
+    },
+    "import": {
+      "title": "Import both files of hits",
+      "text": [
+        "Open the “Import” area. Under “Search” choose MEDLINE first, click “Choose file …” and take “{hits_a}”; the file dialog starts in the practice folder. Then choose Scopus and import “{hits_b}”.",
+        "Two records are in both files. The app recognises them by their DOI and counts them as duplicates: 14 hits become 12 records."
+      ],
+      "why": "The import records which file came from which search. The app removes exact duplicates itself; uncertain pairs are put to you for a decision."
+    },
+    "open_title_abstract": {
+      "title": "Open the “Title/abstract” stage",
+      "text": [
+        "Go to the “Workflow” area. The stations of the review are listed there one below the other. At the station “Title/abstract” click “Open stage”, leave the defaults as they are (all records, one vote per record) and confirm with “Open stage”."
+      ],
+      "why": "A stage is one round of a station. Opening it fixes its rules and its records; afterwards they cannot be changed silently."
+    },
+    "vote_title_abstract": {
+      "title": "Decide all 12 records",
+      "text": [
+        "Click “Screen” at the stage and decide every record by title and abstract: key I for Include, E for Exclude, M for Maybe. For an exclusion, first pick the reason with the digits 1 to 4 (E1 to E4), then press E.",
+        "The keywords from the criteria are highlighted green and red. K takes you back one record, J forward; a new decision replaces the old one.",
+        "In a narrow window this panel is collapsed beside the screening; the arrow at the right edge opens it again."
+      ],
+      "why": "Every decision is a signed event. The earlier one stays in the log; the last one counts."
+    },
+    "feedback_title_abstract": {
+      "title": "Compare with the reference",
+      "text": [
+        "Click “Compare with the reference” here. You see where your decision differs from the solution of the exercise, with the criterion and a sentence about it.",
+        "If you want to change a decision, go back to the screening; the stage is still open."
+      ],
+      "why": "The reference exists only in practice reviews. It is neither in the log nor in the report. In a real review, the conflicts between two people show where the criteria are read differently."
+    },
+    "close_title_abstract": {
+      "title": "Close the stage",
+      "text": [
+        "Go to the page of the stage and click “Close” at the top.",
+        "Did you choose Maybe anywhere? A Maybe does not move on to the next station and is shown as open in the report. Change it to Include or Exclude in the screening first."
+      ],
+      "why": "After closing, the decisions of the stage are fixed. What is included moves on to the next station."
+    },
+    "fulltexts": {
+      "title": "Assign the full texts",
+      "text": [
+        "Open the “Full texts” area. At the top you see how many records need a full text: the ones you included. Click “Choose folder” and take the folder “{fulltexts}” in the practice folder.",
+        "Then click “Search the folder”. The app suggests the matching PDF for every record, recognised here by the DOI in the file. Confirm the suggestions with the button below the list.",
+        "If a record were left without a file, you would record it as “Not retrievable”."
+      ],
+      "why": "Full texts stay in your folder; the log only holds path and checksum. Only records with an assigned full text enter the full-text selection."
+    },
+    "vote_fulltext": {
+      "title": "Open the full-text selection and decide",
+      "text": [
+        "In the “Workflow” area, open a stage at the station “Full-text selection” as before and click “Screen”.",
+        "Above the record you switch between “Title and abstract” and “Full text”. Read the methods section each time: one record fits by its abstract but no longer on the full text. Mark the passage in the text if you like."
+      ],
+      "why": "The real decision is made on the full text. Highlights and comments are in the log; the PDF itself stays unchanged."
+    },
+    "close_fulltext": {
+      "title": "Compare and close the stage",
+      "text": [
+        "Use “Compare with the reference” to see how the full-text selection turns out in the reference. Then close the stage on its page with “Close”."
+      ],
+      "why": "What is included now are the sources of your review."
+    },
+    "form": {
+      "title": "Publish the analysis form",
+      "text": [
+        "Open the “Form” area and click “Start with the template’s form”. The template comes with seven fields; look at them and click “Publish” at the bottom."
+      ],
+      "why": "The form defines what you record from each source. Every change is a new version."
+    },
+    "fill": {
+      "title": "Open the analysis and fill in every source",
+      "text": [
+        "In the “Workflow” area, open a stage at the station “Analysis”. On its page click “Extract”.",
+        "The full text is on the left, the form on the right. For every source fill in at least the required fields (with an asterisk) and click “Report as completed and continue”. Each field is saved as soon as you leave it."
+      ],
+      "why": "The table of included sources in the report is built from these values."
+    },
+    "close_analysis": {
+      "title": "Close the analysis",
+      "text": [
+        "Once all sources are reported as completed, go to the page of the stage and click “Close”."
+      ],
+      "why": "Only a closed stage enters the report with its values."
+    },
+    "report": {
+      "title": "Read the report and save the methods text",
+      "text": [
+        "Open the “Report” area. Read the flow diagram from top to bottom: 14 hits, 2 duplicates, 12 records by title and abstract, then the full texts down to your included sources.",
+        "Further down is the methods text. Click “Save” there and see what it says about your review."
+      ],
+      "why": "The report is computed from the log every time it is opened. Nothing in it is entered by hand, and every figure can be recalculated."
+    },
+    "verify": {
+      "title": "Check the audit trail",
+      "text": [
+        "Open the “Audit trail” area and click “Check now” under “Hash chains”. The app checks checksum, signature and completeness of every event of your review."
+      ],
+      "why": "Every decision is signed and chained to the previous one. If something is changed afterwards, the check shows it."
+    }
+  }
+}

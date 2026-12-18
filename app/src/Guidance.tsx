@@ -43,10 +43,13 @@ function matching(guideline: Guideline, station?: string | null, area?: string):
   return [...byStation, ...byArea];
 }
 
-function HelpPanel({ reviewId, area, station, context, onClose }: {
+/** Die Leitlinie zu einem Bildschirm als Panel von rechts; mit `entry` genau ein Eintrag (so ruft es das Lernmodul). */
+export function HelpPanel({ reviewId, area, station, entry, context, onClose }: {
   reviewId: string;
   area?: string;
   station?: string | null;
+  /** Kennung eines Eintrags der Leitlinie; dann zählen Bereich und Station nicht. */
+  entry?: string;
   context: string;
   onClose: () => void;
 }) {
@@ -69,8 +72,8 @@ function HelpPanel({ reviewId, area, station, context, onClose }: {
   }, [onClose]);
 
   const guideline = data?.guidelines.find((g) => g.key === data.templateKey);
-  const upcoming = area === "overview" && !station ? data?.next ?? null : null;
-  const entries = guideline ? matching(guideline, upcoming?.key ?? station, area) : [];
+  const upcoming = !entry && area === "overview" && !station ? data?.next ?? null : null;
+  const entries = !guideline ? [] : entry ? guideline.entries.filter((e) => e.id === entry) : matching(guideline, upcoming?.key ?? station, area);
   const wiki = `/reviews/${reviewId}?tab=guidance`;
 
   return (

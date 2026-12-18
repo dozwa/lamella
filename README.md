@@ -30,7 +30,8 @@ Bericht mit Flussdiagramm und Reproduktionspaket.
 ([English](https://lamella.dorianzwanzig.de/en/))
 
 Wie man mit Lamella arbeitet, beschreibt das [Handbuch im Wiki](https://github.com/dozwa/lamella/wiki) mit
-Bildschirmfotos.
+Bildschirmfotos. Am schnellsten lernt man die App mit den beiden Lernmodulen auf ihrer Startseite: einem
+schnellen Review allein und einem Scoping Review zu zweit.
 
 ## Installieren
 

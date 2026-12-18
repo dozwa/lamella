@@ -1,0 +1,168 @@
+{
+  "key": "quick",
+  "title": "Schnelles Review allein",
+  "minutes": 20,
+  "summary": "Du führst ein kleines Review von den Kriterien bis zum Bericht selbst durch: zwölf erfundene Einträge, zwei Trefferdateien und ein Ordner mit Volltexten. Eine Person, eine Stimme je Eintrag.",
+  "goals": [
+    "Kriterien veröffentlichen, Suchen festhalten und Treffer einlesen",
+    "Einträge nach Titel und Abstract und am Volltext entscheiden",
+    "Volltexte zuordnen und Quellen mit einem Formular auswerten",
+    "Flussdiagramm und Methodentext lesen und den Nachweis prüfen"
+  ],
+  "review_title": "Übung: Bewegungspausen im Büro",
+  "files": {
+    "hits_a": "treffer-pubmed.ris",
+    "hits_b": "treffer-scopus.ris",
+    "query": "suchstring.txt",
+    "fulltexts": "volltexte"
+  },
+  "variants": [
+    {
+      "key": "alone",
+      "title": "Allein",
+      "description": "Du leitest das Review und entscheidest alles selbst."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "setup",
+      "title": "Einrichten"
+    },
+    {
+      "id": "screening",
+      "title": "Titel und Abstract"
+    },
+    {
+      "id": "fulltext",
+      "title": "Volltexte"
+    },
+    {
+      "id": "analysis",
+      "title": "Auswertung"
+    },
+    {
+      "id": "report",
+      "title": "Bericht und Nachweis"
+    }
+  ],
+  "steps": {
+    "criteria": {
+      "title": "Kriterien lesen und veröffentlichen",
+      "text": [
+        "Öffne links den Bereich „Kriterien“. Das Lernmodul hat dir einen Vorschlag eingetragen: vier Einschlusskriterien (I1 bis I4), vier Ausschlusskriterien (E1 bis E4) und darunter Schlagwörter, die später im Text grün und rot hinterlegt sind.",
+        "Lies die Kriterien und klicke unten auf „Als Version 1 veröffentlichen“. Ändern darfst du sie vorher; der spätere Vergleich mit der Referenz bezieht sich aber auf den Vorschlag.",
+        "Den Einrichtungsassistenten, den der Bereich „Ablauf“ anbietet, brauchst du in diesem Modul nicht: Du gehst die Bereiche einzeln durch."
+      ],
+      "why": "Nach den Kriterien entscheidest du später jeden Eintrag. Jede veröffentlichte Fassung ist eine Version im Log; eine Stufe gilt immer mit der Fassung, mit der sie geöffnet wurde."
+    },
+    "search": {
+      "title": "Zwei Suchen festhalten",
+      "text": [
+        "Öffne den Bereich „Suche“ und klicke auf „Neue Suche“. Trage ein: Quelle „MEDLINE“, Plattform „PubMed“ und bei „Treffer gesamt“ die Zahl 8. Den Suchstring kopierst du aus der Datei „{query}“ im Übungsordner; „Übungsdateien zeigen“ unten in diesem Panel öffnet ihn. Dann klickst du auf „Suche festhalten“.",
+        "Lege genauso eine zweite Suche an: Quelle „Scopus“, Plattform „Scopus“, 6 Treffer, derselbe Suchstring."
+      ],
+      "why": "Eine Suche steht mit Datenbank, Suchstring, Datum und Trefferzahl im Log. Daraus entstehen später der Suchanhang und die erste Zahl im Flussdiagramm."
+    },
+    "import": {
+      "title": "Beide Trefferdateien einlesen",
+      "text": [
+        "Öffne den Bereich „Import“. Wähle unter „Suche“ zuerst MEDLINE, klicke auf „Datei wählen …“ und nimm „{hits_a}“; der Dateidialog beginnt im Übungsordner. Wähle dann Scopus und lies „{hits_b}“ ein.",
+        "Zwei Einträge stehen in beiden Dateien. Die App erkennt sie an der DOI und zählt sie als Dubletten: Aus 14 Treffern werden 12 Einträge."
+      ],
+      "why": "Der Import hält fest, welche Datei aus welcher Suche stammt. Exakte Dubletten entfernt die App selbst; unsichere Paare legt sie dir zur Entscheidung vor."
+    },
+    "open_title_abstract": {
+      "title": "Stufe „Titel/Abstract“ öffnen",
+      "text": [
+        "Geh in den Bereich „Ablauf“. Dort stehen die Stationen des Reviews untereinander. Klicke bei der Station „Titel/Abstract“ auf „Stufe öffnen“, lass die Vorgaben, wie sie sind (alle Einträge, eine Stimme je Eintrag), und bestätige mit „Stufe öffnen“."
+      ],
+      "why": "Eine Stufe ist eine Runde einer Station. Beim Öffnen werden ihre Regeln und ihre Einträge festgeschrieben; danach lassen sie sich nicht mehr still ändern."
+    },
+    "vote_title_abstract": {
+      "title": "Alle 12 Einträge entscheiden",
+      "text": [
+        "Klicke bei der Stufe auf „Screenen“ und entscheide jeden Eintrag nach Titel und Abstract: Taste I für Include, E für Exclude, M für Maybe. Für einen Ausschluss wählst du zuerst den Grund mit den Ziffern 1 bis 4 (E1 bis E4), dann E.",
+        "Grün und rot hinterlegt sind die Schlagwörter aus den Kriterien. Mit K gehst du einen Eintrag zurück, mit J weiter; eine neue Entscheidung ersetzt die alte.",
+        "In einem schmalen Fenster ist dieses Panel neben dem Screening eingeklappt; der Pfeil am rechten Rand klappt es wieder auf."
+      ],
+      "why": "Jede Entscheidung ist ein signiertes Ereignis. Die frühere bleibt im Log stehen, es gilt die letzte."
+    },
+    "feedback_title_abstract": {
+      "title": "Mit der Referenz vergleichen",
+      "text": [
+        "Klicke hier auf „Mit der Referenz vergleichen“. Du siehst, wo deine Entscheidung von der Lösung der Übung abweicht, mit dem Kriterium und einem Satz dazu.",
+        "Willst du eine Entscheidung ändern, geh zurück ins Screening; die Stufe ist noch offen."
+      ],
+      "why": "Die Referenz gibt es nur in Übungsreviews. Sie steht nicht im Log und nicht im Bericht. In einem echten Review zeigt sich an den Konflikten zwischen zwei Personen, wo die Kriterien verschieden gelesen werden."
+    },
+    "close_title_abstract": {
+      "title": "Stufe schließen",
+      "text": [
+        "Geh auf die Seite der Stufe und klicke oben auf „Schließen“.",
+        "Hast du irgendwo Maybe gewählt? Ein Maybe geht nicht in die nächste Station und steht im Bericht als offen. Ändere es vorher im Screening in Include oder Exclude."
+      ],
+      "why": "Nach dem Schließen sind die Entscheidungen der Stufe fest. Was eingeschlossen ist, geht in die nächste Station."
+    },
+    "fulltexts": {
+      "title": "Volltexte zuordnen",
+      "text": [
+        "Öffne den Bereich „Volltexte“. Oben steht, wie viele Einträge einen Volltext brauchen: die, die du eingeschlossen hast. Klicke auf „Ordner wählen“ und nimm den Ordner „{fulltexts}“ im Übungsordner.",
+        "Klicke dann auf „Im Ordner suchen“. Die App schlägt zu jedem Eintrag die passende PDF vor, hier erkannt an der DOI in der Datei. Bestätige die Vorschläge mit dem Knopf unter der Liste.",
+        "Bliebe ein Eintrag ohne Datei, würdest du ihn als „Nicht beschaffbar“ vermerken."
+      ],
+      "why": "Volltexte bleiben in deinem Ordner; im Log stehen nur Pfad und Prüfsumme. In die Volltext-Auswahl kommen nur Einträge, deren Volltext zugeordnet ist."
+    },
+    "vote_fulltext": {
+      "title": "Volltext-Auswahl öffnen und entscheiden",
+      "text": [
+        "Öffne im Bereich „Ablauf“ bei der Station „Volltext-Auswahl“ eine Stufe, wie zuvor, und klicke auf „Screenen“.",
+        "Über dem Eintrag wechselst du zwischen „Titel und Abstract“ und „Volltext“. Lies jeweils den Methodenteil: Ein Eintrag passt nach dem Abstract, am Volltext aber nicht mehr. Wer mag, markiert die Stelle im Text."
+      ],
+      "why": "Am Volltext fällt die eigentliche Entscheidung. Markierungen und Kommentare stehen im Log; die PDF selbst bleibt unverändert."
+    },
+    "close_fulltext": {
+      "title": "Vergleichen und Stufe schließen",
+      "text": [
+        "Sieh dir über „Mit der Referenz vergleichen“ an, wie die Volltext-Auswahl in der Referenz ausfällt. Schließe danach die Stufe auf ihrer Seite mit „Schließen“."
+      ],
+      "why": "Was jetzt eingeschlossen ist, sind die Quellen deines Reviews."
+    },
+    "form": {
+      "title": "Auswertungsformular veröffentlichen",
+      "text": [
+        "Öffne den Bereich „Formular“ und klicke auf „Mit dem Formular der Vorlage beginnen“. Die Vorlage bringt sieben Felder mit; sieh sie dir an und klicke unten auf „Veröffentlichen“."
+      ],
+      "why": "Das Formular legt fest, was du aus jeder Quelle festhältst. Jede Änderung ist eine neue Version."
+    },
+    "fill": {
+      "title": "Auswertung öffnen und jede Quelle ausfüllen",
+      "text": [
+        "Öffne im Bereich „Ablauf“ bei der Station „Auswertung“ eine Stufe. Auf ihrer Seite klickst du auf „Extrahieren“.",
+        "Links steht der Volltext, rechts das Formular. Fülle für jede Quelle mindestens die Pflichtfelder (mit Stern) aus und klicke auf „Fertig melden und weiter“. Jedes Feld wird gespeichert, sobald du es verlässt."
+      ],
+      "why": "Aus den Werten entsteht die Tabelle der eingeschlossenen Quellen im Bericht."
+    },
+    "close_analysis": {
+      "title": "Auswertung schließen",
+      "text": [
+        "Sind alle Quellen fertig gemeldet, geh auf die Seite der Stufe und klicke auf „Schließen“."
+      ],
+      "why": "Erst eine geschlossene Stufe geht mit ihren Werten in den Bericht ein."
+    },
+    "report": {
+      "title": "Bericht lesen und Methodentext speichern",
+      "text": [
+        "Öffne den Bereich „Bericht“. Lies das Flussdiagramm von oben nach unten: 14 Treffer, 2 Dubletten, 12 Einträge nach Titel und Abstract, dann die Volltexte bis zu deinen eingeschlossenen Quellen.",
+        "Weiter unten steht der Methodentext. Klicke dort auf „Speichern“ und sieh nach, was er über dein Review sagt."
+      ],
+      "why": "Der Bericht wird bei jedem Öffnen aus dem Log berechnet. Nichts darin ist von Hand eingetragen, und jede Zahl lässt sich nachrechnen."
+    },
+    "verify": {
+      "title": "Nachweis prüfen",
+      "text": [
+        "Öffne den Bereich „Nachweis“ und klicke bei „Hash-Ketten“ auf „Jetzt prüfen“. Die App prüft Prüfsumme, Signatur und Lückenlosigkeit jedes Ereignisses deines Reviews."
+      ],
+      "why": "Jede Entscheidung ist signiert und mit der vorigen verkettet. Wird nachträglich etwas geändert, fällt es bei der Prüfung auf."
+    }
+  }
+}

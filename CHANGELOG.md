@@ -14,7 +14,26 @@ Dialog für Updates zeigt den Abschnitt der neuen Version. Nummern wie #7 sind I
 
 ## Auf `dev`, in keiner Version
 
-Noch nichts.
+- **Lernmodule:** Auf der Startseite stehen unter „Lernen“ zwei Lernmodule. Die App legt dafür ein
+  Übungsreview mit erfundenen Einträgen und einen Ordner mit Übungsdateien an; du tust jeden Schritt selbst.
+  Neben der Seite steht ein Panel mit den Schritten: Der nächste ist aufgeklappt, hakt sich von selbst ab,
+  sobald er getan ist, und führt zur passenden Seite des Handbuchs und zur Leitlinie. Nach dem Screening zeigt
+  „Mit der Referenz vergleichen“, wo deine Entscheidungen von der Lösung der Übung abweichen, mit Kriterium
+  und Begründung. Der Vergleich und die Schritte stehen nur auf deinem Rechner, in keinem Bericht und in
+  keinem Paket. Die Beispiel-Reviews gibt es weiter, darunter.
+  - **„Schnelles Review allein“** (etwa 20 Minuten): eine Person, zwölf Einträge, von den Kriterien über
+    Suche, Import, Screening, Volltexte und Auswertung bis zu Bericht und Nachweis.
+  - **„Scoping Review zu zweit“** (Kern etwa 35 Minuten): 24 Einträge nach JBI mit Pilot, zwei unabhängigen
+    Stimmen, Paketen und Rückmeldungen, Entblinden und Klärung der Konflikte; Volltexte, Charting und Bericht
+    folgen als Vertiefung im selben Review. Du machst es mit einer echten zweiten Person an einem zweiten
+    Rechner (als Leitung oder als eingeladenes Mitglied; beim Mitglied beginnt das Modul von selbst mit dem
+    Paket der Leitung) oder allein: Dann spielt die App die zweite Person. Dieser Übungspartner liest das
+    Paket, das du für ihn speicherst, entscheidet mit ein paar absichtlichen Abweichungen und legt seine
+    Rückmeldung in den Übungsordner, die du wie jede andere einliest. Der Ablauf ist für die Übung gekürzt
+    (ohne Zitationssuche, Bündeln, Charting-Pilot und Rückzugsprüfung); die Änderung steht mit ihrer
+    Begründung im Log.
+  - Zu jedem Modul gibt es eine Seite im Handbuch mit allen Schritten, den Übungsdateien und den Seiten zum
+    Nachlesen.
 
 ## Versionen
 

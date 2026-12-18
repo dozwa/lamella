@@ -619,6 +619,13 @@ export function installMock() {
       case "review_rename":
       case "review_delete": return null;
       case "demo_create": return wait(["r1"], 800);
+      case "learn_list": return learnModules;
+      case "learn_start": return wait("r1", 800);
+      case "learn_progress": return learning && a.reviewId === "r1" && !learnEnded ? learnView() : null;
+      case "learn_feedback": learnNoted = true; return learnFeedback;
+      case "learn_end": learnEnded = true; return null;
+      case "learn_folder": return null;
+      case "learn_partner_answer": return wait({ file: "/Users/anna/uebungen/r1/antwort-uebungspartner-1.ortvotes", name: "antwort-uebungspartner-1.ortvotes", votes: 12, sources: 0 }, 800);
       case "review_create": return { id: "r2", title: String(a.title), role: "owner", color: "", archived: false };
       // Einrichtungsassistent: ein Stand, in dem Team und Formulare noch fehlen.
       case "setup_get": return {
@@ -701,7 +708,7 @@ export function installMock() {
       case "identity_backup_peek": return me;
       case "identity_restore": identity = me; return identity;
       case "reviews_list": return [
-        { id: "r1", title: "Digitale Interventionen bei Migräne", role: "owner", color: mockColor("r1"), archived: mockArchived("r1") },
+        { id: "r1", title: learning ? "Übung: Bewegungspausen im Büro" : "Digitale Interventionen bei Migräne", role: "owner", color: mockColor("r1"), archived: mockArchived("r1"), lesson: learning && !learnEnded ? "quick" : null },
         { id: "r2", title: "KI-gestützte Triage in der Notaufnahme", role: "admin", color: mockColor("r2"), archived: mockArchived("r2") },
       ];
       case "review_detail": return {
@@ -1148,6 +1155,62 @@ export function installMock() {
 
 /** Nutzungszahlen; die Vorschau bietet sie nur mit `?usage` an. Die Bedingungen fragt sie nur mit `?terms`. */
 const usage = { asked: false, installation: "", consents: { ping: false, figures: false, features: false } };
+// Lernmodule (`learn.rs`): die Auswahl immer, das Panel mit `?learn` am ersten Review. Der Stand ist fest;
+// nur der Vergleich mit der Referenz hakt seinen Schritt ab. Echt geprüft wird über die Entwicklungsbrücke.
+const learning = new URLSearchParams(window.location.search).has("learn");
+let learnEnded = false;
+let learnNoted = false;
+const learnModules = [
+  {
+    key: "quick", title: "Schnelles Review allein", minutes: 20, template: "state_of_the_art", handbook: "Lernmodul-Schnelles-Review",
+    summary: "Du führst ein kleines Review von den Kriterien bis zum Bericht selbst durch: zwölf erfundene Einträge, zwei Trefferdateien und ein Ordner mit Volltexten.",
+    goals: ["Kriterien veröffentlichen, eine Suche festhalten und Treffer einlesen", "Einträge nach Titel und Abstract und am Volltext entscheiden", "Volltexte zuordnen und Quellen mit einem Formular auswerten"],
+    variants: [{ key: "alone", title: "Allein", description: "Du leitest das Review und entscheidest alles selbst." }],
+  },
+  {
+    key: "scoping", title: "Scoping Review zu zweit", minutes: 35, template: "jbi_scoping", handbook: "Lernmodul-Scoping-Review-zu-zweit",
+    summary: "Zwei Personen screenen verblindet, tauschen Pakete und Rückmeldungen und klären ihre Konflikte.",
+    goals: ["Ein Mitglied aufnehmen und Pakete verteilen", "Verblindet screenen und die Übereinstimmung lesen", "Konflikte klären"],
+    variants: [
+      { key: "alone", title: "Allein mit Übungspartner", description: "Die App spielt die zweite Person und schreibt ihre Rückmeldungen." },
+      { key: "lead", title: "Zu zweit, als Leitung", description: "Eine zweite Person macht an ihrem Rechner mit." },
+      { key: "member", title: "Zu zweit, als eingeladenes Mitglied", joins: true, description: "Jemand anderes leitet. Schick deine Identitätsdatei und lies das Paket ein, das du bekommst." },
+    ],
+  },
+];
+function learnView() {
+  const step = (id: string, chapter: string, title: string, done: boolean, place: object, text: string[], guidance: string | null = null) =>
+    ({ id, chapter, title, done, place, text, why: "Jede veröffentlichte Fassung ist eine Version im Log; eine Stufe gilt immer mit der Fassung, mit der sie geöffnet wurde.", handbook: "Lernmodul-Schnelles-Review", guidance });
+  const tab = (name: string) => ({ kind: "tab", tab: name, stage_id: null });
+  const steps = [
+    step("criteria", "setup", "Kriterien lesen und veröffentlichen", true, tab("criteria"), ["Öffne den Bereich „Kriterien“ und veröffentliche den Vorschlag."], "question"),
+    step("search", "setup", "Suche festhalten", true, tab("search"), ["Lege unter „Suche“ eine Suche an."], "search"),
+    step("import", "setup", "Beide Trefferdateien einlesen", true, tab("imports"), ["Lies „treffer-pubmed.ris“ und „treffer-scopus.ris“ aus dem Übungsordner ein."]),
+    step("open_title_abstract", "screening", "Stufe „Titel/Abstract“ öffnen", true, tab("overview"), ["Öffne die Stufe im Bereich „Ablauf“."]),
+    step("vote_title_abstract", "screening", "Alle 12 Einträge entscheiden", true, { kind: "stage", tab: null, stage_id: "s2" }, ["Entscheide jeden Eintrag mit I, E oder M."], "selection"),
+    step("feedback_title_abstract", "screening", "Mit der Referenz vergleichen", learnNoted, { kind: "feedback", tab: null, stage_id: "s2" }, ["Öffne hier den Vergleich mit der Referenz. Er zeigt, wo deine Entscheidung abweicht, mit Kriterium und einem Satz dazu.", "Willst du eine Entscheidung ändern, geh zurück ins Screening; die Stufe ist noch offen."]),
+    step("close_title_abstract", "screening", "Stufe schließen", false, { kind: "stage", tab: null, stage_id: "s2" }, ["Schließe die Stufe auf ihrer Seite."]),
+    step("fulltexts", "fulltext", "Volltexte zuordnen", false, tab("fulltext"), ["Verknüpfe den Ordner „volltexte“ und bestätige die Vorschläge."]),
+    step("report", "report", "Bericht ansehen und Methodentext speichern", false, tab("report"), ["Sieh dir das Flussdiagramm an und speichere den Methodentext."]),
+  ];
+  return {
+    key: "quick", variant: "alone", title: "Schnelles Review allein", folder: "/Users/anna/Library/Application Support/org.openreviewtool.desktop/uebungen/r1", handbook: "Lernmodul-Schnelles-Review",
+    chapters: [{ id: "setup", title: "Einrichten" }, { id: "screening", title: "Titel und Abstract" }, { id: "fulltext", title: "Volltexte" }, { id: "report", title: "Bericht und Nachweis" }],
+    steps, current: steps.find((s) => !s.done)?.id ?? null, done: steps.filter((s) => s.done).length, total: steps.length,
+    complete: steps.every((s) => s.done), partner: false,
+    criteria_draft: null, feedback: [{ stage_id: "s2", name: "Titel/Abstract", ready: true }],
+  };
+}
+const learnFeedback = {
+  stage_id: "s2", stage: "Titel/Abstract", ready: true, agree: 2,
+  rows: [
+    { record_id: "rec3", title: "Bewegungspausen am Bildschirmarbeitsplatz: ein Editorial", mine: "include", reference: "exclude", agrees: false, code: "E3", criterion: "Kein Originalbeitrag", why: "Der Beitrag ist ein Editorial und berichtet keine eigenen Daten." },
+    { record_id: "rec7", title: "Aktive Pausen bei Büroangestellten: eine Clusterstudie", mine: "exclude", reference: "include", agrees: false, code: "", criterion: "", why: "Population und Studienart passen; entschieden wird am Volltext." },
+    { record_id: "rec1", title: "Kurze Bewegungspausen und Nackenbeschwerden im Büro", mine: "include", reference: "include", agrees: true, code: "", criterion: "", why: "" },
+    { record_id: "rec2", title: "Bewegungspausen in der Grundschule", mine: "exclude", reference: "exclude", agrees: true, code: "E1", criterion: "Keine Büroangestellten", why: "" },
+  ],
+};
+
 const termsMock = { due: new URLSearchParams(window.location.search).has("terms") };
 function mockUsage() {
   const offered = new URLSearchParams(window.location.search).has("usage");

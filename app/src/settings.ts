@@ -322,8 +322,20 @@ export async function inFolder(kind: "export" | "package", name: string, reviewI
   return dir ? `${dir.replace(/\/+$/, "")}/${name}` : name;
 }
 
-/** Der eingestellte Ordner für einen Öffnen-Dialog; `undefined` ohne Wahl. */
+let practice: string | undefined;
+
+/**
+ * Ordner der Übungsdateien, solange ein Übungsreview offen ist (`Learn.tsx`). Dort beginnen dann die
+ * Dateidialoge, damit niemand den Datenordner der App suchen muss.
+ */
+export function setPracticeFolder(path: string | undefined): void {
+  practice = path;
+}
+export const practiceFolder = (): string | undefined => practice;
+
+/** Der eingestellte Ordner für einen Öffnen-Dialog; `undefined` ohne Wahl. In einem Übungsreview der Übungsordner. */
 export async function folder(kind: "export" | "package", reviewId?: string): Promise<string | undefined> {
+  if (practice) return practice;
   const key = kind === "export" ? "export_dir" : "package_dir";
   const view = reviewId ? await projectSettings(reviewId).catch(() => null) : null;
   return (view ? view.effective[key] : program[key]) || undefined;

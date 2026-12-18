@@ -229,6 +229,11 @@ pub fn can_update_itself<R: Runtime>(app: &AppHandle<R>) -> bool {
 }
 
 fn own_version<R: Runtime>(app: &AppHandle<R>) -> String {
+    // Die Entwicklungsbrücke läuft in einer nachgebauten Umgebung, die die Version der App nicht kennt. Sie
+    // ist immer ein Entwicklungsstand und fragt deshalb nie nach Updates.
+    if cfg!(feature = "bridge") {
+        return format!("{}-dev", env!("CARGO_PKG_VERSION").trim_end_matches("-dev"));
+    }
     app.package_info().version.to_string()
 }
 

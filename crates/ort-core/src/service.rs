@@ -64,6 +64,8 @@ pub struct ReviewListItem {
     pub color: String,
     /// Ob das Review auf diesem Rechner im Archiv liegt.
     pub archived: bool,
+    /// Schlüssel des Lernmoduls, wenn das Review auf diesem Rechner ein Übungsreview ist.
+    pub lesson: Option<String>,
     /// Stand für die Liste der Reviews; fehlt, wenn er sich nicht bestimmen lässt.
     pub progress: Option<ListProgress>,
 }
@@ -1301,6 +1303,7 @@ impl Review {
             role: state.role_of(&self.me.actor_id).map(str::to_string),
             color: project.color,
             archived: project.archived,
+            lesson: self.lesson()?.map(|lesson| lesson.key),
             progress: self.list_progress(&state).ok(),
         })
     }

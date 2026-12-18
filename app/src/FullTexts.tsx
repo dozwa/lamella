@@ -12,7 +12,7 @@ import { Experimental, LibraryDialog, libraryMessage, TOOL_LABEL } from "./Libra
 import { formatNumber, formatPercent, t, tn, tx } from "./i18n";
 import { useHighlights } from "./highlights";
 import { PdfView } from "./PdfView";
-import { folder as startFolder, inFolder, useScreeningLayout } from "./settings";
+import { folder as startFolder, inFolder, practiceFolder, useScreeningLayout } from "./settings";
 import { usePdfTerms, useThesaurus } from "./Thesaurus";
 import { Banner, Empty, Group, Icon, Pill, Segmented, Stat, Working, Why } from "./ui";
 
@@ -399,7 +399,7 @@ export function FullTextTab({ review, run }: { review: ReviewDetail; run: Run })
   const count = (f: Filter) => data.rows.filter((r) => f === "all" || statusOf(r) === f).length;
 
   async function chooseFolder() {
-    const path = await open({ multiple: false, directory: true, title: t("Ordner mit den Volltexten") });
+    const path = await open({ multiple: false, directory: true, defaultPath: practiceFolder(), title: t("Ordner mit den Volltexten") });
     if (typeof path === "string") await run(() => api.setFulltextFolder(review.id, path), t("Ordner verknüpft."));
   }
 
