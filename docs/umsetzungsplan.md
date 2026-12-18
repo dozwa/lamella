@@ -403,7 +403,7 @@ Pilot ergänztes Feld erzeugt „nachzutragen“ und einen Eintrag in der Abweic
 
 ### 8 Bericht, Teil 2 und Update (M)
 
-Stand 19.11.2026: umgesetzt bis auf das Rückschreiben nach Zotero. Festlegungen beim Bau:
+Stand 19.11.2026: umgesetzt bis auf das Rückschreiben nach Zotero, das am 18.12.2026 gestrichen wurde (#22). Festlegungen beim Bau:
 
 - `ProtocolRegistered` (main, Leitung): Tag, Register oder Ort, Kennung, Anmerkung. Der erste Eintrag ist der
   Bezugspunkt der Abweichungsliste; ein weiterer berichtigt nur die Angaben.
@@ -422,13 +422,13 @@ Stand 19.11.2026: umgesetzt bis auf das Rückschreiben nach Zotero. Festlegungen
 - Update: kein neues Ereignis. Neue Suchversion, Import, weitere Runden. Neu ist die Gate-Prüfung
   `all_sources_assigned` für Formular-Stationen; sie gilt sofort und hält die Charting-Station offen, solange
   eine eingeschlossene Quelle in keiner Runde liegt.
-- Offen: Rückschreiben nach Zotero. Die lokale Schnittstelle von Zotero ist nur lesend; das braucht einen
-  eigenen Weg und bleibt ein eigenes Paket.
+- Gestrichen am 18.12.2026: Rückschreiben nach Zotero. Die lokale Schnittstelle von Zotero ist nur lesend;
+  Lamella liest Zotero und schreibt nicht hinein.
 
 - `ProtocolRegistered` und Liste der Abweichungen (alles danach Versionierte).
 - Checkliste PRISMA-ScR mit Status je Punkt; Methodentext zum Charting; Tabelle der eingeschlossenen Quellen.
 - Update: neue Suchversion mit Vorgänger, neuer Import, weitere Runden.
-- Rückschreiben nach Zotero (Tags, Collections) als eigenes Paket danach.
+- ~~Rückschreiben nach Zotero (Tags, Collections) als eigenes Paket danach.~~ Gestrichen am 18.12.2026.
 
 **Ziel:** Der Scoping Review ist vollständig. Vor der Erweiterung steht ein echter Review von Anfang bis Ende.
 

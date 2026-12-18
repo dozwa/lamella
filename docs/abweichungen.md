@@ -243,19 +243,24 @@ Was anders gebaut wurde, als `umsetzungsplan.md` und `anforderungsanalyse.md` es
 - **Lernmodule:** Ein Übungsreview ist ein gewöhnliches Review; dass es eines ist, welche Schritte ohne Spur
   im Log getan sind und die Referenzentscheidungen stehen nur auf dem Rechner (Kennzeichnung im `meta` der
   Review-Datei, Referenz im Programm). Es gibt dafür kein Ereignis, und ein Paket verrät es nicht: Das
-  eingeladene Mitglied erkennt die App an Vorlage und DOI-Präfix der erfundenen Einträge. Verteilbare
-  Übungsreviews mit eigener Referenz (#12) sind das nicht und bleiben offen. Das Modul zu zweit kürzt die
-  JBI-Vorlage (Version 2 des Ablaufs mit Begründung im Log). Der Schlüssel des Übungspartners liegt
+  eingeladene Mitglied erkennt die App an Vorlage und DOI-Präfix der erfundenen Einträge. Damit ist der
+  Übungsmodus (#12) umgesetzt; verteilbare Übungsreviews mit eigener Referenz sind nicht geplant. Das Modul
+  zu zweit kürzt die JBI-Vorlage (Version 2 des Ablaufs mit Begründung im Log). Der Schlüssel des Übungspartners liegt
   unverschlüsselt im Datenordner (`uebungen/.partner-<id>`): Er signiert nur erfundene Stimmen in einem
   Übungsreview und wird mit ihm gelöscht.
+- **Gestrichen (18.12.2026):** die direkte Suche in PubMed und OpenAlex aus der App heraus (#5) und das
+  Rückschreiben nach Zotero (#22), weil beides nicht zielführend ist. Gesucht wird in den Datenbanken selbst;
+  die Suche wird mit ihrer Zeichenkette festgehalten und die Treffer als Datei eingelesen. Zotero liest die
+  App nur.
 
 ## Offene Entscheidungen
 
-- Signieren und Notarisieren für macOS laufen (Signierprobe vom 10.12.2026, `veroeffentlichen.md`); ein Update
-  zwischen zwei veröffentlichten Versionen ist noch nicht erprobt
+- Signieren und Notarisieren für macOS laufen (Signierprobe vom 10.12.2026, `veroeffentlichen.md`); Updates
+  zwischen veröffentlichten Versionen installieren sich aus der App heraus (erprobt bis 18.12.2026 auf macOS,
+  Windows und Linux)
 - Windows wird mit jedem Release gebaut und bekommt keine Signatur von Microsoft (SmartScreen warnt; entschieden
-  am 12.12.2026). Linux wird seit 0.5.6 ebenfalls gebaut (AppImage und .deb, x64); noch auf keinem
-  Linux-Rechner von Hand erprobt
+  am 12.12.2026). Linux wird seit 0.5.6 ebenfalls gebaut (AppImage und .deb, x64); auf einem
+  Linux-Rechner mit Update erprobt (18.12.2026)
 - Ob eine Stufe geschlossen ist, beurteilt jeder Rechner nach den Ereignissen, die er hat: Eine Stimme, die
   vor dem Schließen abgegeben und erst danach eingelesen wird, kann abgewiesen werden. Offen ist, was der Stand
   beim Schließen festhält (Prüfung vom 16.12.2026; am 17.12.2026 entschieden, es so zu lassen: Nähme die App

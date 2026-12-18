@@ -24,7 +24,7 @@ verbreiteten Modellen lassen sich aber fünf Regeln ablesen.
    ändern darf, und rät zu 1.0, sobald die Software im Ernst eingesetzt wird.
 
 Für Lamella folgt daraus: Der Umfang ist nach eigener Einschätzung zu etwa 95 % da (alle Meilensteine des
-Umsetzungsplans außer #22 sind umgesetzt). Ob er vollständig ist, kann aber nur der Alpha-Test zeigen. Dazu
+Umsetzungsplans sind umgesetzt; das Rückschreiben nach Zotero ist gestrichen). Ob er vollständig ist, kann aber nur der Alpha-Test zeigen. Dazu
 fehlen die Zusage zu den Daten und die Erprobung durch andere.
 
 ## Zeitplan

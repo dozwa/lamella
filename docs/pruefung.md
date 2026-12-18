@@ -156,4 +156,5 @@ die Korrekturen an der Oberfläche (gehaltene Taste, Wechsel von Eintrag und Stu
 sind nur durch die Typprüfung gedeckt.
 
 Nicht automatisch geprüft: die Oberfläche selbst (Tauri bietet auf macOS keinen WebDriver), große Importe
-(20.000 Einträge) und der Schlüsselbund in der CI.
+(20.000 Einträge) und der Schlüsselbund in der CI. Updates aus der App heraus sind zwischen veröffentlichten
+Versionen von Hand erprobt, auf macOS, Windows und Linux (bis 18.12.2026).
